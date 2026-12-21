@@ -339,7 +339,6 @@ export function buildUI(app: App, act: Actions): UI {
       while (log.children.length > 60) log.lastChild!.remove();
     }
     if (!app.started) $("#log").innerHTML = "";
-    if (!f.running && app.running) app.running = false;
     $("#play").textContent = app.running ? "Pause" : "Resume";
   };
 
