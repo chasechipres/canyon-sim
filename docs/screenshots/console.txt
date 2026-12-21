@@ -1,3 +1,1 @@
-[warning] THREE.Sky: "turbidity" has been deprecated. Multiply "mieCoefficient" by turbidity / 2 instead.
-[warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
-[warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.
+
