@@ -5,7 +5,8 @@ Everything comes from free public services, no keys:
   - Elevation: USGS 3D Elevation Program (3DEP), which in Utah is built from the statewide lidar.
   - Aerial photo: USDA NAIP imagery through the USGS National Map.
   - Fuel and canopy: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, canopy cover, height, base height.
-  - Buildings, roads, streams: OpenStreetMap through the Overpass API.
+  - Buildings, roads, streams: OpenStreetMap through the Overpass API, plus Microsoft's US building
+    footprints for homes OpenStreetMap doesn't have yet.
 
 Outputs (all north-up, covering exactly the same square in UTM):
   public/data/meta.json      region, extent, elevation scale, sources and when they were fetched
@@ -50,6 +51,8 @@ LANDFIRE_SOURCES = [
     ("LF 2024", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF2024/LF2024_{layer}_CONUS/ImageServer/exportImage"),
 ]
 OVERPASS = "https://overpass-api.de/api/interpreter"
+# Microsoft's US building footprints fill in homes OpenStreetMap hasn't mapped yet (ODbL).
+MS_BUILDINGS = "https://usbuildingdata.blob.core.windows.net/usbuildings-v2/Utah.geojson.zip"
 
 DEM_STEP_M = 0.02  # 2 cm per unit in dem.png
 
@@ -271,9 +274,68 @@ out tags geom;"""
             roads.append({"id": el["id"], "kind": tags["highway"], "name": tags.get("name", ""), "width": ROAD_WIDTH_M[tags["highway"]], "line": pts})
         elif tags.get("waterway") in ("river", "stream", "canal", "ditch"):
             streams.append({"id": el["id"], "kind": tags["waterway"], "name": tags.get("name", ""), "line": pts})
+    osm_count = len(buildings)
+    try:
+        buildings += ms_buildings(region, bbox, buildings, to_utm, (s, w, n_, e))
+    except Exception as ex:  # extra coverage, not required
+        log(f"  Microsoft footprints unavailable ({ex})")
+    log(f"  {osm_count} buildings from OpenStreetMap, {len(buildings) - osm_count} more from Microsoft footprints")
     (out / "features.json").write_text(json.dumps({"buildings": buildings, "roads": roads, "streams": streams}, separators=(",", ":")))
     meta["features"] = {"file": "features.json", "buildings": len(buildings), "roads": len(roads), "streams": len(streams)}
     log(f"  {len(buildings)} buildings, {len(roads)} roads, {len(streams)} streams")
+
+
+def point_in_ring(x: float, y: float, ring: list) -> bool:
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        xi, yi = ring[i]
+        xj, yj = ring[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def ms_buildings(region, bbox, existing, to_utm, ll_box) -> list:
+    import zipfile
+
+    s, w, n_, e = ll_box
+    body = fetch(MS_BUILDINGS, timeout=600)
+    x0, y0 = bbox[0], bbox[1]
+    S = region["size_m"]
+    out = []
+    with zipfile.ZipFile(io.BytesIO(body)) as z:
+        name = next(nm for nm in z.namelist() if nm.endswith("json"))
+        with z.open(name) as f:
+            for raw in io.TextIOWrapper(f, encoding="utf-8"):
+                line = raw.strip().rstrip(",")
+                if not line.startswith('{"type":"Feature"'):
+                    continue
+                # Cheap bounding test on the first coordinate before parsing.
+                k = line.find("[[[")
+                if k < 0:
+                    continue
+                try:
+                    lon, lat = (float(v) for v in line[k + 3 : line.find("]", k)].split(",")[:2])
+                except ValueError:
+                    continue
+                if not (w - 0.002 <= lon <= e + 0.002 and s - 0.002 <= lat <= n_ + 0.002):
+                    continue
+                ring_ll = json.loads(line)["geometry"]["coordinates"][0]
+                xs, ys = to_utm.transform([p[0] for p in ring_ll], [p[1] for p in ring_ll])
+                ring = [[round(x - x0, 1), round(y - y0, 1)] for x, y in zip(xs, ys)]
+                if ring[0] == ring[-1]:
+                    ring = ring[:-1]
+                cx = sum(p[0] for p in ring) / len(ring)
+                cy = sum(p[1] for p in ring) / len(ring)
+                if not (0 <= cx <= S and 0 <= cy <= S):
+                    continue
+                if any(point_in_ring(cx, cy, b["ring"]) for b in existing):
+                    continue
+                area = 0.5 * abs(sum(ring[i][0] * ring[i - 1][1] - ring[i - 1][0] * ring[i][1] for i in range(len(ring))))
+                out.append({"id": -len(out) - 1, "kind": "yes", "ring": ring, "area": round(area, 1), "height": 4.5 if area < 60 else 7.0, "source": "microsoft"})
+    return out
 
 
 def main() -> None:

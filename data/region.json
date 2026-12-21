@@ -1,7 +1,10 @@
 {
   "name": "Tollgate Canyon",
   "note": "Square area in UTM zone 12N (EPSG:26912). Change center or size_m and run `npm run data` to remap.",
-  "center": { "lat": 40.768, "lon": -111.448 },
+  "center": {
+    "lat": 40.7831,
+    "lon": -111.4955
+  },
   "size_m": 5000,
   "epsg": 26912,
   "dem_px": 2048,
