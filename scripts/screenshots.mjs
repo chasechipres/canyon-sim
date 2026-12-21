@@ -27,7 +27,7 @@ try {
   await page.goto(url);
   await page.waitForSelector("#loading.done", { timeout: 180_000 });
   await page.waitForTimeout(4000);
-  await page.screenshot({ path: `${out}/canyon.png` });
+  await shot(page, `${out}/canyon.png`);
 
   // A red flag afternoon, a fire lit south-west of the homes, run for a while.
   await page.selectOption("#preset", "redflag");
@@ -35,14 +35,14 @@ try {
   await page.selectOption("#speed", "3600");
   await page.evaluate(() => document.querySelector("#speed").dispatchEvent(new Event("change")));
   await page.waitForTimeout(12_000);
-  await page.screenshot({ path: `${out}/fire.png` });
+  await shot(page, `${out}/fire.png`);
   await page.evaluate(() => window.canyon.view(500, 1100, 2200, 900, 250, -600));
   await page.waitForTimeout(2500);
-  await page.screenshot({ path: `${out}/fire-close.png` });
+  await shot(page, `${out}/fire-close.png`);
 
   await page.check("#fuelmap");
   await page.waitForTimeout(1500);
-  await page.screenshot({ path: `${out}/fuel.png` });
+  await shot(page, `${out}/fuel.png`);
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   phone.on("pageerror", (e) => log.push(`[phone pageerror] ${e.message}`));
@@ -50,7 +50,7 @@ try {
   await phone.goto(url);
   await phone.waitForSelector("#loading.done", { timeout: 180_000 });
   await phone.waitForTimeout(3000);
-  await phone.screenshot({ path: `${out}/phone.png` });
+  await shot(phone, `${out}/phone.png`);
   console.log(`Saved screenshots to ${out}/`);
 } finally {
   writeFileSync(`${out}/console.txt`, log.join("\n") + "\n");
