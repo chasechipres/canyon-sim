@@ -25,16 +25,18 @@ try {
   page.on("pageerror", (e) => log.push(`[pageerror] ${e.message}`));
   page.setDefaultTimeout(180_000);
   await page.goto(url);
-  await page.waitForSelector("#loading.done", { timeout: 180_000 });
+  await page.waitForSelector("#loading.done", { state: "attached", timeout: 180_000 });
   await page.waitForTimeout(4000);
   await shot(page, `${out}/canyon.png`);
 
   // A red flag afternoon, a fire lit south-west of the homes, run for a while.
   await page.selectOption("#preset", "redflag");
   await page.evaluate(() => window.canyon.igniteAt(2100, 600));
-  await page.selectOption("#speed", "3600");
-  await page.evaluate(() => document.querySelector("#speed").dispatchEvent(new Event("change")));
-  await page.waitForTimeout(12_000);
+  await page.selectOption("#speed", "900");
+  await page.waitForTimeout(10_000);
+  // Pause so the slow software renderer pictures the same moment in each shot.
+  await page.click("#play");
+  await page.waitForTimeout(1500);
   await shot(page, `${out}/fire.png`);
   await page.evaluate(() => window.canyon.view(2300, 1000, 3800, 600, 100, 1500));
   await page.waitForTimeout(2500);
@@ -48,7 +50,7 @@ try {
   phone.on("pageerror", (e) => log.push(`[phone pageerror] ${e.message}`));
   phone.setDefaultTimeout(180_000);
   await phone.goto(url);
-  await phone.waitForSelector("#loading.done", { timeout: 180_000 });
+  await phone.waitForSelector("#loading.done", { state: "attached", timeout: 180_000 });
   await phone.waitForTimeout(3000);
   await shot(phone, `${out}/phone.png`);
   console.log(`Saved screenshots to ${out}/`);

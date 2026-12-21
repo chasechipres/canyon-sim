@@ -4,6 +4,8 @@ Tollgate Canyon, near Park City, Utah, mapped in 3D from real public data, with 
 in your browser. Tap anywhere to start a fire and watch it spread with the real terrain, vegetation and wind,
 then try fuel breaks, defensible space and hardened homes and run the same fire again to see what they save.
 
+<img src="docs/screenshots/fire.png" alt="Tollgate Canyon in 3D with a red flag wildfire burning north-east through the homes" width="100%">
+
 Status: **first version.** Wildfire is the first simulation; floods, snow and avalanches come later (see the
 roadmap).
 
