@@ -73,7 +73,7 @@
   },
   "features": {
     "file": "features.json",
-    "buildings": 10,
+    "buildings": 577,
     "roads": 363,
     "streams": 1
   },
@@ -91,7 +91,7 @@
       "fetched": "2026-12-21"
     },
     "features": {
-      "name": "OpenStreetMap contributors (ODbL)",
+      "name": "OpenStreetMap contributors and Overture Maps (ODbL)",
       "fetched": "2026-12-21"
     }
   }
