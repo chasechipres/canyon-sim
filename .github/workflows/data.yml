@@ -1,0 +1,45 @@
+name: data
+
+# Runs scripts/prep_data.py to download and prepare the map data, and commits the result in public/data/ to the
+# branch that changed the prep script or the region. Runs on GitHub's machines, so no local setup is needed:
+# change data/region.json on a branch, push, and the new map lands on that branch a few minutes later.
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "scripts/prep_data.py"
+      - "data/region.json"
+      - "requirements.txt"
+      - ".github/workflows/data.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python scripts/prep_data.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map-data
+          path: public/data
+      - name: Commit the map data to this branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          git add public/data
+          if git diff --cached --quiet; then echo "map data unchanged"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update map data from scripts/prep_data.py"
+          git push
