@@ -9,5 +9,5 @@ jobs:
     steps:
       - run: |
           for f in Landfire_LF2025 Landfire_LF2024; do
-            echo "=== $f"; curl -sS -m 40 "https://lfps.usgs.gov/arcgis/rest/services/$f?f=json" | python3 -c "import sys,json; print([s['name'] for s in json.load(sys.stdin)['services'] if 'US_' in s['name'] and any(k in s['name'] for k in ('FBFM40','CC','CH','CBH','CBD'))])"
+            echo "=== $f"; curl -sS -m 40 "https://lfps.usgs.gov/arcgis/rest/services/$f?f=json" | python3 -c "import sys,json; d=json.load(sys.stdin); print([s['name'] for s in d.get('services',[])][:80], d.get('folders'))"
           done
