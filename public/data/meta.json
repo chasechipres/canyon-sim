@@ -1,0 +1,99 @@
+{
+  "region": "Tollgate Canyon",
+  "epsg": 26912,
+  "size_m": 5000,
+  "extent_utm": [
+    459691,
+    4510600,
+    464691,
+    4515600
+  ],
+  "center": {
+    "lat": 40.768,
+    "lon": -111.448
+  },
+  "grid": {
+    "px": 500,
+    "cell_m": 10.0
+  },
+  "dem": {
+    "file": "dem.png",
+    "px": 2048,
+    "base_m": 1865,
+    "step_m": 0.02,
+    "min_m": 1865.61,
+    "max_m": 2251.77
+  },
+  "photo": {
+    "file": "photo.jpg",
+    "px": 4096
+  },
+  "fuel": {
+    "file": "fuel.png",
+    "px": 500,
+    "share": {
+      "91": 0.105,
+      "98": 0.0003,
+      "99": 0.0,
+      "101": 0.0159,
+      "102": 0.0238,
+      "121": 0.0799,
+      "122": 0.4202,
+      "141": 0.0001,
+      "142": 0.0033,
+      "145": 0.0246,
+      "147": 0.2859,
+      "161": 0.0038,
+      "165": 0.0091,
+      "182": 0.0027,
+      "183": 0.0133,
+      "185": 0.0104,
+      "186": 0.0016,
+      "188": 0.0
+    }
+  },
+  "canopy": {
+    "file": "canopy.png",
+    "px": 500,
+    "channels": [
+      "cover_pct",
+      "height_m",
+      "base_height_dm"
+    ],
+    "layers": [
+      "CC",
+      "CH",
+      "CBH"
+    ]
+  },
+  "landfire": {
+    "FBFM40": "LF 2025: Landfire_LF2025/LF2025_FBFM40_CONUS/ImageServer",
+    "CC": "LF 2025: Landfire_LF2025/LF2025_CC_CONUS/ImageServer",
+    "CH": "LF 2025: Landfire_LF2025/LF2025_CH_CONUS/ImageServer",
+    "CBH": "LF 2025: Landfire_LF2025/LF2025_CBH_CONUS/ImageServer"
+  },
+  "features": {
+    "file": "features.json",
+    "buildings": 34,
+    "roads": 285,
+    "streams": 6
+  },
+  "sources": {
+    "dem": {
+      "name": "USGS 3D Elevation Program (lidar)",
+      "fetched": "2026-12-21"
+    },
+    "photo": {
+      "name": "USDA NAIP aerial imagery via USGS The National Map",
+      "fetched": "2026-12-21"
+    },
+    "fuel": {
+      "name": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy cover, height, base height",
+      "fetched": "2026-12-21"
+    },
+    "features": {
+      "name": "OpenStreetMap contributors (ODbL)",
+      "fetched": "2026-12-21"
+    }
+  }
+}
