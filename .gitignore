@@ -1,0 +1,16 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+.DS_Store
+__pycache__/
+.venv/
+# Raw downloads from the data prep script (the processed files in public/data are committed).
+.cache/
+# Map tags you add in the app can describe real homes. They live in your browser; exported copies stay out of git.
+*.tags.json
+private/

@@ -1,0 +1,38 @@
+#!/bin/sh
+# Runs before every commit. Enabled by `npm install` (scripts/install-hooks.mjs sets core.hooksPath to .githooks).
+# 1. Refuse secrets and private map tags (tags you add in the app can describe real homes; they stay on your machine).
+# 2. Keep README.md current: a commit that changes the app must update README.md too.
+
+# --- 1. Secrets and private tags --------------------------------------------------------------------------
+if command -v gitleaks >/dev/null 2>&1; then
+  if gitleaks git --help >/dev/null 2>&1; then
+    gitleaks git --pre-commit --staged --redact --no-banner || { echo "gitleaks: possible secret staged, commit blocked"; exit 1; }
+  else
+    gitleaks protect --staged --redact --no-banner || { echo "gitleaks: possible secret staged, commit blocked"; exit 1; }
+  fi
+fi
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+if echo "$staged" | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$'; then
+  echo "refusing to commit a .env file"; exit 1
+fi
+if echo "$staged" | grep -E '(\.tags\.json$|(^|/)private/)'; then
+  echo "refusing to commit map tags or private/ files: they can describe real homes, so they stay local"; exit 1
+fi
+if git diff --cached -U0 -- . ':!package-lock.json' | grep -E '^\+.*-----BEGIN [A-Z ]*PRIVATE KEY-----' >/dev/null; then
+  echo "staged change holds a private key; commit blocked"; exit 1
+fi
+
+# --- 2. README ----------------------------------------------------------------------------------------------
+# Paths that change what the app does or how it's run. Edit this list if the layout changes.
+code_paths='^(src/|scripts/|index\.html$|package\.json$|vite\.config\.|requirements\.txt$)'
+if echo "$staged" | grep -E "$code_paths" >/dev/null && ! echo "$staged" | grep -qx 'README.md'; then
+  if [ "$README_OK" = "1" ]; then
+    echo "note: README.md not updated (README_OK=1)"
+  else
+    echo "README.md isn't staged, but this commit changes the app:"
+    echo "$staged" | grep -E "$code_paths" | sed 's/^/  /'
+    echo "Update README.md in the same commit. If the change is invisible to anyone reading the README"
+    echo "(a refactor, a test-only fix), commit with README_OK=1."
+    exit 1
+  fi
+fi
