@@ -117,8 +117,14 @@ export class FireSim {
   private dir: Float32Array; // map angle of head
   private ecc: Float32Array;
   private hpa: Float32Array; // heat per unit area, kJ/m^2
-  private flameDur: Float32Array; // s
-  private smolderDur: Float32Array; // s
+  private resid: Float32Array; // flaming residence time, s
+  private flameDur: Float32Array; // s, fixed when the cell catches
+  private smolderDur: Float32Array; // s, fixed when the cell catches
+  private version = 0;
+  private cellVer: Int32Array;
+  private beds = new Map<number, Fuelbed>();
+  private moisture = { d1: 0.1, d10: 0.1, d100: 0.1, herb: 1, woody: 1 };
+  private snow = false;
 
   // Fire state.
   state: Uint8Array;
@@ -141,6 +147,8 @@ export class FireSim {
   private gust = 1;
   private nextGustT = 0;
   private spots = 0;
+  private slowDt = 0;
+  private lastSpotNote = -Infinity;
   private wind20 = 0; // m/s at 20 ft
   private windTo = 0; // map angle the wind blows toward
 
@@ -163,6 +171,8 @@ export class FireSim {
     this.dir = new Float32Array(N);
     this.ecc = new Float32Array(N);
     this.hpa = new Float32Array(N);
+    this.resid = new Float32Array(N);
+    this.cellVer = new Int32Array(N).fill(-1);
     this.flameDur = new Float32Array(N);
     this.smolderDur = new Float32Array(N);
     this.state = new Uint8Array(N);
@@ -262,35 +272,44 @@ export class FireSim {
     this.recompute();
   }
 
+  /** Weather or fuel changed: cells work out their spread again the next time the fire needs them. */
   private recompute() {
     const w = this.weather!;
-    const N = this.n * this.n;
+    this.version++;
+    this.beds.clear();
     const dead = deadMoisture(w);
-    const moisture = { ...dead, herb: w.liveHerb / 100, woody: w.liveWoody / 100 };
-    const beds = new Map<number, Fuelbed>();
-    const snow = w.snowDepth > 0.02;
+    this.moisture = { ...dead, herb: w.liveHerb / 100, woody: w.liveWoody / 100 };
+    this.snow = w.snowDepth > 0.02;
     this.wind20 = w.windSpeed * this.gust * TEN_M_TO_20_FT;
-    const ftMin = 196.85; // m/s to ft/min
-    for (let i = 0; i < N; i++) {
-      if (!this.burnable[i] || snow) {
-        this.ros[i] = 0;
-        continue;
-      }
-      const code = this.fuel[i];
-      let bed = beds.get(code);
-      if (!bed) beds.set(code, (bed = prepareFuelbed(fuelModel(code), moisture)));
-      const mid = this.wind20 * this.terrainWindFactor(i) * this.waf[i] * ftMin;
-      const rel = this.windTo - this.upslope[i];
-      const s = surfaceSpread(bed, mid, rel, this.tanSlope[i]);
-      this.ros[i] = s.ros * FT_PER_MIN_TO_M_PER_S;
-      this.dir[i] = this.upslope[i] + s.dir;
-      this.ecc[i] = s.ecc;
-      this.hpa[i] = bed.heatPerArea * 11.357; // BTU/ft^2 to kJ/m^2
-      const resid = bed.residenceTime * 60;
-      this.flameDur[i] = Math.min(1800, Math.max(45, resid + (0.5 * this.cell) / Math.max(this.ros[i], 1e-3)));
-      const heavy = fuelModel(code).load100h + fuelModel(code).load10h > 0.05;
-      this.smolderDur[i] = heavy ? 3600 : 900;
+  }
+
+  /** Make sure cell i's spread numbers are for the current weather. */
+  private ensure(i: number) {
+    if (this.cellVer[i] !== this.version) this.computeCell(i);
+  }
+
+  private computeCell(i: number) {
+    this.cellVer[i] = this.version;
+    if (!this.burnable[i] || this.snow) {
+      this.ros[i] = 0;
+      return;
     }
+    const code = this.fuel[i];
+    let bed = this.beds.get(code);
+    if (!bed) this.beds.set(code, (bed = prepareFuelbed(fuelModel(code), this.moisture)));
+    const mid = this.wind20 * this.terrainWindFactor(i) * this.waf[i] * 196.85; // m/s to ft/min
+    const sp = surfaceSpread(bed, mid, this.windTo - this.upslope[i], this.tanSlope[i]);
+    this.ros[i] = sp.ros * FT_PER_MIN_TO_M_PER_S;
+    this.dir[i] = this.upslope[i] + sp.dir;
+    this.ecc[i] = sp.ecc;
+    this.hpa[i] = bed.heatPerArea * 11.357; // BTU/ft^2 to kJ/m^2
+    this.resid[i] = bed.residenceTime * 60;
+  }
+
+  /** Head fire spread rate at cell i under the current weather, m/s. */
+  rosAt(i: number): number {
+    this.ensure(i);
+    return this.ros[i];
   }
 
   ignite(col: number, row: number, kind: SimEvent["kind"] = "ignition"): boolean {
@@ -311,24 +330,31 @@ export class FireSim {
       }
       return false;
     }
-    this.light(i, this.t, this.ros[i] * 0.5);
+    this.light(i, this.t, this.rosAt(i) * 0.5);
     if (kind === "ignition") this.events.push({ t: this.t, kind, text: "Fire started", col, row });
     return true;
   }
 
   private light(i: number, t: number, rateMs: number, queue = true) {
+    this.ensure(i);
     this.state[i] = BURNING;
+    this.flameDur[i] = Math.min(1800, Math.max(45, this.resid[i] + (0.5 * this.cell) / Math.max(this.ros[i], 1e-3)));
+    const m = fuelModel(this.fuel[i]);
+    this.smolderDur[i] = m.load100h + m.load10h > 0.05 ? 3600 : 900;
     this.ignTime[i] = t;
     this.intensity[i] = this.hpa[i] * rateMs; // kJ/m^2 * m/s = kW/m
     if (queue) this.active.push(i);
     this.flaming.push(i);
   }
 
-  /** Largest step that keeps the front from skipping cells. */
+  /**
+   * Step length. Arrival times are worked out exactly within a step, so the step only limits how often gusts,
+   * embers and buildings update and how far a front can run before its timing gets coarse (about 3 cells).
+   */
   maxStep(): number {
     let m = 1e-6;
-    for (const i of this.active) if (this.ros[i] > m) m = this.ros[i];
-    return Math.min(60, (0.5 * this.cell) / m);
+    for (const i of this.active) if (this.rosAt(i) > m) m = this.ros[i];
+    return Math.min(30, (3 * this.cell) / m);
   }
 
   /** Advance by `dt` seconds (split into stable sub-steps). */
@@ -351,6 +377,7 @@ export class FireSim {
     const nextActive: number[] = [];
     for (let q = 0; q < queue.length; q++) {
       const i = queue[q];
+      this.ensure(i);
       const c = i % n, r = (i / n) | 0;
       let open = false;
       for (let k = 0; k < 16; k++) {
@@ -358,7 +385,9 @@ export class FireSim {
         const cc = c + dc, rr = r + dr;
         if (cc < 0 || rr < 0 || cc >= n || rr >= n) continue;
         const j = rr * n + cc;
-        if (this.state[j] !== UNBURNED || !this.burnable[j]) continue;
+        if (!this.burnable[j]) continue;
+        // A cell lit earlier in this same step may have a faster route; anything older is settled.
+        if (this.state[j] !== UNBURNED && this.ignTime[j] <= this.t) continue;
         // Diagonal and knight moves need both cells they pass between to burn, so a line of road or a
         // cleared break one cell wide stops surface fire.
         if (k !== 0 && k !== 2 && k !== 4 && k !== 6) {
@@ -376,6 +405,7 @@ export class FireSim {
           }
           if (!this.burnable[a] || !this.burnable[b]) continue;
         }
+        this.ensure(j);
         const ang = Math.atan2(-dr, dc);
         const ri = this.ros[i] > 0 ? (this.ros[i] * (1 - this.ecc[i])) / (1 - this.ecc[i] * Math.cos(ang - this.dir[i])) : 0;
         const rj = this.ros[j] > 0 ? (this.ros[j] * (1 - this.ecc[j])) / (1 - this.ecc[j] * Math.cos(ang - this.dir[j])) : 0;
@@ -384,8 +414,15 @@ export class FireSim {
         open = true;
         const arrive = this.ignTime[i] + (Math.hypot(dc, dr) * cell) / rate;
         if (arrive <= t1) {
-          this.light(j, Math.max(arrive, this.ignTime[i]), rate, false);
-          queue.push(j);
+          const at = Math.max(arrive, this.ignTime[i]);
+          if (this.state[j] === UNBURNED) {
+            this.light(j, at, rate, false);
+            queue.push(j);
+          } else if (at < this.ignTime[j] - 1e-3) {
+            this.ignTime[j] = at;
+            this.intensity[j] = this.hpa[j] * rate;
+            queue.push(j);
+          }
         }
       }
       if (open) nextActive.push(i);
@@ -394,8 +431,13 @@ export class FireSim {
     this.t = t1;
     this.updateFlaming();
     if (this.spotting) this.spot(dt);
-    this.updateStructures(dt);
-    this.updateHazards();
+    // Buildings and tanks change on a scale of minutes; check them every 10 s of fire time.
+    this.slowDt += dt;
+    if (this.slowDt >= 10) {
+      this.updateStructures(this.slowDt);
+      this.updateHazards();
+      this.slowDt = 0;
+    }
   }
 
   private updateGust(t: number) {
@@ -433,9 +475,10 @@ export class FireSim {
     const pig = ignitionProbability(w.tempC, deadMoisture(w).d1 * 100);
     for (const i of this.flaming) {
       const I = this.intensity[i];
-      if (I < 1500) continue;
-      // Expected embers that matter, per minute, from one 10 m cell of flaming front.
-      const lambda = (dt / 60) * Math.min(4, I / 6000);
+      if (I < 2000) continue;
+      // Firebrands that survive the flight and are big enough to matter: rare from a single 10 m cell, more
+      // from hotter fire (roughly 1 every 16 minutes at 5000 kW/m, a long-flame shrub fire).
+      const lambda = (dt / 60) * Math.min(0.25, I / 80000);
       let k = lambda;
       while (k > 0) {
         if (this.rand() > Math.min(1, k)) break;
@@ -443,6 +486,7 @@ export class FireSim {
         const flame = 0.0775 * Math.pow(I, 0.46); // m, Byram
         const mean = 25 + 7 * u10 * Math.sqrt(flame);
         const dist = Math.min(1500, mean * Math.exp(0.6 * gauss(this.rand)));
+        if (dist < 3 * cell) continue; // lands in the fire's own flames
         const ang = this.windTo + 0.25 * gauss(this.rand);
         const c = Math.round((i % n) + (Math.cos(ang) * dist) / cell);
         const r = Math.round(((i / n) | 0) - (Math.sin(ang) * dist) / cell);
@@ -454,10 +498,13 @@ export class FireSim {
           continue;
         }
         if (this.state[j] !== UNBURNED || !this.burnable[j]) continue;
-        if (this.rand() < pig * 0.6) {
-          this.light(j, this.t, this.ros[j] * 0.5);
+        if (this.rand() < pig * 0.5) {
+          this.light(j, this.t, this.rosAt(j) * 0.5);
           this.spots++;
-          this.events.push({ t: this.t, kind: "spot", text: `Spot fire ${Math.round(dist)} m ahead of the front`, col: c, row: r });
+          if (dist > 150 && this.t - this.lastSpotNote > 600) {
+            this.lastSpotNote = this.t;
+            this.events.push({ t: this.t, kind: "spot", text: `Embers started a spot fire ${Math.round(dist * 3.28)} ft ahead`, col: c, row: r });
+          }
         }
       }
     }
@@ -482,7 +529,7 @@ export class FireSim {
         // A burning building lights the ground fuel right around it after a few minutes.
         if (age > 300 && age - dt <= 300) {
           const z = this.zone(st.col, st.row, 12);
-          for (const j of z.cells) if (this.state[j] === UNBURNED && this.burnable[j]) this.light(j, this.t, Math.max(this.ros[j], 0.02));
+          for (const j of z.cells) if (this.state[j] === UNBURNED && this.burnable[j]) this.light(j, this.t, Math.max(this.rosAt(j), 0.02));
         }
         continue;
       }
@@ -529,7 +576,7 @@ export class FireSim {
       this.events.push({ t: this.t, kind: "hazard", text: `${what} failed and threw fire ${h.radius} m around`, col: h.col, row: h.row });
       const z = this.zone(h.col, h.row, h.radius);
       for (const j of z.cells) {
-        if (this.state[j] === UNBURNED && this.burnable[j]) this.light(j, this.t, Math.max(this.ros[j], 0.05));
+        if (this.state[j] === UNBURNED && this.burnable[j]) this.light(j, this.t, Math.max(this.rosAt(j), 0.05));
         const o = this.cellStruct[j];
         if (o >= 0 && this.structState[o] < 2 && this.rand() < (this.structures[o].hardened ? 0.35 : 0.8)) this.igniteStructure(o, `${h.kind === "propane" ? "propane" : "fuel"} tank failure`);
       }
@@ -550,7 +597,7 @@ export class FireSim {
     });
     let head = 0, maxI = 0;
     for (const i of this.flaming) {
-      if (this.ros[i] > head) head = this.ros[i];
+      if (this.rosAt(i) > head) head = this.ros[i];
       if (this.intensity[i] > maxI) maxI = this.intensity[i];
     }
     return {
@@ -592,13 +639,14 @@ export class FireSim {
 
   // Unused by the sim itself; handy for tests and the inspector.
   rosToward(i: number, angle: number): number {
-    if (this.ros[i] <= 0) return 0;
+    if (this.rosAt(i) <= 0) return 0;
     return rosAtAngle({ ros: this.ros[i], dir: this.dir[i], ecc: this.ecc[i], lw: 1, effectiveWindMph: 0, intensity: 0 }, angle - this.dir[i]);
   }
 
   /** What's going on at one cell, for the inspector. */
   inspect(col: number, row: number) {
     const i = row * this.n + col;
+    this.ensure(i);
     const flame = this.ros[i] > 0 ? 0.0775 * Math.pow(this.hpa[i] * this.ros[i], 0.46) : 0;
     return {
       fuel: this.fuel[i],

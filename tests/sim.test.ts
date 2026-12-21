@@ -37,7 +37,7 @@ test("no wind on flat ground burns a near circle at the Rothermel rate", () => {
   const sim = new FireSim(flat());
   sim.spotting = false;
   sim.setWeather(calm);
-  const ros = sim.ros[0];
+  const ros = sim.rosAt(0);
   sim.ignite(60, 60);
   const t = 300 / ros; // long enough to go ~300 m
   sim.advance(t);
@@ -52,7 +52,7 @@ test("a west wind pushes the head east, with a slow backing fire", () => {
   sim.spotting = false;
   sim.setWeather(west);
   sim.ignite(30, 60);
-  const ros = sim.ros[60 * n + 30];
+  const ros = sim.rosAt(60 * n + 30);
   sim.advance(400 / ros);
   const head = reach2(sim, 30, 60, 1);
   const back = reach2(sim, 30, 60, -1);
