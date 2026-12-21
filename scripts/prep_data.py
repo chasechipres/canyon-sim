@@ -4,7 +4,7 @@
 Everything comes from free public services, no keys:
   - Elevation: USGS 3D Elevation Program (3DEP), which in Utah is built from the statewide lidar.
   - Aerial photo: USDA NAIP imagery through the USGS National Map.
-  - Fuel and canopy: LANDFIRE 2024 (LF 2.5.0) 40 Scott & Burgan fuel models, canopy cover, height, base height.
+  - Fuel and canopy: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, canopy cover, height, base height.
   - Buildings, roads, streams: OpenStreetMap through the Overpass API.
 
 Outputs (all north-up, covering exactly the same square in UTM):
@@ -44,11 +44,10 @@ DEM_SERVICE = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevat
 NAIP_SERVICE = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage"
 # LANDFIRE moves its services between hosts and versions; try the newest first.
 LANDFIRE_SOURCES = [
-    ("LF 2024 (LF 2.5.0)", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF250/US_250{layer}/ImageServer/exportImage"),
-    ("LF 2024 (LF 2.5.0)", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF250/US_250{layer}/ImageServer/exportImage"),
-    ("LF 2023 (LF 2.4.0)", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF240/US_240{layer}/ImageServer/exportImage"),
-    ("LF 2023 (LF 2.4.0)", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF240/US_240{layer}/ImageServer/exportImage"),
-    ("LF 2022 (LF 2.3.0)", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF230/US_230{layer}/ImageServer/exportImage"),
+    ("LF 2025", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_{layer}_CONUS/ImageServer/exportImage"),
+    ("LF 2025", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_{layer}_CONUS/ImageServer/exportImage"),
+    ("LF 2024", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2024/LF2024_{layer}_CONUS/ImageServer/exportImage"),
+    ("LF 2024", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF2024/LF2024_{layer}_CONUS/ImageServer/exportImage"),
 ]
 OVERPASS = "https://overpass-api.de/api/interpreter"
 
