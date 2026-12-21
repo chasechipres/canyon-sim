@@ -8,13 +8,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for u in \
-            "https://lfps.usgs.gov/arcgis/rest/services?f=json" \
-            "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF250?f=json" \
-            "https://edcintl.cr.usgs.gov/arcgis/rest/services?f=json" \
-            "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF250?f=json" \
-            "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF250/US_250FBFM40/ImageServer?f=json" \
-            "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF250/US_250FBFM40/ImageServer?f=json" \
-            "https://landfire.cr.usgs.gov/arcgis/rest/services?f=json" ; do
-            echo "=== $u"; curl -sS -m 40 -A "canyon-sim-data-prep/0.1" -w "\nHTTP %{http_code}\n" "$u" | head -c 1500; echo
+          for f in Landfire_LF2025 Landfire_LF2024; do
+            echo "=== $f"; curl -sS -m 40 "https://lfps.usgs.gov/arcgis/rest/services/$f?f=json" | python3 -c "import sys,json; print([s['name'] for s in json.load(sys.stdin)['services'] if 'US_' in s['name'] and any(k in s['name'] for k in ('FBFM40','CC','CH','CBH','CBD'))])"
           done
