@@ -567,23 +567,26 @@ export class FireSim {
   }
 
   /**
-   * Per-cell picture for the renderer, RGBA: R phase (0 unburned, 1 flaming, 2 smouldering, 3 burned out, as
-   * multiples of 85), G flame intensity (log scale), B seconds since ignition / 8 (for flicker), A spare.
+   * Per-cell picture for the renderer, RGBA (each channel blends smoothly when filtered):
+   * R flames (255 = in flames), G fireline intensity on a log scale, B scorched ground (255 = burned or
+   * burning), A embers glowing after the flames pass (fades out as the cell cools).
    */
   paint(out: Uint8Array) {
     const N = this.n * this.n;
     for (let i = 0; i < N; i++) {
       const o = 4 * i;
       if (this.state[i] === UNBURNED) {
-        out[o] = out[o + 1] = out[o + 2] = 0;
+        out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0;
         continue;
       }
       const age = this.t - this.ignTime[i];
-      const phase = age < this.flameDur[i] ? 1 : age < this.flameDur[i] + this.smolderDur[i] ? 2 : 3;
-      out[o] = phase * 85;
+      const fd = this.flameDur[i];
+      const flaming = age < fd;
+      out[o] = flaming ? 255 : 0;
       out[o + 1] = Math.min(255, Math.round(Math.log10(1 + this.intensity[i]) * 60));
-      out[o + 2] = Math.min(255, Math.round(age / 8));
-      out[o + 3] = 255;
+      out[o + 2] = flaming ? Math.min(255, Math.round(140 + (115 * age) / fd)) : 255;
+      const s = (age - fd) / this.smolderDur[i];
+      out[o + 3] = flaming ? 0 : s < 1 ? Math.round(255 * (1 - s) * (1 - s)) : 0;
     }
   }
 
@@ -591,6 +594,30 @@ export class FireSim {
   rosToward(i: number, angle: number): number {
     if (this.ros[i] <= 0) return 0;
     return rosAtAngle({ ros: this.ros[i], dir: this.dir[i], ecc: this.ecc[i], lw: 1, effectiveWindMph: 0, intensity: 0 }, angle - this.dir[i]);
+  }
+
+  /** What's going on at one cell, for the inspector. */
+  inspect(col: number, row: number) {
+    const i = row * this.n + col;
+    const flame = this.ros[i] > 0 ? 0.0775 * Math.pow(this.hpa[i] * this.ros[i], 0.46) : 0;
+    return {
+      fuel: this.fuel[i],
+      slopePct: this.tanSlope[i] * 100,
+      upslopeDeg: (((90 - (this.upslope[i] * 180) / Math.PI) % 360) + 360) % 360,
+      canopyCover: this.canopyCover[i],
+      windFactor: this.terrainWindFactor(i) * this.waf[i],
+      headRos: this.ros[i],
+      headDirDeg: (((90 - (this.dir[i] * 180) / Math.PI) % 360) + 360) % 360,
+      flameM: flame,
+      state: this.state[i],
+      structure: this.cellStruct[i],
+    };
+  }
+
+  /** Swap in new fuel mid-fire (a fuel break cut ahead of the front, say). Burned cells stay burned. */
+  setFuel(fuel: Uint8Array) {
+    this.fuel.set(fuel);
+    this.refuel();
   }
 
   windAt20ft(): { speed: number; toward: number } {

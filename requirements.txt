@@ -4,3 +4,4 @@ pillow>=11.0
 pyproj>=3.7
 tifffile>=2025.1
 imagecodecs>=2025.3
+duckdb>=1.2

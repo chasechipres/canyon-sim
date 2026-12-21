@@ -5,8 +5,8 @@ Everything comes from free public services, no keys:
   - Elevation: USGS 3D Elevation Program (3DEP), which in Utah is built from the statewide lidar.
   - Aerial photo: USDA NAIP imagery through the USGS National Map.
   - Fuel and canopy: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, canopy cover, height, base height.
-  - Buildings, roads, streams: OpenStreetMap through the Overpass API, plus Microsoft's US building
-    footprints for homes OpenStreetMap doesn't have yet.
+  - Buildings, roads, streams: OpenStreetMap through the Overpass API, plus Overture Maps building footprints
+    (which add Microsoft's and Google's) for homes OpenStreetMap doesn't have yet.
 
 Outputs (all north-up, covering exactly the same square in UTM):
   public/data/meta.json      region, extent, elevation scale, sources and when they were fetched
@@ -51,8 +51,9 @@ LANDFIRE_SOURCES = [
     ("LF 2024", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF2024/LF2024_{layer}_CONUS/ImageServer/exportImage"),
 ]
 OVERPASS = "https://overpass-api.de/api/interpreter"
-# Microsoft's US building footprints fill in homes OpenStreetMap hasn't mapped yet (ODbL).
-MS_BUILDINGS = "https://usbuildingdata.blob.core.windows.net/usbuildings-v2/Utah.geojson.zip"
+# Overture Maps buildings (OpenStreetMap plus Microsoft and Google footprints, ODbL) fill in homes
+# OpenStreetMap hasn't mapped yet. Read straight from Overture's public bucket with DuckDB.
+OVERTURE_BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com"
 
 DEM_STEP_M = 0.02  # 2 cm per unit in dem.png
 
@@ -276,10 +277,10 @@ out tags geom;"""
             streams.append({"id": el["id"], "kind": tags["waterway"], "name": tags.get("name", ""), "line": pts})
     osm_count = len(buildings)
     try:
-        buildings += ms_buildings(region, bbox, buildings, to_utm, (s, w, n_, e))
+        buildings += overture_buildings(region, bbox, buildings, to_utm, (s, w, n_, e))
     except Exception as ex:  # extra coverage, not required
-        log(f"  Microsoft footprints unavailable ({ex})")
-    log(f"  {osm_count} buildings from OpenStreetMap, {len(buildings) - osm_count} more from Microsoft footprints")
+        log(f"  Overture buildings unavailable ({ex})")
+    log(f"  {osm_count} buildings from OpenStreetMap, {len(buildings) - osm_count} more from Overture Maps")
     (out / "features.json").write_text(json.dumps({"buildings": buildings, "roads": roads, "streams": streams}, separators=(",", ":")))
     meta["features"] = {"file": "features.json", "buildings": len(buildings), "roads": len(roads), "streams": len(streams)}
     log(f"  {len(buildings)} buildings, {len(roads)} roads, {len(streams)} streams")
@@ -297,44 +298,54 @@ def point_in_ring(x: float, y: float, ring: list) -> bool:
     return inside
 
 
-def ms_buildings(region, bbox, existing, to_utm, ll_box) -> list:
-    import zipfile
+def overture_release() -> str:
+    body = fetch(OVERTURE_BUCKET + "/", {"list-type": "2", "prefix": "release/", "delimiter": "/"}, tries=2)
+    import re
+
+    releases = sorted(re.findall(rb"<Prefix>release/([0-9][^/<]*)/</Prefix>", body))
+    if not releases:
+        raise RuntimeError("no Overture releases listed")
+    return releases[-1].decode()
+
+
+def overture_buildings(region, bbox, existing, to_utm, ll_box) -> list:
+    import duckdb
 
     s, w, n_, e = ll_box
-    body = fetch(MS_BUILDINGS, timeout=600)
+    rel = overture_release()
+    log(f"  Overture release {rel}")
+    con = duckdb.connect()
+    con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2';")
+    rows = con.execute(
+        f"""SELECT ST_AsGeoJSON(geometry), height, num_floors, class
+            FROM read_parquet('s3://overturemaps-us-west-2/release/{rel}/theme=buildings/type=building/*', hive_partitioning=1)
+            WHERE bbox.xmin > {w} AND bbox.xmax < {e} AND bbox.ymin > {s} AND bbox.ymax < {n_}"""
+    ).fetchall()
     x0, y0 = bbox[0], bbox[1]
     S = region["size_m"]
     out = []
-    with zipfile.ZipFile(io.BytesIO(body)) as z:
-        name = next(nm for nm in z.namelist() if nm.endswith("json"))
-        with z.open(name) as f:
-            for raw in io.TextIOWrapper(f, encoding="utf-8"):
-                line = raw.strip().rstrip(",")
-                if not line.startswith('{"type":"Feature"'):
-                    continue
-                # Cheap bounding test on the first coordinate before parsing.
-                k = line.find("[[[")
-                if k < 0:
-                    continue
-                try:
-                    lon, lat = (float(v) for v in line[k + 3 : line.find("]", k)].split(",")[:2])
-                except ValueError:
-                    continue
-                if not (w - 0.002 <= lon <= e + 0.002 and s - 0.002 <= lat <= n_ + 0.002):
-                    continue
-                ring_ll = json.loads(line)["geometry"]["coordinates"][0]
-                xs, ys = to_utm.transform([p[0] for p in ring_ll], [p[1] for p in ring_ll])
-                ring = [[round(x - x0, 1), round(y - y0, 1)] for x, y in zip(xs, ys)]
-                if ring[0] == ring[-1]:
-                    ring = ring[:-1]
-                cx = sum(p[0] for p in ring) / len(ring)
-                cy = sum(p[1] for p in ring) / len(ring)
-                if not (0 <= cx <= S and 0 <= cy <= S):
-                    continue
-                if any(point_in_ring(cx, cy, b["ring"]) for b in existing):
-                    continue
-                area = 0.5 * abs(sum(ring[i][0] * ring[i - 1][1] - ring[i - 1][0] * ring[i][1] for i in range(len(ring))))
-                out.append({"id": -len(out) - 1, "kind": "yes", "ring": ring, "area": round(area, 1), "height": 4.5 if area < 60 else 7.0, "source": "microsoft"})
+    for gj, height, floors, cls in rows:
+        g = json.loads(gj)
+        if g["type"] == "MultiPolygon":
+            g = {"type": "Polygon", "coordinates": max(g["coordinates"], key=lambda p: len(p[0]))}
+        if g["type"] != "Polygon":
+            continue
+        ring_ll = g["coordinates"][0]
+        xs, ys = to_utm.transform([p[0] for p in ring_ll], [p[1] for p in ring_ll])
+        ring = [[round(x - x0, 1), round(y - y0, 1)] for x, y in zip(xs, ys)]
+        if ring[0] == ring[-1]:
+            ring = ring[:-1]
+        if len(ring) < 3:
+            continue
+        cx = sum(p[0] for p in ring) / len(ring)
+        cy = sum(p[1] for p in ring) / len(ring)
+        if not (0 <= cx <= S and 0 <= cy <= S):
+            continue
+        if any(point_in_ring(cx, cy, b["ring"]) for b in existing):
+            continue
+        area = 0.5 * abs(sum(ring[i][0] * ring[i - 1][1] - ring[i - 1][0] * ring[i][1] for i in range(len(ring))))
+        h = float(height) if height else (float(floors) * 3.2 + 1.5 if floors else (4.5 if area < 60 else 7.0))
+        out.append({"id": -len(out) - 1, "kind": cls or "yes", "ring": ring, "area": round(area, 1), "height": round(h, 1), "source": "overture"})
     return out
 
 
@@ -369,7 +380,7 @@ def main() -> None:
         "dem": "USGS 3D Elevation Program (lidar)",
         "photo": "USDA NAIP aerial imagery via USGS The National Map",
         "fuel": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy cover, height, base height",
-        "features": "OpenStreetMap contributors (ODbL)",
+        "features": "OpenStreetMap contributors and Overture Maps (ODbL)",
     }
     for name in args.only.split(","):
         meta["sources"][name] = {"name": labels[name], "fetched": stamp}

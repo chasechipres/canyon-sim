@@ -1,0 +1,48 @@
+// Takes pictures of the app for the README and for checking changes, using a real browser (Chromium with
+// software WebGL). Used by .github/workflows/screenshots.yml; to run it yourself: `npm run build && npm run
+// preview` in one terminal, then `npm run screenshots`. Writes docs/screenshots/*.png and console.txt (any
+// errors the page logged).
+import { chromium } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+
+const url = process.env.SCREENSHOT_URL ?? "http://127.0.0.1:4173/";
+const out = "docs/screenshots";
+mkdirSync(out, { recursive: true });
+const log = [];
+
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  page.on("console", (m) => log.push(`[${m.type()}] ${m.text()}`));
+  page.on("pageerror", (e) => log.push(`[pageerror] ${e.message}`));
+  await page.goto(url);
+  await page.waitForSelector("#loading.done", { timeout: 180_000 });
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: `${out}/canyon.png` });
+
+  // A red flag afternoon, a fire lit south-west of the homes, run for a while.
+  await page.selectOption("#preset", "redflag");
+  await page.evaluate(() => window.canyon.igniteAt(2100, 600));
+  await page.selectOption("#speed", "3600");
+  await page.evaluate(() => document.querySelector("#speed").dispatchEvent(new Event("change")));
+  await page.waitForTimeout(12_000);
+  await page.screenshot({ path: `${out}/fire.png` });
+  await page.evaluate(() => window.canyon.view(500, 1100, 2200, 900, 250, -600));
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${out}/fire-close.png` });
+
+  await page.check("#fuelmap");
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${out}/fuel.png` });
+
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  phone.on("pageerror", (e) => log.push(`[phone pageerror] ${e.message}`));
+  await phone.goto(url);
+  await phone.waitForSelector("#loading.done", { timeout: 180_000 });
+  await phone.waitForTimeout(3000);
+  await phone.screenshot({ path: `${out}/phone.png` });
+  console.log(`Saved screenshots to ${out}/`);
+} finally {
+  writeFileSync(`${out}/console.txt`, log.join("\n") + "\n");
+  await browser.close();
+}

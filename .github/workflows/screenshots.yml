@@ -1,0 +1,56 @@
+name: screenshots
+
+# Builds the site and takes pictures of it in a real browser (Chromium, software WebGL) on GitHub's machines.
+# Runs on pushes to branches that change the app, and by hand. The pictures, and any errors the page logged,
+# are committed to docs/screenshots/ on that branch so they can be checked and used in the README.
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "src/**"
+      - "index.html"
+      - "public/data/**"
+      - "scripts/screenshots.mjs"
+      - ".github/workflows/screenshots.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Start the site
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:4173/ > /dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/server.log"; exit 1
+      - run: npm run screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: docs/screenshots/
+          retention-days: 14
+      - name: Commit the pictures to this branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          git add docs/screenshots
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update screenshots"
+          git pull --rebase -q || true
+          git push
