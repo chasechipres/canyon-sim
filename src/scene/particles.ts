@@ -62,7 +62,7 @@ export interface Particles {
 }
 
 export function createParticles(toWorld: (col: number, row: number) => THREE.Vector3): Particles {
-  const smoke = makePool(5000, false, new THREE.Color(0.36, 0.34, 0.33), 900);
+  const smoke = makePool(2500, false, new THREE.Color(0.2, 0.18, 0.17), 700);
   const fire = makePool(3000, true, new THREE.Color(1, 0.5, 0.1), 260);
   const group = new THREE.Group();
   group.add(smoke.points, fire.points);
@@ -110,7 +110,7 @@ export function createParticles(toWorld: (col: number, row: number) => THREE.Vec
       const wz = -Math.sin(wind.toward) * Math.max(2, wind.speed) * 2.5;
       if (n > 0) {
         fireAcc += dt * Math.min(900, n * 6);
-        smokeAcc += dt * Math.min(260, n * 1.5) * (running ? 1 : 0.4);
+        smokeAcc += dt * Math.min(90, n * 0.4) * (running ? 1 : 0.4);
         const at = new THREE.Vector3();
         while (fireAcc >= 1) {
           fireAcc -= 1;
@@ -125,11 +125,11 @@ export function createParticles(toWorld: (col: number, row: number) => THREE.Vec
           const k = Math.floor(Math.random() * n);
           at.copy(toWorld(flames[3 * k], flames[3 * k + 1]));
           const I = flames[3 * k + 2];
-          emit(smoke, at, wx, 10 + Math.min(40, I / 300) + Math.random() * 10, wz, 14 + Math.random() * 10, 20 + Math.random() * 20, 12);
+          emit(smoke, at, wx, 10 + Math.min(40, I / 300) + Math.random() * 10, wz, 14 + Math.random() * 10, 14 + Math.random() * 14, 12);
         }
       }
       step(fire, dt, 2, (k) => (1 - k) * 0.9, 0.5);
-      step(smoke, dt, 18, (k) => Math.min(1, k * 6) * (1 - k) * 0.55, 0.08);
+      step(smoke, dt, 6, (k) => Math.min(1, k * 5) * (1 - k) * 0.32, 0.08);
     },
     burst(x, y, z) {
       const at = new THREE.Vector3(x, y, z);

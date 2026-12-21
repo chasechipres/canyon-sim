@@ -1,7 +1,6 @@
 import "./style.css";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Sky } from "three/examples/jsm/objects/Sky.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -71,9 +70,9 @@ async function main() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.9;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   document.getElementById("app")!.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -86,19 +85,23 @@ async function main() {
   controls.maxDistance = 14000;
   controls.screenSpacePanning = false;
 
-  const sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(56), THREE.MathUtils.degToRad(215));
-  const sky = new Sky();
-  sky.scale.setScalar(50000);
-  const su = sky.material.uniforms;
-  su.turbidity.value = 4;
-  su.rayleigh.value = 1.2;
-  su.mieCoefficient.value = 0.004;
-  su.mieDirectionalG.value = 0.8;
-  su.sunPosition.value.copy(sun);
-  scene.add(sky);
-  scene.fog = new THREE.FogExp2(0xb7c3cf, 0.000055);
+  // The canyon sits like a museum piece: a lit tile of terrain on a deep gradient backdrop.
+  const sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(52), THREE.MathUtils.degToRad(215));
+  const bg = document.createElement("canvas");
+  bg.width = 16;
+  bg.height = 512;
+  const bgc = bg.getContext("2d")!;
+  const grad = bgc.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, "#1b2433");
+  grad.addColorStop(0.55, "#3a4656");
+  grad.addColorStop(1, "#141518");
+  bgc.fillStyle = grad;
+  bgc.fillRect(0, 0, 16, 512);
+  const bgTex = new THREE.CanvasTexture(bg);
+  bgTex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = bgTex;
 
-  const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a4a3a, 0.9);
+  const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a4a3a, 1.1);
   scene.add(hemi);
   const light = new THREE.DirectionalLight(0xfff1dd, 2.6);
   light.position.copy(sun).multiplyScalar(8000);
@@ -116,14 +119,7 @@ async function main() {
   // ---------------------------------------------------------------- the canyon
   const terrain: Terrain = createTerrain(data, mobile ? 511 : 1023);
   scene.add(terrain.mesh);
-  // A skirt of plain ground beyond the mapped square so the edge doesn't float in the sky.
-  const skirt = new THREE.Mesh(
-    new THREE.RingGeometry(S * 0.71, S * 6, 64, 1),
-    new THREE.MeshStandardMaterial({ color: 0x6f6658, roughness: 1 }),
-  );
-  skirt.rotation.x = -Math.PI / 2;
-  skirt.position.y = -15;
-  scene.add(skirt);
+  scene.add(createTileSides(terrain, S));
   const buildings: Buildings = createBuildings(data, terrain);
   if (buildings.mesh) scene.add(buildings.mesh);
   const toWorld = (col: number, row: number) => {
@@ -137,12 +133,13 @@ async function main() {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.55, 0.92);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.8, 0.5, 1.0);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
   const center = new THREE.Vector3(0, terrain.heightAt(0, 0), 0);
-  camera.position.set(-2600, center.y + 2300, 3400);
+  const home = new THREE.Vector3(-1900, center.y + 3600, 4300);
+  camera.position.copy(home);
   controls.target.copy(center);
   controls.update();
 
@@ -393,7 +390,7 @@ async function main() {
           if (on) app.plan.hardened.add(k); else app.plan.hardened.delete(k);
           savePlan(app.plan);
           send({ type: "hardened", index: k, on });
-          buildings.setStates(app.lastFrame?.structState ?? new Uint8Array(), app.plan.hardened, clock.elapsedTime);
+          buildings.setStates(app.lastFrame?.structState ?? new Uint8Array(), app.plan.hardened, clock.getElapsed());
           ui.hint(on ? "Hardened: ember-resistant vents, Class A roof, clean gutters" : "No longer hardened");
         }
         break;
@@ -428,7 +425,7 @@ async function main() {
     terrain.fireTex.needsUpdate = true;
     flames = m.flames;
     wind = m.wind;
-    buildings.setStates(m.structState.subarray(0, data.features.buildings.length), app.plan.hardened, clock.elapsedTime);
+    buildings.setStates(m.structState.subarray(0, data.features.buildings.length), app.plan.hardened, clock.getElapsed());
     m.hazardState.forEach((s, k) => {
       if (s === 2 && lastHazard[k] !== 2) {
         const h = scenario.hazards[k];
@@ -529,7 +526,7 @@ async function main() {
       app.plan.treat.fill(0);
       app.plan.hardened.clear();
       applyFuel();
-      buildings.setStates(app.lastFrame?.structState ?? new Uint8Array(), app.plan.hardened, clock.elapsedTime);
+      buildings.setStates(app.lastFrame?.structState ?? new Uint8Array(), app.plan.hardened, clock.getElapsed());
       ui.refresh();
     },
     defendAll() {
@@ -547,10 +544,10 @@ async function main() {
         }
       });
       savePlan(app.plan);
-      buildings.setStates(app.lastFrame?.structState ?? new Uint8Array(), app.plan.hardened, clock.elapsedTime);
+      buildings.setStates(app.lastFrame?.structState ?? new Uint8Array(), app.plan.hardened, clock.getElapsed());
     },
     flyHome() {
-      camera.position.set(-2600, center.y + 2300, 3400);
+      camera.position.copy(home);
       controls.target.copy(center);
     },
   });
@@ -580,7 +577,7 @@ async function main() {
   });
 
   // ---------------------------------------------------------------- loop
-  const clock = new THREE.Clock();
+  const clock = new THREE.Timer();
   addEventListener("resize", () => {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
@@ -588,8 +585,9 @@ async function main() {
     composer.setSize(innerWidth, innerHeight);
   });
   renderer.setAnimationLoop(() => {
+    clock.update();
     const dt = Math.min(0.05, clock.getDelta());
-    terrain.uniforms.uTime.value = clock.elapsedTime;
+    terrain.uniforms.uTime.value = clock.getElapsed();
     particles.update(dt, flames, wind, app.running);
     controls.update();
     // Keep the camera above ground.
@@ -599,6 +597,36 @@ async function main() {
     composer.render();
   });
   document.getElementById("loading")!.classList.add("done");
+}
+
+/** Walls down the four edges of the map so it reads as a solid block of ground. */
+function createTileSides(terrain: Terrain, S: number): THREE.Mesh {
+  const bottom = -140;
+  const steps = 256;
+  const pos: number[] = [];
+  const col: number[] = [];
+  const edges: [number, number, number, number][] = [
+    [-S / 2, -S / 2, S / 2, -S / 2],
+    [S / 2, -S / 2, S / 2, S / 2],
+    [S / 2, S / 2, -S / 2, S / 2],
+    [-S / 2, S / 2, -S / 2, -S / 2],
+  ];
+  for (const [x0, z0, x1, z1] of edges) {
+    for (let i = 0; i < steps; i++) {
+      const a = i / steps, b = (i + 1) / steps;
+      const xa = x0 + (x1 - x0) * a, za = z0 + (z1 - z0) * a;
+      const xb = x0 + (x1 - x0) * b, zb = z0 + (z1 - z0) * b;
+      const ya = terrain.heightAt(xa, za), yb = terrain.heightAt(xb, zb);
+      pos.push(xa, ya, za, xa, bottom, za, xb, yb, zb, xb, yb, zb, xa, bottom, za, xb, bottom, zb);
+      const top = [0.36, 0.3, 0.24], low = [0.1, 0.085, 0.07];
+      col.push(...top, ...low, ...top, ...top, ...low, ...low);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
 }
 
 main();

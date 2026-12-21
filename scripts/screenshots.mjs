@@ -36,7 +36,7 @@ try {
   await page.evaluate(() => document.querySelector("#speed").dispatchEvent(new Event("change")));
   await page.waitForTimeout(12_000);
   await shot(page, `${out}/fire.png`);
-  await page.evaluate(() => window.canyon.view(500, 1100, 2200, 900, 250, -600));
+  await page.evaluate(() => window.canyon.view(2300, 1000, 3800, 600, 100, 1500));
   await page.waitForTimeout(2500);
   await shot(page, `${out}/fire-close.png`);
 

@@ -373,7 +373,7 @@ export function buildUI(app: App, act: Actions): UI {
     // SVG rotates clockwise; map angles run counter-clockwise.
     needle.setAttribute("transform", `rotate(${((heading - wind.toward) * 180) / Math.PI})`);
     north.setAttribute("transform", `rotate(${((heading - Math.PI / 2) * 180) / Math.PI})`);
-    $("#windlbl").textContent = `${fmt(mph(app.weather.windSpeed))} mph from ${compassName(app.weather.windFromDeg)}`;
+    $("#windlbl").innerHTML = `Wind ${fmt(mph(app.weather.windSpeed))} mph<br>from ${compassName(app.weather.windFromDeg)}`;
   };
 
   refresh();

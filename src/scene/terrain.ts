@@ -144,6 +144,9 @@ float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a
       .replace(
         "#include <map_fragment>",
         `#include <map_fragment>
+// NAIP is a little flat; lift saturation and contrast a touch.
+float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+diffuseColor.rgb = clamp(mix(vec3(luma), diffuseColor.rgb, 1.25) * 1.05, 0.0, 1.0);
 vec3 wn = texture2D(nrmTex, vMapUv).xyz * 2.0 - 1.0;
 vec4 fire = texture2D(fireTex, vMapUv);
 // Snow settles on gentle slopes first.
