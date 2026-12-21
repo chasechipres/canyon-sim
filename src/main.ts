@@ -62,7 +62,9 @@ async function main() {
   const N = data.meta.grid.px;
   const S = data.meta.size_m;
   const cell = data.meta.grid.cell_m;
-  const mobile = Math.min(innerWidth, innerHeight) < 700 || /Mobi|Android/i.test(navigator.userAgent);
+  // ?quality=low draws a coarser mesh and smaller shadows (phones do this on their own).
+  const quality = new URLSearchParams(location.search).get("quality");
+  const mobile = quality === "low" || (quality !== "high" && (Math.min(innerWidth, innerHeight) < 700 || /Mobi|Android/i.test(navigator.userAgent)));
 
   // ---------------------------------------------------------------- renderer, camera, sky
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });

@@ -32,6 +32,7 @@ roadmap).
   simulation and stay in your browser only. They're never uploaded, never part of the site and never committed;
   **Export** and **Import** move them between browsers as a `.tags.json` file (git-ignored, and refused by the
   pre-commit hook).
+- **Quality:** phones get a lighter mesh and smaller shadows; add `?quality=high` or `?quality=low` to the address to choose.
 - **Inspect:** tap any spot to see its fuel, slope, tree cover, the wind at the flames and how fast and in
   which direction fire would run there right now.
 
@@ -105,5 +106,5 @@ this one is private, so publishing needs the repository made public (the data is
 - `npm install` turns on the git hooks in `.githooks/`: no Claude attribution in commit messages, no secrets or
   map tags committed, and README.md updated with every change to the app. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - The **CI** workflow runs the typecheck, tests and build; **screenshots** takes pictures of the app in a real
-  browser and commits them to `docs/screenshots/` on the branch; **data** rebuilds the map when the region or
+  browser (at the lighter quality setting, since GitHub's machines draw WebGL in software) and commits them to `docs/screenshots/` on the branch; **data** rebuilds the map when the region or
   prep script changes.

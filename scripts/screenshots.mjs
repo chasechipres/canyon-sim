@@ -5,16 +5,25 @@
 import { chromium } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 
-const url = process.env.SCREENSHOT_URL ?? "http://127.0.0.1:4173/";
+// Software WebGL is slow, so the pictures use the lighter quality setting phones get.
+const url = process.env.SCREENSHOT_URL ?? "http://127.0.0.1:4173/?quality=low";
 const out = "docs/screenshots";
 mkdirSync(out, { recursive: true });
 const log = [];
+const shot = async (page, path) => {
+  try {
+    await page.screenshot({ path, timeout: 180_000 });
+  } catch (e) {
+    log.push(`[screenshot] ${path}: ${e.message.split("\n")[0]}`);
+  }
+};
 
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   page.on("console", (m) => log.push(`[${m.type()}] ${m.text()}`));
   page.on("pageerror", (e) => log.push(`[pageerror] ${e.message}`));
+  page.setDefaultTimeout(180_000);
   await page.goto(url);
   await page.waitForSelector("#loading.done", { timeout: 180_000 });
   await page.waitForTimeout(4000);
@@ -37,6 +46,7 @@ try {
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   phone.on("pageerror", (e) => log.push(`[phone pageerror] ${e.message}`));
+  phone.setDefaultTimeout(180_000);
   await phone.goto(url);
   await phone.waitForSelector("#loading.done", { timeout: 180_000 });
   await phone.waitForTimeout(3000);
