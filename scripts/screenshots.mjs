@@ -46,7 +46,11 @@ try {
   await page.waitForTimeout(1500);
   await shot(page, `${out}/fuel.png`);
 
+  // Close the desktop page first: its render loop and fire sim keep the software renderer busy, and the phone
+  // page never finished loading alongside it.
+  await page.close();
   const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  phone.on("console", (m) => log.push(`[phone ${m.type()}] ${m.text()}`));
   phone.on("pageerror", (e) => log.push(`[phone pageerror] ${e.message}`));
   phone.setDefaultTimeout(180_000);
   await phone.goto(url);
