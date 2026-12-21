@@ -42,7 +42,14 @@ UA = "canyon-sim-data-prep/0.1 (open-source terrain and wildfire simulation)"
 
 DEM_SERVICE = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
 NAIP_SERVICE = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage"
-LANDFIRE = "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF250/{layer}/ImageServer/exportImage"
+# LANDFIRE moves its services between hosts and versions; try the newest first.
+LANDFIRE_SOURCES = [
+    ("LF 2024 (LF 2.5.0)", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF250/US_250{layer}/ImageServer/exportImage"),
+    ("LF 2024 (LF 2.5.0)", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF250/US_250{layer}/ImageServer/exportImage"),
+    ("LF 2023 (LF 2.4.0)", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF240/US_240{layer}/ImageServer/exportImage"),
+    ("LF 2023 (LF 2.4.0)", "https://edcintl.cr.usgs.gov/arcgis/rest/services/Landfire_LF240/US_240{layer}/ImageServer/exportImage"),
+    ("LF 2022 (LF 2.3.0)", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF230/US_230{layer}/ImageServer/exportImage"),
+]
 OVERPASS = "https://overpass-api.de/api/interpreter"
 
 DEM_STEP_M = 0.02  # 2 cm per unit in dem.png
@@ -71,6 +78,12 @@ def fetch(url: str, params: dict | None = None, data: bytes | None = None, tries
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_bytes(body)
             return body
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 403, 404):
+                raise RuntimeError(f"HTTP {e.code} for {url[:160]}") from e
+            last = e
+            log(f"  retry {i + 1}/{tries} after error: {e}")
+            time.sleep(3 * (i + 1))
         except (urllib.error.URLError, TimeoutError, RuntimeError, ConnectionError) as e:
             last = e
             log(f"  retry {i + 1}/{tries} after error: {e}")
@@ -149,14 +162,27 @@ def prep_photo(region, bbox, out: Path, meta: dict) -> None:
     meta["photo"] = {"file": "photo.jpg", "px": n}
 
 
+LANDFIRE_USED: dict[str, str] = {}
+
+
 def landfire(layer: str, region, bbox) -> np.ndarray:
     n = region["grid_px"]
-    body = export_image(
-        LANDFIRE.format(layer=layer), bbox, region["epsg"], (n, n),
-        format="tiff", pixelType="S16", noData="-9999", compression="None",
-        interpolation="RSP_NearestNeighbor",
-    )
-    a = read_tiff(body)
+    errors = []
+    for version, url in LANDFIRE_SOURCES:
+        try:
+            body = export_image(
+                url.format(layer=layer), bbox, region["epsg"], (n, n),
+                format="tiff", pixelType="S16", noData="-9999", compression="None",
+                interpolation="RSP_NearestNeighbor",
+            )
+            a = read_tiff(body)
+            LANDFIRE_USED[layer] = f"{version}: {url.split('/rest/services/')[1].split('/exportImage')[0].format(layer=layer)}"
+            break
+        except Exception as e:
+            errors.append(str(e))
+            log(f"  {layer}: {version} at {url.split('/')[2]} failed ({str(e)[:120]})")
+    else:
+        raise RuntimeError(f"LANDFIRE {layer} unavailable: {errors}")
     if a.ndim == 3:
         a = a[..., 0]
     return a.astype(np.int32)
@@ -165,7 +191,7 @@ def landfire(layer: str, region, bbox) -> np.ndarray:
 def prep_fuel(region, bbox, out: Path, meta: dict) -> None:
     n = region["grid_px"]
     log(f"fuel: LANDFIRE FBFM40 on a {n}x{n} grid ({region['size_m'] / n:.0f} m cells)")
-    fuel = landfire("US_250FBFM40", region, bbox)
+    fuel = landfire("FBFM40", region, bbox)
     fuel[(fuel < 91) | (fuel > 204)] = 99  # no data: treat as bare ground
     Image.fromarray(fuel.astype(np.uint8)).save(out / "fuel.png", optimize=True)
     codes, counts = np.unique(fuel, return_counts=True)
@@ -178,9 +204,9 @@ def prep_fuel(region, bbox, out: Path, meta: dict) -> None:
     canopy = np.zeros((n, n, 3), dtype=np.uint8)
     got = []
     for ch, layer, conv in (
-        (0, "US_250CC", lambda a: a),  # percent
-        (1, "US_250CH", lambda a: a / 10.0),  # LANDFIRE stores metres x 10
-        (2, "US_250CBH", lambda a: a),  # metres x 10, kept as decimetres
+        (0, "CC", lambda a: a),  # percent
+        (1, "CH", lambda a: a / 10.0),  # LANDFIRE stores metres x 10
+        (2, "CBH", lambda a: a),  # metres x 10, kept as decimetres
     ):
         try:
             a = landfire(layer, region, bbox).astype(np.float64)
@@ -191,6 +217,7 @@ def prep_fuel(region, bbox, out: Path, meta: dict) -> None:
             log(f"  {layer} unavailable ({e}); leaving it at 0")
     Image.fromarray(canopy).save(out / "canopy.png", optimize=True)
     meta["canopy"] = {"file": "canopy.png", "px": n, "channels": ["cover_pct", "height_m", "base_height_dm"], "layers": got}
+    meta["landfire"] = dict(LANDFIRE_USED)
 
 
 ROAD_WIDTH_M = {
@@ -280,7 +307,7 @@ def main() -> None:
     labels = {
         "dem": "USGS 3D Elevation Program (lidar)",
         "photo": "USDA NAIP aerial imagery via USGS The National Map",
-        "fuel": "LANDFIRE 2024 (LF 2.5.0): FBFM40, CC, CH, CBH",
+        "fuel": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy cover, height, base height",
         "features": "OpenStreetMap contributors (ODbL)",
     }
     for name in args.only.split(","):
