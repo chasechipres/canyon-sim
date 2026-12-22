@@ -1,42 +1,93 @@
 name: data
 
-# Runs scripts/prep_data.py to download and prepare the map, and puts it on a new release of this repository (see
-# scripts/map.mjs). Started by hand (Actions > data > Run workflow), so it only uses free minutes when the map really
-# needs rebuilding. The script also runs fine on a small machine: see the README.
-# To use the new map, commit the data/map.json this run leaves as an artifact.
+# Builds the map with scripts/prep_data.py and puts it on a new release of this repository (see scripts/map.mjs). Runs
+# when started by hand, or when a pull request gets the "map" label, so it only uses free minutes when the map really
+# needs rebuilding: about 150 of them for the whole map. To use the new map, commit the data/map.json it leaves.
+# The script also runs fine on a small machine, a few minutes a square: see the README.
 on:
   workflow_dispatch:
+  pull_request:
+    types: [labeled]
 
 permissions:
   contents: write # to make the release
 
 concurrency:
-  group: data-${{ github.ref }}
+  group: data-${{ github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: true
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  NAME: map-${{ github.run_id }}
+
 jobs:
-  prep:
-    runs-on: ubuntu-latest # needs about 10 GB of disk
-    timeout-minutes: 300
+  # What every square needs, fetched once: buildings, roads, water, satellite greenness.
+  start:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'map'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      groups: ${{ steps.list.outputs.groups }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+        with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
-      - run: python scripts/prep_data.py
-      - name: Put the map on a release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NAME: map-${{ github.run_id }}
-        run: |
-          node scripts/map.mjs --pack public/data "$NAME"
-          gh release create "$NAME" dist-map/*.tar --prerelease --target "$GITHUB_SHA" --title "Map data $NAME" --notes "Made by scripts/prep_data.py. Fetched by npm run map."
+      - run: python scripts/prep_data.py --start
+      - id: list
+        run: python scripts/prep_data.py --groups 9 >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        with: { name: map-start, path: .cache/work, include-hidden-files: true, retention-days: 1 }
+      - run: gh release create "$NAME" --draft --prerelease --target "${{ github.event.pull_request.head.sha || github.sha }}" --title "Map data $NAME" --notes "Made by scripts/prep_data.py. Fetched by npm run map."
+
+  squares:
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        group: ${{ fromJSON(needs.start.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with: { name: map-start, path: .cache/work }
+      - run: python scripts/prep_data.py --squares "${{ matrix.group }}"
+      - run: |
+          tar -cf "part-${{ strategy.job-index }}.tar" public/data .cache/work
+          gh release upload "$NAME" "part-${{ strategy.job-index }}.tar"
+
+  finish:
+    needs: squares
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install -r requirements.txt
+      - run: |
+          gh release download "$NAME" --pattern "part-*.tar"
+          for f in part-*.tar; do tar -xf "$f" && rm "$f"; done
+      - run: python scripts/prep_data.py # every square is there already: this joins them
+      - run: |
+          node scripts/map.mjs --pack public/data "$NAME"
+          gh release upload "$NAME" dist-map/*.tar
+          for f in $(gh release view "$NAME" --json assets --jq '.assets[].name | select(startswith("part-"))'); do gh release delete-asset "$NAME" "$f" --yes; done
+          gh release edit "$NAME" --draft=false
+      - uses: actions/upload-artifact@v4
+        with: { name: map-list, path: data/map.json, retention-days: 7 }
+      - uses: actions/upload-artifact@v4 # each square's record, to join some of the squares into a smaller map
         with:
-          name: map-list
-          path: data/map.json
+          name: map-squares
+          include-hidden-files: true
+          retention-days: 7
+          path: |
+            .cache/work/*/square-*.json
+            .cache/work/*/ground-*.npy
+            .cache/work/*/photo-*.png

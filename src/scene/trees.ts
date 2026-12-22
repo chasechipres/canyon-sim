@@ -3,7 +3,7 @@
 // real thing; past a few kilometres the photo itself is enough. They burn with the fire.
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
-import type { TileTrees } from "../map/tiles.ts";
+import { ASPEN, EVERGREEN, type TileTrees } from "../map/tiles.ts";
 import { FIRE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
 import { disposeOwn } from "./terrain.ts";
 import { FRAME, LEAF_PX, SHAPES, TILTS, leafTexture, photograph, treeShapes } from "./treeModels.ts";
@@ -197,9 +197,9 @@ normal = normalize((viewMatrix * vec4(vAcross * facing.x * vMirror + vUpward * f
           const y = t.ground[j] - this.meta.elev.min_m - 0.1;
           at.set([west + t.x[j], y, south - t.y[j], h], 4 * i);
           tint.set([t.rgb[j], t.rgb[t.count + j], t.rgb[2 * t.count + j], own], 4 * i);
-          // Gambel oak seldom tops 6 m here; taller broadleaves are mostly aspen and maple.
-          shape.set([t.radius[j] * (t.kind[j] ? 1.05 : h < 6.5 ? 1.35 : 1.15), // crowns that touch: the measured spacing is tip to tip
-            (t.kind[j] ? 0 : h < 6.5 ? 2 : 4) + (own & 1)], 2 * i);
+          const kind = t.kind[j];
+          shape.set([t.radius[j] * (kind === EVERGREEN ? 1.05 : kind === ASPEN ? 1.15 : h < 6.5 ? 1.35 : 1.2), // crowns that touch: the measured spacing is tip to tip
+            (kind === EVERGREEN ? 0 : kind === ASPEN ? 4 : 2) + (own & 1)], 2 * i);
           low = Math.min(low, y);
           high = Math.max(high, y + h);
         }

@@ -5,6 +5,8 @@ Everything comes from free public services, no keys:
   - Ground, trees, plant cover and roofs: Utah Geospatial Resource Center 2020 lidar, 0.5 m (surface.py, lidar.py,
     roofs.py).
   - Aerial photo: USDA NAIP, 0.6 m with near infrared (photo.py).
+  - Which trees are evergreens, aspen or maple: Sentinel-2 in late October (fall.py) and LANDFIRE's vegetation types.
+  - Lakes and ponds: USGS 3D Hydrography Program. What buildings are used for: USA Structures.
   - Fuel and canopy: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, canopy base height and bulk density.
   - Buildings, roads, streams: OpenStreetMap through the Overpass API, plus Overture Maps building footprints
     (which add Microsoft's and Google's) for homes OpenStreetMap doesn't have yet.
@@ -39,9 +41,10 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from pyproj import Transformer
 
+import fall
 import lidar
 import photo
 import tiles
@@ -49,7 +52,7 @@ from region import Region, Square
 from surface import MARGIN, PX, Surface
 
 ROOT = Path(__file__).resolve().parent.parent
-WORK = ROOT / ".cache" / "work"
+WORK = ROOT / ".cache" / "work"  # main() moves this to a folder of the region's own
 UA = "terrain-data-prep/0.2"
 
 DEM_SERVICE = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
@@ -65,6 +68,7 @@ OVERPASS = "https://overpass-api.de/api/interpreter"
 # OpenStreetMap hasn't mapped yet. Read straight from Overture's public bucket with DuckDB.
 OVERTURE_BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com"
 
+RIVER_FALL = 2.5  # water whose surface differs by more than this many metres inside one square is a river (estimate)
 BASE_M, ELEV_STEP_M = 1500, 0.05  # heights are kept as steps above a level under the lowest ground
 LIDAR_KEEP = 460  # lidar files kept on disk at once, about 8 MB each
 
@@ -154,15 +158,19 @@ def fuel_layers(region: Region) -> dict[str, np.ndarray]:
     """LANDFIRE over the whole map, a value per fire cell: fuel model, canopy base height (m x 10), bulk density (x 100)."""
     fuel = landfire("FBFM40", region)
     fuel[(fuel < 91) | (fuel > 204)] = 99  # no data: treat as bare ground
-    return {"fuel": fuel, "cbh": np.clip(landfire("CBH", region), 0, 255), "cbd": np.clip(landfire("CBD", region), 0, 255)}
+    grows = landfire("EVT", region)
+    ll = Transformer.from_crs(region.epsg, 4326, always_xy=True).transform_bounds(*region.utm)
+    keep = WORK / "fall.npy"
+    if not keep.exists():
+        log("late October greenness: Sentinel-2")
+        np.save(keep, fall.late_green(region.utm, ll, region.raw["fall_days"], "12TVL"))
+    return {"grows": grows, "fall": np.load(keep), "fuel": fuel, "cbh": np.clip(landfire("CBH", region), 0, 255), "cbd": np.clip(landfire("CBD", region), 0, 255)}
 
 
 def sharpen_fuel(lf: np.ndarray, veg: np.ndarray, roads: list[dict], q: Square, cell: float) -> np.ndarray:
     """LANDFIRE's fuel is one value per 30 m, and it calls whole house lots "urban, doesn't burn", oak and all. Use the
     lidar's 10 m plant cover to put back clearings, thickets and the brush around homes. Rules are this project's
     estimate; LANDFIRE's own value is kept beside it for comparison."""
-    from PIL import ImageDraw
-
     n = lf.shape[0]
     tall, height, brush = veg[..., 0].astype(int), veg[..., 1] / 10, veg[..., 2].astype(int)
     woody = tall + brush
@@ -219,7 +227,7 @@ ROAD_WIDTH_M = {
 
 def get_features(region: Region) -> dict:
     """Every building, road and stream on the map, before the lidar has moved or measured anything."""
-    keep = WORK / f"features-{'-'.join(str(int(v)) for v in region.utm)}.json"
+    keep = WORK / "features.json"
     if keep.exists():
         return json.loads(keep.read_text())
     log("buildings, roads, streams: OpenStreetMap")
@@ -263,9 +271,89 @@ out tags geom;"""
     osm_count = len(buildings)
     buildings += overture_buildings(region, buildings, to_utm, (s, w, n_, e))
     log(f"  {osm_count} buildings from OpenStreetMap, {len(buildings) - osm_count} more from Overture Maps, {len(roads)} roads, {len(streams)} streams")
-    found = {"buildings": buildings, "roads": roads, "streams": streams}
+    water = water_bodies(region)
+    log(f"  {len(water)} lakes and ponds from USGS, {note_uses(region, buildings, to_utm)} buildings that aren't homes by FEMA's count")
+    found = {"buildings": buildings, "roads": roads, "streams": streams, "water": water}
     keep.write_text(json.dumps(found, separators=(",", ":")))
     return found
+
+
+def arcgis(url: str, region: Region, fields: str, geometry: bool) -> list[dict]:
+    """Every feature of a public ArcGIS layer on the map, in the map's UTM metres."""
+    out: list[dict] = []
+    while True:
+        q = {
+            "geometry": ",".join(str(v) for v in region.utm), "geometryType": "esriGeometryEnvelope", "inSR": region.epsg, "outSR": region.epsg, "where": "1=1",
+            "outFields": fields, "returnGeometry": str(geometry).lower(), "resultOffset": len(out), "resultRecordCount": 1000, "orderByFields": "OBJECTID", "f": "json",
+        }
+        got = json.loads(fetch(url + "/query", q))
+        if "features" not in got:
+            raise RuntimeError(f"{url}: {str(got)[:200]}")
+        out += got["features"]
+        if len(got["features"]) < 1000 and not got.get("exceededTransferLimit"):
+            return out
+
+
+WATER = "https://hydro.nationalmap.gov/arcgis/rest/services/3DHP_all/MapServer/60"
+USES = "https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0"
+
+
+def water_bodies(region: Region) -> list[dict]:
+    """Lakes, reservoirs and ponds from the USGS 3D Hydrography Program (public domain)."""
+    x0, y0 = region.corner
+    out = []
+    for f in arcgis(WATER, region, "id3dhp,gnisidlabel", True):
+        for ring in f.get("geometry", {}).get("rings", []):
+            turn = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:]))
+            if turn < 0:  # clockwise rings are shores; the others are islands
+                out.append({"id": f["attributes"]["id3dhp"], "name": f["attributes"]["gnisidlabel"] or "", "ring": [[round(x - x0, 1), round(y - y0, 1)] for x, y in ring[:-1]]})
+    return out
+
+
+def note_uses(region: Region, buildings: list[dict], to_utm) -> int:
+    """Tell shops, schools and barns from homes, from FEMA's and Oak Ridge's USA Structures (CC BY 4.0). It only says what
+    a building is for; outlines stay as they are. Returns how many it changed."""
+    from scipy.spatial import cKDTree
+
+    known = [f["attributes"] for f in arcgis(USES, region, "OCC_CLS,LONGITUDE,LATITUDE", False)]
+    known = [a for a in known if a["LONGITUDE"] and a["OCC_CLS"]]
+    if not known:
+        return 0
+    x, y = to_utm.transform([a["LONGITUDE"] for a in known], [a["LATITUDE"] for a in known])
+    tree = cKDTree(np.column_stack([np.array(x) - region.corner[0], np.array(y) - region.corner[1]]))
+    changed = 0
+    for b in buildings:
+        d, i = tree.query(np.mean(b["ring"], 0))
+        use = known[i]["OCC_CLS"].lower() if d < 6 + 0.25 * math.sqrt(b["area"]) else ""
+        if b["kind"] == "yes" and use in ("agriculture", "commercial", "education", "government", "industrial", "utility and misc"):
+            b["kind"] = use
+            changed += 1
+    return changed
+
+
+def cut_ring(ring: list, q: Square) -> list[list]:
+    """The parts of an outline inside a square."""
+    from shapely import box, get_parts
+    from shapely.geometry import Polygon
+
+    inside = Polygon(ring).buffer(0).intersection(box(q.west, q.south, q.east, q.north))
+    return [[[round(x, 1), round(y, 1)] for x, y in p.exterior.coords[:-1]] for p in get_parts(inside) if p.geom_type == "Polygon" and p.area > 20]
+
+
+def river_banks(S: Surface, ring: list) -> dict:
+    """A river falls along its way, so it gets a height at every point of its banks: the lowest ground within 5 m."""
+    from scipy.ndimage import median_filter
+    from shapely import segmentize
+    from shapely.geometry import Polygon
+
+    points = [[round(x, 1), round(y, 1)] for x, y in segmentize(Polygon(ring), 15).exterior.coords[:-1]]
+    heights = []
+    for x, y in points:
+        r, c = S.row(y), S.col(x)
+        heights.append(float(np.nanmin(S.ground(r - 10, r + 11, c - 10, c + 11))))
+    # Bridges, steep banks and boulders leave bumps; water has none.
+    heights = median_filter(heights, 9, mode="wrap")
+    return {"ring": points, "heights": np.round(heights, 1).tolist()}
 
 
 def cut_line(line: list, q: Square) -> list[list]:
@@ -338,7 +426,7 @@ def overture_buildings(region: Region, existing, to_utm, ll_box) -> list:
 def lidar_file(url: str) -> bytes:
     """A lidar file, dropping the ones used longest ago so they don't fill the disk."""
     body = fetch(url)
-    seen = WORK / "lidar-files.json"
+    seen = ROOT / ".cache" / "lidar-files.json"
     order = json.loads(seen.read_text()) if seen.exists() else []
     name = hashlib.sha256(url.encode()).hexdigest()[:24]
     order = [x for x in order if x != name] + [name]
@@ -360,17 +448,33 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
     close = [dict(b) for b in features["buildings"] if q.west - reach < mid(b)[0] < q.east + reach and q.south - reach < mid(b)[1] < q.north + reach]
     mine = [q.holds(*mid(b)) for b in close]
     found = lidar.measure_roofs(S, P, close)
-    trees, gone = lidar.find_trees(S, P, close, q)
+    # The fire's grid, looked up at any place. Trees just past the map's edge take the nearest cell.
+    pick = lambda layer: lambda x, y: layer[np.clip(((region.north - y) / region.cell).astype(int), 0, layer.shape[0] - 1), np.clip(((x - region.west) / region.cell).astype(int), 0, layer.shape[1] - 1)]
+    trees, gone = lidar.find_trees(S, P, close, q, pick(lf["fall"]), pick(lf["grows"]))
     lidar.write_trees(trees, BASE_M, q, out / "trees")
     veg = lidar.cover(S, close, region.cell)
     n = int(region.side / region.cell)
     part = {k: v[q.y * n : (q.y + 1) * n, q.x * n : (q.x + 1) * n] for k, v in lf.items()}
     fuel = sharpen_fuel(part["fuel"], veg, features["roads"], q, region.cell)
+    ponds = []
+    for w in features["water"]:
+        for ring in cut_ring(w["ring"], q):
+            wet = Image.new("L", (n, n), 0)
+            ImageDraw.Draw(wet).polygon([((x - q.west) / region.cell - 0.5, (q.north - y) / region.cell - 0.5) for x, y in ring], fill=1)
+            fuel[np.asarray(wet, bool)] = 98
+            wet = Image.new("L", (S.n // 4, S.n // 4), 0)
+            ImageDraw.Draw(wet).polygon([((x - q.west) / (4 * PX), (q.north - y) / (4 * PX)) for x, y in ring], fill=1)
+            seen = S.ground(0, S.n, 0, S.n)[2::4, 2::4][np.asarray(wet, bool)]
+            if len(seen):
+                pond = {"id": w["id"], "name": w["name"], "ring": ring, "level": round(float(np.percentile(seen, 30)), 1)}
+                if np.subtract(*np.percentile(seen, (95, 5))) > RIVER_FALL:
+                    pond.update(river_banks(S, ring))
+                ponds.append(pond)
     body, low, high = tiles.fire_square(S, region.cell, BASE_M, ELEV_STEP_M, [fuel, veg[..., 0], veg[..., 1], part["cbh"], part["cbd"], part["fuel"]])
     (out / "fire" / f"{q.name}.bin").write_bytes(body)
     place = {k: i for i, k in enumerate(k for k in range(len(close)) if mine[k])}
     cut = lambda kind: [{**r, "line": line} for r in features[kind] for line in cut_line(r["line"], q)]
-    own = {"buildings": [close[k] for k in place], "roads": cut("roads"), "streams": cut("streams")}
+    own = {"buildings": [close[k] for k in place], "roads": cut("roads"), "streams": cut("streams"), "water": ponds}
     shapes = [{"b": place[k], **r} for k, r in found.items() if k in place]
     moved = [r.pop("moved") for r in shapes]
     (out / "roofs" / f"{q.name}.json").write_text(json.dumps(shapes, separators=(",", ":")))
@@ -379,9 +483,9 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
     tiles.photo_tiles(P, q, out / "photo", WORK)
     codes, counts = np.unique(fuel, return_counts=True)
     return {
-        "low": low, "high": high, "buildings": len(place), "roads": len(own["roads"]), "streams": len(own["streams"]), "empty": S.empty, "photo_gaps": P.gaps,
+        "low": low, "high": high, "buildings": len(place), "ponds": len(ponds), "roads": len(own["roads"]), "streams": len(own["streams"]), "empty": S.empty, "photo_gaps": P.gaps,
         "off": [r["off"] for r in shapes], "moved": moved, "faces": sum(len(r["faces"]) for r in shapes),
-        "trees": len(trees), "gone": gone, "conifers": int(trees[:, 5].sum()), "fine": fine, "days": P.days,
+        "trees": len(trees), "gone": gone, "kinds": np.bincount(trees[:, 5].astype(int), minlength=4).tolist(), "fine": fine, "days": P.days,
         "fuel": {int(c): int(k) for c, k in zip(codes, counts)}, "changed": int((fuel != part["fuel"]).sum()),
     }
 
@@ -391,20 +495,31 @@ def main() -> None:
     ap.add_argument("--region", default=str(ROOT / "data" / "region.json"))
     ap.add_argument("--out", default=str(ROOT / "public" / "data"))
     ap.add_argument("--squares", help="only these, such as 0-0,3-1, and leave meta.json alone")
+    ap.add_argument("--start", action="store_true", help="only fetch what all squares share")
+    ap.add_argument("--groups", type=int, help="print the squares in this many even groups, for .github/workflows/data.yml")
     ap.add_argument("--again", action="store_true", help="make squares even if they're done")
     args = ap.parse_args()
 
+    global WORK
     region, out = Region(Path(args.region)), Path(args.out)
+    WORK = WORK / "_".join(str(int(v)) for v in (region.west, region.south, region.east, region.north))
+    if args.groups:
+        names = [q.name for q in region.squares()]
+        print("groups=" + json.dumps([",".join(names[i :: args.groups]) for i in range(args.groups)]))
+        return
     for d in ("squares", "roofs", "fire", "trees", "ground", "photo"):
         (out / d).mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
     log(f"{region.name}: {region.cols} x {region.rows} squares of {region.side / 1000:g} km")
     features = get_features(region)
     lf = fuel_layers(region)
+    if args.start:
+        return
     want = args.squares.split(",") if args.squares else None
+    order = sorted(region.squares(), key=lambda q: want.index(q.name) if want and q.name in want else 0)
     done = {}
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    for q in region.squares():
+    for q in order:
         if want and q.name not in want:
             continue
         mark = WORK / f"square-{q.name}.json"
@@ -437,6 +552,8 @@ def main() -> None:
     lidar_name = "Utah Geospatial Resource Center: 2020 Northern and Central Utah lidar, 0.5 m"
     names = {
         "features": "OpenStreetMap contributors and Overture Maps (ODbL)", "lidar": lidar_name, "photo": f"USDA NAIP aerial photo, {taken}, 0.6 m",
+        "water": "USGS 3D Hydrography Program", "uses": "FEMA and Oak Ridge National Laboratory: USA Structures (CC BY 4.0)",
+        "kinds": "LANDFIRE existing vegetation, and modified Copernicus Sentinel-2 data " + ", ".join(region.raw["fall_days"]),
         "fuel": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy base height and bulk density; sharpened with lidar",
         "around": "USGS 3D Elevation Program and USDA NAIP",
     }
@@ -445,9 +562,9 @@ def main() -> None:
         "whole": [region.west, region.south, region.east, region.north], "square_m": region.side,
         "center": region.raw["center"], "focus": region.raw["focus_m"], "grid": {"px": int(region.fire / region.cell), "cell_m": region.cell},
         "elev": {"base_m": BASE_M, "step_m": ELEV_STEP_M, "min_m": round(min(d["low"] for d in every), 2), "max_m": round(max(d["high"] for d in every), 2)},
-        "features": {"buildings": add("buildings"), "roads": add("roads"), "streams": add("streams")},
+        "features": {"buildings": add("buildings"), "roads": add("roads"), "streams": add("streams"), "water": add("ponds")},
         "roofs": {"measured": len(off), "of": add("buildings"), "faces": add("faces"), "height_off_m": spread(off, 3), "outline_moved_m": spread(moved, 2)},
-        "trees": {"count": add("trees"), "file_m": region.side / lidar.TREE_FILES, "parts": lidar.PARTS, "gone": add("gone"), "conifer_share": round(add("conifers") / add("trees"), 3)},
+        "trees": {"count": add("trees"), "file_m": region.side / lidar.TREE_FILES, "parts": lidar.PARTS, "gone": add("gone"), "kinds": dict(zip(("oak", "evergreen", "aspen", "maple"), np.sum([d["kinds"] for d in every], 0).tolist()))},
         "ground": {"levels": tiles.LEVELS, "root_m": tiles.ROOT_M, "corners": tiles.GROUND, "fine_tiles": add("fine"), "empty_cells": add("empty")},
         "photo": {"px": tiles.PHOTO, "taken": taken, "days": days, "gaps": add("photo_gaps")},
         "landfire": dict(LANDFIRE_USED),
