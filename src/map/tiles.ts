@@ -56,9 +56,31 @@ export function decodeTrees(b: Uint8Array, base: number): TileTrees {
   const u16 = (skip: number, f: number, add = 0) => Float32Array.from(new Uint16Array(a.buffer, a.byteOffset + 64 + skip * n, n), (v) => v * f + add);
   const u8 = (skip: number, f: number) => Float32Array.from(a.subarray(64 + skip * n, 64 + (skip + 1) * n), (v) => v * f);
   return {
-    count: n, parts, x: u16(0, 0.025), y: u16(2, 0.025), ground: u16(4, 0.02, base), height: u8(6, 0.15), radius: u8(7, 0.05),
+    count: n, parts, x: u16(0, 0.025), y: u16(2, 0.025), ground: u16(4, 0.025, base), height: u8(6, 0.15), radius: u8(7, 0.05),
     kind: a.slice(64 + 8 * n, 64 + 9 * n), rgb: a.slice(64 + 9 * n, 64 + 12 * n),
   };
+}
+
+/** One square of what the fire runs on, row 0 in the north. */
+export interface FireSquare {
+  elev: Float32Array;
+  fuel: Uint8Array;
+  tallCover: Uint8Array;
+  tallHeight: Float32Array;
+  canopyBase: Float32Array;
+  canopyDensity: Float32Array;
+}
+
+export function decodeFire(b: Uint8Array, base: number, step: number): FireSquare {
+  const N = b.byteLength / 8, n = Math.sqrt(N);
+  if (n % 1) throw new Error("a fire square is cut short");
+  const elev = new Float32Array(N), layer = (k: number) => b.subarray(k * N, (k + 1) * N), real = (k: number, f: number) => Float32Array.from(layer(k), (v) => v * f);
+  for (let i = 0, v = 0; i < N; i++) {
+    const z = b[i] | (b[N + i] << 8), e = z & 1 ? -((z + 1) >> 1) : z >> 1;
+    v = i % n ? v + e : e;
+    elev[i] = base + v * step;
+  }
+  return { elev, fuel: layer(2).slice(), tallCover: layer(3).slice(), tallHeight: real(4, 0.1), canopyBase: real(5, 0.1), canopyDensity: real(6, 0.01) };
 }
 
 /** Undo gzip, in the browser, a worker or node. */

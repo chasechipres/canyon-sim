@@ -19,6 +19,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run map # the map data, from this repository's releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: npm run typecheck
       - run: npm test
       - run: npm run testfires -- --seconds 40

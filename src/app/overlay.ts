@@ -1,6 +1,5 @@
 // The coloured layers laid on the ground: your plan, the fuel map, and marks on homes.
-import { decodeGrids } from "../map/decode.ts";
-import { dataUrl } from "../map/load.ts";
+import { loadGrids } from "../map/load.ts";
 import { fuelModel } from "../sim/fuelModels.ts";
 import type { Box } from "../sim/messages.ts";
 import { LAND_COLORS, type App } from "./state.ts";
@@ -19,22 +18,27 @@ export function fuelName(code: number): string {
   return `${FUEL_GROUPS.find((g) => code >= g.from && code <= g.to)?.name ?? "Mixed fuel"} (${m.name})`;
 }
 
-let fuel: Uint8Array | null = null, asking: Promise<void> | null = null;
-/** The fuel map is only fetched if someone wants to see it. */
-export function needFuel(app: App): Promise<void> {
-  return (asking ??= Promise.all(["fuel.png", "veg.png", "canopy.png"].map(async (f) => new Uint8Array(await (await fetch(dataUrl(f))).arrayBuffer())))
-    .then(([f, v, c]) => {
-      fuel = decodeGrids(f, v, c).fuel;
-      drawGround(app);
-    })
-    .catch(() => {
-      asking = null;
-      app.notice("The fuel map didn't load");
-    }));
+let fuel: Uint8Array | null = null, fuelOf: object | null = null;
+/** The fuel map is only fetched if someone wants to see it, and again when the fire window moves. */
+export async function needFuel(app: App): Promise<void> {
+  const { meta, window } = app.first;
+  if (fuelOf === window) return;
+  fuelOf = window;
+  fuel = null;
+  try {
+    const got = (await loadGrids(meta, window)).grids.fuel;
+    if (fuelOf !== window) return;
+    fuel = got;
+    drawGround(app);
+  } catch {
+    if (fuelOf === window) fuelOf = null;
+    app.notice("The fuel map didn't load");
+  }
 }
 
 /** Redraw the ground layers: all of them, or just the cells in a box. */
 export function drawGround(app: App, box?: Box) {
+  if (app.fuelShown) void needFuel(app);
   const tex = app.view.terrain.overlay, out = tex.image.data as Uint8Array, { land } = app.plan, { roads, info: { n } } = app.land;
   const { c, r, w, h } = box ?? { c: 0, r: 0, w: n, h: n };
   for (let q = 0; q < w * h; q++) {

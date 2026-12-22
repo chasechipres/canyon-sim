@@ -87,7 +87,7 @@ export class Brush {
         .replace("#include <common>", `#include <common>\nattribute vec3 aTint;\nuniform vec3 uEye;\nuniform float uReach;\nvarying vec3 vTint;\nvarying vec4 vFire;\nvarying vec2 vPic;${FIRE_GLSL}${SEASON_GLSL}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
 vec3 foot = instanceMatrix[3].xyz;
-vFire = fireCell(ivec2((foot.xz / uSize + 0.5) * uCells));
+vFire = fireCell(ivec2(floor(fireUv(foot.xz) * uCells)));
 transformed *= (1.0 - smoothstep(uReach * 0.65, uReach * 0.95, distance(foot.xz, uEye.xz))) * (1.0 - 0.75 * vFire.z);
 vTint = season(pow(aTint, vec3(2.2)));
 vPic = uv;`);
@@ -123,13 +123,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.026, 0.023), vFire.z * 0.9
     if (!this.stale && Math.hypot(p.x - this.last.x, p.z - this.last.z) < this.reach * 0.12) return;
     this.stale = false;
     this.last.copy(p);
-    const near = p.y - this.terrain.heightAt(p.x, p.z) < this.reach, half = this.terrain.size / 2 - 2, m = new THREE.Matrix4();
+    const near = p.y - this.terrain.heightAt(p.x, p.z) < this.reach, m = new THREE.Matrix4();
     this.kinds.forEach(({ mesh, tint }, k) => {
       const step = k ? 1.25 : 1.6, R = this.reach, most = mesh.instanceMatrix.count, rgb = [0, 0, 0], soft = [0, 0, 0];
       let n = 0;
       if (near) for (let j = Math.ceil((p.z - R) / step); j * step < p.z + R && n < most; j++) for (let i = Math.ceil((p.x - R) / step); i * step < p.x + R && n < most; i++) {
         const x = (i + 0.9 * (dice(i, j, 10 + k) - 0.5)) * step, z = (j + 0.9 * (dice(i, j, 20 + k) - 0.5)) * step;
-        if (Math.hypot(x - p.x, z - p.z) > R || Math.abs(x) > half || Math.abs(z) > half) continue;
+        if (Math.hypot(x - p.x, z - p.z) > R || !this.terrain.covers(x, z, 2)) continue;
         if (!this.terrain.photoAt(x, z, rgb, soft)) continue;
         const own = dice(i, j, 30 + k), light = rgb[0] + rgb[1] + rgb[2], around = soft[0] + soft[1] + soft[2], green = rgb[1] - rgb[2] - 0.08 * light;
         if (rgb[0] - rgb[2] < 14 && rgb[1] - rgb[2] < 14 && light > 210 || light > 560) continue; // road, roof, gravel or rock

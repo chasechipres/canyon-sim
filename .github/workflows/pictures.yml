@@ -25,6 +25,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - run: npm run build
       - name: Take the pictures
         run: |

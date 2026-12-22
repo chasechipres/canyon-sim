@@ -1,5 +1,6 @@
 // What the page and the simulation worker say to each other.
 import type { Plan, Tag } from "../map/scenario.ts";
+import type { Window } from "../map/window.ts";
 import type { Hour } from "../weather/feeds.ts";
 import type { PlanResult } from "./compare.ts";
 import type { Fire, FireEvent, Stats } from "./fire.ts";
@@ -68,7 +69,8 @@ export type FromSim =
   | { type: "inspect"; ask: number; spot: Inspection }
   | { type: "progress"; done: number; of: number; results: PlanResult[] };
 export type ToSim =
-  | { type: "load"; dir: string }
+  /** Fetch the map for a fire window. Asked again when the window moves. */
+  | { type: "load"; dir: string; window: Window }
   | { type: "run"; run: number; spec: RunSpec }
   | { type: "until"; t: number }
   | { type: "inspect"; ask: number; col: number; row: number }

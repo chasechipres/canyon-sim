@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
-from surface import PX
+from surface import MARGIN, PX
 
 CELL = 0.4  # cells of the turned grid, m
 TALL = 1.9  # lower than this isn't a roof
@@ -308,15 +308,15 @@ def polygons(label: np.ndarray, planes: list) -> dict | None:
     return {"corners": v, "faces": polys, "outer": outer, "label": label}
 
 
-def measure(S, b: dict, size_m: float) -> dict | None:
-    """The roof of one building in local metres, or None. Heights are metres above sea level."""
+def measure(S, b: dict) -> dict | None:
+    """The roof of one building in the map's metres, or None. Heights are metres above sea level."""
     ring = np.array(b["ring"], float)
     pad = 8.0
     x0, y0 = np.floor(ring.min(0) - pad)
     x1, y1 = np.ceil(ring.max(0) + pad)
-    r0, r1, c0, c1 = int((size_m - y1) / PX), int((size_m - y0) / PX), int(x0 / PX), int(x1 / PX)
-    lim = S.n + 100
-    if r0 < -100 or c0 < -100 or r1 > lim or c1 > lim or (x1 - x0) > 250 or (y1 - y0) > 250:
+    r0, r1, c0, c1 = S.row(y1), S.row(y0), S.col(x0), S.col(x1)
+    lim = S.n + MARGIN
+    if r0 < -MARGIN or c0 < -MARGIN or r1 > lim or c1 > lim or (x1 - x0) > 250 or (y1 - y0) > 250:
         return None
     up, ground = S.above(r0, r1, c0, c1), S.ground(r0, r1, c0, c1)
     top = up + ground

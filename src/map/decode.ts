@@ -1,28 +1,33 @@
 // Turns the prepared files in public/data (see scripts/prep_data.py) into plain arrays. No browser needed, so the
-// tests and the test-fire bot read the real map the same way the app does.
+// tests and the test-fire bot read the real map the same way the app does. tiles.ts unpacks the ones that aren't pictures.
 import { decode } from "fast-png";
 
 export interface Meta {
   region: string;
+  /** Side of the window a fire runs in, m. */
   size_m: number;
-  extent_utm: [number, number, number, number];
-  /** Where weather is asked for, and where the view starts. */
+  /** The whole map's west, south, east and north edge, in metres from the region's corner. */
+  whole: [number, number, number, number];
+  /** Side of the squares it's made of. */
+  square_m: number;
+  /** Middle of the window the app opens with, and where the view starts. */
   center: { lat: number; lon: number };
   focus: [number, number];
   grid: { px: number; cell_m: number };
-  elev: { base_m: number; step_m: number; min_m: number; max_m: number; tree_base_m: number };
-  ground: { levels: number; corners: number };
-  photo: { levels: number; px: number; taken: string };
-  trees: { count: number; files: number; parts: number };
+  elev: { base_m: number; step_m: number; min_m: number; max_m: number };
+  features: { buildings: number };
+  ground: { levels: number; root_m: number; corners: number };
+  photo: { px: number; taken: string };
+  trees: { count: number; file_m: number; parts: number };
   roofs: { measured: number; of: number };
-  around: { size_m: number; px: number; base_m: number; step_m: number };
+  around: { size_m: number; center: [number, number]; px: number; base_m: number; step_m: number };
   sources: Record<string, { name: string; fetched: string }>;
 }
 
 export interface Building {
   id: number;
   kind: string;
-  /** Footprint in local metres: x east, y north, from the south-west corner. */
+  /** Footprint in metres: x east, y north. From the region's corner in the files, from the fire window's in Features. */
   ring: [number, number][];
   area: number;
   height: number;
@@ -35,10 +40,10 @@ export interface Building {
   rgb: number[];
 }
 
-/** A roof the lidar measured: corners in cm from the map's south-west corner, and faces with heights in cm above the
+/** A roof the lidar measured: corners in cm from the region's corner, and faces with heights in cm above the
  * building's floor. */
 export interface Roof {
-  /** Place in features.buildings. */
+  /** Place in its square's list of buildings. */
   b: number;
   xy: number[];
   faces: { c: number[]; h: number[]; rgb: number[] }[];
@@ -77,22 +82,4 @@ export function decodeElevation(png: Uint8Array, base: number, step: number): Fl
   const out = new Float32Array(img.width * img.height);
   for (let i = 0; i < out.length; i++) out[i] = base + img.data[i * img.channels] * step;
   return out;
-}
-
-export function decodeGrids(fuelPng: Uint8Array, vegPng: Uint8Array, canopyPng: Uint8Array): Grids {
-  const f = decode(fuelPng), v = decode(vegPng), c = decode(canopyPng);
-  const N = f.width * f.height;
-  if (v.width * v.height !== N || c.width * c.height !== N) throw new Error("map layers have different sizes");
-  const g: Grids = {
-    fuel: new Uint8Array(N), tallCover: new Uint8Array(N), tallHeight: new Float32Array(N),
-    canopyBase: new Float32Array(N), canopyDensity: new Float32Array(N),
-  };
-  for (let i = 0; i < N; i++) {
-    g.fuel[i] = f.data[i * f.channels];
-    g.tallCover[i] = v.data[i * v.channels];
-    g.tallHeight[i] = v.data[i * v.channels + 1] / 10;
-    g.canopyBase[i] = c.data[i * c.channels] / 10;
-    g.canopyDensity[i] = c.data[i * c.channels + 1] / 100;
-  }
-  return g;
 }
