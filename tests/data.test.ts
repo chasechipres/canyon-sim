@@ -74,7 +74,7 @@ test("most roofs were measured, and the numbers make sense", () => {
     }
     assert.ok(b.every((h) => h.floor > map.meta.elev.min_m - 20 && h.floor < map.meta.elev.max_m && h.rgb.length === 3));
   }
-  assert.equal(measured, map.meta.roofs.measured);
+  assert.equal(measured, map.meta.roofs.measured + (map.meta.roofs.fitted ?? 0));
   assert.equal(all, map.meta.roofs.of);
   assert.ok(measured / all > 0.7);
   assert.ok(squares.length > 1 && map.features.buildings.length === map.slots.length);

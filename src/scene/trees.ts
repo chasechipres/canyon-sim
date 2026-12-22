@@ -111,9 +111,9 @@ export class Forest {
     this.north = meta.size_m / 2 - meta.whole[3];
     this.side = meta.trees.file_m;
     this.far = this.uniforms.uFar.value = light ? 2600 : 5200;
-    this.nearest = light ? 70 : 150;
+    this.nearest = light ? 85 : 150;
     for (let y = 0; y * this.side < meta.whole[3] - meta.whole[1]; y++) for (let x = 0; x * this.side < meta.whole[2] - meta.whole[0]; x++) this.squares.push({ x, y, state: "new", retry: 0, stands: [] });
-    const leaf = leafTexture(), shapes = treeShapes(!light), pics = photograph(renderer, light ? treeShapes(true) : shapes, leaf, light ? 128 : 256);
+    const leaf = leafTexture(), shapes = treeShapes(!light), pics = photograph(renderer, light ? treeShapes(true) : shapes, leaf, light ? 192 : 256);
 
     // Up close.
     const nearMat = this.dress(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), "tree near", (s) => {
@@ -157,7 +157,7 @@ export class Forest {
         .replace("#include <begin_vertex>", `#include <begin_vertex>\n${COLOUR}\n${CARD(false)}\nvAcross = across;\nvUpward = upward;\nvToEye = toEye;\nvMirror = mirror;`);
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>\nuniform sampler2D uTone, uFacing;\nvarying vec3 vAcross, vUpward, vToEye;\nvarying float vMirror;${FRAGMENT}`)
-        .replace("#include <map_fragment>", `${ALPHA("uTone", `vec2(${SHAPES.length}.0, ${TILTS.length}.0) * ${light ? 128 : 256}.0`)}\nvec2 tone = pic.rg / pic.a; // the background is black: take it back out\n${SHADE}`)
+        .replace("#include <map_fragment>", `${ALPHA("uTone", `vec2(${SHAPES.length}.0, ${TILTS.length}.0) * ${light ? 192 : 256}.0`)}\nvec2 tone = pic.rg / pic.a; // the background is black: take it back out\n${SHADE}`)
         .replace("#include <normal_fragment_maps>", `
 vec4 turned = texture2D(uFacing, vPic);
 vec3 facing = turned.xyz / max(turned.a, 0.01) * 2.0 - 1.0;
