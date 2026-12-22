@@ -58,7 +58,10 @@ at a house, but that says little about a phone. `/models.html` shows frames a se
 
 ## Before using them everywhere
 
+These were built on the 12 km map (pull request 13). The trees were also tried on the bigger map (pull request 20) and
+work there unchanged. The houses need a small change first, because buildings load a square at a time there.
+
 1. Measure on a phone, then set how many near trees it can take.
-2. Give Gambel oak and brush the same treatment: oak is over half the trees on the map.
+2. Give Gambel oak and brush the same treatment: with maple, which borrows its shape, it's most of the trees on the map.
 3. Move the swaps in `src/models/` into `trees.ts` and `buildings.ts` in place of today's shapes.
 4. From far away the new trees are a little flatter than today's: give their flat pictures more light and shade.
