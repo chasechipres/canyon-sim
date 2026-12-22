@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { seasonalMoisture } from "../src/sim/moisture.ts";
 import { TerrainWind, towardAngle, windAtFlames } from "../src/sim/wind.ts";
 import { parseHours, weatherAt } from "../src/weather/feeds.ts";
 import { readMap } from "../src/map/readFiles.ts";
@@ -77,7 +78,15 @@ test("hourly weather is read, blended and turned into live fuel moisture", () =>
   }, 40.8);
   assert.equal(h.length, N);
   assert.equal(h[5].w.windGust, 3, "gusts are never below the mean wind");
-  assert.ok(h[N - 1].w.liveHerb > 200, `mild June grass is green, got ${h[N - 1].w.liveHerb}`);
+  assert.ok(h[N - 1].w.liveHerb > 90 && h[N - 1].w.liveWoody > 130, `mild June plants are green, got ${h[N - 1].w.liveHerb}`);
   const w = weatherAt(h, new Date(h[0].time.getTime() + 1800e3));
   assert.ok(Math.min(w.windFromDeg, 360 - w.windFromDeg) < 1e-6, "350 to 10 passes through north");
+});
+
+test("oak is in leaf in August and dry by October, whatever the weather", () => {
+  const at = (day: string) => seasonalMoisture(new Date(day + "T12:00Z"));
+  assert.ok(at("2026-05-20").woody > 150 && at("2026-08-15").woody > 80 && at("2026-08-15").woody < 100);
+  assert.ok(at("2026-10-15").woody < at("2026-08-15").woody && at("2026-08-15").herb < 40);
+  const step = Math.abs(at("2026-07-31").woody - at("2026-08-01").woody);
+  assert.ok(step < 3, "no jump between months");
 });

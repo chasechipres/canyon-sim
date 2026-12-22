@@ -102,7 +102,11 @@ All in `src/sim/`, plain TypeScript with no browser needed.
   joined the way FARSITE does (Finney 1998). A stand can torch tree by tree or run through the crowns.
 - **Dead fuel moisture** (`moisture.ts`): moves toward what the air allows with 1, 10 and 100 hour lags. Slopes facing
   the sun dry faster, shade keeps fuel damp, rain soaks it.
-- **Live fuel moisture:** the Growing Season Index over the last 21 days, as the 2016 fire danger system does.
+- **Live fuel moisture:** follows the time of year, from oak and sagebrush samples cut near Lehi
+  ([Fire 2020, 3, 6](https://doi.org/10.3390/fire3010006); the months between samples are an estimate). Grass cures sooner in
+  a dry spell, by the Growing Season Index over the last 21 days.
+- **Spread speed and embers** are set at 0.8 and 0.3 of the plain model, from three real Utah fires
+  ([replays/README.md](replays/README.md)).
 
 Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
 large fuel starts when there's no weather history.
@@ -148,18 +152,21 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 12% / 18% | 17% |
-  | Hardening | 22% / 27% | |
-  | Defensible space | 59% / 59% | |
-  | Hardening and defensible space | 76% / 73% | up to 52% |
+  | First 1.5 m cleared | 15% / 14% | 17% |
+  | Hardening | 28% / 21% | |
+  | Defensible space | 60% / 61% | |
+  | Hardening and defensible space | 68% / 72% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
 
-- `npm run replay` runs real past fires with their own ground, start and hourly weather, and scores the result against
-  the burn a satellite measured. **First score, before any tuning:** the 2021 Parleys Canyon Fire burned 539 acres; the
-  simulation burned about 1,800. It went the right distance but spread much too wide. See
-  [replays/README.md](replays/README.md) for how it's scored and [docs/REALISM.md](docs/REALISM.md) for what comes next.
+- `npm run replay` runs six real Utah fires with their own ground, start and hourly weather, and scores the result against
+  the burn a satellite measured. Untouched, the model burned 4 to 14 times too much. After tuning on three of them, two of the three it had never seen came
+  out at 0.95 and 1.8 times the real size (4.0 and 8.1 before) and the third is still 10 times too big. The shape is still
+  poor: often no better than a plain circle. Trust it for roughly how big and how fast, not exactly where.
+  The simulation has no firefighters, and real fires were fought, so some extra is expected. See
+  [replays/README.md](replays/README.md) for every score and [docs/REALISM.md](docs/REALISM.md) for the data and what comes
+  next.
 
 ## Wind and weather
 
