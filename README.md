@@ -53,6 +53,20 @@ All in `src/sim/`, plain TypeScript with no browser needed.
 Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
 large fuel starts when there's no weather history.
 
+## Wind and weather
+
+- **Wind over the terrain** (`src/sim/wind.ts`): the airflow is solved over the real ground, so wind speeds up on
+  ridges, slows in hollows and bends around hills. The method is Jackson and Hunt's (1975) linear theory; a test checks
+  it against the published speed-up over a ridge. Slopes also get daytime upslope and night-time downslope breezes.
+  It doesn't model rotors or the fire's own wind. The shelter behind steep ridges is an estimate.
+- **Real weather** (`src/weather/feeds.ts`), fetched by your browser, free and without keys. Only the map's centre point
+  is sent, never where you tapped or tagged.
+  - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
+    as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.
+  - National Weather Service: the nearest station's latest reading and any warnings in force.
+- **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
+  night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
+
 ## Workflow
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
