@@ -172,6 +172,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
     as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.
   - National Weather Service: the nearest station's latest reading and any warnings in force.
+- **Wind that differs across the map** (`src/weather/hrrr.ts`): reads NOAA's 3 km weather model (HRRR), a new run every
+  hour and 18 hours ahead, straight from its public archive. Wind, gusts, temperature, humidity, sun, rain and snow at every
+  3 km point, about 6 MB. It asks for a 450 km square, so the map's place isn't sent. **Not in the app yet:** the fire still
+  takes one wind for the whole map.
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 
