@@ -264,7 +264,7 @@ fn burning(xz: vec2f) -> vec3f {
     slope += tt * vec2f(select(-1.0, 1.0, o.x == 1) * mix(1.0 - f.y, f.y, f32(o.y)), select(-1.0, 1.0, o.y == 1) * mix(1.0 - f.x, f.x, f32(o.x))); house = max(house, l.w * g);
     if (t < 1e8) { L += g * l; w += g; }
   }
-  if (w < 0.05) { return vec3f(0); }
+  if (w < 0.05) { return vec3f(house, 0.2, 0.8); } // ground under a home doesn't burn, but the home does
   L /= w;
   // However slowly the fire creeps, its flames are a few metres deep.
   let age = (u.now - when) / max(L.z, length(slope) * n.x / (u.dim.x * u.cell) * (3.0 + 0.35 * L.x));

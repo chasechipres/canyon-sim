@@ -21,8 +21,8 @@ interface Inside {
 
 export class Land {
   readonly inside: Inside;
-  private readonly depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-  private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: this.depth });
+  /** Where the last picture was drawn, with its distances. Only the full-quality view draws into one; phones need their own. */
+  private target = new THREE.WebGLRenderTarget(1, 1, { depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
   private readonly pack: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly flat = new THREE.Scene();
   private readonly still = new THREE.Camera();
@@ -32,7 +32,7 @@ export class Land {
     this.inside = view as unknown as Inside;
     const quad = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.pack = new THREE.Mesh(quad, new THREE.ShaderMaterial({
-      uniforms: { uDepth: { value: this.depth }, uNear: { value: 1 }, uFar: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
+      uniforms: { uDepth: { value: this.target.depthTexture as THREE.Texture }, uNear: { value: 1 }, uFar: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false,
       vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: `uniform highp sampler2D uDepth; uniform highp float uNear, uFar;
         void main() {
@@ -42,6 +42,11 @@ export class Land {
           gl_FragColor = vec4(floor(v / 65536.0), floor(mod(v, 65536.0) / 256.0), mod(v, 256.0), 255.0) / 255.0;
         }`,
     }));
+    const c = this.inside.composer;
+    if (c) for (const t of [c.renderTarget1, c.renderTarget2]) {
+      t.depthTexture = new THREE.DepthTexture(t.width, t.height, THREE.UnsignedIntType);
+      t.dispose(); // made again, with its distances, when next drawn into
+    }
     this.pack.frustumCulled = false;
     this.flat.add(this.pack);
   }
@@ -49,20 +54,22 @@ export class Land {
   /** One picture of everything, with or without today's smoke and flames. */
   picture(dt: number, withSmoke: boolean) {
     this.inside.plume.group.visible = withSmoke;
+    if (this.inside.composer) this.target = this.inside.composer.readBuffer; // the one it's about to draw the land into
     this.inside.draw(dt);
   }
 
-  /** Replace the picture on the canvas with packed distances. Draws the land once more, without its smoke. */
+  /** Replace the picture on the canvas with packed distances. Call straight after a picture without today's smoke. */
   distances() {
-    const { renderer: r, scene, plume } = this.inside, cam = this.view.camera;
-    r.getDrawingBufferSize(this.size);
-    if (this.target.width !== this.size.x || this.target.height !== this.size.y) this.target.setSize(this.size.x, this.size.y);
-    plume.group.visible = false;
-    r.setRenderTarget(this.target);
-    r.clear();
-    r.render(scene, cam);
+    const { renderer: r, scene, composer } = this.inside, cam = this.view.camera;
+    if (!composer) {
+      r.getDrawingBufferSize(this.size);
+      if (this.target.width !== this.size.x || this.target.height !== this.size.y) this.target.setSize(this.size.x, this.size.y);
+      r.setRenderTarget(this.target);
+      r.clear();
+      r.render(scene, cam);
+    }
     r.setRenderTarget(null);
-    Object.assign(this.pack.material.uniforms, { uNear: { value: cam.near }, uFar: { value: cam.far } });
+    Object.assign(this.pack.material.uniforms, { uDepth: { value: this.target.depthTexture }, uNear: { value: cam.near }, uFar: { value: cam.far } });
     r.render(this.flat, this.still);
   }
 
