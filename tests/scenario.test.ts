@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readMap } from "../src/map/readFiles.ts";
-import { CLEARED, THINNED, cellAt, compose, defend, emptyPlan, type Tag } from "../src/map/scenario.ts";
+import { MOWED, THINNED, cellAt, compose, defend, emptyPlan, type Tag } from "../src/map/scenario.ts";
 import { Rig } from "../src/sim/rig.ts";
 import { PRESETS } from "../src/weather/presets.ts";
 
@@ -28,13 +28,13 @@ test("tags change the scene and nothing else changes the map underneath", () => 
   assert.deepEqual(base.grids.fuel, before);
 });
 
-test("defensible space clears close in and thins further out", () => {
+test("defensible space mows close in and thins further out", () => {
   const plan = emptyPlan(m.n ** 2), s = base.structures.find((b) => b.kind === "home" && b.col > 50 && b.row > 50)!;
   defend(m, plan, s);
   const [c, r] = [s.cells[0] % m.n, Math.floor(s.cells[0] / m.n)];
-  assert.equal(plan.land[r * m.n + c], CLEARED);
+  assert.equal(plan.land[r * m.n + c], MOWED);
   const count = (v: number) => plan.land.reduce((a, x) => a + (x === v ? 1 : 0), 0);
-  assert.ok(count(THINNED) > count(CLEARED) && count(CLEARED) >= 5);
+  assert.ok(count(THINNED) > count(MOWED) && count(MOWED) >= 5);
 });
 
 test("protecting every home saves homes in a red flag fire on the real map", () => {

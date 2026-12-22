@@ -32,9 +32,11 @@ export const AS_IS = 0;
 export const CLEARED = 1;
 /** Mowed, limbed up and spaced out. */
 export const THINNED = 2;
+/** Yard: short grass, no brush, trees limbed up high. */
+export const MOWED = 3;
 
 export interface Plan {
-  /** AS_IS, CLEARED or THINNED per cell. */
+  /** AS_IS, CLEARED, THINNED or MOWED per cell. */
   land: Uint8Array;
   /** Building numbers (index in features.buildings). */
   hardened: Set<number>;
@@ -55,11 +57,11 @@ export function cellAt(m: MapInfo, x: number, y: number): [number, number] {
   return [f(x), f(m.size - y)];
 }
 
-/** The same fuel after thinning, mowing or limbing up: the lightest model of its family. */
+/** The same fuel after thinning or limbing up: the lightest of its family. Cut brush becomes grass with low shrubs, as it grows back. */
 export function thinned(code: number): number {
   if (code >= 101 && code <= 109) return 101;
   if (code >= 121 && code <= 124) return 121;
-  if (code >= 141 && code <= 149) return 141;
+  if (code >= 142 && code <= 149) return 121;
   if (code >= 161 && code <= 165) return 161;
   if (code >= 181 && code <= 204) return 181;
   return code;
@@ -145,6 +147,10 @@ export function compose(base: Base, plan: Plan, tags: Tag[]): Scene {
       fuel[i] = 99;
       tallCover[i] = 0;
       canopyDensity[i] = 0;
+    } else if (p === MOWED) {
+      if (fuel[i] > 101 || fuel[i] < 91) fuel[i] = 101;
+      tallCover[i] = Math.round(tallCover[i] * 0.5);
+      canopyDensity[i] = 0;
     } else if (p === THINNED) {
       // Trees spaced apart and limbed up: a crown fire drops to the ground (estimate: half the crown fuel, 2 m higher).
       fuel[i] = thinned(fuel[i]);
@@ -195,7 +201,7 @@ export function paint(m: MapInfo, plan: Plan, x: number, y: number, radius: numb
   }
 }
 
-/** Defensible space: cut back hard within 10 m of the walls, thinned to 30 m (Utah and NFPA home ignition zones). */
+/** Defensible space: mowed within 10 m of the walls, thinned to 30 m (Utah and NFPA home ignition zones). */
 export function defend(m: MapInfo, plan: Plan, s: Structure) {
   const R = Math.ceil(30 / m.cell);
   for (const i of s.cells) {
@@ -203,8 +209,9 @@ export function defend(m: MapInfo, plan: Plan, s: Structure) {
     for (let r = Math.max(0, r0 - R); r <= Math.min(m.n - 1, r0 + R); r++) {
       for (let c = Math.max(0, c0 - R); c <= Math.min(m.n - 1, c0 + R); c++) {
         const d = Math.hypot(c - c0, r - r0) * m.cell, j = r * m.n + c;
-        if (d <= 10) plan.land[j] = CLEARED;
-        else if (d <= 30 && plan.land[j] !== CLEARED) plan.land[j] = THINNED;
+        if (plan.land[j] === CLEARED) continue;
+        if (d <= 10) plan.land[j] = MOWED;
+        else if (d <= 30 && plan.land[j] !== MOWED) plan.land[j] = THINNED;
       }
     }
   }
