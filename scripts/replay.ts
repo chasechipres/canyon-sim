@@ -2,6 +2,7 @@
 //   npm run replay                          every fire in replays/
 //   npm run replay -- --fire parleys-canyon-2021 --runs 10
 //   npm run replay -- --winds model        with a wind for every 3 km instead of one for the whole map
+//   npm run replay -- --winds measured     the same, corrected by weather stations
 //   npm run replay -- --set shrubMoisture=100 --set windScale=0.8     with some of the fire's numbers changed
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -46,9 +47,9 @@ export function readReplay(id: string) {
   return { fire, layer, hours };
 }
 
-/** The weather model's winds over the square, one grid an hour. */
-export function readWinds(id: string, n: number, start: number): (t: number) => WindField | null {
-  const w = JSON.parse(readFileSync(new URL(`${id}/winds.json`, root), "utf8")) as {
+/** Winds over the square, one grid an hour: the 3 km weather model's (winds), or corrected by weather stations (winds-measured). */
+export function readWinds(id: string, n: number, start: number, file = "winds"): (t: number) => WindField | null {
+  const w = JSON.parse(readFileSync(new URL(`${id}/${file}.json`, root), "utf8")) as {
     cols: number; rows: number; corners: Record<"nw" | "ne" | "sw", [number, number]>; time: string[]; speed: number[][]; gust: number[][]; from: number[][];
   };
   const place = placeOnGrid(n, (c, r) => (r ? w.corners.sw : c ? w.corners.ne : w.corners.nw));
@@ -59,7 +60,9 @@ export function readWinds(id: string, n: number, start: number): (t: number) => 
 const quantile = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(q * v.length))];
 const acres = (cells: number, cell: number) => Math.round((cells * cell * cell) / 4046.86);
 
-function replay(id: string, runs: number, settings: Partial<Settings>, byPlace: boolean, draw?: string) {
+export type Winds = "one" | "model" | "measured";
+
+export function replay(id: string, runs: number, settings: Partial<Settings>, winds: Winds = "one", draw?: string, stopAtMiddle = false) {
   const { fire, layer: g, hours } = readReplay(id);
   const { px: n, cell_m: cell } = fire.grid;
   const start = Math.min(...fire.ignitions.map((s) => Date.parse(s.t)));
@@ -70,9 +73,11 @@ function replay(id: string, runs: number, settings: Partial<Settings>, byPlace: 
     land, fuel: g.fuel as Uint8Array, tallCover: g.tall_cover_pct as Uint8Array, tallHeight: Float32Array.from(g.tall_height_dm, (v) => v / 10),
     canopyBase: Float32Array.from(g.canopy_base_dm, (v) => v / 10), canopyDensity: Float32Array.from(g.canopy_density_x100, (v) => v / 100),
     structures: [], hazards: [], start, weather: (t) => weatherAt(hours, new Date(start + t * 1000)), before: hours.filter((h) => h.time.getTime() < start),
-    winds: byPlace ? readWinds(id, n, start) : undefined,
+    winds: winds === "one" ? undefined : readWinds(id, n, start, winds === "model" ? "winds" : "winds-measured"),
   };
-  const half = when(0.5), end = when(0.95);
+  // The look nearest to half the heat given off.
+  const middle = fire.growth.reduce((a, b) => (Math.abs(b.share - 0.5) < Math.abs(a.share - 0.5) ? b : a));
+  const half = (Date.parse(middle.t) - start) / 1000, end = stopAtMiddle ? half : when(0.95);
   const rows: (Match & { reach: number; bearing: number; same: number | null; sameOverlap: number; half: number; left: boolean; spots: number })[] = [];
   const count = new Uint16Array(n * n);
   for (let seed = 1; seed <= runs; seed++) {
@@ -93,7 +98,7 @@ function replay(id: string, runs: number, settings: Partial<Settings>, byPlace: 
       }
     }
     for (let i = 0; i < count.length; i++) if (f.state[i]) count[i]++;
-    rows.push({ ...match(f.state, real), ...run(f.state, n, fire.ignitions), same, sameOverlap: sameMatch?.overlap ?? match(f.state, real).overlap, half: atHalf / (0.5 * realCells), left: f.stats().leftMap, spots: f.stats().spotFires });
+    rows.push({ ...match(f.state, real), ...run(f.state, n, fire.ignitions), same, sameOverlap: sameMatch?.overlap ?? match(f.state, real).overlap, half: atHalf / (middle.share * realCells), left: f.stats().leftMap, spots: f.stats().spotFires });
   }
   const mid = (k: (r: (typeof rows)[0]) => number) => quantile(rows.map(k), 0.5);
   const truth = run(real, n, fire.ignitions);
@@ -119,5 +124,5 @@ if (process.argv[1]?.endsWith("replay.ts")) {
   const only = arg("fire", ""), runs = Number(arg("runs", "5")), draw = arg("draw", "");
   const settings = Object.fromEntries(process.argv.flatMap((a, k) => (a === "--set" ? [process.argv[k + 1].split("=")] : [])).map(([k, v]) => [k, Number(v)]));
   const ids = readdirSync(root).filter((d) => existsSync(new URL(`${d}/fire.json`, root)) && (!only || d === only));
-  for (const id of ids) console.log(JSON.stringify(replay(id, runs, settings, arg("winds", "one") === "model", draw || undefined), null, 1));
+  for (const id of ids) console.log(JSON.stringify(replay(id, runs, settings, arg("winds", "one") as Winds, draw || undefined), null, 1));
 }

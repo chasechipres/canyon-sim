@@ -141,6 +141,23 @@ export function liveMoisture(days: { minC: number; vpd: number; daylight: number
   return { herb: 30 + 220 * greened, woody: 60 + 140 * greened };
 }
 
+// What live plants hold through a northern Utah year, %, on the first of the month and between. Hand-cut Gambel oak and
+// sagebrush near Lehi run 150 to 220 in spring and 60 to 100 from August to October (Fire 2020, 3, 6,
+// doi.org/10.3390/fire3010006); 60 is dormant. The months between are drawn through those by eye (estimate). Grass is
+// green in late spring and cured by mid August, and stays cured until the next spring.
+const SHRUB_YEAR = [60, 60, 60, 60, 150, 190, 135, 95, 80, 72, 60, 60, 60];
+const GRASS_YEAR = [30, 30, 30, 40, 150, 160, 85, 40, 30, 30, 30, 30, 30];
+
+/**
+ * Live moisture for the time of year. The Growing Season Index alone turns brush dormant in a hot, dry August, when oak is
+ * in full leaf, and green again in a mild October, when it's dropping its leaves.
+ */
+export function seasonalMoisture(date: Date): { herb: number; woody: number } {
+  const m = date.getUTCMonth(), days = Date.UTC(date.getUTCFullYear(), m + 1, 0) / 86400e3 - Date.UTC(date.getUTCFullYear(), m, 1) / 86400e3 + 1;
+  const a = (date.getUTCDate() - 1) / days, at = (y: number[]) => y[m] * (1 - a) + y[m + 1] * a;
+  return { herb: at(GRASS_YEAR), woody: at(SHRUB_YEAR) };
+}
+
 /** Vapour pressure deficit, Pa (Tetens 1930). */
 export function vapourDeficit(tempC: number, rh: number): number {
   return 610.8 * Math.exp((17.27 * tempC) / (tempC + 237.3)) * (1 - Math.min(100, rh) / 100);

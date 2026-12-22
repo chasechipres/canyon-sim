@@ -7,7 +7,7 @@ Free public sources, no keys:
     stand-in for the area burned so far (Wooster and others 2005: heat released goes with fuel burned).
   - Weather: NOAA HRRR, 3 km and hourly, from the University of Utah's archive, from 22 days before the start.
   - Ground: USGS 3DEP elevation, 10 m.
-  - Fuel and trees: LANDFIRE from before the fire, 30 m (files made by the job in replays/README.md).
+  - Fuel and trees: LANDFIRE from before the fire, 30 m (scripts/fetch_landfire.py).
   - Roads and buildings: Overture Maps, today's.
 
 Writes ground.bin.gz (the layers listed in fire.json, one after another, row 0 north), weather.json (the same shape as
@@ -125,6 +125,8 @@ def burned(sq: Square, before: str, after: str, src: dict) -> np.ndarray:
     k, top = sq.cell, sq.box[3]
     keep = np.zeros_like(m)
     keep[int((top - y1) / k) : int((top - y0) / k), int((x0 - sq.west) / k) : int((x1 - sq.west) / k)] = True
+    for x0, y0, x1, y1 in src.get("without", []):  # shadows and clouds that aren't the fire
+        keep[int((top - y1) / k) : int((top - y0) / k), int((x0 - sq.west) / k) : int((x1 - sq.west) / k)] = False
     m &= keep
     out = np.zeros_like(m)
     for p in patches(m, 2):
