@@ -1,0 +1,123 @@
+{
+  "region": "Tollgate Canyon",
+  "epsg": 26912,
+  "size_m": 5000,
+  "extent_utm": [
+    455691,
+    4512298,
+    460691,
+    4517298
+  ],
+  "center": {
+    "lat": 40.7831,
+    "lon": -111.4955
+  },
+  "grid": {
+    "px": 500,
+    "cell_m": 10.0
+  },
+  "dem": {
+    "file": "dem.png",
+    "px": 2048,
+    "base_m": 1903,
+    "step_m": 0.04,
+    "min_m": 1903.12,
+    "max_m": 2462.91
+  },
+  "photo": {
+    "file": "photo.webp",
+    "px": 4096
+  },
+  "fuel": {
+    "file": "fuel.png",
+    "px": 500,
+    "changed_from_landfire": 0.366,
+    "share": {
+      "91": 0.0055,
+      "98": 0.0002,
+      "99": 0.0005,
+      "101": 0.0387,
+      "102": 0.0378,
+      "121": 0.2562,
+      "122": 0.1667,
+      "142": 0.0004,
+      "145": 0.0034,
+      "147": 0.2886,
+      "161": 0.1378,
+      "165": 0.0399,
+      "182": 0.0033,
+      "183": 0.015,
+      "185": 0.0029,
+      "186": 0.0026,
+      "188": 0.0005
+    }
+  },
+  "canopy": {
+    "file": "canopy.png",
+    "px": 500,
+    "channels": [
+      "base_height_dm",
+      "bulk_density_x100",
+      "landfire_fuel"
+    ]
+  },
+  "landfire": {
+    "FBFM40": "LF 2025: Landfire_LF2025/LF2025_FBFM40_CONUS/ImageServer",
+    "CBH": "LF 2025: Landfire_LF2025/LF2025_CBH_CONUS/ImageServer",
+    "CBD": "LF 2025: Landfire_LF2025/LF2025_CBD_CONUS/ImageServer"
+  },
+  "features": {
+    "file": "features.json",
+    "buildings": 577,
+    "roads": 363,
+    "streams": 1,
+    "roofs_measured": 473
+  },
+  "sources": {
+    "dem": {
+      "name": "USGS 3D Elevation Program (lidar)",
+      "fetched": "2026-12-21"
+    },
+    "photo": {
+      "name": "USDA NAIP aerial imagery via the USGS National Map imagery service",
+      "fetched": "2026-12-22"
+    },
+    "fuel": {
+      "name": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy base height and bulk density; sharpened with lidar",
+      "fetched": "2026-12-22"
+    },
+    "features": {
+      "name": "OpenStreetMap contributors and Overture Maps (ODbL)",
+      "fetched": "2026-12-21"
+    },
+    "lidar": {
+      "name": "Utah Geospatial Resource Center: 2020 Northern and Central Utah lidar, 0.5 m",
+      "fetched": "2026-12-22"
+    },
+    "around": {
+      "name": "USGS 3D Elevation Program and USDA NAIP",
+      "fetched": "2026-12-22"
+    }
+  },
+  "trees": {
+    "file": "trees.bin",
+    "count": 316230
+  },
+  "veg": {
+    "file": "veg.png",
+    "px": 500,
+    "channels": [
+      "tall_cover_pct",
+      "tall_height_dm",
+      "brush_cover_pct"
+    ]
+  },
+  "around": {
+    "size_m": 24000,
+    "dem": "around-dem.png",
+    "px": 512,
+    "base_m": 1712,
+    "step_m": 0.5,
+    "photo": "around-photo.webp"
+  }
+}
