@@ -51,23 +51,22 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   };
 
   const send = () => {
-    const f = fire!, N = f.state.length;
-    const lit = new Float32Array(N), look = new Uint8Array(4 * N);
-    for (let i = 0; i < N; i++) {
-      if (!f.state[i]) {
-        lit[i] = NEVER;
-        continue;
-      }
-      lit[i] = f.litAt[i];
-      look[4 * i] = Math.min(255, 25.5 * Math.log2(1 + f.intensity[i] / 100));
-      look[4 * i + 1] = Math.min(255, Math.max(1, f.flamesFor[i] / 8));
-      look[4 * i + 2] = Math.min(255, f.glowFor[i] / 16);
-      look[4 * i + 3] = 85 * f.crowned[i];
+    const f = fire!, { c0, r0, c1, r1 } = f.touched;
+    const box = c1 < 0 ? { c: 0, r: 0, w: 0, h: 0 } : { c: c0, r: r0, w: c1 - c0 + 1, h: r1 - r0 + 1 };
+    const lit = new Float32Array(box.w * box.h).fill(NEVER), look = new Uint8Array(4 * lit.length);
+    for (let k = 0; k < lit.length; k++) {
+      const i = (box.r + ((k / box.w) | 0)) * f.n + box.c + (k % box.w);
+      if (!f.state[i]) continue;
+      lit[k] = f.litAt[i];
+      look[4 * k] = Math.min(255, 25.5 * Math.log2(1 + f.intensity[i] / 100));
+      look[4 * k + 1] = Math.min(255, Math.max(1, f.flamesFor[i] / 8));
+      look[4 * k + 2] = Math.min(255, f.glowFor[i] / 16);
+      look[4 * k + 3] = 85 * f.crowned[i];
     }
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
     const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);
     const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
-    post({ type: "frame", run, t: f.t, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent) }, [lit.buffer, look.buffer] as Transferable[]);
+    post({ type: "frame", run, t: f.t, box, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent) }, [lit.buffer, look.buffer] as Transferable[]);
     eventsSent = f.events.length;
     stats = [];
     // The drawn wind follows the steady wind, not every gust: gusts come and go faster than anyone can read arrows.

@@ -150,8 +150,12 @@ export class Fire {
   readonly glowFor: Float32Array;
   readonly intensity: Float32Array;
   readonly crowned: Uint8Array;
-  /** How far fire has come along each of 16 paths out of a cell, 0..1. */
-  private progress: Float32Array;
+  /** How far fire has come along each of 16 paths out of a cell, 0..1. Only cells that have burned get a slot here:
+   * on a big map, room for every cell would take more memory than a phone has to spare. */
+  private progress = new Float32Array(16 * 1024);
+  private slot: Int32Array;
+  /** The square of cells that have caught so far: first and last column and row. */
+  readonly touched = { c0: Infinity, r0: Infinity, c1: -1, r1: -1 };
   private active: number[] = [];
   private round = 0;
   private kept: Int32Array;
@@ -220,7 +224,7 @@ export class Fire {
     this.glowFor = new Float32Array(N);
     this.intensity = new Float32Array(N);
     this.crowned = new Uint8Array(N);
-    this.progress = new Float32Array(16 * N);
+    this.slot = new Int32Array(N);
     this.kept = new Int32Array(N);
     this.waiting = new Uint8Array(N);
     this.step = Int32Array.from(DIRS, ([c, r]) => r * land.n + c);
@@ -408,9 +412,17 @@ export class Fire {
     const m = fuelModel(this.fuel[i]);
     this.glowFor[i] = m.load100h + m.load10h > 0.05 ? 3600 : 900; // logs glow for an hour, grass for minutes (estimate)
     this.flaming.push(i);
-    this.burnedCells++;
-    this.progress.fill(0, 16 * i, 16 * i + 16);
-    const c = i % this.n, r = (i / this.n) | 0;
+    if (16 * (this.burnedCells + 1) > this.progress.length) {
+      const more = new Float32Array(2 * this.progress.length);
+      more.set(this.progress);
+      this.progress = more;
+    }
+    this.slot[i] = 16 * this.burnedCells++;
+    const c = i % this.n, r = (i / this.n) | 0, box = this.touched;
+    if (c < box.c0) box.c0 = c;
+    if (c > box.c1) box.c1 = c;
+    if (r < box.r0) box.r0 = r;
+    if (r > box.r1) box.r1 = r;
     if (c === 2 || r === 2 || c === this.n - 3 || r === this.n - 3) this.leftMap = true;
   }
 
@@ -447,7 +459,7 @@ export class Fire {
   }
 
   private spread(t1: number) {
-    const { cell, progress, burnable, state, litAt, ros, ecc, dirCos, dirSin, step, side1, side2 } = this;
+    const { cell, slot, burnable, state, litAt, ros, ecc, dirCos, dirSin, step, side1, side2 } = this;
     const t0 = this.t, queue = this.active, still: number[] = [];
     this.round++;
     for (let q = 0; q < queue.length; q++) {
@@ -473,11 +485,11 @@ export class Fire {
         const z = (ros[j] * (1 - ej)) / (1 - ej * (COS[k] * dirCos[j] + SIN[k] * dirSin[j]));
         if (z <= 0) continue;
         const rate = (2 * a * z) / (a + z); // half the way in each cell's fuel
-        const len = LEN[k] * cell, p = 16 * i + k;
-        const done = fresh ? 0 : progress[p];
+        const len = LEN[k] * cell, p = slot[i] + k;
+        const done = fresh ? 0 : this.progress[p];
         const at = from + ((1 - done) * len) / rate;
         if (at > t1) {
-          progress[p] = done + (rate * (t1 - from)) / len;
+          this.progress[p] = done + (rate * (t1 - from)) / len;
           continue;
         }
         if (free) {

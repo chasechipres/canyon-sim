@@ -98,3 +98,32 @@ Each is small, builds on the one before and passes its checks alone. Merge in or
 
 Rain and flash floods (worse after a fire), snow and avalanches, wind damage, fire crews and evacuation timing, a finer grid
 on the graphics card.
+
+## Part two: a bigger, sharper map
+
+The first map is a 5 km square with boxes for homes. This part grows it and makes it hold up close.
+
+**The square.** 12 by 12 km from the same south-west corner (UTM 12N 455691, 4512298), so anything saved in metres from
+that corner, tags included, stays where it was. It takes in Lewis Peak (USGS: 40.8553, -111.4802, 10.5 km north of the
+south edge) and all of I-80 past Wanship, which runs as far east as -111.387 (OpenStreetMap), further than -111.405.
+
+**Sources.** Each was checked for cover, date and terms.
+
+| What | Source | Date | Terms |
+| --- | --- | --- | --- |
+| Ground and surface heights, 0.5 m | Utah Geospatial Resource Center lidar | April to July 2020 | offered as open downloads, "as is"; no license text on its page |
+| Photo, 0.6 m with infrared | USDA NAIP | 9 July 2024 | public domain |
+| Building outlines | OpenStreetMap, Overture Maps | current | ODbL, with credit |
+| Fuel | LANDFIRE | 2025 | public domain |
+
+Not used: Utah's 15 cm Hexagon and Google photos, which are licensed to the public sector only. Its older, sharper
+photos (2006 and 2009, 25 cm) are too old to show today's homes.
+
+**Steps**, one pull request each:
+
+1. Make the simulation light enough: memory only for ground that burns, wind solved with less padding, and only the
+   changed part of the fire sent to the picture. Take the "before" pictures.
+2. The new map, cut into tiles that load as you zoom, finest around homes.
+3. Homes with their real roofs: planes fitted to the lidar, and outlines checked against it.
+4. Trees and brush that hold up close and from far away.
+5. Check positions, heights and roofs against the sources, and say what is measured and what is a guess.

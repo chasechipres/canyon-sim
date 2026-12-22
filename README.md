@@ -58,6 +58,8 @@ them.
 - Phones and computers with few cores get simpler shapes. `?quality=low` or `?quality=high` picks one.
 
 `npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
+It also takes the same five views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
+next.
 
 ## The map
 

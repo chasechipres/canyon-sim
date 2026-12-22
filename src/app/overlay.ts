@@ -2,6 +2,7 @@
 import { decodeGrids } from "../map/decode.ts";
 import { dataUrl } from "../map/load.ts";
 import { fuelModel } from "../sim/fuelModels.ts";
+import type { Box } from "../sim/messages.ts";
 import { LAND_COLORS, type App } from "./state.ts";
 
 export const FUEL_GROUPS: { name: string; from: number; to: number; color: [number, number, number] }[] = [
@@ -32,22 +33,27 @@ export function needFuel(app: App): Promise<void> {
     }));
 }
 
-export function drawGround(app: App) {
-  const tex = app.view.terrain.overlay, out = tex.image.data as Uint8Array, { land } = app.plan, { roads } = app.land;
-  for (let i = 0; i < land.length; i++) {
+/** Redraw the ground layers: all of them, or just the cells in a box. */
+export function drawGround(app: App, box?: Box) {
+  const tex = app.view.terrain.overlay, out = tex.image.data as Uint8Array, { land } = app.plan, { roads, info: { n } } = app.land;
+  const { c, r, w, h } = box ?? { c: 0, r: 0, w: n, h: n };
+  for (let q = 0; q < w * h; q++) {
+    const i = (r + ((q / w) | 0)) * n + c + (q % w);
     const o = 4 * i;
     out[o + 3] = 0;
     if (app.fuelShown && fuel) {
       const code = roads[i] ? 91 : fuel[i], g = FUEL_GROUPS.find((q) => code >= q.from && code <= q.to);
-      const [r, b, c] = g?.color ?? [150, 150, 155], deep = g ? 1 - (code - g.from) * 0.05 : 1;
-      out[o] = r * deep;
-      out[o + 1] = b * deep;
-      out[o + 2] = c * deep;
+      const [red, green, blue] = g?.color ?? [150, 150, 155], deep = g ? 1 - (code - g.from) * 0.05 : 1;
+      out[o] = red * deep;
+      out[o + 1] = green * deep;
+      out[o + 2] = blue * deep;
       out[o + 3] = 185;
     }
     const mine = app.usePlan && !roads[i] ? LAND_COLORS[land[i]] : undefined;
     if (mine) out.set(mine, o);
   }
+  if (box && tex.userData.sent) for (let y = r; y < r + h; y++) tex.addUpdateRange(4 * (y * n + c), 4 * w);
+  else tex.clearUpdateRanges();
   tex.needsUpdate = true;
 }
 

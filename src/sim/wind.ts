@@ -90,7 +90,7 @@ export class TerrainWind {
 
     // Beyond the map, mirror the terrain and fade it to level ground, so the edges don't act like cliffs.
     let P = 1;
-    while (P < 2 * m) P <<= 1;
+    while (P < 1.5 * m) P <<= 1; // at least a quarter of the map's width on every side
     const pad = (P - m) >> 1;
     const re = new Float64Array(P * P), im = new Float64Array(P * P);
     const mirror = (k: number) => {

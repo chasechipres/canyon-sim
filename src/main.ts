@@ -13,7 +13,7 @@ import { dataUrl, loadFirst } from "./map/load.ts";
 import { TAG_KINDS } from "./map/scenario.ts";
 import { View } from "./scene/view.ts";
 import { compass } from "./sim/weather.ts";
-import { NEVER } from "./sim/messages.ts";
+import { NEVER, litAt } from "./sim/messages.ts";
 import { weatherAt } from "./weather/feeds.ts";
 import { PRESETS } from "./weather/presets.ts";
 
@@ -153,8 +153,7 @@ async function main() {
   const strokeAt = (e: PointerEvent) => {
     const p = view.pick(e.clientX, e.clientY);
     if (!p) return;
-    app.stroke(p.x, p.z);
-    drawGround(app);
+    drawGround(app, app.stroke(p.x, p.z));
   };
   c.addEventListener("pointerdown", (e) => {
     fingers++;
@@ -197,7 +196,7 @@ async function main() {
 
   const inspect = async (x: number, z: number, px: number, py: number) => {
     const [col, row] = app.cell(x, z), s = await session.inspect(col, row), b = view.buildings.pick(x, z);
-    const f = session.frame, lit = f?.lit[row * app.land.info.n + col] ?? NEVER;
+    const f = session.frame, lit = f ? litAt(f, col, row) : NEVER;
     const line = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
     const caught = b >= 0 && f && f.structLit[b] <= session.now ? f.structLit[b] : lit <= session.now ? lit : null;
     fill(card, h("strong", {}, b >= 0 ? `${app.land.structures[b].kind === "home" ? "Home" : "Building"} ${b + 1}` : fuelName(s.fuel)),
