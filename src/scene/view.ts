@@ -5,13 +5,14 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { loadAround, loadGround, loadPhoto, loadTrees, type FirstLook } from "../map/load.ts";
+import { loadAround, loadRoofs, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { flameLength } from "../sim/crown.ts";
 import type { Frame, WindField } from "../sim/messages.ts";
 import { NEVER } from "../sim/messages.ts";
 import { sunPosition, type Weather } from "../sim/weather.ts";
+import { Brush } from "./brush.ts";
 import { Buildings } from "./buildings.ts";
-import { FireMap } from "./fireGlsl.ts";
+import { FireMap, makeSeason } from "./fireGlsl.ts";
 import { Sky } from "./sky.ts";
 import { Breeze, Plume, WindLines, type Flame } from "./smoke.ts";
 import { createSurroundings } from "./surroundings.ts";
@@ -37,7 +38,9 @@ export class View {
   private readonly plume: Plume;
   private readonly breeze: Breeze;
   private readonly wind: WindLines;
-  private forest: Forest | null = null;
+  private readonly forest: Forest;
+  private readonly brush: Brush;
+  private readonly season = makeSeason();
   private frame: Frame | null = null;
   private flames: Flame[] = [];
   private flamesAt = -1;
@@ -64,19 +67,26 @@ export class View {
     this.canvas = r.domElement;
     host.appendChild(this.canvas);
 
-    this.camera = new THREE.PerspectiveCamera(40, 1, 8, 40000);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
     this.controls = new OrbitControls(this.camera, this.canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 40, maxDistance: 9000, screenSpacePanning: false, zoomToCursor: true });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 25, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true });
 
     this.fire = new FireMap(grid.px, S);
-    this.terrain = new Terrain(first.ground, first.photo, S, light ? 499 : 999, this.fire);
+    this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
     this.buildings = new Buildings(first.features.buildings, this.terrain, this.fire.uniforms);
-    this.sky = new Sky(S, light ? 2048 : 4096);
+    this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), this.fire, this.season, this.terrain.uniforms, light);
+    this.brush = new Brush(this.terrain, this.fire, this.season, light);
+    this.sky = new Sky(light ? 2048 : 4096);
+    this.forest.onGrown = () => (this.sky.sun.shadow.needsUpdate = true);
+    this.terrain.onSharper = () => {
+      this.sky.sun.shadow.needsUpdate = true;
+      this.brush.again();
+    };
     this.scene.fog = this.sky.fog;
     this.plume = new Plume(light);
     this.breeze = new Breeze(S);
     this.wind = new WindLines(light ? 700 : 1800);
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.buildings.mesh, this.wind.lines, this.plume.group, this.markers);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.mesh, this.wind.lines, this.plume.group, this.markers);
 
     if (light) this.composer = null;
     else {
@@ -86,15 +96,9 @@ export class View {
       this.composer.addPass(new OutputPass());
     }
 
-    // Start above the mouth of the canyon, looking over the homes.
-    let hx = 0, hy = 0;
-    for (const b of first.features.buildings) {
-      hx += b.ring[0][0] / first.features.buildings.length;
-      hy += b.ring[0][1] / first.features.buildings.length;
-    }
-    const aim = new THREE.Vector3(hx - S / 2, 0, S / 2 - hy);
-    aim.y = this.terrain.heightAt(aim.x, aim.z);
-    this.home = { aim, at: new THREE.Vector3(aim.x - 1550, aim.y + 1600, aim.z + 2900) };
+    // Start above the homes of Tollgate Canyon, looking up it.
+    const aim = new THREE.Vector3(first.meta.focus[0] - S / 2, 0, S / 2 - first.meta.focus[1]);
+    this.home = { aim, at: new THREE.Vector3(aim.x - 1550, 1600, aim.z + 2900) };
     this.camera.position.copy(this.home.at);
     this.controls.target.copy(aim);
     this.setTime(new Date(), 0);
@@ -105,7 +109,14 @@ export class View {
       clock.update();
       this.draw(Math.min(0.06, clock.getDelta()));
     };
-    r.setAnimationLoop(this.loop);
+  }
+  /** Fetch the first ground, then start drawing. */
+  async begin(): Promise<void> {
+    await this.terrain.begin();
+    this.home.aim.y = this.terrain.heightAt(this.home.aim.x, this.home.aim.z);
+    this.home.at.y += this.home.aim.y;
+    this.flyTo(this.home.at, this.home.aim, true);
+    this.renderer.setAnimationLoop(this.loop);
   }
   private readonly loop: () => void;
   /** Stop drawing over and over, for taking pictures on a machine with no graphics card. */
@@ -116,8 +127,19 @@ export class View {
   still() {
     this.draw(0.03);
   }
+  /** Fetch everything the view from here needs, without drawing. */
+  async arrive(): Promise<void> {
+    for (let k = 0; k < 600; k++) {
+      this.camera.lookAt(this.controls.target);
+      this.terrain.update(this.camera);
+      this.forest.update(this.camera.position);
+      if (this.terrain.settled && this.forest.settled) return;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    throw new Error("the view never finished loading");
+  }
 
-  /** Fetch the fine detail. Each part appears as it arrives; one that fails leaves the simple version in place. */
+  /** Fetch what isn't in tiles. Each part appears as it arrives; one that fails leaves the simple version in place. */
   async sharpen(told: (what: string) => void): Promise<void> {
     const part = async <T>(what: string, get: Promise<T>, use: (v: T) => void) => {
       try {
@@ -129,25 +151,19 @@ export class View {
       }
     };
     await Promise.all([
-      part("The hills around", loadAround(this.meta), (a) => this.scene.add(createSurroundings(a.ground, a.photo, this.meta.around.size_m, this.meta.size_m, this.terrain.uniforms, this.light ? 255 : 383))),
-      part("The detailed ground", loadGround(this.meta), (g) => {
-        this.terrain.setGround(g);
-        this.forest?.settle(this.terrain);
-      }),
-      part("The detailed photo", loadPhoto(), (p) => this.terrain.setPhoto(p)),
-      part("The trees", loadTrees(), (t) => {
-        this.forest = new Forest(t, this.terrain, this.fire, this.light);
-        this.scene.add(this.forest.group);
-      }),
+      part("The hills around", loadAround(this.meta), (a) => this.scene.add(createSurroundings(a.ground, a.photo, this.meta.around.size_m, a.size, this.meta.size_m, this.terrain.zero, this.terrain.uniforms.uSnow, this.season, this.light ? 255 : 383))),
+      part("The roof shapes", loadRoofs(), (list) => this.buildings.setRoofs(list)),
     ]);
   }
 
   setTime(date: Date, cloud: number) {
     const { elevation, azimuth } = sunPosition(date, this.meta.center.lat, this.meta.center.lon);
     this.sky.set(elevation, azimuth, cloud);
-    // Oak and maple green up in May and turn from mid September.
-    const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400e3;
-    this.terrain.uniforms.uSummer.value = THREE.MathUtils.smoothstep(day, 125, 145) * (1 - THREE.MathUtils.smoothstep(day, 252, 275));
+    // Grass is green in May and June; oak and maple turn from mid September and are bare from late October to May.
+    const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400e3, rise = THREE.MathUtils.smoothstep;
+    this.season.uSpring.value = rise(day, 105, 135) * (1 - rise(day, 165, 188));
+    this.season.uFall.value = rise(day, 252, 275) * (1 - rise(day, 292, 305));
+    this.season.uBare.value = Math.max(1 - rise(day, 118, 142), rise(day, 290, 308));
     this.plume.shade.uSun.value.copy(this.sky.sun.color).multiplyScalar(0.25 + 0.28 * this.sky.sun.intensity);
     this.plume.shade.uAir.value.copy(this.sky.fill.color).multiplyScalar(0.12 + 0.5 * this.sky.fill.intensity);
   }
@@ -273,8 +289,11 @@ export class View {
     }
     this.controls.update();
     const p = this.camera.position, half = this.meta.size_m / 2;
-    if (Math.abs(p.x) < half && Math.abs(p.z) < half) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 14);
-    this.forest?.update(p);
+    if (Math.abs(p.x) < half && Math.abs(p.z) < half) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 4);
+    this.terrain.update(this.camera);
+    this.forest.update(p);
+    this.brush.update(p);
+    this.sky.follow(p, this.controls.target);
     if (this.warm) this.fillSky();
     this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), this.flames, this.breeze, this.terrain, this.pace);
     this.wind.update(dt, this.breeze, this.terrain);

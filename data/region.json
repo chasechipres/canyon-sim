@@ -1,14 +1,15 @@
 {
   "name": "Tollgate Canyon",
-  "note": "Square area in UTM zone 12N (EPSG:26912). Change center or size_m and run `npm run data` to remap.",
+  "note": "A square in UTM zone 12N (EPSG:26912), from its south-west corner. Change corner_utm or size_m and run `npm run data` to remap. Keep the corner to keep saved tags and plans in place: they're stored in metres from it. center is where weather is asked for, focus_m where the view starts.",
+  "corner_utm": [455691, 4512298],
   "center": {
     "lat": 40.7831,
     "lon": -111.4955
   },
-  "size_m": 5000,
+  "focus_m": [2500, 2100],
+  "size_m": 12000,
   "epsg": 26912,
-  "dem_px": 2048,
-  "photo_px": 4096,
-  "grid_px": 500,
-  "around_m": 24000
+  "grid_px": 1200,
+  "photo_year": 2024,
+  "around_m": 36000
 }
