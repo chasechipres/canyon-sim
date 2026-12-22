@@ -1,0 +1,24 @@
+name: panel-shots
+# Throwaway: takes a few pictures of the panels and commits them to this branch. Delete the branch afterwards.
+on:
+  push:
+    branches: [tmp/settings-pictures]
+    paths: [scripts/panel-shots.mjs]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci && npm run build
+      - run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/panel-shots.mjs || true
+          mkdir -p shots && cp pictures/* shots/ && git add -f shots
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --no-verify -m "Panel pictures"
+          git push
