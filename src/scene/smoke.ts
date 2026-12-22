@@ -9,16 +9,22 @@ export class Breeze {
   private field = new Float32Array(2);
   speed = 0;
   toward = 0;
-  private readonly size: number;
+  /** Middle of the fire window in the world, and its side. */
+  x = 0;
+  z = 0;
+  readonly size: number;
   constructor(size: number) {
     this.size = size;
+  }
+  move(x: number, z: number) {
+    Object.assign(this, { x, z, m: 1, field: new Float32Array(2) });
   }
   set(m: number, field: Float32Array, speed: number, toward: number) {
     Object.assign(this, { m, field, speed, toward });
   }
   /** East and south, m/s, at world x, z and a height above ground. Higher up the hills matter less. */
   at(x: number, z: number, above: number, out: THREE.Vector2): THREE.Vector2 {
-    const c = Math.min(this.m - 1, Math.max(0, ((x / this.size + 0.5) * this.m) | 0)), r = Math.min(this.m - 1, Math.max(0, ((z / this.size + 0.5) * this.m) | 0));
+    const c = Math.min(this.m - 1, Math.max(0, (((x - this.x) / this.size + 0.5) * this.m) | 0)), r = Math.min(this.m - 1, Math.max(0, (((z - this.z) / this.size + 0.5) * this.m) | 0));
     const k = 2 * (r * this.m + c), free = Math.min(1, above / 300), gain = 1 + 0.5 * free;
     const u = this.field[k] * (1 - free) + Math.cos(this.toward) * this.speed * free, v = this.field[k + 1] * (1 - free) + Math.sin(this.toward) * this.speed * free;
     return out.set(u * gain, -v * gain);
@@ -242,14 +248,14 @@ export class WindLines {
     this.since += dt;
     const keep = this.since > 0.07;
     if (keep) this.since = 0;
-    const T = WindLines.TAIL, S = terrain.size, w = new THREE.Vector2(), h = this.head, slow = new THREE.Color(0x9fd3ff), fast = new THREE.Color(0xfff2b0), c = new THREE.Color();
+    const T = WindLines.TAIL, S = breeze.size, w = new THREE.Vector2(), h = this.head, slow = new THREE.Color(0x9fd3ff), fast = new THREE.Color(0xfff2b0), c = new THREE.Color();
     for (let i = 0; i < this.count; i++) {
       const o = 3 * i * (T + 1);
       let x = h[o], z = h[o + 2];
       this.left[i] -= dt;
-      if (this.left[i] <= 0 || Math.abs(x) > S / 2 || Math.abs(z) > S / 2) {
-        x = (Math.random() - 0.5) * S;
-        z = (Math.random() - 0.5) * S;
+      if (this.left[i] <= 0 || Math.abs(x - breeze.x) > S / 2 || Math.abs(z - breeze.z) > S / 2) {
+        x = breeze.x + (Math.random() - 0.5) * S;
+        z = breeze.z + (Math.random() - 0.5) * S;
         const y = terrain.heightAt(x, z) + 14;
         for (let k = 0; k <= T; k++) h.set([x, y, z], o + 3 * k);
         this.left[i] = 2 + 4 * Math.random();

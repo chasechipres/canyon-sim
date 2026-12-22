@@ -38,8 +38,7 @@ varying vec4 vFire;
 varying float vUp;
 varying vec2 vPic, vTone;`;
 const COLOUR = /* glsl */ `
-vec2 mapAt = aAt.xz / uSize + 0.5;
-vFire = fireCell(ivec2(mapAt * uCells)); // one cell is enough for one tree
+vFire = fireCell(ivec2(floor(fireUv(aAt.xz) * uCells))); // one cell is enough for one tree
 vec3 leaf = pow(aTint.rgb, vec3(2.2));
 float own = aTint.a;
 // Many crowns are in shade in the photo, or show ground through the leaves. All were green in it, so lean on what's known
@@ -91,7 +90,9 @@ export class Forest {
   onGrown: () => void = () => {};
   private readonly squares: Square[] = [];
   private readonly side: number;
-  private readonly half: number;
+  /** World position of the north-west corner. */
+  private readonly west: number;
+  private readonly north: number;
   private readonly far: number;
   private readonly nearest: number;
   private busy = 0;
@@ -106,11 +107,12 @@ export class Forest {
   private missing = 0;
 
   constructor(renderer: THREE.WebGLRenderer, private readonly meta: Meta, private readonly load: (x: number, y: number) => Promise<TileTrees>, private readonly fire: FireMap, private readonly season: Season, private readonly ground: { uSnow: { value: number } }, light: boolean) {
-    this.half = meta.size_m / 2;
-    this.side = meta.size_m / meta.trees.files;
+    this.west = meta.whole[0] - meta.size_m / 2;
+    this.north = meta.size_m / 2 - meta.whole[3];
+    this.side = meta.trees.file_m;
     this.far = this.uniforms.uFar.value = light ? 2600 : 5200;
     this.nearest = light ? 70 : 150;
-    for (let y = 0; y < meta.trees.files; y++) for (let x = 0; x < meta.trees.files; x++) this.squares.push({ x, y, state: "new", retry: 0, stands: [] });
+    for (let y = 0; y * this.side < meta.whole[3] - meta.whole[1]; y++) for (let x = 0; x * this.side < meta.whole[2] - meta.whole[0]; x++) this.squares.push({ x, y, state: "new", retry: 0, stands: [] });
     const leaf = leafTexture(), shapes = treeShapes(!light), pics = photograph(renderer, light ? treeShapes(true) : shapes, leaf, light ? 128 : 256);
 
     // Up close.
@@ -184,7 +186,7 @@ normal = normalize((viewMatrix * vec4(vAcross * facing.x * vMirror + vUpward * f
     q.state = "loading";
     this.busy++;
     try {
-      const t = await this.load(q.x, q.y), P = this.meta.trees.parts, part = this.side / P, west = q.x * this.side - this.half, south = this.half - q.y * this.side;
+      const t = await this.load(q.x, q.y), P = this.meta.trees.parts, part = this.side / P, west = this.west + q.x * this.side, south = this.north + (q.y + 1) * this.side;
       let from = 0;
       t.parts.forEach((n, k) => {
         if (!n) return;
@@ -229,7 +231,7 @@ normal = normalize((viewMatrix * vec4(vAcross * facing.x * vMirror + vUpward * f
   }
 
   private away(q: Square, p: THREE.Vector3): number {
-    const west = q.x * this.side - this.half, north = this.half - (q.y + 1) * this.side;
+    const west = this.west + q.x * this.side, north = this.north + q.y * this.side;
     return Math.hypot(Math.max(west - p.x, 0, p.x - west - this.side), Math.max(north - p.z, 0, p.z - north - this.side), Math.max(0, p.y - 1200));
   }
 

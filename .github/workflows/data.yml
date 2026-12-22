@@ -1,13 +1,14 @@
 name: data
 
-# Runs scripts/prep_data.py to download and prepare the map data, and commits the result in public/data/ to the
-# branch it's run on. Started by hand (Actions > data > Run workflow), so it only uses free minutes when the map
-# really needs rebuilding. The script also runs fine on a small machine: see the README.
+# Runs scripts/prep_data.py to download and prepare the map, and puts it on a new release of this repository (see
+# scripts/map.mjs). Started by hand (Actions > data > Run workflow), so it only uses free minutes when the map really
+# needs rebuilding. The script also runs fine on a small machine: see the README.
+# To use the new map, commit the data/map.json this run leaves as an artifact.
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: write # to make the release
 
 concurrency:
   group: data-${{ github.ref }}
@@ -15,25 +16,27 @@ concurrency:
 
 jobs:
   prep:
-    runs-on: ubuntu-latest # about 11 GB of downloads and working files
-    timeout-minutes: 180
+    runs-on: ubuntu-latest # needs about 10 GB of disk
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: pip install -r requirements.txt
       - run: python scripts/prep_data.py
+      - name: Put the map on a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: map-${{ github.run_id }}
+        run: |
+          node scripts/map.mjs --pack public/data "$NAME"
+          gh release create "$NAME" dist-map/*.tar --prerelease --target "$GITHUB_SHA" --title "Map data $NAME" --notes "Made by scripts/prep_data.py. Fetched by npm run map."
       - uses: actions/upload-artifact@v4
         with:
-          name: map-data
-          path: public/data
-      - name: Commit the map data to this branch
-        if: github.ref != 'refs/heads/main'
-        run: |
-          git add public/data
-          if git diff --cached --quiet; then echo "map data unchanged"; exit 0; fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -m "Update map data from scripts/prep_data.py"
-          git push
+          name: map-list
+          path: data/map.json

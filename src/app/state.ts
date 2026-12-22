@@ -8,6 +8,8 @@ import type { Weather } from "../sim/weather.ts";
 import type { Hour } from "../weather/feeds.ts";
 import { PRESETS } from "../weather/presets.ts";
 import type { Session } from "./session.ts";
+import { loadWindow } from "../map/load.ts";
+import { inWindow, wellInside, windowAt } from "../map/window.ts";
 
 export type Tool = "fire" | "look" | "harden" | "edge" | "space" | "thin" | "break" | "undo" | "tag";
 export const BRUSHES: ReadonlySet<Tool> = new Set<Tool>(["thin", "break", "undo"]);
@@ -20,13 +22,14 @@ export interface Conditions {
 }
 
 export class App {
-  readonly first: FirstLook;
+  /** The map around the fire window. */
+  first: FirstLook;
   readonly view: View;
   readonly session: Session;
-  readonly land: Pick<Base, "info" | "structures" | "roads">;
-  readonly homes: number;
-  private readonly places: PlanMap;
-  plan: Plan;
+  land!: Pick<Base, "info" | "structures" | "roads">;
+  private places!: PlanMap;
+  plan!: Plan;
+  /** All of them, by place on the whole map. */
   tags: Tag[];
   /** Whether the plan is in force. Turning it off and on shows the same fire with and without it. */
   usePlan = true;
@@ -44,13 +47,67 @@ export class App {
     this.first = first;
     this.view = view;
     this.session = session;
-    const { px: n, cell_m: cell } = first.meta.grid, info = { n, cell, size: first.meta.size_m };
-    this.land = { info, structures: baseStructures(first.features, info), roads: roadCells(first.features, info) };
-    this.homes = this.land.structures.filter((s) => s.kind === "home").length;
-    this.places = { info, buildings: this.land.structures.map((s) => [(s.col + 0.5) * cell, info.size - (s.row + 0.5) * cell]) };
-    this.plan = loadPlan(this.places);
-    this.tags = loadTags(first.meta.size_m);
+    this.settle();
+    this.tags = loadTags(first.meta.whole);
     this.conditions = presetConditions(PRESETS[1].id);
+  }
+
+  /** Work out homes, roads and the saved plan for the window in `first`. */
+  private settle() {
+    const { meta, features, window: corner } = this.first, { px: n, cell_m: cell } = meta.grid, info = { n, cell, size: meta.size_m };
+    this.land = { info, structures: baseStructures(features, info), roads: roadCells(features, info) };
+    this.places = { corner, info, buildings: this.land.structures.map((s) => [(s.col + 0.5) * cell, info.size - (s.row + 0.5) * cell]) };
+    this.plan = loadPlan(this.places);
+  }
+
+  private moving = false;
+  /** Make sure world x, z can be simulated, moving the fire window there if nothing is burning. `start` asks for room
+   * around it too, for a fire to grow. False if it can't be done now. */
+  async reach(x: number, z: number, start = false): Promise<boolean> {
+    const { meta, window } = this.first, [e, n] = this.place(x, z), inside = inWindow(meta, window, e, n), burning = this.session.spec.starts.length > 0;
+    if (this.moving) return false;
+    if (inside && (!start || burning || wellInside(meta, window, e, n))) return true;
+    if (burning) {
+      this.notice("That's too far from the fire that's burning. Put it out first.");
+      return false;
+    }
+    const to = windowAt(meta, e, n);
+    if (to.x === window.x && to.y === window.y) return true;
+    this.moving = true;
+    this.notice("Getting the land around there ready…");
+    try {
+      this.first = await loadWindow(meta, to);
+      this.settle();
+      this.view.setWindow(this.first);
+      this.session.move(to, { plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length), tags: this.simTags });
+      this.changed();
+      return true;
+    } catch (err) {
+      this.notice(`Couldn't load the land around there: ${(err as Error).message}. Try again.`);
+      return inside;
+    } finally {
+      this.moving = false;
+    }
+  }
+
+  /** World position to metres on the whole map, and back. */
+  place(x: number, z: number): [number, number] {
+    const half = this.first.meta.size_m / 2;
+    return [x + half, half - z];
+  }
+  world(e: number, n: number): [number, number] {
+    const half = this.first.meta.size_m / 2;
+    return [e - half, half - n];
+  }
+  /** Middle of a fire cell in the world. */
+  cellWorld(col: number, row: number): [number, number] {
+    const { info: { cell, size } } = this.land, { x, y } = this.first.window;
+    return this.world(x + (col + 0.5) * cell, y + size - (row + 0.5) * cell);
+  }
+  /** The tags in the fire window, in its own metres. */
+  get simTags(): Tag[] {
+    const { meta, window: w } = this.first;
+    return this.tags.filter((t) => inWindow(meta, w, t.x, t.y)).map((t) => ({ ...t, x: t.x - w.x, y: t.y - w.y }));
   }
 
   on(f: () => void) {
@@ -102,7 +159,7 @@ export class App {
   setTags(t: Tag[]) {
     this.tags = t;
     if (!saveTags(t)) this.notice("This browser won't save your tags. Export them before you close the page.");
-    this.session.change({ tags: t });
+    this.session.change({ tags: this.simTags });
     this.changed();
   }
 
@@ -113,35 +170,37 @@ export class App {
 
   /** World position to fire cell. */
   cell(x: number, z: number): [number, number] {
-    const S = this.land.info.size;
-    return cellAt(this.land.info, x + S / 2, S / 2 - z);
+    const [e, n] = this.place(x, z), w = this.first.window;
+    return cellAt(this.land.info, e - w.x, n - w.y);
   }
 
   /** Do what the current tool does at a tapped spot. */
-  tap(x: number, z: number) {
-    const { info } = this.land, S = info.size;
-    switch (this.tool) {
+  async tap(x: number, z: number) {
+    const tool = this.tool;
+    if (tool === "tag") {
+      const [e, n] = this.place(x, z);
+      return this.setTags([...this.tags, { id: `${Date.now()}-${this.tags.length}`, kind: this.tagKind, x: e, y: n, note: "", created: new Date().toISOString() }]);
+    }
+    if (!(await this.reach(x, z, tool === "fire"))) return;
+    switch (tool) {
       case "fire": {
         const [c, r] = this.cell(x, z);
         this.session.ignite(c, r);
         this.changed();
         return;
       }
-      case "tag":
-        this.setTags([...this.tags, { id: `${Date.now()}-${this.tags.length}`, kind: this.tagKind, x: x + S / 2, y: S / 2 - z, note: "", created: new Date().toISOString() }]);
-        return;
       case "harden": case "edge": case "space": {
         const k = this.view.buildings.pick(x, z);
         if (k < 0) return this.notice("Tap right on a building");
-        const p = this.plan, set = this.tool === "harden" ? p.hardened : p.clearEdge;
-        if (this.tool === "space") {
-          defend(info, p, this.land.structures[k]);
+        const p = this.plan, set = tool === "harden" ? p.hardened : p.clearEdge;
+        if (tool === "space") {
+          defend(this.land.info, p, this.land.structures[k]);
           set.add(k);
           this.notice("Defensible space added around that building");
         } else {
           const had = set.delete(k);
           if (!had) set.add(k);
-          this.notice(`${this.tool === "harden" ? (had ? "No longer hardened" : "Hardened: Class A roof, ember-proof vents, boxed-in eaves") : had ? "First 5 feet no longer cleared" : "First 5 feet cleared"}`);
+          this.notice(`${tool === "harden" ? (had ? "No longer hardened" : "Hardened: Class A roof, ember-proof vents, boxed-in eaves") : had ? "First 5 feet no longer cleared" : "First 5 feet cleared"}`);
         }
         this.setPlan(p);
         return;
@@ -152,8 +211,8 @@ export class App {
   }
   /** Paint with the brush, without running the fire yet. Returns the cells it touched. */
   stroke(x: number, z: number): Box {
-    const S = this.land.info.size, what = this.tool === "thin" ? THINNED : this.tool === "break" ? CLEARED : AS_IS;
-    return paint(this.land.info, this.plan, x + S / 2, S / 2 - z, this.brush, what);
+    const [e, n] = this.place(x, z), w = this.first.window, what = this.tool === "thin" ? THINNED : this.tool === "break" ? CLEARED : AS_IS;
+    return paint(this.land.info, this.plan, e - w.x, n - w.y, this.brush, what);
   }
 }
 

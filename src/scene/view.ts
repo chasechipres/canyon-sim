@@ -5,7 +5,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { loadAround, loadRoofs, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
+import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { flameLength } from "../sim/crown.ts";
 import type { Frame, WindField } from "../sim/messages.ts";
 import { NEVER } from "../sim/messages.ts";
@@ -73,11 +73,18 @@ export class View {
 
     this.fire = new FireMap(grid.px, S);
     this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
-    this.buildings = new Buildings(first.features.buildings, this.terrain, this.fire.uniforms);
+    const roofs = (q: string) => loadRoofs(q).catch(() => {
+      this.onTrouble("Some roof shapes didn't load. Showing simpler ones.");
+      return [];
+    });
+    this.buildings = new Buildings(first.meta, async (q) => {
+      const [{ buildings }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
+      return { buildings, roofs: shapes };
+    }, this.terrain, this.fire.uniforms, light ? 4500 : 9000);
     this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), this.fire, this.season, this.terrain.uniforms, light);
     this.brush = new Brush(this.terrain, this.fire, this.season, light);
     this.sky = new Sky(light ? 2048 : 4096);
-    this.forest.onGrown = () => (this.sky.sun.shadow.needsUpdate = true);
+    this.buildings.onBuilt = this.forest.onGrown = () => (this.sky.sun.shadow.needsUpdate = true);
     this.terrain.onSharper = () => {
       this.sky.sun.shadow.needsUpdate = true;
       this.brush.again();
@@ -86,7 +93,7 @@ export class View {
     this.plume = new Plume(light);
     this.breeze = new Breeze(S);
     this.wind = new WindLines(light ? 700 : 1800);
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.mesh, this.wind.lines, this.plume.group, this.markers);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.wind.lines, this.plume.group, this.markers);
 
     if (light) this.composer = null;
     else {
@@ -95,6 +102,8 @@ export class View {
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.55, 1.0));
       this.composer.addPass(new OutputPass());
     }
+
+    this.setWindow(first);
 
     // Start above the homes of Tollgate Canyon, looking up it.
     const aim = new THREE.Vector3(first.meta.focus[0] - S / 2, 0, S / 2 - first.meta.focus[1]);
@@ -112,7 +121,7 @@ export class View {
   }
   /** Fetch the first ground, then start drawing. */
   async begin(): Promise<void> {
-    await this.terrain.begin();
+    await this.terrain.begin(this.home.aim.x, this.home.aim.z);
     this.home.aim.y = this.terrain.heightAt(this.home.aim.x, this.home.aim.z);
     this.home.at.y += this.home.aim.y;
     this.flyTo(this.home.at, this.home.aim, true);
@@ -133,27 +142,39 @@ export class View {
       this.camera.lookAt(this.controls.target);
       this.terrain.update(this.camera);
       this.forest.update(this.camera.position);
-      if (this.terrain.settled && this.forest.settled) return;
+      this.buildings.update(this.camera.position);
+      if (this.terrain.settled && this.forest.settled && this.buildings.settled) return;
       await new Promise((ok) => setTimeout(ok, 50));
     }
     throw new Error("the view never finished loading");
   }
 
-  /** Fetch what isn't in tiles. Each part appears as it arrives; one that fails leaves the simple version in place. */
-  async sharpen(told: (what: string) => void): Promise<void> {
-    const part = async <T>(what: string, get: Promise<T>, use: (v: T) => void) => {
-      try {
-        use(await get);
-        this.sky.sun.shadow.needsUpdate = true;
-      } catch (e) {
-        console.warn(`${what} didn't load: ${(e as Error).message}`);
-        told(`${what} didn't load. Showing a simpler view.`);
-      }
-    };
-    await Promise.all([
-      part("The hills around", loadAround(this.meta), (a) => this.scene.add(createSurroundings(a.ground, a.photo, this.meta.around.size_m, a.size, this.meta.size_m, this.terrain.zero, this.terrain.uniforms.uSnow, this.season, this.light ? 255 : 383))),
-      part("The roof shapes", loadRoofs(), (list) => this.buildings.setRoofs(list)),
-    ]);
+  /** Something didn't load, in words for the person looking. */
+  onTrouble: (what: string) => void = () => {};
+  /** Fetch the hills around the map. */
+  async sharpen(): Promise<void> {
+    try {
+      const a = await loadAround(this.meta), { size_m: S, around } = this.meta;
+      const mid = { x: around.center[0] - S / 2, z: S / 2 - around.center[1] };
+      this.scene.add(createSurroundings(a.ground, a.photo, around.size_m, a.size, mid, this.terrain.edge, this.terrain.zero, this.terrain.uniforms.uSnow, this.season, this.light ? 255 : 383));
+    } catch (e) {
+      console.warn(`the hills around didn't load: ${(e as Error).message}`);
+      this.onTrouble("The hills around the map didn't load.");
+    }
+  }
+
+  /** Middle of the fire window in the world. */
+  private readonly mid = { x: 0, z: 0 };
+  /** The fire window moved: nothing burns there yet. */
+  setWindow(at: FirstLook) {
+    Object.assign(this.mid, { x: at.window.x, z: -at.window.y });
+    this.frame = null;
+    this.flames = [];
+    this.flamesAt = -1;
+    this.plume.clear();
+    this.fire.move(this.mid.x, this.mid.z);
+    this.breeze.move(this.mid.x, this.mid.z);
+    this.buildings.setWindow(at.features.buildings, at.slots, at.window);
   }
 
   setTime(date: Date, cloud: number) {
@@ -197,7 +218,7 @@ export class View {
     this.flames = [];
     for (let i = 0; i < lit.length; i++) {
       if (lit[i] > t || t - lit[i] > look[4 * i + 1] * 8) continue;
-      const x = (box.c + (i % box.w) + 0.5) * cell - S / 2, z = (box.r + ((i / box.w) | 0) + 0.5) * cell - S / 2;
+      const x = this.mid.x + (box.c + (i % box.w) + 0.5) * cell - S / 2, z = this.mid.z + (box.r + ((i / box.w) | 0) + 0.5) * cell - S / 2;
       const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
       this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
     }
@@ -288,10 +309,11 @@ export class View {
       if (f.t >= 1) this.flight = null;
     }
     this.controls.update();
-    const p = this.camera.position, half = this.meta.size_m / 2;
-    if (Math.abs(p.x) < half && Math.abs(p.z) < half) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 4);
+    const p = this.camera.position;
+    if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 4);
     this.terrain.update(this.camera);
     this.forest.update(p);
+    this.buildings.update(p);
     this.brush.update(p);
     this.sky.follow(p, this.controls.target);
     if (this.warm) this.fillSky();

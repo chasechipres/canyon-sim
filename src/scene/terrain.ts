@@ -31,7 +31,8 @@ interface Tile {
 const AT_ONCE = 8;
 
 export class Terrain {
-  readonly size: number;
+  /** Edges of the map in the world: x to the east, z to the south. */
+  readonly edge: { west: number; north: number; east: number; south: number };
   readonly group = new THREE.Group();
   readonly overlay: THREE.DataTexture;
   readonly uniforms: {
@@ -49,7 +50,12 @@ export class Terrain {
   readonly zero: number;
   private readonly load: TileLoader;
   private readonly fire: FireMap;
-  private readonly root: Tile;
+  /** The biggest tiles, enough to cover the map. */
+  private readonly roots: Tile[] = [];
+  private readonly rootSide: number;
+  /** Finest tiles across. */
+  private readonly across: number;
+  private readonly down: number;
   private readonly segments: number;
   private readonly reach: number;
   private readonly most: number;
@@ -66,7 +72,9 @@ export class Terrain {
   private readonly look = { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), box: new THREE.Box3() };
 
   constructor(meta: Meta, load: TileLoader, fire: FireMap, private readonly season: Season, light: boolean) {
-    this.size = meta.size_m;
+    const S = meta.size_m, [west, south, east, north] = meta.whole;
+    this.edge = { west: west - S / 2, north: S / 2 - north, east: east - S / 2, south: S / 2 - south };
+    this.rootSide = meta.ground.root_m;
     this.levels = meta.ground.levels;
     this.zero = meta.elev.min_m;
     this.load = load;
@@ -82,10 +90,11 @@ export class Terrain {
     this.overlay.needsUpdate = true;
     this.overlay.onUpdate = () => (this.overlay.userData.sent = true);
     this.uniforms = { uOverlay: { value: this.overlay }, uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) } };
-    const fine = 2 ** (this.levels - 1);
-    this.best = Array.from({ length: fine * fine }, () => null);
-    this.fineSide = this.size / fine;
-    this.root = this.tile(0, 0, 0, null);
+    this.fineSide = this.rootSide / 2 ** (this.levels - 1);
+    this.across = Math.round((east - west) / this.fineSide);
+    this.down = Math.round((north - south) / this.fineSide);
+    this.best = Array.from({ length: this.across * this.down }, () => null);
+    for (let y = 0; y * this.rootSide < north - south; y++) for (let x = 0; x * this.rootSide < east - west; x++) this.roots.push(this.tile(0, x, y, null));
 
     // Every tile has the same layout: a square grid, then a skirt hanging from its rim to hide the seams.
     const n = this.segments, m = n + 1, uv = new Float32Array(2 * (m * m + 4 * m)), tri: number[] = [];
@@ -116,21 +125,28 @@ export class Terrain {
   }
 
   private tile(level: number, x: number, y: number, parent: Tile | null): Tile {
-    const side = this.size / 2 ** level;
+    const side = this.rootSide / 2 ** level;
     return {
-      level, x, y, side, left: x * side - this.size / 2, top: y * side - this.size / 2, state: "new", retry: 0, ground: null, mesh: null,
+      level, x, y, side, left: this.edge.west + x * side, top: this.edge.north + y * side, state: "new", retry: 0, ground: null, mesh: null,
       low: parent?.low ?? 0, high: parent?.high ?? 1200, used: 0, kids: null, parent,
     };
   }
   private kids(t: Tile): Tile[] {
-    return (t.kids ??= [0, 1, 2, 3].map((k) => this.tile(t.level + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1), t)));
+    return (t.kids ??= [0, 1, 2, 3].map((k) => this.tile(t.level + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1), t)).filter((k) => k.left < this.edge.east - 1 && k.top < this.edge.south - 1));
   }
 
-  /** The whole map and its quarters, before anything is shown. */
-  async begin(): Promise<void> {
-    await this.ask(this.root);
-    if (this.root.state !== "ready") throw new Error("the ground didn't load");
-    await Promise.all(this.kids(this.root).map((t) => this.ask(t)));
+  /** Whether the map has ground at world x, z, at least `margin` metres from its edge. */
+  covers(x: number, z: number, margin = 0): boolean {
+    const e = this.edge;
+    return x > e.west + margin && x < e.east - margin && z > e.north + margin && z < e.south - margin;
+  }
+
+  /** The biggest tile around a spot and its quarters, before anything is shown. The rest of the map follows. */
+  async begin(x: number, z: number): Promise<void> {
+    const root = this.roots.find((t) => x >= t.left && x < t.left + t.side && z >= t.top && z < t.top + t.side)!;
+    await this.ask(root);
+    if (root.state !== "ready") throw new Error("the ground didn't load");
+    await Promise.all(this.kids(root).map((t) => this.ask(t)));
   }
 
   private async ask(t: Tile): Promise<void> {
@@ -143,8 +159,8 @@ export class Terrain {
       t.state = "ready";
       this.alive.add(t);
       const n = 2 ** (this.levels - 1 - t.level);
-      for (let r = t.y * n; r < (t.y + 1) * n; r++) for (let c = t.x * n; c < (t.x + 1) * n; c++) {
-        const k = r * 2 ** (this.levels - 1) + c, was = this.best[k];
+      for (let r = t.y * n; r < Math.min(this.down, (t.y + 1) * n); r++) for (let c = t.x * n; c < Math.min(this.across, (t.x + 1) * n); c++) {
+        const k = r * this.across + c, was = this.best[k];
         if (!was || was.level < t.level) this.best[k] = t;
       }
       this.onSharper();
@@ -195,7 +211,7 @@ export class Terrain {
     mat.userData = { photo, slope };
     mat.customProgramCacheKey = () => "ground";
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: px } });
+      Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: px }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nvarying vec2 vTileAt;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;\nvTileAt = uv;");
@@ -205,11 +221,12 @@ varying vec3 vAt;
 varying vec2 vTileAt;
 uniform sampler2D uPhoto, uSlope, uOverlay;
 uniform float uSnow, uWet, uCorners;
-uniform vec4 uBrush;
+uniform vec4 uBrush, uEdge;
 uniform vec3 uBrushColor;
 ${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
         .replace("#include <map_fragment>", `
-vec2 mapAt = vAt.xz / uSize + 0.5;
+if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
+vec2 mapAt = fireUv(vAt.xz);
 vec2 sl = texture2D(uSlope, (vTileAt * uCorners + 0.5) / (uCorners + 1.0)).xy * 2.0 - 1.0;
 vec3 up = vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y);
 vec3 ground = season(texture2D(uPhoto, vTileAt).rgb);
@@ -232,7 +249,7 @@ vec4 fire = fireAt(mapAt + wobble);
 vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
 ground = mix(ground, ash, fire.z * 0.93);
 vec4 over = texture2D(uOverlay, mapAt);
-ground = mix(ground, over.rgb, over.a);
+ground = mix(ground, over.rgb, over.a * step(max(abs(mapAt.x - 0.5), abs(mapAt.y - 0.5)), 0.5));
 if (uBrush.w > 0.0) {
   float d = distance(vAt.xz, uBrush.xy), line = max(1.2, fwidth(d) * 1.5);
   ground = mix(ground, uBrushColor, max(1.0 - smoothstep(0.0, line, abs(d - uBrush.w)), step(d, uBrush.w) * 0.2));
@@ -298,7 +315,10 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
       }
       if (t.mesh) t.mesh.visible = true;
     };
-    visit(this.root);
+    for (const t of this.roots) {
+      if (t.state === "ready") visit(t);
+      else if (t.state === "new" || (t.state === "failed" && performance.now() > t.retry)) this.wanted.push({ tile: t, rank: this.distance(t, camera.position) - 1e6 });
+    }
     this.wanted.sort((a, b) => a.rank - b.rank);
     for (const { tile } of this.wanted) {
       if (this.busy >= AT_ONCE) break;
@@ -318,7 +338,7 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
   private readonly pixels = new Map<Tile, { sharp: Uint8ClampedArray; soft: Uint8ClampedArray }>();
   /** The photo's colour at world x, z and the average around it, 0..255. False if the finest photo isn't here yet. */
   photoAt(x: number, z: number, out: number[], around: number[]): boolean {
-    const n = 2 ** (this.levels - 1), half = this.size / 2, c = ((x + half) / this.fineSide) | 0, r = ((z + half) / this.fineSide) | 0, t = this.best[r * n + c];
+    const c = ((x - this.edge.west) / this.fineSide) | 0, r = ((z - this.edge.north) / this.fineSide) | 0, t = this.best[r * this.across + c];
     if (!t?.mesh || t.level < this.levels - 1) return false;
     let p = this.pixels.get(t);
     const img = ((t.mesh.material as THREE.Material).userData.photo as THREE.Texture).image as ImageBitmap, w = img.width, s = w / 8;
@@ -345,8 +365,7 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
 
   /** Height of the ground at world x, z, from the finest ground loaded there. */
   heightAt(x: number, z: number): number {
-    const n = 2 ** (this.levels - 1), half = this.size / 2;
-    const c = Math.min(n - 1, Math.max(0, ((x + half) / this.fineSide) | 0)), r = Math.min(n - 1, Math.max(0, ((z + half) / this.fineSide) | 0)), t = this.best[r * n + c];
+    const c = Math.min(this.across - 1, Math.max(0, ((x - this.edge.west) / this.fineSide) | 0)), r = Math.min(this.down - 1, Math.max(0, ((z - this.edge.north) / this.fineSide) | 0)), t = this.best[r * this.across + c];
     if (!t?.ground) return 0;
     const { px, height } = t.ground, w = px + 3;
     const fx = Math.min(px - 0.001, Math.max(0, ((x - t.left) / t.side) * px)) + 1, fy = Math.min(px - 0.001, Math.max(0, ((z - t.top) / t.side) * px)) + 1;
@@ -356,12 +375,11 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
 
   /** Where a line of sight meets the ground, or null. */
   hit(ray: THREE.Ray): THREE.Vector3 | null {
-    const half = this.size / 2, p = new THREE.Vector3();
+    const p = new THREE.Vector3();
     let last = 0, step = 20;
     for (let t = 0; t < 40000; t += step) {
       ray.at(t, p);
-      const over = Math.abs(p.x) > half || Math.abs(p.z) > half;
-      const above = over ? 100 : p.y - this.heightAt(p.x, p.z);
+      const above = !this.covers(p.x, p.z) ? 100 : p.y - this.heightAt(p.x, p.z);
       if (above < 0) {
         let a = last, b = t;
         for (let k = 0; k < 20; k++) {

@@ -7,6 +7,7 @@ import { fill, h, plural } from "./dom.ts";
 import type { App, Tool } from "./state.ts";
 import type { Base } from "../map/scenario.ts";
 import { dataUrl } from "../map/load.ts";
+import type { Window } from "../map/window.ts";
 
 export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
   { tool: "harden", label: "Harden", hint: "Tap a home to harden it" },
@@ -18,21 +19,21 @@ export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
 ];
 
 export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
-  const base = app.land as Base; // plans only use the homes, roads and grid
+  const base = () => app.land as Base; // plans only use the homes, roads and grid
   const size = h("p", {}), tools = h("div", { className: "tools", role: "group", ariaLabel: "Protection tools" });
   for (const t of TOOLS) tools.append(h("button", { id: `tool-${t.tool}`, onclick: () => app.setTool(app.tool === t.tool ? "fire" : t.tool) }, t.label));
   const brush = h("input", { type: "range", min: "10", max: "80", step: "5", value: String(app.brush), ariaLabel: "Brush size", oninput: () => { app.brush = Number(brush.value); } });
   const add = h("select", { id: "add-plan", ariaLabel: "Add to every home", onchange: () => {
     const s = STRATEGIES.find((x) => x.id === add.value);
     add.value = "";
-    if (s) app.setPlan(combine(app.plan, s.build(base)));
+    if (s) app.setPlan(combine(app.plan, s.build(base())));
   } }, h("option", { value: "" }, "Add to the whole canyon"), ...STRATEGIES.slice(1).map((s) => h("option", { value: s.id }, s.label)));
 
   // ---- comparing
   const table = h("div", { className: "compare" }), helped = h("div", {}), go = h("button", { id: "compare", className: "primary" }, "Compare plans");
   const runs = h("select", { id: "runs", ariaLabel: "How many fires" }, ...[3, 5, 10, 20].map((n) => h("option", { value: String(n), selected: n === 5 }, `${n} fires each`)));
   const hours = h("select", { id: "hours", ariaLabel: "How long each burns" }, ...[1, 2, 4, 8].map((n) => h("option", { value: String(n), selected: n === 2 }, `${n} h long`)));
-  let worker: Worker | null = null, running = false, shownPlan = "all", results: PlanResult[] = [];
+  let worker: Worker | null = null, place: Window | null = null, running = false, shownPlan = "all", results: PlanResult[] = [], next: ToSim | null = null;
   const nameOf = (id: string) => (id === "mine" ? "My plan" : STRATEGIES.find((s) => s.id === id)?.label ?? id);
 
   const showResults = (done: number, of: number) => {
@@ -47,7 +48,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
       }));
     const pick = results.find((r) => r.id === shownPlan);
     if (!most?.lost.length || !pick?.lost.length || pick === most || most.lost.length !== pick.lost.length) return fill(helped);
-    const list = homesHelped(base.structures, most, pick);
+    const list = homesHelped(base().structures, most, pick);
     fill(helped, h("h3", {}, `Homes ${shownPlan === "mine" ? "my plan" : `“${nameOf(shownPlan)}”`} helps most`),
       list.length ? h("ol", { className: "helped" }, ...list.slice(0, 8).map((g) => h("li", {},
         h("button", { className: "link", onclick: () => { const [x, z] = app.view.buildings.center(g.building); app.view.lookAt(x, z, 260); } }, `Home ${g.building + 1}`),
@@ -68,11 +69,18 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
     fill(helped);
     fill(table, h("p", { className: "small", role: "status" }, "Getting ready…"));
     table.scrollIntoView({ block: "start", behavior: "smooth" });
-    const plans = STRATEGIES.map((s) => ({ id: s.id, plan: s.build(base) }));
+    const plans = STRATEGIES.map((s) => ({ id: s.id, plan: s.build(base()) }));
     if (!app.planEmpty) plans.push({ id: "mine", plan: app.plan });
     shownPlan = app.planEmpty ? "all" : "mine";
     const job: ToSim = { type: "compare", spec: { ...app.session.spec, plan: emptyPlan(app.plan.land.length) }, hours: Number(hours.value), runs: Number(runs.value), plans };
-    if (worker) return worker.postMessage(job);
+    const here = app.first.window, load: ToSim = { type: "load", dir: dataUrl(""), window: here };
+    next = job;
+    if (worker) {
+      if (here === place) return worker.postMessage(job);
+      place = here;
+      return worker.postMessage(load);
+    }
+    place = here;
     worker = new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" });
     const failed = (why: string) => {
       stop();
@@ -83,7 +91,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
     worker.onerror = (e) => failed(e.message || "unknown error");
     worker.onmessage = (e: MessageEvent<FromSim>) => {
       const m = e.data;
-      if (m.type === "ready") worker!.postMessage(job);
+      if (m.type === "ready") worker!.postMessage(next!);
       else if (m.type === "failed") failed(m.why);
       else if (m.type === "progress" && running) {
         results = m.results;
@@ -91,7 +99,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
         showResults(m.done, m.of);
       }
     };
-    worker.postMessage({ type: "load", dir: dataUrl("") } satisfies ToSim);
+    worker.postMessage(load);
   };
 
   const wipe = h("button", { id: "wipe", onclick: () => app.setPlan(emptyPlan(app.plan.land.length)) }, "Clear plan");
@@ -108,7 +116,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
       shown = key;
       for (const t of TOOLS) tools.querySelector(`#tool-${t.tool}`)!.setAttribute("aria-pressed", String(app.tool === t.tool));
       brushRow.hidden = !["thin", "break", "undo"].includes(app.tool);
-      const p = planSize(base, app.plan);
+      const p = planSize(base(), app.plan);
       wipe.disabled = app.planEmpty;
       size.textContent = app.planEmpty ? "No plan yet. Pick a tool and tap a home, or add something to the whole canyon." : `Your plan: ${plural(p.homesHardened, "home")} hardened, ${plural(p.homesCleared, "home")} with the first 5 feet clear, ${Math.round(p.acres).toLocaleString()} acres cut or thinned.`;
     },

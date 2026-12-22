@@ -9,15 +9,15 @@ const tag = (o: object) => ({ id: "a", kind: "propane", x: 10, y: 20, note: "by 
 
 test("tags survive export and import; junk doesn't get in", () => {
   const file = JSON.parse(JSON.stringify({ app: "canyon-sim", tags: [tag({}), tag({ kind: "constructor" }), tag({ x: -5 }), tag({ y: 1e9 }), null, tag({ x: "10" }), tag({ id: "b", note: "x".repeat(900) })] }));
-  const t = readTags(file, 5000);
+  const t = readTags(file, [0, 0, 5000, 5000]);
   assert.deepEqual(t.map((x) => x.id), ["a", "b"]);
   assert.deepEqual(t[0], tag({}));
   assert.equal(t[1].note.length, 200);
-  assert.throws(() => readTags({ hello: 1 }, 5000), /no map tags/);
+  assert.throws(() => readTags({ hello: 1 }, [0, 0, 5000, 5000]), /no map tags/);
   assert.deepEqual(mergeTags([tag({ note: "old" }), tag({ id: "c" })] as never, t).map((x) => [x.id, x.note.length]), [["c", 11], ["a", 11], ["b", 200]]);
 });
 
-const square = (n: number, buildings: [number, number][] = []) => ({ info: { n, cell: 10, size: 10 * n }, buildings });
+const square = (n: number, buildings: [number, number][] = [], corner = { x: 0, y: 0 }) => ({ corner, info: { n, cell: 10, size: 10 * n }, buildings });
 
 test("a plan survives being saved, and still fits when the map grows", () => {
   const small = square(20, [[35, 45], [150, 20]]), p = emptyPlan(400);
@@ -34,6 +34,21 @@ test("a plan survives being saved, and still fits when the map grows", () => {
   assert.deepEqual([[...big.hardened], [...big.clearEdge]], [[1], [2]]);
   assert.deepEqual(planFromJson({ land: [[5000, 1, 1], [3, 3, 99]] }, small), emptyPlan(400));
   assert.deepEqual(planFromJson(null, small), emptyPlan(400));
+});
+
+test("a plan made in one fire window is kept when another is saved, and comes back in the first", () => {
+  const here = square(20, [[35, 45]]), there = square(20, [[50, 60], [100, 100]], { x: -100, y: 0 }), p = emptyPlan(400), q = emptyPlan(400);
+  p.land[0] = 1; // 5 m east, 195 m north: 105 m into the other window
+  p.land[19] = 2; // 195 m east: outside the other window
+  p.hardened.add(0); // 35 m east: 135 m into the other window, where no building is near
+  q.land[5] = 3;
+  q.hardened.add(0);
+  const first = planToJson(p, here), both = planToJson(q, there, first);
+  assert.deepEqual(both.land.map((l) => l[2]).sort(), [2, 3]); // the other window's own ground replaces what overlaps
+  assert.deepEqual(both.hardened, [[-50, 60]]);
+  assert.deepEqual(planFromJson(both, there), q);
+  assert.equal(planFromJson(both, here).land[19], 2);
+  assert.equal(planFromJson(first, there).land[10], 1);
 });
 
 test("ground painted on the first, 5 km map lands in the same place", () => {
