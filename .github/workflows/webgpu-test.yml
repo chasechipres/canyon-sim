@@ -1,0 +1,43 @@
+name: webgpu-test
+
+# Runs the WebGPU smoke test page in a real Chrome. Only on its own branch. The Mac has a real graphics card but uses up
+# free minutes ten times as fast, so it runs only when a commit message says [mac].
+on:
+  push:
+    branches: [test/webgpu-smoke]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webgpu-test
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(contains(github.event.head_commit.message, '[mac]') && '["macos-15"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Open the page
+        env:
+          SOFTWARE: ${{ matrix.os == 'ubuntu-latest' && '1' || '0' }}
+        run: |
+          npx vite --host 127.0.0.1 --port 5173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:5173/webgpu-test.html > /dev/null && break; sleep 1; done
+          node scripts/webgpu-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webgpu-${{ matrix.os }}
+          path: pictures/
+          retention-days: 7

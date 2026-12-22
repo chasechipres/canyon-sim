@@ -99,6 +99,19 @@ The same views on the first map and on this one:
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
 
+## Smoke test: WebGPU
+
+A page for comparing today's smoke and flames with a fuller version drawn with WebGPU. It isn't part of the app.
+
+Run `npm run dev` and open http://127.0.0.1:5173/webgpu-test.html. Drag the line to compare; both sides show the same
+simulated fire, moment, wind and camera. It needs a browser with WebGPU and says so if there isn't one.
+
+- Code is in `src/webgpu/`. The land is still drawn by the app's own code; the new smoke is laid over it.
+- A block of air over the fire is pushed around by the simulation's wind, the hills and the fire's own heat. How much heat
+  and smoke goes in comes from each burning cell (`source.ts`). Smoke per kilogram burned, the share of heat that rises, and
+  what a burning home gives off are estimates.
+- `node scripts/webgpu-check.mjs` opens the page in Chrome and times it. On GitHub it runs on this branch only.
+
 ## The map
 
 A 12 km square from Tollgate Canyon to Lewis Peak and I-80, prepared by `scripts/prep_data.py` into `public/data/`.
