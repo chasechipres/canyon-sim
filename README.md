@@ -112,6 +112,21 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 
+## The view
+
+`npm run dev` opens the app at http://127.0.0.1:5173.
+
+- The ground is the lidar surface with the aerial photo on it, set in the 24 km of hills around it.
+- All 316,230 trees stand where the lidar found them, at their measured height, coloured from the photo. They burn
+  with the fire. Roof ridges and walls are at measured heights where the lidar caught them.
+- The sun is where it would be at that hour.
+- Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
+- The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
+  going back through a fire only changes the clock.
+- Phones and computers with few cores get simpler shapes. `?quality=low` or `?quality=high` picks one.
+
+`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
+
 ## Workflow
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.

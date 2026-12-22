@@ -14,3 +14,4 @@ __pycache__/
 # Map tags you add in the app can describe real homes. They live in your browser; exported copies stay out of git.
 *.tags.json
 private/
+pictures/

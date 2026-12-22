@@ -1,0 +1,154 @@
+// The fire being watched: its settings, the worker running it, and the moment on screen. The simulation runs a little
+// ahead of the picture, so going back is instant. Any change runs the fire again from the start with the same luck.
+import type { FireEvent, Stats } from "../sim/fire.ts";
+import type { Frame, FromSim, Inspection, RunSpec, ToSim, WindField } from "../sim/messages.ts";
+
+export const LONGEST = 24 * 3600;
+
+interface Track {
+  run: number;
+  frame: Frame | null;
+  stats: Stats[];
+  events: FireEvent[];
+}
+const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [] });
+
+export class Session {
+  spec: RunSpec;
+  /** Seconds into the fire now on screen. */
+  now = 0;
+  playing = false;
+  /** Fire seconds per real second. */
+  speed = 300;
+  ready = false;
+  /** Shown track, and the one still catching up after a change. */
+  private shown = blank(0);
+  private coming: Track | null = null;
+  private runs = 0;
+  private asks = 0;
+  private readonly answers = new Map<number, (s: Inspection) => void>();
+  private readonly worker: Worker;
+  private asked = 0;
+
+  onReady: () => void = () => {};
+  onFrame: (f: Frame) => void = () => {};
+  onWind: (w: WindField) => void = () => {};
+  onFailed: (why: string) => void = () => {};
+
+  constructor(spec: RunSpec, dir: string) {
+    this.spec = spec;
+    this.worker = new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" });
+    this.worker.onerror = (e) => this.onFailed(e.message || "the simulation stopped");
+    this.worker.onmessage = (e: MessageEvent<FromSim>) => this.hear(e.data);
+    this.send({ type: "load", dir });
+  }
+  private send(m: ToSim) {
+    this.worker.postMessage(m);
+  }
+
+  private hear(m: FromSim) {
+    switch (m.type) {
+      case "ready":
+        this.ready = true;
+        this.rerun();
+        this.onReady();
+        break;
+      case "failed": this.onFailed(m.why); break;
+      case "wind": if (m.run === this.runs) this.onWind(m); break;
+      case "inspect":
+        this.answers.get(m.ask)?.(m.spot);
+        this.answers.delete(m.ask);
+        break;
+      case "frame": {
+        const track = this.coming ?? this.shown;
+        if (m.run !== track.run) return;
+        track.frame = m;
+        track.stats.push(...m.stats);
+        track.events.push(...m.events);
+        if (this.coming && m.t + 1e-6 < this.now) return; // keep the old picture until the new run catches up
+        if (this.coming) {
+          this.shown = this.coming;
+          this.coming = null;
+        }
+        this.onFrame(m);
+        break;
+      }
+    }
+  }
+
+  /** Run the fire again with the settings as they are now. */
+  rerun() {
+    if (!this.ready) return;
+    this.coming = blank(++this.runs);
+    this.asked = 0;
+    this.send({ type: "run", run: this.runs, spec: this.spec });
+    this.ask();
+  }
+  /** Change settings and run again. */
+  change(c: Partial<RunSpec>) {
+    this.spec = { ...this.spec, ...c };
+    this.rerun();
+  }
+
+  /** Light a fire at the moment on screen. */
+  ignite(col: number, row: number) {
+    const t = this.spec.starts.length ? Math.ceil(this.now / 60) * 60 : 0;
+    if (!this.spec.starts.length) this.now = 0;
+    this.spec.starts = [...this.spec.starts.filter((s) => s.t <= t), { t, col, row }];
+    this.playing = true;
+    this.rerun();
+  }
+  /** Put the fires out and start with a clean canyon. */
+  clear() {
+    this.spec.starts = [];
+    this.now = 0;
+    this.playing = false;
+    this.rerun();
+  }
+
+  tick(dt: number) {
+    if (!this.playing || this.coming || !this.shown.frame) return;
+    this.now = Math.min(this.now + dt * this.speed, this.ahead, LONGEST);
+    if (this.now >= LONGEST) this.playing = false;
+    this.ask();
+  }
+  seek(t: number) {
+    this.now = Math.max(0, Math.min(t, this.ahead));
+  }
+  private ask() {
+    if (!this.spec.starts.length) return;
+    const t = Math.min(LONGEST, Math.ceil((this.now + (this.playing ? 2.5 * this.speed : 0)) / 60) * 60);
+    if (t <= this.asked) return;
+    this.asked = t;
+    this.send({ type: "until", t });
+  }
+
+  /** How far the simulation has got, s. */
+  get ahead(): number {
+    return this.shown.frame?.t ?? 0;
+  }
+  get catchingUp(): boolean {
+    return this.coming !== null && this.spec.starts.length > 0;
+  }
+  get stats(): Stats | null {
+    const { stats } = this.shown;
+    return stats[Math.min(stats.length - 1, Math.floor(this.now / 60 + 1e-6))] ?? null;
+  }
+  get history(): readonly Stats[] {
+    return this.shown.stats;
+  }
+  get events(): readonly FireEvent[] {
+    return this.shown.events;
+  }
+  get frame(): Frame | null {
+    return this.shown.frame;
+  }
+
+  inspect(col: number, row: number): Promise<Inspection> {
+    const ask = ++this.asks;
+    return new Promise((ok) => {
+      this.answers.set(ask, ok);
+      this.send({ type: "inspect", ask, col, row });
+    });
+  }
+}

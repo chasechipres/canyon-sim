@@ -1,0 +1,77 @@
+// How burning ground looks at the moment being shown. The graphics card gets when each cell caught and how it burned,
+// and works out the rest from the clock, so playing, pausing and going back only change one number.
+import * as THREE from "three";
+import { NEVER } from "../sim/messages.ts";
+
+export class FireMap {
+  readonly lit: THREE.DataTexture;
+  readonly look: THREE.DataTexture;
+  readonly n: number;
+  readonly uniforms: {
+    uLit: { value: THREE.DataTexture };
+    uLook: { value: THREE.DataTexture };
+    uNow: { value: number };
+    uTime: { value: number };
+    uCells: { value: number };
+    uSize: { value: number };
+  };
+
+  constructor(n: number, size: number) {
+    this.n = n;
+    this.lit = new THREE.DataTexture(new Float32Array(n * n).fill(NEVER), n, n, THREE.RedFormat, THREE.FloatType);
+    this.look = new THREE.DataTexture(new Uint8Array(4 * n * n), n, n, THREE.RGBAFormat);
+    for (const t of [this.lit, this.look]) {
+      t.magFilter = t.minFilter = THREE.NearestFilter;
+      t.needsUpdate = true;
+    }
+    this.uniforms = { uLit: { value: this.lit }, uLook: { value: this.look }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: { value: n }, uSize: { value: size } };
+  }
+
+  set(lit: Float32Array, look: Uint8Array) {
+    this.lit.image.data = lit as Float32Array<ArrayBuffer>;
+    this.look.image.data = look as Uint8Array<ArrayBuffer>;
+    this.lit.needsUpdate = this.look.needsUpdate = true;
+  }
+}
+
+export const NOISE_GLSL = /* glsl */ `
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+`;
+
+/** fireAt(uv) gives flame, strength, char and coals, each 0..1. Needs highp samplers. */
+export const FIRE_GLSL = /* glsl */ `
+uniform highp sampler2D uLit;
+uniform sampler2D uLook;
+uniform float uNow, uTime, uCells, uSize;
+vec4 fireCell(ivec2 c) {
+  c = clamp(c, ivec2(0), ivec2(int(uCells) - 1));
+  float age = uNow - texelFetch(uLit, c, 0).r;
+  if (age < 0.0) return vec4(0.0);
+  vec4 look = texelFetch(uLook, c, 0);
+  float flames = look.g * 255.0 * 8.0, glow = look.b * 255.0 * 16.0;
+  float flame = smoothstep(0.0, 25.0, age) * (1.0 - smoothstep(flames * 0.7, flames * 1.15, age));
+  float coals = smoothstep(0.0, 60.0, age) * exp(-max(0.0, age - flames) / max(60.0, glow * 0.5));
+  return vec4(flame, look.r, smoothstep(0.0, 90.0, age), coals);
+}
+vec4 fireAt(vec2 uv) {
+  vec2 p = uv * uCells - 0.5;
+  ivec2 c = ivec2(floor(p));
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fireCell(c), fireCell(c + ivec2(1, 0)), f.x), mix(fireCell(c + ivec2(0, 1)), fireCell(c + ivec2(1, 1)), f.x), f.y);
+}
+`;
+
+/** The photo was taken in fall, with the oak and maple red. In spring and summer those leaves are shown green. */
+export const SEASON_GLSL = /* glsl */ `
+uniform float uSummer;
+vec3 season(vec3 c) {
+  float red = smoothstep(0.42, 0.68, (c.r - c.g) / max(c.r, 0.01)) * uSummer;
+  return mix(c, dot(c, vec3(0.35, 0.55, 0.1)) * vec3(0.62, 0.98, 0.3), red);
+}
+`;

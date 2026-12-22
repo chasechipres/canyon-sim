@@ -1,0 +1,84 @@
+// Takes pictures of the app in a real browser (Chrome with software 3D). Run by .github/workflows/pictures.yml on
+// GitHub's machines. To run it yourself: `npm run build && npm run preview`, then `npm run screenshots` in another
+// terminal. Writes pictures/*.png and pictures/console.txt, which holds anything the page complained about.
+// Only made-up tags are ever used here, never yours: the browser starts empty.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { chromium } from "playwright-core";
+
+const url = process.env.SCREENSHOT_URL ?? "http://127.0.0.1:4173/";
+mkdirSync("pictures", { recursive: true });
+const log = [];
+let bad = 0;
+const watch = (page, who) => {
+  page.setDefaultTimeout(150_000);
+  page.on("console", (m) => {
+    if (m.type() === "error") bad++;
+    if (m.type() !== "debug") log.push(`[${who} ${m.type()}] ${m.text()}`);
+  });
+  page.on("pageerror", (e) => {
+    bad++;
+    log.push(`[${who} crash] ${e.message}`);
+  });
+};
+const step = async (name, f) => {
+  const t = Date.now();
+  try {
+    await f();
+    log.push(`${name}: ${((Date.now() - t) / 1000).toFixed(0)} s`);
+  } catch (e) {
+    bad++;
+    log.push(`${name} FAILED: ${e.message.split("\n")[0]}`);
+  }
+};
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const snap = (page, name) => page.screenshot({ path: `pictures/${name}.png`, timeout: 150_000 });
+const look = (page, ...p) => page.evaluate(([x, y, z, tx, ty, tz]) => {
+  const { view } = window.canyon, aim = view.terrain.heightAt(tx, tz) + ty;
+  view.flyTo(view.camera.position.clone().set(x, view.terrain.heightAt(x, z) + y, z), view.controls.target.clone().set(tx, aim, tz), true);
+}, p);
+/** Burn for a while, then hold that moment. */
+const burn = async (page, minutes) => {
+  await page.evaluate((m) => { const s = window.canyon.session; s.speed = 600; s.playing = true; window.until = m * 60; }, minutes);
+  await page.waitForFunction(() => window.canyon.session.now >= window.until);
+  await page.evaluate(() => { const s = window.canyon.session; s.playing = false; s.seek(window.until); });
+  await page.waitForTimeout(2500);
+};
+
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+watch(page, "desktop");
+await step("load", async () => {
+  await page.goto(`${url}?quality=${process.env.QUALITY ?? "low"}`);
+  await page.waitForSelector("body[data-sharp]", { state: "attached" });
+  await page.waitForFunction(() => window.canyon?.session.ready);
+  await page.waitForTimeout(1500);
+  await snap(page, "canyon");
+});
+await step("homes", async () => {
+  await look(page, 420, 130, 1500, 250, 10, 1000);
+  await page.waitForTimeout(1200);
+  await snap(page, "homes");
+});
+await step("fire", async () => {
+  await page.evaluate(() => window.canyon.session.ignite(210, 440));
+  await burn(page, 45);
+  await page.evaluate(() => { window.canyon.view.flyHome(); window.canyon.view.flight && (window.canyon.view.flight.t = 0.999); });
+  await page.waitForTimeout(1500);
+  await snap(page, "fire");
+});
+await step("fire close", async () => {
+  const at = await page.evaluate(() => { const f = window.canyon.view.flames; const b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); return [b.x, b.z]; });
+  await look(page, at[0] - 330, 150, at[1] + 420, at[0], 10, at[1]);
+  await page.waitForTimeout(2500);
+  await snap(page, "fire-close");
+});
+await step("wind", async () => {
+  await page.evaluate(() => { window.canyon.view.windShown = true; window.canyon.view.flyHome(); window.canyon.view.flight.t = 0.999; });
+  await page.waitForTimeout(6000);
+  await snap(page, "wind");
+});
+await page.close();
+await browser.close();
+log.push(bad ? `${bad} problems` : "No problems");
+writeFileSync("pictures/console.txt", log.join("\n") + "\n");
+console.log(log.join("\n"));
+process.exit(bad ? 1 : 0);
