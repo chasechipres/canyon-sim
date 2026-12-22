@@ -1,6 +1,6 @@
 // Runs fires away from the page. A run is described completely by its RunSpec, so any change (a new fire start, a
 // new plan) simply runs it again from the beginning: same seed, same weather, same luck.
-import { decodeElevation, decodeGrids, toGrid, type Features, type Meta } from "../map/decode.ts";
+import { decodeElevation, decodeGrids, type Features, type Meta } from "../map/decode.ts";
 import { weatherAt, type Hour } from "../weather/feeds.ts";
 import { compare } from "./compare.ts";
 import type { Fire, Stats } from "./fire.ts";
@@ -23,12 +23,11 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
       return r;
     };
     const bytes = async (f: string) => new Uint8Array(await (await get(f)).arrayBuffer());
-    const [meta, features, fuel, veg, canopy, dem] = await Promise.all([
+    const [meta, features, fuel, veg, canopy, elev] = await Promise.all([
       get("meta.json").then((r) => r.json() as Promise<Meta>), get("features.json").then((r) => r.json() as Promise<Features>),
-      bytes("fuel.png"), bytes("veg.png"), bytes("canopy.png"), bytes("dem.png"),
+      bytes("fuel.png"), bytes("veg.png"), bytes("canopy.png"), bytes("elev.png"),
     ]);
-    const elev = toGrid(decodeElevation(dem, meta.dem.base_m, meta.dem.step_m), meta.dem.px, meta.grid.px);
-    rig = new Rig({ meta, features, grids: decodeGrids(fuel, veg, canopy), elev });
+    rig = new Rig({ meta, features, grids: decodeGrids(fuel, veg, canopy), elev: decodeElevation(elev, meta.dem.base_m, meta.dem.step_m) });
     post({ type: "ready" });
   };
 

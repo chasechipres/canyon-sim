@@ -7,17 +7,34 @@ import type { Terrain } from "./terrain.ts";
 
 const CHUNK = 250;
 
+/** The cheapest thing that still looks round from afar: five sides, two bands and a flat-topped cap. */
+function dome(): THREE.BufferGeometry {
+  const rings: [number, number][] = [[0.62, 0.08], [1, 0.45], [0.55, 0.93]], pos: number[] = [];
+  const at = ([r, y]: [number, number], k: number) => [r * Math.cos((k * 2 * Math.PI) / 5), y, r * Math.sin((k * 2 * Math.PI) / 5)];
+  for (let k = 0; k < 5; k++) {
+    for (let b = 0; b < 2; b++) {
+      const [p, q, r, s] = [at(rings[b], k), at(rings[b], k + 1), at(rings[b + 1], k), at(rings[b + 1], k + 1)];
+      pos.push(...p, ...r, ...q, ...q, ...r, ...s);
+    }
+    pos.push(...at(rings[2], k), 0, 1.02, 0, ...at(rings[2], k + 1));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  return g;
+}
+
 /** Unit tree: 1 m tall, 1 m crown radius, standing at the origin. */
 function broadleaf(detail: number): THREE.BufferGeometry {
-  const g = detail ? new THREE.IcosahedronGeometry(1, 1) : new THREE.OctahedronGeometry(1, 0);
+  if (!detail) return finish(dome(), true);
+  const g = new THREE.IcosahedronGeometry(1, 1);
   const p = g.getAttribute("position");
   for (let k = 0; k < p.count; k++) {
     const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
     // Lumpy crown, same bump for shared corners.
-    const bump = detail ? 1 + 0.16 * Math.sin(5.1 * x + 3.7 * z) * Math.cos(4.3 * y + 2.9 * x) : 1.05;
+    const bump = 1 + 0.16 * Math.sin(5.1 * x + 3.7 * z) * Math.cos(4.3 * y + 2.9 * x);
     p.setXYZ(k, x * bump, 0.56 + 0.46 * y * bump, z * bump);
   }
-  return finish(g, detail > 0);
+  return finish(g, true);
 }
 function conifer(detail: number): THREE.BufferGeometry {
   if (!detail) return finish(new THREE.ConeGeometry(1, 0.95, 4, 1, true).translate(0, 0.525, 0), false);

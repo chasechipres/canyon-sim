@@ -114,7 +114,7 @@ export class Plume {
   private owedFire = 0;
 
   constructor(light: boolean) {
-    this.smoke = new Puffs(light ? 1400 : 3600, new THREE.ShaderMaterial({
+    this.smoke = new Puffs(light ? 2000 : 4500, new THREE.ShaderMaterial({
       uniforms: { uPx: this.px, ...this.shade }, vertexShader: VERT, transparent: true, depthWrite: false,
       fragmentShader: `
         varying vec4 vLook; varying float vFar; uniform vec3 uSun, uAir;
@@ -123,7 +123,7 @@ export class Plume {
           vec2 p = gl_PointCoord - 0.5;
           float r = length(p) * 2.0, a = vLook.y;
           float body = smoothstep(1.0, 0.15, r + 0.75 * (fbm(p * 5.0 + vLook.z * 61.0 + a * 0.8) - 0.5));
-          float thick = body * smoothstep(0.0, 0.08, a) * pow(1.0 - a, 1.4) * mix(0.26, 0.5, vLook.w);
+          float thick = body * smoothstep(0.0, 0.08, a) * pow(1.0 - a, 1.4) * mix(0.36, 0.62, vLook.w);
           // Don't fill the view when the camera flies through.
           thick *= smoothstep(10.0, 120.0, vFar);
           if (thick < 0.004) discard;
@@ -136,7 +136,7 @@ export class Plume {
         }`,
     }), 3);
     this.fire = new Puffs(light ? 1500 : 4000, new THREE.ShaderMaterial({
-      uniforms: { uPx: this.px }, vertexShader: VERT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uPx: this.px }, vertexShader: VERT, transparent: true, depthWrite: false,
       fragmentShader: `
         varying vec4 vLook; varying float vFar;
         ${NOISE_GLSL}
@@ -144,11 +144,11 @@ export class Plume {
           vec2 p = gl_PointCoord - 0.5;
           float a = vLook.y;
           // A tongue: wide at the foot, ragged at the tip.
-          float w = mix(0.42, 0.06, smoothstep(0.5, -0.5, p.y)) * (0.75 + 0.6 * noise(vec2(p.y * 7.0 + a * 5.0, vLook.z * 90.0)));
+          float w = mix(0.46, 0.05, smoothstep(0.45, -0.5, p.y)) * (0.55 + 0.9 * noise(vec2(p.y * 7.0 + a * 5.0, vLook.z * 90.0)));
           float t = smoothstep(w, w * 0.25, abs(p.x)) * smoothstep(-0.5, -0.2, p.y) * smoothstep(0.5, 0.4, p.y);
           t *= sin(3.14159 * min(1.0, a + 0.08));
           if (t < 0.01) discard;
-          gl_FragColor = vec4(mix(vec3(1.0, 0.18, 0.02), vec3(1.0, 0.7, 0.28), t * smoothstep(-0.3, 0.4, p.y)) * 2.2, t * 0.8);
+          gl_FragColor = vec4(mix(vec3(1.0, 0.13, 0.01), vec3(1.0, 0.46, 0.08), t * smoothstep(-0.35, 0.35, p.y)) * 2.0, t * 0.75);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -165,7 +165,7 @@ export class Plume {
     const n = flames.length, w = new THREE.Vector2();
     if (n) {
       this.owedFire += dt * Math.min(this.fire.count, n * 5);
-      this.owedSmoke += dt * Math.min(this.smoke.count / 14, 2 + n * 0.5) * (0.4 + 0.6 * pace);
+      this.owedSmoke += dt * Math.min(this.smoke.count / 16, 3 + n * 0.8) * (0.4 + 0.6 * pace);
       for (; this.owedFire >= 1; this.owedFire--) {
         const f = flames[(Math.random() * n) | 0], tall = Math.max(2.5, f.tall * (0.6 + 0.6 * Math.random()));
         breeze.at(f.x, f.z, 5, w);
@@ -173,7 +173,7 @@ export class Plume {
       }
       for (; this.owedSmoke >= 1; this.owedSmoke--) {
         const f = flames[(Math.random() * n) | 0], hot = Math.min(1, f.tall / 14);
-        this.smoke.add(f.x + 10 * (Math.random() - 0.5), f.y + f.tall * 0.8 + 3, f.z + 10 * (Math.random() - 0.5), 0, 9 + 26 * hot * (0.6 + 0.6 * Math.random()), 0, 11 + 9 * Math.random(), 14 + 26 * hot, hot);
+        this.smoke.add(f.x + 10 * (Math.random() - 0.5), f.y + f.tall * 0.8 + 3, f.z + 10 * (Math.random() - 0.5), 0, 9 + 26 * hot * (0.6 + 0.6 * Math.random()), 0, 12 + 10 * Math.random(), 18 + 34 * hot, hot);
       }
     }
     this.fire.step(dt, 0);
@@ -211,7 +211,8 @@ export class WindLines {
   private readonly head: Float32Array;
   private readonly left: Float32Array;
   private readonly count: number;
-  private static readonly TAIL = 10;
+  private since = 0;
+  private static readonly TAIL = 14;
 
   constructor(count: number) {
     this.count = count;
@@ -229,8 +230,18 @@ export class WindLines {
     this.lines.renderOrder = 2;
   }
 
+  /** Show or hide. Trails are already drawn out when they appear. */
+  show(on: boolean, breeze: Breeze, terrain: Terrain) {
+    this.lines.visible = on;
+    if (on) for (let k = 0; k < 20; k++) this.update(0.08, breeze, terrain);
+  }
+
   update(dt: number, breeze: Breeze, terrain: Terrain) {
     if (!this.lines.visible) return;
+    // The trail remembers a point every so often, not every frame, so it's as long on a fast computer as on a slow one.
+    this.since += dt;
+    const keep = this.since > 0.07;
+    if (keep) this.since = 0;
     const T = WindLines.TAIL, S = terrain.size, w = new THREE.Vector2(), h = this.head, slow = new THREE.Color(0x9fd3ff), fast = new THREE.Color(0xfff2b0), c = new THREE.Color();
     for (let i = 0; i < this.count; i++) {
       const o = 3 * i * (T + 1);
@@ -245,9 +256,9 @@ export class WindLines {
       }
       breeze.at(x, z, 10, w);
       const v = w.length();
-      h.copyWithin(o + 3, o, o + 3 * T);
-      x += w.x * dt * 16;
-      z += w.y * dt * 16;
+      if (keep) h.copyWithin(o + 3, o, o + 3 * T);
+      x += w.x * dt * 22;
+      z += w.y * dt * 22;
       h.set([x, terrain.heightAt(x, z) + 14, z], o);
       c.copy(slow).lerp(fast, Math.min(1, v / 18));
       const show = Math.min(1, this.left[i]) * Math.min(1, 0.25 + v / 12);

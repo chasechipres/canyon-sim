@@ -1,5 +1,5 @@
 // The Fire tab: what's burning, what it has cost, and the same fire with and without your plan.
-import { acres, clock, feet, fill, h, mph } from "./dom.ts";
+import { acreText, acres, clock, feet, fill, h, mph } from "./dom.ts";
 import type { App } from "./state.ts";
 
 export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
@@ -29,11 +29,11 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
       if (at !== shownAt || s.catchingUp) {
         shownAt = at;
         fill(big,
-          h("div", {}, h("b", {}, acres(st.burnedHa)), " acres burned"),
+          h("div", {}, h("b", {}, acres(st.burnedHa)), acreText(st.burnedHa).endsWith("acre") ? " acre burned" : " acres burned"),
           h("div", { className: st.homesLost ? "bad" : "" }, h("b", {}, String(st.homesLost)), ` of ${st.homes} homes lost`),
           h("div", { className: st.homesCutOff ? "cut" : "" }, h("b", {}, String(st.homesCutOff)), " with no road out"));
         const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
-        fill(more, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", `${acres(st.crownHa)} acres`), ...fact("Fires lit by embers", st.spotFires.toLocaleString()));
+        fill(more, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()));
         warning.hidden = !st.leftMap;
         warning.textContent = "The fire has reached the edge of the map. The real one would be bigger.";
       }

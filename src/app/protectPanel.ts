@@ -67,6 +67,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
     go.textContent = "Stop";
     fill(helped);
     fill(table, h("p", { className: "small", role: "status" }, "Getting ready…"));
+    table.scrollIntoView({ block: "start", behavior: "smooth" });
     const plans = STRATEGIES.map((s) => ({ id: s.id, plan: s.build(base) }));
     if (!app.planEmpty) plans.push({ id: "mine", plan: app.plan });
     shownPlan = app.planEmpty ? "all" : "mine";
