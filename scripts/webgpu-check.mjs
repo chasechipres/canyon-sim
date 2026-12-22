@@ -18,7 +18,7 @@ async function run(name, options, query, pictures) {
   page.on("pageerror", (e) => report.problems.push(`${name} crashed: ${e.message}`));
   try {
     await page.goto(url + query);
-    await page.waitForSelector("body[data-ready]", { state: "attached" });
+    await page.waitForSelector("body[data-ready]", { state: "attached", timeout: 240_000 }).catch(async () => { throw new Error(`stuck at: ${await page.textContent("#loading-what")}`); });
     Object.assign(out, await page.evaluate(async ({ soft, pictures }) => {
       const s = window.smokeTest;
       if (!s) return { failed: document.getElementById("loading-what").textContent };
@@ -27,7 +27,7 @@ async function run(name, options, query, pictures) {
       const gl = s.land.inside.renderer.getContext(), px = new Uint8Array(4);
       const card = gl.getExtension("WEBGL_debug_renderer_info"), info = s.device.adapterInfo ?? {};
       const done = async () => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); await s.device?.queue?.onSubmittedWorkDone?.(); };
-      const res = { why: s.why, webgl: gl.getParameter(card ? card.UNMASKED_RENDERER_WEBGL : gl.RENDERER), webgpu: `${info.vendor} ${info.architecture} ${info.description}`, size: [s.view.canvas.width, s.view.canvas.height], ms: {}, shots: {} };
+      const res = { why: s.why, webgl: gl.getParameter(card ? card.UNMASKED_RENDERER_WEBGL : gl.RENDERER), webgpu: `${info.vendor} ${info.architecture} ${info.description}`, size: [s.view.canvas.width, s.view.canvas.height], ms: {}, shots: {}, small: {} };
       await s.view.arrive();
       const time = async (mode, n) => {
         s.set(mode);
@@ -50,11 +50,18 @@ async function run(name, options, query, pictures) {
         Object.assign(c, { width: from.width, height: from.height });
         c.getContext("2d").drawImage(from, 0, 0); // in the same turn as the drawing, or it may be gone
         res.shots[mode] = c.toDataURL("image/jpeg", 0.85);
+        const t = document.createElement("canvas"), k = Math.min(1, 720 / c.width);
+        Object.assign(t, { width: Math.round(c.width * k), height: Math.round(c.height * k) });
+        t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
+        for (let q = 0.75; (res.small[mode] = t.toDataURL("image/jpeg", q)).length > 60000 && q > 0.2;) q -= 0.1;
       }
       return res;
     }, { soft, pictures }));
     for (const [mode, data] of Object.entries(out.shots ?? {})) writeFileSync(`pictures/webgpu-${name}-${mode}.jpg`, Buffer.from(data.split(",")[1], "base64"));
+    // Small copies in the run's notes, for reading where downloads are blocked.
+    if (process.env.PREVIEW === "1") for (const [mode, data] of Object.entries(out.small ?? {})) console.log(`::notice title=${name}-${mode}::${data.split(",")[1]}`);
     delete out.shots;
+    delete out.small;
     if (pictures) {
       await page.evaluate(() => { window.smokeTest.set("both"); window.smokeTest.draw(0.001); });
       await page.screenshot({ path: `pictures/webgpu-${name}-page.jpg`, type: "jpeg", quality: 85, timeout: 120_000 }).catch((e) => report.problems.push(`${name} page picture: ${e.message.slice(0, 200)}`));

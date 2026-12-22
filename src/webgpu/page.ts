@@ -78,11 +78,12 @@ async function main() {
   };
   await new Promise<void>((ok) => (session.ready ? ok() : (session.onReady = ok)));
   say.textContent = "Burning the first 35 minutes";
-  session.ignite(210, first.meta.grid.px - 60);
+  session.spec.starts = [{ t: 0, col: 210, row: first.meta.grid.px - 60 }];
   session.now = OPENS_AT;
+  session.playing = true;
+  session.rerun();
   await new Promise<void>((ok) => {
     const look = setInterval(() => {
-      session.tick(0);
       if (session.ahead < OPENS_AT) return;
       clearInterval(look);
       ok();

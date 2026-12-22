@@ -30,6 +30,7 @@ jobs:
       - run: npm ci
       - name: Open the page
         env:
+          PREVIEW: 1
           SOFTWARE: ${{ matrix.os == 'ubuntu-latest' && '1' || '0' }}
         run: |
           npx vite --host 127.0.0.1 --port 5173 > /dev/null 2>&1 &
