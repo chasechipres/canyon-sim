@@ -159,10 +159,12 @@ def find_trees(S: Surface, P: Photo, features, size_m: float, log) -> tuple[np.n
             log(f"  trees: {min(100, 100 * (r + block) // S.n)}% of the map")
     t = np.concatenate(rows)
     # Tall, on its own and hardly green: a mast or a pole over grass (Lewis Peak has several).
-    odd = np.nonzero((t[:, 3] > 6) & (t[:, 9] < 0.15))[0]
+    # Over 20 m with nothing else around, a little green is only the grass showing through.
+    odd = np.nonzero(((t[:, 3] > 6) & (t[:, 9] < 0.15)) | ((t[:, 3] > 20) & (t[:, 9] < 0.27)))[0]
     around = cKDTree(t[:, :2]).query_ball_point(t[odd, :2], 15, return_length=True) - 1
-    t = np.delete(t, odd[around <= 2], 0)
-    gone += int((around <= 2).sum())
+    mast = around <= np.where(t[odd, 9] < 0.15, 2, 1)
+    t = np.delete(t, odd[mast], 0)
+    gone += int(mast.sum())
     near = cKDTree(t[:, :2]).query(t[:, :2], k=2)[0][:, 1]
     cap = np.where(t[:, 5] > 0, 0.6 + 0.15 * t[:, 3], 0.9 + 0.22 * t[:, 3])
     t[:, 4] = np.clip(0.62 * near, 0.7, cap)

@@ -10,6 +10,10 @@ browser. Tap to start a fire, feed it real weather, and see which ways of protec
 | --- | --- |
 | ![The edge of a burning hillside, with flames, smoke and embers](docs/screenshots/fire-close.webp) | ![Homes lost under each protection plan, side by side](docs/screenshots/compare.webp) |
 
+| Lewis Peak | Toward I-80 |
+| --- | --- |
+| ![Lewis Peak with aspen and brush on its slopes](docs/screenshots/lewis-peak.webp) | ![Fields and homes on the way to I-80](docs/screenshots/i80.webp) |
+
 It's for learning and planning, **not a forecast**. The spread formulas are published ones; some rules, listed under
 [How the fire behaves](#how-the-fire-behaves), are estimates. In a real fire, follow official orders.
 
@@ -49,7 +53,7 @@ them.
 ## The view
 
 - The ground is the lidar surface with the 2024 aerial photo on it, set in the 36 km of hills around it.
-- All 1,580,577 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+- All 1,580,566 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
 - 1,677 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
@@ -86,6 +90,10 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
   elevation may share some of the same lidar, so the marks are the more independent check.
 - Mapped outlines sat about 3 m from the real roofs, so they were moved to fit.
 - Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
+
+The same views on the first map and on this one:
+
+![Five views before and after the bigger, sharper map](docs/screenshots/before-after.webp)
 
 `npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
@@ -177,10 +185,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 12% / 18% | 17% |
-  | Hardening | 22% / 27% | |
-  | Defensible space | 59% / 59% | |
-  | Hardening and defensible space | 76% / 73% | up to 52% |
+  | First 1.5 m cleared | 14% / 13% | 17% |
+  | Hardening | 29% / 27% | |
+  | Defensible space | 70% / 59% | |
+  | Hardening and defensible space | 77% / 71% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
