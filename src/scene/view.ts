@@ -78,8 +78,8 @@ export class View {
       return [];
     });
     this.buildings = new Buildings(first.meta, async (q) => {
-      const [{ buildings }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
-      return { buildings, roofs: shapes };
+      const [{ buildings, water }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
+      return { buildings, water: water ?? [], roofs: shapes };
     }, this.terrain, this.fire.uniforms, light ? 4500 : 9000);
     this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), this.fire, this.season, this.terrain.uniforms, light);
     this.brush = new Brush(this.terrain, this.fire, this.season, light);

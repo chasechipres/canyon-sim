@@ -214,7 +214,7 @@ async function main() {
       h("dl", { className: "facts" },
         ...(caught !== null ? line("Caught fire", clock(session.spec.start + caught * 1000)) : []),
         ...(b >= 0 ? [...line("Hardened", app.plan.hardened.has(b) ? "Yes" : "No"), ...line("First 5 feet clear", app.plan.clearEdge.has(b) ? "Yes" : "No")] : []),
-        ...(b >= 0 ? line("Roof shape", view.buildings.roofOff(b) === null ? "A guess" : `Measured, within ${Math.max(1, Math.round(view.buildings.roofOff(b)! * 39.37))} in`) : []),
+        ...(b >= 0 ? line("Roof shape", view.buildings.roofFrom(b)) : []),
         ...(s.rate > 0 ? [...line("Fire would spread", s.rate * 2.237 < 0.1 ? "very slowly" : `${(s.rate * 2.237).toFixed(1)} mph`), ...line("Flames", feet(s.flame)), ...line("In the treetops", s.crown ? "Yes" : "No")] : line("Fire", "won't spread here")),
         ...line("Slope", `${Math.round(s.slope * 100)}%`), ...line("Wind here", mph(s.wind)), ...line("Dead grass moisture", `${s.fineMoisture.toFixed(1)}%`)));
     card.hidden = false;

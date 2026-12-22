@@ -1,12 +1,13 @@
 // Buildings. Where the lidar could measure a roof, every face is drawn at its real height and slope, in its colour in
-// the photo. The rest get their mapped outline and a plain ridged roof, which is a guess. Walls, windows, doors and
+// the photo; where trees hide parts of it, a plain shape fitted to what shows. The rest get their mapped outline and a plain ridged roof, which is a guess. Walls, windows, doors and
 // overhangs are always a guess: nothing free shows them. The graphics card gets when each one caught, so they burn and
 // collapse in step with the moment being shown.
 import * as THREE from "three";
 import type { Building, Meta, Roof } from "../map/decode.ts";
-import type { Slot, Window } from "../map/window.ts";
+import type { Pond, Slot, Window } from "../map/window.ts";
 import { NEVER } from "../sim/messages.ts";
 import type { Terrain } from "./terrain.ts";
+import { ponds } from "./water.ts";
 
 type P = [number, number];
 /** How far eaves reach past the walls, m: estimate. */
@@ -145,14 +146,15 @@ interface Block {
   retry: number;
   count: number;
   mesh: THREE.Mesh | null;
+  water: THREE.Mesh | null;
   /** When each caught, and its tint: one pixel a building. */
   when: THREE.DataTexture | null;
   marks: THREE.DataTexture | null;
-  /** How far each measured roof is from the lidar, m. */
-  off: Map<number, number>;
+  /** The roofs the lidar gave, whole or as a plain shape. */
+  roofs: Map<number, Roof>;
 }
 
-type Loader = (square: string) => Promise<{ buildings: Building[]; roofs: Roof[] }>;
+type Loader = (square: string) => Promise<{ buildings: Building[]; roofs: Roof[]; water: Pond[] }>;
 type Clock = { uNow: { value: number }; uTime: { value: number } };
 
 export class Buildings {
@@ -186,7 +188,7 @@ export class Buildings {
     this.side = meta.square_m;
     const [west, south, east, north] = meta.whole;
     for (let y = 0; y * this.side < north - south; y++) for (let x = 0; x * this.side < east - west; x++) {
-      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, when: null, marks: null, off: new Map() });
+      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, when: null, marks: null, roofs: new Map() });
     }
   }
 
@@ -207,12 +209,11 @@ export class Buildings {
     q.state = "loading";
     this.busy++;
     try {
-      const { buildings, roofs } = await this.load(q.name), n = Math.max(1, buildings.length);
+      const { buildings, roofs, water } = await this.load(q.name), n = Math.max(1, buildings.length);
       q.count = buildings.length;
-      q.off = new Map(roofs.map((r) => [r.b, r.off]));
       q.when = new THREE.DataTexture(new Float32Array(n).fill(NEVER), n, 1, THREE.RedFormat, THREE.FloatType);
       q.marks = new THREE.DataTexture(new Uint8Array(4 * n), n, 1, THREE.RGBAFormat);
-      const o: Shell = { pos: [], id: [], colour: [], wall: [] }, by = new Map(roofs.map((r) => [r.b, r]));
+      const o: Shell = { pos: [], id: [], colour: [], wall: [] }, by = (q.roofs = new Map(roofs.map((r) => [r.b, r])));
       buildings.forEach((b, k) => addBuilding(o, k, b, by.get(k), this.half, this.terrain.zero));
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(o.pos, 3));
@@ -223,6 +224,8 @@ export class Buildings {
       q.mesh = new THREE.Mesh(geo, this.material(q.when, q.marks));
       q.mesh.castShadow = q.mesh.receiveShadow = true;
       if (buildings.length) this.group.add(q.mesh);
+      q.water = water.length ? ponds(water, this.half, this.terrain.zero, this.clock.uTime) : null;
+      if (q.water) this.group.add(q.water);
       q.state = "ready";
       this.show(q);
       this.onBuilt();
@@ -269,7 +272,7 @@ float dice(float k) { return fract(sin(vId * 12.9898 + k * 78.233) * 43758.5453)
         .replace("#include <map_fragment>", `
 bool isRoof = vPart > 0.5 && vPart < 1.5, isWall = vPart < 0.5;
 float seen = length(vViewPosition), glass = 0.0;
-// Wall colours and windows are made up: logs, stained boards or stucco, a window every few metres on each floor.
+// Wall colours, windows and doors are made up: logs, stained boards or stucco, a window every few metres on each floor.
 float pickOne = dice(1.0);
 vec3 wall = pickOne < 0.35 ? mix(vec3(0.24, 0.13, 0.07), vec3(0.36, 0.22, 0.12), dice(2.0)) : pickOne < 0.75 ? mix(vec3(0.2, 0.17, 0.14), vec3(0.42, 0.36, 0.28), dice(2.0)) : mix(vec3(0.5, 0.46, 0.4), vec3(0.3, 0.33, 0.33), dice(2.0));
 vec3 trim = pickOne < 0.35 ? wall * 0.7 : mix(vec3(0.6, 0.58, 0.54), vec3(0.12, 0.1, 0.09), step(0.45, dice(3.0)));
@@ -329,7 +332,12 @@ if (vAge > 0.0) {
       (q.mesh!.material as THREE.Material).dispose();
       q.when!.dispose();
       q.marks!.dispose();
-      Object.assign(q, { mesh: null, when: null, marks: null, state: "new" });
+      if (q.water) {
+        this.group.remove(q.water);
+        q.water.geometry.dispose();
+        (q.water.material as THREE.Material).dispose();
+      }
+      Object.assign(q, { mesh: null, water: null, when: null, marks: null, state: "new" });
     }
   }
   get settled(): boolean {
@@ -361,10 +369,11 @@ if (vAge > 0.0) {
     this.blocks.forEach((q) => this.show(q));
   }
 
-  /** How far a measured roof is from the lidar on average, m, or null for a guessed one. */
-  roofOff(k: number): number | null {
-    const s = this.slots[k];
-    return this.blocks.find((q) => q.name === s?.square)?.off.get(s.k) ?? null;
+  /** How a building's roof is known, in a few words. */
+  roofFrom(k: number): string {
+    const s = this.slots[k], r = this.blocks.find((q) => q.name === s?.square)?.roofs.get(s.k);
+    if (!r) return "A guess";
+    return `${r.simple ? "Plain shape fitted" : "Measured"}, within ${Math.max(1, Math.round(r.off * 39.37))} in`;
   }
 
   /** The building in the fire window at world x, z, or -1. */
