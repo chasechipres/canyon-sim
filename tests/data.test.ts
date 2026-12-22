@@ -119,3 +119,32 @@ test("roads are cut where squares meet, and join up again", () => {
   assert.ok(ends.size > 5);
   assert.ok(alone.length <= 0.05 * ends.size, `${alone.length} of ${ends.size} road ends don't join: ${alone.slice(0, 3).map((a) => a[0])}`);
 });
+
+test("lakes and ponds are water in the fire's fuel, at the height of the ground there", () => {
+  let checked = 0;
+  for (const name of squaresIn(map.meta, map.window)) for (const w of readSquare(name).water ?? []) {
+    const area = Math.abs(w.ring.reduce((s, a, k) => { const b = w.ring[(k + 1) % w.ring.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+    if (area < 1500) continue; // smaller than a few cells
+    const xs = w.ring.map((p) => p[0] - map.window.x), ys = w.ring.map((p) => p[1] - map.window.y);
+    let water = 0;
+    const heights = w.heights ?? [w.level], low = Math.min(...heights), high = Math.max(...heights);
+    assert.ok(!w.heights || w.heights.length === w.ring.length, `${w.id}: a height for every point`);
+    for (let c = Math.floor(Math.min(...xs) / 10); c <= Math.max(...xs) / 10; c++) for (let r = Math.floor(Math.min(...ys) / 10); r <= Math.max(...ys) / 10; r++) {
+      const i = (n - 1 - r) * n + c;
+      if (map.grids.fuel[i] === 98) {
+        water++;
+        assert.ok(map.elev[i] > low - 12 && map.elev[i] < high + 12, `${w.id} is at ${low} to ${high} m, the ground at ${map.elev[i]} m`);
+      }
+    }
+    assert.ok(water * 100 > 0.6 * area, `${w.id}: ${water * 100} m2 of water for a ${Math.round(area)} m2 pond`);
+    checked++;
+  }
+  assert.ok(checked > 3);
+});
+
+test("a few trees are evergreens, and every kind grows somewhere", async () => {
+  const count = [0, 0, 0, 0], across = map.meta.size_m / map.meta.trees.file_m, left = (map.window.x - WEST) / map.meta.trees.file_m, top = (NORTH - map.window.y - map.meta.size_m) / map.meta.trees.file_m;
+  for (let k = 0; k < across; k++) for (const v of (await readTrees(map.meta, left + k, top + across - 1 - k)).kind) count[v]++;
+  const all = count.reduce((a, v) => a + v, 0);
+  assert.ok(count.every((v) => v > 0.002 * all) && count[1] < 0.5 * all, count.join());
+});

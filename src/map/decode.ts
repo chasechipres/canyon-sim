@@ -49,6 +49,8 @@ export interface Roof {
   faces: { c: number[]; h: number[]; rgb: number[] }[];
   /** Mean distance between the faces and the lidar, m. */
   off: number;
+  /** Set when the faces couldn't be traced and a plain shape was fitted to the lidar instead. */
+  simple?: 1;
 }
 
 export interface Road {

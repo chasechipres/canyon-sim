@@ -33,6 +33,9 @@ export function tileNormals(g: TileGround, side: number): Uint8Array {
   return out;
 }
 
+/** What a tree is, as scripts/lidar.py writes it. */
+export const OAK = 0, EVERGREEN = 1, ASPEN = 2, MAPLE = 3;
+
 /** Trees of one file, sorted into 16 smaller squares, tallest first in each. */
 export interface TileTrees {
   count: number;
@@ -44,7 +47,7 @@ export interface TileTrees {
   ground: Float32Array;
   height: Float32Array;
   radius: Float32Array;
-  /** 0 broadleaf, 1 conifer. */
+  /** OAK, EVERGREEN, ASPEN or MAPLE. */
   kind: Uint8Array;
   /** Colour of the sunlit crown in the photo: all reds, then greens, then blues. */
   rgb: Uint8Array;

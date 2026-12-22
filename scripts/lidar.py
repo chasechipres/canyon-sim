@@ -100,10 +100,26 @@ def _outline(g: dict, mapped: np.ndarray) -> list:
     return [[round(float(x), 1), round(float(y), 1)] for x, y in (ring if len(ring) >= 3 else mapped)]
 
 
-def find_trees(S: Surface, P: Photo, buildings, q: Square) -> tuple[np.ndarray, int]:
+OAK, EVERGREEN, ASPEN, MAPLE = 0, 1, 2, 3
+# LANDFIRE's names for what grows somewhere: aspen forest, and bigtooth maple.
+ASPEN_LAND, MAPLE_LAND = (7011, 7061), (7012,)
+
+
+def kinds(top, drop, nir, fall, land) -> np.ndarray:
+    """What each tree is. Evergreens are still green in late October (Sentinel-2) and dark in July's infrared, or have a
+    spire's shape. Among the rest, LANDFIRE says where aspen and maple grow; the low ones are Gambel oak, which seldom tops
+    6 m here. The limits are this project's estimate, set where they matched bare-tree photos from November 2021."""
+    spire = (top > 4) & (((drop > 1.9) & (nir < 130)) | ((drop > 1.2) & (nir < 95)))
+    green = (top > 4) & (((fall > 0.5) & (nir < 135)) | ((fall > 0.42) & (nir < 105)))
+    broad = np.where(np.isin(land, ASPEN_LAND) & (top > 4.5), ASPEN, np.where(np.isin(land, MAPLE_LAND) & (top > 3.5), MAPLE, np.where(top > 9, ASPEN, OAK)))
+    return np.where((spire & (fall > 0.3)) | green, EVERGREEN, broad)
+
+
+def find_trees(S: Surface, P: Photo, buildings, q: Square, fall, land) -> tuple[np.ndarray, int]:
     """Treetops are local peaks in height, looking further around taller ones.
 
-    Columns: x, y, ground height, height, radius, conifer, red, green, blue."""
+    `fall` and `land` give late October greenness and LANDFIRE's vegetation at places x, y.
+    Columns: x, y, ground height, height, radius, kind, red, green, blue."""
     from scipy.spatial import cKDTree
 
     block, pad, over = 1500, 24, 60  # trees up to 30 m past the edge are found too, so spacing there comes out right
@@ -132,13 +148,14 @@ def find_trees(S: Surface, P: Photo, buildings, q: Square) -> tuple[np.ndarray, 
             ring = np.mean([a[rr + int(round(3 * math.sin(t))), cc + int(round(3 * math.cos(t)))] for t in np.arange(8) * math.pi / 4], 0)
             p = P.patch(S.west + c0 * PX, S.north - r0 * PX, n * PX, n * PX, PX)
             nir, green = nd.uniform_filter(p[3], 5)[rr, cc], nd.uniform_filter(ndvi(p), 5)[rr, cc]
-            conifer = (top > 4) & (((top - ring > 1.9) & (nir < 130)) | ((top - ring > 1.2) & (nir < 95)))
+            tx, ty = S.west + (cc + c0 + 0.5) * PX, S.north - (rr + r0 + 0.5) * PX
+            kind = kinds(top, top - ring, nir, fall(tx, ty), land(tx, ty))
             # Standing in 2020, but bare in 2024: cut, or never a tree (a new house, a pole, a truck).
             alive = green > 0.04
             # Colour of the sunlit half of the crown.
             lit = np.stack([nd.percentile_filter(p[b], 70, size=5)[rr, cc] for b in range(3)], 1)
             z = S.ground(r0, r0 + n, c0, c0 + n)[rr, cc]
-            t = np.column_stack([S.west + (cc + c0 + 0.5) * PX, S.north - (rr + r0 + 0.5) * PX, z, top, np.zeros(len(rr)), conifer, lit, green])
+            t = np.column_stack([tx, ty, z, top, np.zeros(len(rr)), kind, lit, green])
             gone += int((~alive & _in(t, q)).sum())
             rows.append(t[alive])
     if not rows:
@@ -152,7 +169,7 @@ def find_trees(S: Surface, P: Photo, buildings, q: Square) -> tuple[np.ndarray, 
     gone += int(_in(t[odd[mast]], q).sum())
     t = np.delete(t, odd[mast], 0)
     near = cKDTree(t[:, :2]).query(t[:, :2], k=2)[0][:, 1]
-    cap = np.where(t[:, 5] > 0, 0.6 + 0.15 * t[:, 3], 0.9 + 0.22 * t[:, 3])
+    cap = np.where(t[:, 5] == EVERGREEN, 0.6 + 0.15 * t[:, 3], 0.9 + 0.22 * t[:, 3])
     t[:, 4] = np.clip(0.62 * near, 0.7, cap)
     return t[_in(t, q), :9], gone
 
@@ -165,7 +182,7 @@ def write_trees(t: np.ndarray, base: float, q: Square, folder: Path) -> int:
     """TREE_FILES x TREE_FILES gzipped files, named by column and row across the whole map from its north-west corner.
     Each has 16 counts (u32), one per smaller square from the north-west, then every tree's x (u16), y (u16, both 0.025 m
     from the file's south-west corner), ground (u16, 0.025 m above `base`), height (u8, 0.15 m), radius (u8, 0.05 m), kind
-    (u8, 1 = conifer), red, green and blue (u8), one list after another. Within a smaller square the tallest come first, so
+    (u8: 0 oak, 1 evergreen, 2 aspen, 3 maple), red, green and blue (u8), one list after another. Within a smaller square the tallest come first, so
     a far view can draw just the front of the list."""
     side = q.side / TREE_FILES
     part = side / PARTS
