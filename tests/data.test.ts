@@ -10,7 +10,9 @@ test("map layers cover the same square and hold sensible values", () => {
   assert.equal(n * map.meta.grid.cell_m, map.meta.size_m);
   const codes = new Set(map.grids.fuel);
   for (const c of codes) assert.ok((c >= 91 && c <= 99) || (c >= 101 && c <= 204), `fuel code ${c}`);
-  for (const e of map.elev) assert.ok(e > 1850 && e < 2600, `elevation ${e}`);
+  // The file's own low and high points must come back out, or every slope is wrong.
+  const low = map.elev.reduce((a, b) => Math.min(a, b)), high = map.elev.reduce((a, b) => Math.max(a, b));
+  assert.ok(Math.abs(low - map.meta.dem.min_m) < 3 && Math.abs(high - map.meta.dem.max_m) < 3, `${low} to ${high} m, expected ${map.meta.dem.min_m} to ${map.meta.dem.max_m}`);
   assert.ok(map.grids.tallCover.every((v) => v <= 100));
   assert.ok(map.grids.canopyDensity.every((v) => v < 0.6), "bulk density above anything LANDFIRE maps");
 });
