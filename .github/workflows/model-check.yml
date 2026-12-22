@@ -1,0 +1,27 @@
+name: blender-check
+on:
+  push:
+    branches: [tmp/blender-check]
+permissions:
+  contents: write
+jobs:
+  look:
+    if: "!contains(github.event.head_commit.message, 'pictures from')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run map
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+      - run: npm run build
+      - run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node check.mjs
+      - if: always()
+        run: |
+          git config user.name chip; git config user.email "$(git log -1 --format=%ae)"
+          git add -f check-out && git commit -m "pictures from a real browser" && git push
