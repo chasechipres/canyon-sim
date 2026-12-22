@@ -22,6 +22,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run testfires -- --seconds 40
+      - run: npm run build
       - name: No Claude attribution in this push's commit messages
         if: github.event_name == 'push'
         run: |

@@ -101,3 +101,18 @@ export function decodeTrees(b: ArrayBuffer): Trees {
     kind: at(6),
   };
 }
+
+/** Resample the elevation image to sim cell centres. */
+export function toGrid(dem: Float32Array, px: number, n: number): Float32Array {
+  const out = new Float32Array(n * n);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const fx = Math.min(px - 1.001, Math.max(0, ((c + 0.5) / n) * px - 0.5));
+      const fy = Math.min(px - 1.001, Math.max(0, ((r + 0.5) / n) * px - 0.5));
+      const x = Math.floor(fx), y = Math.floor(fy), tx = fx - x, ty = fy - y;
+      const k = y * px + x;
+      out[r * n + c] = (dem[k] * (1 - tx) + dem[k + 1] * tx) * (1 - ty) + (dem[k + px] * (1 - tx) + dem[k + px + 1] * tx) * ty;
+    }
+  }
+  return out;
+}
