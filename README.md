@@ -207,6 +207,11 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 
+## Trial: models made in Blender
+
+Aspens, Douglas-firs and house parts built by scripts in [models/](models/README.md), to compare with today's. They're
+off in the app and not linked from it. Run `npm run dev` and open `/models.html` to switch between the two on the real map.
+
 ## Workflow
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
