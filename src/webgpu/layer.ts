@@ -91,6 +91,7 @@ export class Layer {
     if (!f || !w) return this.show(false);
     if (!this.source || this.source.run !== f.run || (now > this.source.t - 30 && f.t > this.source.t)) {
       const { breeze } = this.stage;
+      if (this.source?.run !== f.run) this.lastFlame = NaN; // another fire, or the same one under another plan
       this.source = new Source(f, { x: breeze.x, z: breeze.z, size: breeze.size, cell: this.stage.cell }, (k) => this.home(k));
       if (this.covered) this.smoke.feed(this.source);
       this.lookedAt = NaN;
@@ -115,7 +116,7 @@ export class Layer {
         }
       }
     }
-    return this.covered && now - this.lastFlame < EMBERS;
+    return this.show(this.covered && now - this.lastFlame < EMBERS);
   }
   /** Show or hide the canvas. */
   show(on: boolean): boolean {
@@ -147,7 +148,6 @@ export class Layer {
     }
     this.flicker += dt;
     smoke.draw(this.screen.getCurrentTexture().createView(), light, land.eye(), this.flicker);
-    this.show(true);
   }
 
   /** Draw it softer, for a slow machine. False if it's as soft as it goes. */

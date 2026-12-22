@@ -68,7 +68,8 @@ jobs:
         env:
           PREVIEW: 1
         run: |
-          tar -xzf slim.tgz && cd slim
-          python3 -m http.server 4173 --bind 127.0.0.1 > /dev/null 2>&1 &
+          tar -xzf slim.tgz
+          cd slim
+          python3 -c "import http.server as h; h.SimpleHTTPRequestHandler.extensions_map['.avif'] = 'image/avif'; h.ThreadingHTTPServer(('127.0.0.1', 4173), h.SimpleHTTPRequestHandler).serve_forever()" > /dev/null 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
-          cd slim && node webgpu-check.mjs
+          node webgpu-check.mjs
