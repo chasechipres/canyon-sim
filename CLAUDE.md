@@ -1,8 +1,14 @@
 # CLAUDE.md
 
 canyon-sim: Tollgate Canyon (near Park City, Utah) in 3D from real public map data, with a wildfire spread
-simulation that runs in the browser. Vite + TypeScript + three.js; the fire model runs in a Web Worker. Map data
-is prepared by `scripts/prep_data.py` (Python) into `public/data/`. See README.md for setup and the roadmap.
+simulation that runs in the browser. Vite + TypeScript + three.js; the fire model runs in Web Workers. Map data
+is prepared by `scripts/prep_data.py` (Python) into `public/data/`. See README.md for setup and docs/PLAN.md for the
+design and the order of work.
+
+- `src/sim/`: the simulation. No browser, DOM or three.js here, so tests and scripts run the same code as the app.
+- `src/map/`: map files, protection plans, private tags. `src/weather/`: live and past weather.
+- Random draws in the simulation go through `luck()` in `src/sim/luck.ts`, keyed by what they're for. Never use
+  `Math.random()` there: comparing plans depends on every plan facing the same luck.
 
 ## Rules
 
@@ -21,5 +27,5 @@ is prepared by `scripts/prep_data.py` (Python) into `public/data/`. See README.m
   people's homes. They live in the browser's local storage; never commit them, never send them anywhere, and
   never add them to the public site. `*.tags.json` and `private/` are git-ignored and refused by the hook.
 - Fire model numbers come from published sources (Rothermel 1972, Albini 1976, Scott & Burgan 2005, Anderson
-  1983). Cite the source next to any constant you add, and keep `tests/` checking the model against BehavePlus
-  values.
+  1983). Cite the source next to any constant you add, or mark it "estimate" and list it in the README. Keep
+  `tests/` checking the model against BehavePlus values.
