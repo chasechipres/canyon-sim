@@ -57,6 +57,9 @@ void groundDetail(inout vec3 ground, inout vec3 up, vec3 flat_, vec3 spot, float
   vec3 a = lay(first, at, dx, dy, pick), b = lay(second, at, dx, dy, pick);
   float over = smoothstep(-0.14, 0.14, (w[second] - w[first]) + 0.35 * (b.x - a.x)) * smoothstep(0.35, 0.12, w[first] - w[second]);
   vec3 s = mix(a, b, over);
+  // Soil and stone pictures are softer than grass: bring them up to the same strength.
+  float loud = first == 2 || first == 3 || first == 6 || first == 7 ? 1.9 : 1.25;
+  s.x = max(0.15, 1.0 + loud * (s.x - 1.0));
   // The photo's own colours up close: smooth, and without its red and purple smears where sharpening went wrong.
   vec3 calm = mix(ground, flat_, 0.55);
   calm.b = min(calm.b, calm.g * 0.98);
@@ -66,7 +69,7 @@ void groundDetail(inout vec3 ground, inout vec3 up, vec3 flat_, vec3 spot, float
   calm = mix(calm, vec3(0.115, 0.085, 0.055) * (0.6 + 2.2 * light), 0.7 * litter);
   float sunny = 0.62 + 0.38 * s.x; // the shade between pieces is already dark: don't lose all of it to bright sun
   ground = mix(ground, calm * s.x * sunny, share);
-  up = normalize(up + share * 0.75 * vec3(s.y, 0.0, -s.z));
+  up = normalize(up + share * 0.6 * loud * vec3(s.y, 0.0, -s.z));
 }`;
 
 const HOOK = "float near = 1.0 - smoothstep(60.0, 420.0, far);";
