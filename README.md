@@ -7,6 +7,37 @@ comes first: tap anywhere to start a fire and watch it spread with the real terr
 Status: **remake under way.** [docs/PLAN.md](docs/PLAN.md) has the plan: what it simulates, the data it uses and the
 order it's built in. An earlier version is in pull request #1.
 
+## The map
+
+A 5 km square around Tollgate Canyon, prepared by `scripts/prep_data.py` into `public/data/`. Every source is free,
+public and needs no key.
+
+| Layer | Source | Detail |
+| --- | --- | --- |
+| Ground | USGS 3D Elevation Program (lidar) | 2.4 m |
+| 316,230 trees, plant cover, 473 of 577 roof heights | Utah Geospatial Resource Center 2020 lidar | 0.5 m |
+| Aerial photo | USDA NAIP through the USGS National Map | 1.2 m |
+| Fuel, canopy base height, canopy bulk density | LANDFIRE 2025 | 30 m, sharpened to 10 m |
+| Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
+| Hills around the map (24 km square) | USGS elevation and photo | view only |
+
+- **Trees** are peaks in the lidar's height above ground (`scripts/lidar.py`). Whether a tree is a conifer is read from
+  its colour in the photo, so expect some mistakes. Growth, clearing and building since 2020 aren't in it.
+- **Fuel** starts from LANDFIRE, which gives one value per 30 m and marks whole house lots as unburnable. The lidar's
+  plant cover puts back clearings, thickets and the brush around homes (`sharpen_fuel` in `scripts/prep_data.py`).
+  Those rules are this project's estimate and change 37% of cells; LANDFIRE's own value is kept in `canopy.png`.
+
+To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
+
+```bash
+pip install -r requirements.txt
+npm run data                                        # everything, or for one part:
+python3 scripts/prep_data.py --only lidar,fuel      # dem, photo, features, lidar, fuel, around
+```
+
+The **data** workflow does the same on GitHub's machines when started by hand. You need Node 22.18 or newer for
+`npm install`, `npm run typecheck` and `npm test`, which checks that the map's layers line up.
+
 ## Workflow
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
