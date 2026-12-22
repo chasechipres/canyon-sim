@@ -460,12 +460,13 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
     (out / "roofs" / f"{q.name}.json").write_text(json.dumps(shapes, separators=(",", ":")))
     (out / "squares" / f"{q.name}.json").write_text(json.dumps(own, separators=(",", ":")))
     _, fine = tiles.ground_tiles(S, close, q, region, out / "ground", WORK)
-    tiles.photo_tiles(P, q, out / "photo", WORK)
+    whole = S.n + 2 * MARGIN
+    tiles.photo_tiles(P, q, out / "photo", WORK, S, lidar.footprints(close, S, -MARGIN, -MARGIN, whole, 0.3))
     codes, counts = np.unique(fuel, return_counts=True)
     return {
         "low": low, "high": high, "buildings": len(place), "ponds": len(ponds), "roads": len(own["roads"]), "streams": len(own["streams"]), "empty": S.empty, "photo_gaps": P.gaps,
         "off": [r["off"] for r in shapes], "moved": moved, "faces": sum(len(r["faces"]) for r in shapes),
-        "trees": len(trees), "gone": gone, "kinds": np.bincount(trees[:, 5].astype(int), minlength=4).tolist(), "fine": fine, "days": P.days,
+        "trees": len(trees), "gone": gone, "kinds": np.bincount(trees[:, 5].astype(int), minlength=4).tolist(), "simple": sum("simple" in r for r in shapes), "fine": fine, "days": P.days,
         "fuel": {int(c): int(k) for c, k in zip(codes, counts)}, "changed": int((fuel != part["fuel"]).sum()),
     }
 
@@ -543,7 +544,7 @@ def main() -> None:
         "center": region.raw["center"], "focus": region.raw["focus_m"], "grid": {"px": int(region.fire / region.cell), "cell_m": region.cell},
         "elev": {"base_m": BASE_M, "step_m": ELEV_STEP_M, "min_m": round(min(d["low"] for d in every), 2), "max_m": round(max(d["high"] for d in every), 2)},
         "features": {"buildings": add("buildings"), "roads": add("roads"), "streams": add("streams"), "water": add("ponds")},
-        "roofs": {"measured": len(off), "of": add("buildings"), "faces": add("faces"), "height_off_m": spread(off, 3), "outline_moved_m": spread(moved, 2)},
+        "roofs": {"measured": len(off) - add("simple"), "fitted": add("simple"), "of": add("buildings"), "faces": add("faces"), "height_off_m": spread(off, 3), "outline_moved_m": spread(moved, 2)},
         "trees": {"count": add("trees"), "file_m": region.side / lidar.TREE_FILES, "parts": lidar.PARTS, "gone": add("gone"), "kinds": dict(zip(("oak", "evergreen", "aspen", "maple"), np.sum([d["kinds"] for d in every], 0).tolist()))},
         "ground": {"levels": tiles.LEVELS, "root_m": tiles.ROOT_M, "corners": tiles.GROUND, "fine_tiles": add("fine"), "empty_cells": add("empty")},
         "photo": {"px": tiles.PHOTO, "taken": taken, "days": days, "gaps": add("photo_gaps")},

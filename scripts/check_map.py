@@ -99,7 +99,7 @@ def main() -> None:
     report["squares_checked"] = [every[i].name for i in chosen]
     report["ground_drawn_vs_lidar"] = spread(ground)
     report["roof_height_vs_lidar"] = spread(off)
-    report["roofs_measured"] = {"measured": meta["roofs"]["measured"], "of": meta["roofs"]["of"]}
+    report["roofs_measured"] = {"measured": meta["roofs"]["measured"], "plain_shape_fitted": meta["roofs"].get("fitted", 0), "of": meta["roofs"]["of"]}
     report["mapped_outlines_moved"] = dict(zip(("typical_m", "nine_in_ten_within_m"), meta["roofs"]["outline_moved_m"]))
     report["photo_vs_roofs"] = {**spread(np.hypot(*photo_off.T)), "average_east_m": round(float(np.median(photo_off[:, 0])), 2), "average_north_m": round(float(np.median(photo_off[:, 1])), 2)}
     report["tree_height_vs_lidar"], report["tree_foot_vs_lidar"] = spread(tall), spread(foot)
@@ -121,6 +121,8 @@ def square(meta, region, q, rng, to_ll, ground, off, photo_off, tall, foot) -> N
     shift = np.arange(-20, 21) * 0.25
     for k in rng.permutation(len(listed))[:60]:
         r = listed[k]
+        if r.get("simple"):
+            continue  # trees cover part of these, so the lidar's own points aren't all roof
         v, floor = np.array(r["xy"]).reshape(-1, 2) / 100, homes[r["b"]]["floor"]
         for f in r["faces"]:
             c, h = v[f["c"]], np.array(f["h"]) / 100
