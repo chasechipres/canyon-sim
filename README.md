@@ -38,6 +38,21 @@ python3 scripts/prep_data.py --only lidar,fuel      # dem, photo, features, lida
 The **data** workflow does the same on GitHub's machines when started by hand. You need Node 22.18 or newer for
 `npm install`, `npm run typecheck` and `npm test`, which checks that the map's layers line up.
 
+## How the fire behaves
+
+All in `src/sim/`, plain TypeScript with no browser needed.
+
+- **Surface fire** (`rothermel.ts`, `fuelModels.ts`): Rothermel's 1972 model with Albini's changes and the 40 Scott and
+  Burgan fuel models, the same as BehavePlus and FARSITE. A test compares it with BehavePlus's own code on 351 cases.
+- **Crown fire** (`crown.ts`): Van Wagner's 1977 threshold for lighting treetops, then Rothermel's 1991 crown fire rate,
+  joined the way FARSITE does (Finney 1998). A stand can torch tree by tree or run through the crowns.
+- **Dead fuel moisture** (`moisture.ts`): moves toward what the air allows with 1, 10 and 100 hour lags. Slopes facing
+  the sun dry faster, shade keeps fuel damp, rain soaks it.
+- **Live fuel moisture:** the Growing Season Index over the last 21 days, as the 2016 fire danger system does.
+
+Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
+large fuel starts when there's no weather history.
+
 ## Workflow
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
