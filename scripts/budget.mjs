@@ -15,17 +15,17 @@ const size = (f) => {
   return /\.(js|css|html|json)$/.test(f) ? gzipSync(b).length : b.length;
 };
 const pick = (...want) => files.filter((f) => want.some((w) => (w instanceof RegExp ? w.test(f) : f === `data/${w}`)));
-const first = pick(/^index\.html$/, /^assets\/index-.*\.(js|css)$/, /^assets\/load\.worker/, "meta.json", "features.json", "dem-small.png", "photo-small.webp");
+const first = pick(/^index\.html$/, /^assets\/index-.*\.(js|css)$/, /^assets\/load\.worker/, "meta.json", "features.json", /^data\/(ground|photo)\/[01]-/);
 const fire = pick(/^assets\/worker-/, "fuel.png", "veg.png", "canopy.png", "elev.png");
 const kb = (list) => Math.round(list.reduce((a, f) => a + size(f), 0) / 1024);
-const rows = [["Something to look at", kb(first), 900], ["Ready to burn", kb([...first, ...fire]), 1900], ["Everything", kb(files), 11000]];
+const rows = [["Something to look at", kb(first), 1200], ["Ready to burn", kb([...first, ...fire]), 5700], ["Everything (nobody loads it all)", kb(files), 190000]];
 let over = false;
 for (const [what, is, most] of rows) {
-  console.log(`${what.padEnd(22)}${String(is).padStart(6)} KB of ${most} KB`);
+  console.log(`${what.padEnd(34)}${String(is).padStart(6)} KB of ${most} KB`);
   over ||= is > most;
 }
-if (first.length !== 8) {
-  console.error(`Expected 8 files for the first view, found ${first.length}: ${first.join(", ")}`);
+if (first.length !== 16) {
+  console.error(`Expected 16 files for the first view, found ${first.length}: ${first.join(", ")}`);
   over = true;
 }
 process.exit(over ? 1 : 0);

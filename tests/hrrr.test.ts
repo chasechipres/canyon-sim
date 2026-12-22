@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { numbers, unblosc } from "../src/weather/blosc.ts";
-import { fetchModel, fromGrid, toGrid } from "../src/weather/hrrr.ts";
+import { fetchModel, fromGrid, toGrid, withModelWind } from "../src/weather/hrrr.ts";
+import { liveWinds, placeOf } from "../src/weather/live.ts";
 
 const bytes = (b64: string) => Uint8Array.from(Buffer.from(b64, "base64")).buffer;
 // Packed by numcodecs 0.x (the library the archive is written with), LZ4 at level 9 with byte shuffling.
@@ -74,4 +75,31 @@ test("reads the newest finished run, with true compass directions and empty tile
 test("a missing wind file is an error, not calm", async () => {
   const get = async (url: string) => (url.endsWith(".zarray") ? new Response(about) : new Response("", { status: 404 }));
   await assert.rejects(fetchModel(box, new Date("2026-08-01T21:20Z"), get), /didn't load/);
+});
+
+const map = { center: { lat: 40.7831, lon: -111.4955 }, focus: [2500, 2100] as [number, number], size_m: 12000, grid: { px: 1200, cell_m: 10 } };
+
+test("fire cells know where they are", () => {
+  // The map's own corners, worked out with PROJ from its UTM extent, are within 100 m.
+  const at = placeOf(map), focus = at(249.5, 1200 - 210.5);
+  assert.ok(Math.abs(focus.lat - 40.7831) < 1e-9 && Math.abs(focus.lon + 111.4955) < 1e-9);
+  assert.ok(at(0, 0).lat > at(0, 1199).lat && at(0, 0).lon < at(1199, 0).lon, "row 0 is the north edge");
+});
+
+test("live winds cover the whole map, survive the trip to a worker, and set the shown wind for their hours only", async () => {
+  const get = async (url: string) => {
+    if (url.endsWith(".zarray")) return new Response(about);
+    if (/DSWRF|APCP|SNOD/.test(url)) return new Response("", { status: 404 });
+    const v = url.includes("UGRD") ? 5 : url.includes("GUST") ? 9 : url.includes("TMP") ? 293.15 : 0;
+    return new Response(tile(() => v));
+  };
+  const { run, winds } = structuredClone(await liveWinds(map, get)), f = winds.fields[0], [a, b, c, d, e, g] = f.place;
+  for (const [q, r] of [[0, 0], [1199, 0], [0, 1199], [1199, 1199]]) {
+    const x = a + b * q + c * r, y = d + e * q + g * r;
+    assert.ok(x >= 0 && y >= 0 && x <= f.cols - 1 && y <= f.rows - 1, `corner ${q}, ${r} is off the grid`);
+  }
+  const hour = (time: Date) => ({ time, w: { windSpeed: 1, windGust: 2, windFromDeg: 90, tempC: 20, rh: 20, solar: 0, rain: 0, snowDepth: 0, liveHerb: 30, liveWoody: 80 } });
+  const [before, during] = withModelWind([hour(new Date(run.made.getTime() - 3600e3)), hour(run.times[0])], run, 40.7831, -111.4955);
+  assert.equal(before.w.windSpeed, 1);
+  assert.ok(Math.abs(during.w.windSpeed - 5) < 1e-4 && during.w.windGust === 9 && during.w.tempC === 20);
 });

@@ -746,6 +746,16 @@ export class Fire {
     };
   }
 
+  /** The wind over the whole map right now, bent around the terrain, on the terrain wind's grid: [east, north], m/s. */
+  windMap(): Float32Array {
+    const { wind } = this.land, out = new Float32Array(2 * wind.m * wind.m);
+    for (let j = 0; j < wind.m * wind.m; j++) {
+      const at = (k: number) => Math.min(this.n - 1, k * wind.step + (wind.step >> 1));
+      out.set(this.windOver(at((j / wind.m) | 0) * this.n + at(j % wind.m)), 2 * j);
+    }
+    return out;
+  }
+
   /** Wind in the open right now, 20 ft up: m/s and map angle it blows toward. */
   windNow() {
     return { speed: this.speed, toward: this.toward };

@@ -1,181 +1,324 @@
-// Every tree the lidar found, in its place and at its height, taking its colour from the photo beneath it. Trees near
-// the camera get a fuller shape, far ones a simple one, and very far ones only the tallest. They burn with the fire.
+// Every tree the lidar found, in its place, at its height, in the colour the photo shows. Within a hundred metres or so a
+// tree is a full shape; further off it's a flat picture of that shape, taken from the matching height and lit like the
+// real thing; past a few kilometres the photo itself is enough. They burn with the fire.
 import * as THREE from "three";
-import type { Trees } from "../map/decode.ts";
-import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap } from "./fireGlsl.ts";
-import type { Terrain } from "./terrain.ts";
+import type { Meta } from "../map/decode.ts";
+import type { TileTrees } from "../map/tiles.ts";
+import { FIRE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
+import { disposeOwn } from "./terrain.ts";
+import { FRAME, LEAF_PX, SHAPES, TILTS, leafTexture, photograph, treeShapes } from "./treeModels.ts";
 
-const CHUNK = 250;
-
-/** The cheapest thing that still looks round from afar: five sides, two bands and a flat-topped cap. */
-function dome(): THREE.BufferGeometry {
-  const rings: [number, number][] = [[0.62, 0.08], [1, 0.45], [0.55, 0.93]], pos: number[] = [];
-  const at = ([r, y]: [number, number], k: number) => [r * Math.cos((k * 2 * Math.PI) / 5), y, r * Math.sin((k * 2 * Math.PI) / 5)];
-  for (let k = 0; k < 5; k++) {
-    for (let b = 0; b < 2; b++) {
-      const [p, q, r, s] = [at(rings[b], k), at(rings[b], k + 1), at(rings[b + 1], k), at(rings[b + 1], k + 1)];
-      pos.push(...p, ...r, ...q, ...q, ...r, ...s);
-    }
-    pos.push(...at(rings[2], k), 0, 1.02, 0, ...at(rings[2], k + 1));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  return g;
+/** One smaller square of a tree file. */
+interface Stand {
+  x: number;
+  z: number;
+  count: number;
+  /** x, y, z of the foot, and height. */
+  at: Float32Array;
+  /** Red, green, blue, and a number of its own from 0 to 255. */
+  tint: Uint8Array;
+  /** Crown radius and which shape. */
+  shape: Float32Array;
+  far: THREE.Mesh;
 }
-
-/** Unit tree: 1 m tall, 1 m crown radius, standing at the origin. */
-function broadleaf(detail: number): THREE.BufferGeometry {
-  if (!detail) return finish(dome(), true);
-  const g = new THREE.IcosahedronGeometry(1, 1);
-  const p = g.getAttribute("position");
-  for (let k = 0; k < p.count; k++) {
-    const x = p.getX(k), y = p.getY(k), z = p.getZ(k);
-    // Lumpy crown, same bump for shared corners.
-    const bump = 1 + 0.16 * Math.sin(5.1 * x + 3.7 * z) * Math.cos(4.3 * y + 2.9 * x);
-    p.setXYZ(k, x * bump, 0.56 + 0.46 * y * bump, z * bump);
-  }
-  return finish(g, true);
-}
-function conifer(detail: number): THREE.BufferGeometry {
-  if (!detail) return finish(new THREE.ConeGeometry(1, 0.95, 4, 1, true).translate(0, 0.525, 0), false);
-  const parts = [[1, 0.5, 0.3], [0.76, 0.45, 0.52], [0.48, 0.42, 0.79]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 7, 1, true).translate(0, y, 0).toNonIndexed());
-  const n = parts.reduce((a, q) => a + q.getAttribute("position").count, 0), pos = new Float32Array(3 * n);
-  let o = 0;
-  for (const q of parts) {
-    pos.set(q.getAttribute("position").array as Float32Array, o);
-    o += q.getAttribute("position").count * 3;
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  return finish(g, true);
-}
-function finish(g: THREE.BufferGeometry, round: boolean): THREE.BufferGeometry {
-  const f = g.index ? g.toNonIndexed() : g;
-  if (!round) f.computeVertexNormals();
-  else {
-    // Light the crown as one rounded mass, not as facets.
-    const p = f.getAttribute("position"), n = new Float32Array(3 * p.count), v = new THREE.Vector3();
-    for (let k = 0; k < p.count; k++) v.set(p.getX(k), (p.getY(k) - 0.4) * 1.3, p.getZ(k)).normalize().toArray(n, 3 * k);
-    f.setAttribute("normal", new THREE.BufferAttribute(n, 3));
-  }
-  f.deleteAttribute("uv");
-  return f;
-}
-
-interface Chunk {
+interface Square {
   x: number;
   y: number;
-  z: number;
-  near: THREE.InstancedMesh;
-  far: THREE.InstancedMesh;
-  count: number;
+  state: "new" | "loading" | "ready";
+  retry: number;
+  stands: Stand[];
 }
+
+const INSTANCE = /* glsl */ `
+attribute vec4 aAt, aTint;
+attribute vec2 aShape;
+uniform float uSnow;
+varying vec3 vLeaf, vBark;
+varying vec4 vFire;
+varying float vUp;
+varying vec2 vPic, vTone;`;
+const COLOUR = /* glsl */ `
+vec2 mapAt = aAt.xz / uSize + 0.5;
+vFire = fireCell(ivec2(mapAt * uCells)); // one cell is enough for one tree
+vec3 leaf = pow(aTint.rgb, vec3(2.2));
+float own = aTint.a;
+// Many crowns are in shade in the photo, or show ground through the leaves. All were green in it, so lean on what's known
+// of their kind for the colour, and on the photo for how light and how yellow each one is.
+{
+  float light = clamp(dot(leaf, vec3(0.3, 0.6, 0.1)), 0.035, 0.16);
+  vec3 kind = aShape.y < 1.5 ? vec3(0.5, 0.88, 0.46) * mix(0.055, light, 0.45) : (aShape.y < 3.5 ? vec3(0.82, 1.15, 0.38) : vec3(0.72, 1.18, 0.42)) * mix(0.085, light, 0.7);
+  leaf = mix(kind, leaf * light / max(0.01, dot(leaf, vec3(0.3, 0.6, 0.1))), 0.35);
+}
+if (aShape.y > 1.5) leaf = leaves(leaf, aShape.y > 3.5 ? 0.6 + 0.4 * own : 0.6 * own);
+vBark = aShape.y > 3.5 ? vec3(0.46, 0.45, 0.4) : vec3(0.16, 0.13, 0.1); // aspens are pale
+vLeaf = leaf * (0.8 + 0.45 * own);
+// Leaves go first: a burned tree is a thin dark skeleton.
+float bare = vFire.z * (1.0 - vFire.x * 0.6);`;
+const SHADE = /* glsl */ `
+vec3 leafy = mix(vBark, vLeaf * (0.4 + 1.9 * tone.x), tone.y);
+leafy = mix(leafy, vec3(0.9, 0.93, 0.97), uSnow * smoothstep(0.35, 0.8, tone.x) * 0.75);
+diffuseColor.rgb = mix(leafy, vec3(0.03, 0.026, 0.023), vFire.z * 0.95);`;
+const GLOW = /* glsl */ `
+// Tall flames wrap the crown; low ones only light it from below.
+float lick = vFire.x * smoothstep(1.15, 0.0, vUp - 1.3 * vFire.y + 0.25);
+totalEmissiveRadiance += mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.6, 0.18), vFire.y) * lick * (0.4 + 3.0 * vFire.y) * (0.75 + 0.25 * sin(uTime * 11.0 + vUp * 9.0));`;
+/** Leaves thin out in small versions of the texture; this keeps crowns full. */
+const ALPHA = (map: string, px: string) => /* glsl */ `
+vec2 dx = dFdx(vPic * ${px}), dy = dFdy(vPic * ${px});
+float small = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
+vec4 pic = texture2D(${map}, vPic);
+if (pic.a * (1.0 + 0.3 * small) < 0.42) discard;`;
+
+/** Turn a flat card toward whoever looks: the camera, or the sun when shadows are drawn. */
+const CARD = (light: boolean) => /* glsl */ `
+vec3 mid = aAt.xyz + vec3(0.0, aAt.w * 0.5, 0.0);
+vec3 toEye = ${light ? "vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])" : "normalize(uEye - mid)"};
+float gone = distance(aAt.xz, uNearAt.xz) < uNearAt.w ? 0.0 : 1.0 - smoothstep(uFar * 0.75, uFar, distance(aAt.xz, uEye.xz));
+toEye.y = max(toEye.y, 0.02);
+toEye = normalize(toEye);
+vec3 across = normalize(vec3(toEye.z, 0.0, -toEye.x)), upward = cross(toEye, across);
+float tilt = degrees(asin(toEye.y)), row = clamp(floor((tilt - 4.0) / 26.0 + 0.5 + 0.35 * (aTint.a - 0.5)), 0.0, ${TILTS.length - 1}.0);
+float R = aShape.x * (1.0 - 0.6 * bare) * gone, H = aAt.w * (1.0 - 0.25 * bare) * gone;
+vec2 half2 = vec2(${FRAME} * R, 0.5 * (H * sqrt(1.0 - toEye.y * toEye.y) + ${2 * FRAME} * R * toEye.y));
+float mirror = fract(aTint.a * 7.31) < 0.5 ? -1.0 : 1.0;
+transformed = aAt.xyz + vec3(0.0, H * 0.5, 0.0) + across * position.x * half2.x + upward * position.y * half2.y;
+vPic = (vec2(aShape.y, row) + vec2(0.5 + 0.496 * position.x * mirror, 0.5 + 0.496 * position.y)) / vec2(${SHAPES.length}.0, ${TILTS.length}.0);
+vUp = 0.5 + 0.5 * position.y;`;
 
 export class Forest {
   readonly group = new THREE.Group();
-  private readonly chunks: Chunk[] = [];
-  private readonly nearAt: number;
+  /** New trees are standing: shadows need another look. */
+  onGrown: () => void = () => {};
+  private readonly squares: Square[] = [];
+  private readonly side: number;
+  private readonly half: number;
+  private readonly far: number;
+  private readonly nearest: number;
+  private busy = 0;
+  private stale = true;
+  private readonly last = new THREE.Vector3(1e9, 0, 0);
+  private readonly near: THREE.Mesh[];
+  private readonly shapes: THREE.BufferGeometry[];
+  private readonly card: THREE.BufferGeometry;
+  private readonly farMat: THREE.Material;
+  private readonly farShade: THREE.Material;
+  private readonly uniforms = { uNearAt: { value: new THREE.Vector4(1e9, 0, 0, 0) }, uEye: { value: new THREE.Vector3() }, uFar: { value: 1 } };
+  private missing = 0;
 
-  constructor(trees: Trees, terrain: Terrain, fire: FireMap, light: boolean) {
-    this.nearAt = light ? 350 : 800;
-    const S = terrain.size, side = Math.ceil(S / CHUNK);
-    const buckets: number[][] = Array.from({ length: side * side * 2 }, () => []);
-    for (let k = 0; k < trees.count; k++) {
-      const c = Math.min(side - 1, (trees.x[k] / CHUNK) | 0), r = Math.min(side - 1, ((S - trees.y[k]) / CHUNK) | 0);
-      buckets[2 * (r * side + c) + trees.kind[k]].push(k);
-    }
-    const shapes = [[broadleaf(1), broadleaf(0)], [conifer(1), conifer(0)]];
-    const mats = [0, 1].map((kind) => [true, false].map((close) => this.material(terrain, fire, kind, close)));
-    const m = new THREE.Matrix4();
-    buckets.forEach((list, b) => {
-      if (!list.length) return;
-      list.sort((i, j) => trees.height[j] - trees.height[i]); // tallest first, so far chunks can stop early
-      const kind = b % 2, q = b >> 1, cx = ((q % side) + 0.5) * CHUNK - S / 2, cz = (((q / side) | 0) + 0.5) * CHUNK - S / 2;
-      const near = new THREE.InstancedMesh(shapes[kind][0], mats[kind][0], list.length);
-      const far = new THREE.InstancedMesh(shapes[kind][1], mats[kind][1], 1);
-      far.instanceMatrix = near.instanceMatrix;
-      const a = near.instanceMatrix.array as Float32Array;
-      list.forEach((k, i) => {
-        const x = trees.x[k] - S / 2, z = S / 2 - trees.y[k], h = trees.height[k], turn = (k * 2.399) % 6.283;
-        m.makeRotationY(turn).scale(new THREE.Vector3(trees.radius[k], h, trees.radius[k])).setPosition(x, terrain.heightAt(x, z) - 0.15, z).toArray(a, 16 * i);
-      });
-      const y = terrain.heightAt(cx, cz);
-      const ball = new THREE.Sphere(new THREE.Vector3(cx, y, cz), CHUNK * 0.95);
-      for (const mesh of [near, far]) {
-        mesh.boundingSphere = ball;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        this.group.add(mesh);
-      }
-      far.count = list.length;
-      this.chunks.push({ x: cx, y, z: cz, near, far, count: list.length });
+  constructor(renderer: THREE.WebGLRenderer, private readonly meta: Meta, private readonly load: (x: number, y: number) => Promise<TileTrees>, private readonly fire: FireMap, private readonly season: Season, private readonly ground: { uSnow: { value: number } }, light: boolean) {
+    this.half = meta.size_m / 2;
+    this.side = meta.size_m / meta.trees.files;
+    this.far = this.uniforms.uFar.value = light ? 2600 : 5200;
+    this.nearest = light ? 70 : 150;
+    for (let y = 0; y < meta.trees.files; y++) for (let x = 0; x < meta.trees.files; x++) this.squares.push({ x, y, state: "new", retry: 0, stands: [] });
+    const leaf = leafTexture(), shapes = treeShapes(!light), pics = photograph(renderer, light ? treeShapes(true) : shapes, leaf, light ? 128 : 256);
+
+    // Up close.
+    const nearMat = this.dress(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), "tree near", (s) => {
+      s.uniforms.uLeaf = { value: leaf };
+      s.vertexShader = s.vertexShader
+        .replace("#include <common>", `#include <common>\nattribute vec2 aTone;${INSTANCE}${FIRE_GLSL}${SEASON_GLSL}`)
+        .replace("#include <beginnormal_vertex>", NEAR_NORMAL)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\n${COLOUR}\n${NEAR_PLACE}`);
+      s.fragmentShader = s.fragmentShader
+        .replace("#include <common>", `#include <common>\nuniform sampler2D uLeaf;${FRAGMENT}`)
+        .replace("#include <map_fragment>", `${ALPHA("uLeaf", `vec2(${LEAF_PX.join(".0, ")}.0)`)}\nvec2 tone = vec2(pic.r * vTone.x, vTone.y);${SHADE}`)
+        .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;") // light the crown as one mass, both sides of a leaf alike
+        .replace("#include <emissivemap_fragment>", GLOW);
+    });
+    const nearShade = this.dress(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), "tree near shade", (s) => {
+      s.uniforms.uLeaf = { value: leaf };
+      s.vertexShader = s.vertexShader
+        .replace("#include <common>", `#include <common>\nattribute vec2 aTone;${INSTANCE}${FIRE_GLSL}${SEASON_GLSL}`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\n${COLOUR}\n${NEAR_PLACE}`);
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uLeaf;\nvarying vec2 vPic;").replace("#include <map_fragment>", "if (texture2D(uLeaf, vPic).a < 0.3) discard;");
+    });
+    this.shapes = shapes;
+    this.near = shapes.map((shape) => {
+      const g = new THREE.InstancedBufferGeometry();
+      for (const name of ["position", "normal", "uv", "aTone"]) g.setAttribute(name, shape.getAttribute(name));
+      g.instanceCount = 0;
+      const mesh = new THREE.Mesh(g, nearMat);
+      mesh.customDepthMaterial = nearShade;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      return mesh;
+    });
+
+    // Further off.
+    this.card = new THREE.PlaneGeometry(2, 2);
+    this.farMat = this.dress(new THREE.MeshStandardMaterial({ roughness: 1 }), "tree far", (s) => {
+      Object.assign(s.uniforms, { uTone: { value: pics.tone }, uFacing: { value: pics.facing } });
+      s.vertexShader = s.vertexShader
+        .replace("#include <common>", `#include <common>${INSTANCE}\nuniform vec4 uNearAt;\nuniform vec3 uEye;\nuniform float uFar;\nvarying vec3 vAcross, vUpward, vToEye;\nvarying float vMirror;${FIRE_GLSL}${SEASON_GLSL}`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\n${COLOUR}\n${CARD(false)}\nvAcross = across;\nvUpward = upward;\nvToEye = toEye;\nvMirror = mirror;`);
+      s.fragmentShader = s.fragmentShader
+        .replace("#include <common>", `#include <common>\nuniform sampler2D uTone, uFacing;\nvarying vec3 vAcross, vUpward, vToEye;\nvarying float vMirror;${FRAGMENT}`)
+        .replace("#include <map_fragment>", `${ALPHA("uTone", `vec2(${SHAPES.length}.0, ${TILTS.length}.0) * ${light ? 128 : 256}.0`)}\nvec2 tone = pic.rg / pic.a; // the background is black: take it back out\n${SHADE}`)
+        .replace("#include <normal_fragment_maps>", `
+vec4 turned = texture2D(uFacing, vPic);
+vec3 facing = turned.xyz / max(turned.a, 0.01) * 2.0 - 1.0;
+normal = normalize((viewMatrix * vec4(vAcross * facing.x * vMirror + vUpward * facing.y + vToEye * facing.z, 0.0)).xyz);`)
+        .replace("#include <emissivemap_fragment>", GLOW);
+    });
+    this.farShade = this.dress(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), "tree far shade", (s) => {
+      Object.assign(s.uniforms, { uTone: { value: pics.tone } });
+      s.vertexShader = s.vertexShader
+        .replace("#include <common>", `#include <common>${INSTANCE}\nuniform vec4 uNearAt;\nuniform vec3 uEye;\nuniform float uFar;${FIRE_GLSL}${SEASON_GLSL}`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\n${COLOUR}\n${CARD(true)}`);
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uTone;\nvarying vec2 vPic;").replace("#include <map_fragment>", "if (texture2D(uTone, vPic).a < 0.3) discard;");
     });
   }
 
-  private material(terrain: Terrain, fire: FireMap, kind: number, close: boolean): THREE.Material {
-    const mat = new THREE.MeshStandardMaterial({ roughness: 1 });
+  private dress<M extends THREE.Material>(mat: M, key: string, change: (s: THREE.WebGLProgramParametersWithUniforms) => void): M {
+    mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, fire.uniforms, { uPhoto: terrain.uniforms.uPhoto, uSnow: terrain.uniforms.uSnow, uSummer: terrain.uniforms.uSummer });
-      s.vertexShader = s.vertexShader
-        .replace("#include <common>", `#include <common>
-uniform sampler2D uPhoto;
-varying vec3 vLeaf;
-varying vec4 vFire;
-varying float vUp;
-varying vec3 vTree;
-${FIRE_GLSL}${SEASON_GLSL}`)
-        .replace("#include <begin_vertex>", `#include <begin_vertex>
-vec3 root = instanceMatrix[3].xyz;
-vec2 at = root.xz / uSize + 0.5;
-vFire = fireCell(ivec2(at * uCells)); // one cell is enough for one tree
-vUp = position.y;
-vTree = position + vec3(root.x, 0.0, root.z);
-float tone = fract(root.x * 0.137 + root.z * 0.219);
-vec3 leaf = season(textureLod(uPhoto, at, 1.0).rgb);
-float grey = dot(leaf, vec3(0.3, 0.6, 0.1));
-leaf = mix(vec3(grey), leaf, 1.3) * mix(${kind ? "vec3(0.62, 0.78, 0.66)" : "vec3(0.92, 1.05, 0.72)"}, vec3(1.0), 0.25);
-vLeaf = leaf * (0.85 + 0.3 * tone);
-// Leaves go first: a burned tree is a thin dark skeleton.
-float bare = vFire.z * (1.0 - vFire.x * 0.6);
-transformed.xz *= 1.0 - 0.72 * bare;
-transformed.y *= 1.0 - 0.25 * bare * tone;`);
-      s.fragmentShader = s.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying vec3 vLeaf, vTree;\nvarying vec4 vFire;\nvarying float vUp;\nuniform float uSnow, uTime;${close ? NOISE_GLSL : ""}`)
-        .replace("#include <map_fragment>", `
-vec3 leafy = vLeaf * mix(0.5, 1.12, smoothstep(0.1, 0.9, vUp)); // darker inside and below
-leafy = mix(leafy, vec3(0.9, 0.93, 0.97), uSnow * smoothstep(0.35, 0.9, vUp) * 0.8);
-${close ? `
-// Clumps of leaves, and a ragged outline instead of a smooth ball.
-float clump = 0.6 * noise(vTree.xz * 5.0 + vTree.y * 6.0) + 0.4 * noise(vTree.xy * 12.0 + vTree.z * 9.0);
-if (abs(dot(normalize(vNormal), normalize(vViewPosition))) < 0.75 * clump - 0.05) discard;
-leafy *= 0.45 + 1.1 * clump;` : ""}
-diffuseColor.rgb = mix(leafy, vec3(0.03, 0.026, 0.023), vFire.z * 0.95);`)
-        .replace("#include <emissivemap_fragment>", `
-// Tall flames wrap the crown; low ones only light it from below.
-float lick = vFire.x * smoothstep(1.15, 0.0, vUp - 1.3 * vFire.y + 0.25);
-totalEmissiveRadiance += mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.6, 0.18), vFire.y) * lick * (0.4 + 3.0 * vFire.y) * (0.75 + 0.25 * sin(uTime * 11.0 + vUp * 9.0));`);
+      Object.assign(s.uniforms, this.fire.uniforms, this.season, this.uniforms, { uSnow: this.ground.uSnow });
+      change(s);
     };
-    mat.customProgramCacheKey = () => `tree${kind}${close}`;
     return mat;
   }
 
-  /** Choose shapes by distance. */
-  update(camera: THREE.Vector3) {
-    for (const c of this.chunks) {
-      const d = Math.hypot(c.x - camera.x, c.y - camera.y, c.z - camera.z);
-      c.near.visible = d < this.nearAt;
-      c.far.visible = !c.near.visible;
-      const share = d < 2200 ? 1 : Math.max(0.3, 2200 / d);
-      c.far.count = Math.ceil(c.count * share);
+  private async ask(q: Square) {
+    q.state = "loading";
+    this.busy++;
+    try {
+      const t = await this.load(q.x, q.y), P = this.meta.trees.parts, part = this.side / P, west = q.x * this.side - this.half, south = this.half - q.y * this.side;
+      let from = 0;
+      t.parts.forEach((n, k) => {
+        if (!n) return;
+        const at = new Float32Array(4 * n), tint = new Uint8Array(4 * n), shape = new Float32Array(2 * n);
+        let low = Infinity, high = -Infinity;
+        for (let i = 0; i < n; i++) {
+          const j = from + i, h = t.height[j], own = (Math.imul(j + 1, 2654435761) >>> 24) & 255;
+          const y = t.ground[j] - this.meta.elev.min_m - 0.1;
+          at.set([west + t.x[j], y, south - t.y[j], h], 4 * i);
+          tint.set([t.rgb[j], t.rgb[t.count + j], t.rgb[2 * t.count + j], own], 4 * i);
+          // Gambel oak seldom tops 6 m here; taller broadleaves are mostly aspen and maple.
+          shape.set([t.radius[j] * (t.kind[j] ? 1.05 : h < 6.5 ? 1.35 : 1.15), // crowns that touch: the measured spacing is tip to tip
+            (t.kind[j] ? 0 : h < 6.5 ? 2 : 4) + (own & 1)], 2 * i);
+          low = Math.min(low, y);
+          high = Math.max(high, y + h);
+        }
+        from += n;
+        const g = new THREE.InstancedBufferGeometry();
+        g.index = this.card.index;
+        for (const name of ["position", "normal", "uv"]) g.setAttribute(name, this.card.getAttribute(name));
+        g.setAttribute("aAt", new THREE.InstancedBufferAttribute(at, 4));
+        g.setAttribute("aTint", new THREE.InstancedBufferAttribute(tint, 4, true));
+        g.setAttribute("aShape", new THREE.InstancedBufferAttribute(shape, 2));
+        g.instanceCount = n;
+        const x = west + ((k % P) + 0.5) * part, z = south - this.side + (((k / P) | 0) + 0.5) * part;
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (low + high) / 2, z), Math.hypot(part * 0.71, (high - low) / 2) + 6);
+        const far = new THREE.Mesh(g, this.farMat);
+        far.customDepthMaterial = this.farShade;
+        far.castShadow = far.receiveShadow = true;
+        this.group.add(far);
+        q.stands.push({ x, z, count: n, at, tint, shape, far });
+      });
+      q.state = "ready";
+      this.stale = true;
+      this.onGrown();
+    } catch {
+      q.state = "new";
+      q.retry = performance.now() + 15000;
+    } finally {
+      this.busy--;
     }
   }
 
-  /** Put the trees back on the ground after it sharpens. */
-  settle(terrain: Terrain) {
-    for (const c of this.chunks) {
-      const a = c.near.instanceMatrix.array as Float32Array;
-      for (let k = 0; k < c.count; k++) a[16 * k + 13] = terrain.heightAt(a[16 * k + 12], a[16 * k + 14]) - 0.15;
-      c.near.instanceMatrix.needsUpdate = true;
+  private away(q: Square, p: THREE.Vector3): number {
+    const west = q.x * this.side - this.half, north = this.half - (q.y + 1) * this.side;
+    return Math.hypot(Math.max(west - p.x, 0, p.x - west - this.side), Math.max(north - p.z, 0, p.z - north - this.side), Math.max(0, p.y - 1200));
+  }
+
+  update(camera: THREE.Vector3) {
+    this.uniforms.uEye.value.copy(camera);
+    const want = this.squares.filter((q) => q.state === "new" && performance.now() > q.retry && this.away(q, camera) < this.far).sort((a, b) => this.away(a, camera) - this.away(b, camera));
+    this.missing = want.length;
+    for (const q of want.slice(0, Math.max(0, 3 - this.busy))) void this.ask(q);
+    for (const q of this.squares) {
+      if (q.state !== "ready") continue;
+      if (this.away(q, camera) > this.far * 1.6) {
+        for (const s of q.stands) {
+          this.group.remove(s.far);
+          disposeOwn(s.far.geometry, ["position", "normal", "uv"]);
+        }
+        q.stands = [];
+        q.state = "new";
+        continue;
+      }
+      for (const s of q.stands) {
+        const d = Math.hypot(s.x - camera.x, s.far.geometry.boundingSphere!.center.y - camera.y, s.z - camera.z);
+        s.far.visible = d < this.far + 300;
+        // Far off, the tallest trees are the ones that show.
+        (s.far.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.ceil(s.count * Math.min(1, Math.max(this.nearest > 100 ? 0.25 : 0.12, (this.far * (this.nearest > 100 ? 0.42 : 0.25)) / d)));
+      }
     }
+    if (!this.stale && this.last.distanceTo(camera) < this.nearest * 0.06) return;
+    this.stale = false;
+    this.last.copy(camera);
+    this.gather(camera);
+  }
+
+  /** Hand the trees close by to the full shapes. */
+  private gather(p: THREE.Vector3) {
+    const R = this.nearest, picked: { s: Stand; i: number }[][] = SHAPES.map(() => []);
+    for (const q of this.squares) for (const s of q.stands) {
+      const b = s.far.geometry.boundingSphere!;
+      if (Math.hypot(b.center.x - p.x, b.center.z - p.z) > b.radius + R || p.y - (b.center.y + b.radius) > R) continue;
+      for (let i = 0; i < s.count; i++) if (Math.hypot(s.at[4 * i] - p.x, s.at[4 * i + 2] - p.z) < R) picked[s.shape[2 * i + 1]].push({ s, i });
+    }
+    const any = picked.some((l) => l.length);
+    this.uniforms.uNearAt.value.set(p.x, 0, p.z, any ? R : 0);
+    picked.forEach((list, k) => {
+      const g = this.near[k].geometry as THREE.InstancedBufferGeometry;
+      if (list.length > ((g.getAttribute("aAt") as THREE.BufferAttribute | undefined)?.count ?? 0)) {
+        const n = Math.ceil(list.length * 1.4) + 50;
+        const shape = this.shapes[k];
+        disposeOwn(g, ["position", "normal", "uv", "aTone"]);
+        for (const name of ["position", "normal", "uv", "aTone"]) g.setAttribute(name, shape.getAttribute(name));
+        g.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(4 * n), 4));
+        g.setAttribute("aTint", new THREE.InstancedBufferAttribute(new Uint8Array(4 * n), 4, true));
+        g.setAttribute("aShape", new THREE.InstancedBufferAttribute(new Float32Array(2 * n), 2));
+      }
+      g.instanceCount = list.length;
+      this.near[k].visible = list.length > 0;
+      if (!list.length) return;
+      const [at, tint, form] = ["aAt", "aTint", "aShape"].map((name) => g.getAttribute(name) as THREE.BufferAttribute);
+      list.forEach(({ s, i }, j) => {
+        at.array.set(s.at.subarray(4 * i, 4 * i + 4), 4 * j);
+        tint.array.set(s.tint.subarray(4 * i, 4 * i + 4), 4 * j);
+        form.array.set(s.shape.subarray(2 * i, 2 * i + 2), 2 * j);
+      });
+      at.needsUpdate = tint.needsUpdate = form.needsUpdate = true;
+    });
+  }
+
+  get settled(): boolean {
+    return this.busy === 0 && this.missing === 0;
   }
 }
+
+const NEAR_TURN = /* glsl */ `float ang = aTint.a * 43.98; mat2 turn = mat2(cos(ang), sin(ang), -sin(ang), cos(ang));`;
+const NEAR_NORMAL = /* glsl */ `
+${NEAR_TURN}
+vec3 objectNormal = normal;
+objectNormal.xz = turn * objectNormal.xz;`;
+const NEAR_PLACE = /* glsl */ `
+{
+  ${NEAR_TURN}
+  transformed.xz = turn * transformed.xz * aShape.x * (1.0 - 0.6 * bare);
+  transformed.y *= aAt.w * (1.0 - 0.25 * bare);
+  transformed += aAt.xyz;
+}
+vPic = uv;
+vTone = aTone;
+vUp = position.y;`;
+const FRAGMENT = /* glsl */ `
+uniform float uSnow, uTime;
+varying vec3 vLeaf, vBark;
+varying vec4 vFire;
+varying float vUp;
+varying vec2 vPic, vTone;`;

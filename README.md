@@ -1,6 +1,7 @@
 # canyon-sim
 
-Tollgate Canyon, near Park City, Utah, in 3D from real public map data, with a wildfire simulation that runs in your
+Tollgate Canyon, near Park City, Utah, and the country north to Lewis Peak and east to I-80, in 3D from real public map
+data, with a wildfire simulation that runs in your
 browser. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
 
 ![A fire an hour after it started in the canyon on a red flag afternoon](docs/screenshots/fire.webp)
@@ -8,6 +9,10 @@ browser. Tap to start a fire, feed it real weather, and see which ways of protec
 | Up close | Comparing ways to protect homes |
 | --- | --- |
 | ![The edge of a burning hillside, with flames, smoke and embers](docs/screenshots/fire-close.webp) | ![Homes lost under each protection plan, side by side](docs/screenshots/compare.webp) |
+
+| Lewis Peak | Toward I-80 |
+| --- | --- |
+| ![Lewis Peak with aspen and brush on its slopes](docs/screenshots/lewis-peak.webp) | ![Fields and homes on the way to I-80](docs/screenshots/i80.webp) |
 
 It's for learning and planning, **not a forecast**. The spread formulas are published ones; some rules, listed under
 [How the fire behaves](#how-the-fire-behaves), are estimates. In a real fire, follow official orders.
@@ -24,6 +29,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | Command | What it does |
 | --- | --- |
 | `npm test`, `npm run typecheck` | Check the code, the map and the fire model |
+| `npm run data:check` | Compare the map with its sources |
 | `npm run testfires` | Light test fires and look for impossible results |
 | `npm run calibrate` | Compare protection with real fires |
 | `npm run replay` | Run real past fires and score the result against what burned |
@@ -34,10 +40,13 @@ npm run dev        # then open http://127.0.0.1:5173
 
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
-- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
+- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own. Live weather has a
+  different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off.
 - **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
   fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
   the Fire tab shows it without. "Compare plans" tests every plan over many fires.
+- **Settings:** all 25 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
+  Changes are kept in your browser until you press "Back to normal".
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
 - Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
 
@@ -47,48 +56,84 @@ them.
 
 ## The view
 
-- The ground is the lidar surface with the aerial photo on it, set in the 24 km of hills around it.
-- All 316,230 trees stand where the lidar found them, at their measured height, coloured from the photo. They burn
-  with the fire. Roof ridges and walls are at measured heights where the lidar caught them.
-- The sun is where it would be at that hour.
+- The ground is the lidar surface with the 2024 aerial photo on it, set in the 36 km of hills around it.
+- All 1,580,566 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+  off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
+- 1,677 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+- The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
-- **Loading:** a small version of the map comes first (under 900 KB), then the detail. A fire can start after about
-  1.7 MB of the 10 MB total. `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
-- Phones and computers with few cores get simpler shapes. `?quality=low` or `?quality=high` picks one.
+- **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
+  about 1.1 MB, and a fire can start after about 5.4 MB. The whole map is 173 MB, but nobody loads it all.
+  `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
+- Phones and computers with few cores get simpler shapes and load less. `?quality=low` or `?quality=high` picks one.
+
+### Measured, and guessed
+
+| | Measured | A guess |
+| --- | --- | --- |
+| Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
+| Homes | Outline, and for 1,677 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 513 roofs |
+| Trees | Place, height and spacing | Species (from shape and infrared), leaves and branches; crown width comes from spacing |
+| Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
+| Season | The photo's colours, 9 July 2024 | Every other time of year |
+
+"What's here?" on a home says which kind its roof is. `npm run data:check` compares the finished map with its sources
+and writes [docs/ACCURACY.json](docs/ACCURACY.json):
+
+| Check | Typical difference | Nine in ten within |
+| --- | --- | --- |
+| Drawn ground and the lidar | 3 cm | 12 cm |
+| Drawn ground and USGS elevation | 18 cm | 48 cm |
+| Roof faces and the lidar | 7 cm | 26 cm |
+| Tree heights and the lidar | 4 cm | 7 cm |
+| Photo and roof edges, sideways | 1.0 m | 4.2 m |
+
+- Two government survey marks inside the map agree with the ground to 0.2 m, and 0.5 m on top of Lewis Peak. USGS
+  elevation may share some of the same lidar, so the marks are the more independent check.
+- Mapped outlines sat about 3 m from the real roofs, so they were moved to fit.
+- Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
+
+The same views on the first map and on this one:
+
+![Five views before and after the bigger, sharper map](docs/screenshots/before-after.webp)
 
 `npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
-It also takes the same five views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
+It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
 
 ## The map
 
-A 5 km square around Tollgate Canyon, prepared by `scripts/prep_data.py` into `public/data/`. Every source is free,
-public and needs no key.
+A 12 km square from Tollgate Canyon to Lewis Peak and I-80, prepared by `scripts/prep_data.py` into `public/data/`.
+Every source is free, public and needs no key. Dates and terms are in [docs/PLAN.md](docs/PLAN.md).
 
 | Layer | Source | Detail |
 | --- | --- | --- |
-| Ground | USGS 3D Elevation Program (lidar) | 2.4 m |
-| 316,230 trees, plant cover, 473 of 577 roof heights | Utah Geospatial Resource Center 2020 lidar | 0.5 m |
-| Aerial photo | USDA NAIP through the USGS National Map | 1.2 m |
+| Ground, roofs, trees, plant cover | Utah Geospatial Resource Center 2020 lidar | 0.5 m |
+| Aerial photo with infrared | USDA NAIP, 9 July 2024 | 0.6 m |
 | Fuel, canopy base height, canopy bulk density | LANDFIRE 2025 | 30 m, sharpened to 10 m |
 | Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
-| Hills around the map (24 km square) | USGS elevation and photo | view only |
+| Hills around the map (36 km square) | USGS elevation, NAIP | view only |
 
-- **Trees** are peaks in the lidar's height above ground (`scripts/lidar.py`). Whether a tree is a conifer is read from
-  its colour in the photo, so expect some mistakes. Growth, clearing and building since 2020 aren't in it.
+- **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. Roofs under
+  trees, very small ones and those built since 2020 can't be measured.
+- **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. A tree is called a conifer if it's pointed
+  and dark in infrared: 3% are, which fits the mostly aspen and oak seen in the photo, but expect mistakes. Trees that
+  were bare in 2024 and lone masts are left out. Growth since 2020 isn't in it.
 - **Fuel** starts from LANDFIRE, which gives one value per 30 m and marks whole house lots as unburnable. The lidar's
   plant cover puts back clearings, thickets and the brush around homes (`sharpen_fuel` in `scripts/prep_data.py`).
-  Those rules are this project's estimate and change 37% of cells; LANDFIRE's own value is kept in `canopy.png`.
+  Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept in `canopy.png`.
 
 To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
 
 ```bash
 pip install -r requirements.txt
 npm run data                                        # everything, or for one part:
-python3 scripts/prep_data.py --only lidar,fuel      # dem, photo, features, lidar, fuel, around
+python3 scripts/prep_data.py --only lidar,fuel      # features, lidar, ground, photo, fuel, around
 ```
+
+A full rebuild downloads about 6 GB and needs 4 GB of working space, both kept in `.cache/`.
 
 The **data** workflow does the same on GitHub's machines when started by hand.
 
@@ -113,7 +158,8 @@ large fuel starts when there's no weather history.
 
 **Every number that can be changed** is in `src/sim/settings.ts` with its normal value, range and source, and listed in
 [docs/SETTINGS.md](docs/SETTINGS.md) (`npm run settings` rewrites it). Leaving them alone gives the normal fire. Try one on
-a real past fire with `npm run replay -- --set shrubMoisture=100`. The app's panel for them comes later.
+a real past fire with `npm run replay -- --set shrubMoisture=100`. In the app they're
+on the Settings tab.
 
 **The fire** (`src/sim/fire.ts`) runs on 10 m cells:
 
@@ -152,10 +198,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 15% / 14% | 17% |
-  | Hardening | 28% / 21% | |
-  | Defensible space | 60% / 61% | |
-  | Hardening and defensible space | 68% / 72% | up to 52% |
+  | First 1.5 m cleared | 19% / 16% | 17% |
+  | Hardening | 19% / 26% | |
+  | Defensible space | 56% / 62% | |
+  | Hardening and defensible space | 70% / 71% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
@@ -182,8 +228,8 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Wind that differs across the map** (`src/weather/hrrr.ts`): reads NOAA's 3 km weather model (HRRR), a new run every
   hour and 18 hours ahead, straight from its public archive. Wind, gusts, temperature, humidity, sun, rain and snow at every
   3 km point, about 6 MB. It asks for a 450 km square, so the map's place isn't sent. The fire can take a different wind in
-  each part of the map (`src/sim/windField.ts`) and then bends each one around the terrain. **Not in the app yet.** Try it on
-  a real fire with `npm run replay -- --winds model`.
+  each part of the map (`src/sim/windField.ts`) and then bends each one around the terrain. If it can't be had, the
+  fire uses one wind for the whole map and the Weather tab says so. Try it on a real fire with `npm run replay -- --winds model`.
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 

@@ -2,30 +2,29 @@
 """Download and prepare the map data for one square region (data/region.json) into public/data/.
 
 Everything comes from free public services, no keys:
-  - Elevation: USGS 3D Elevation Program (3DEP), which in Utah is built from the statewide lidar.
-  - Aerial photo: USDA NAIP imagery through the USGS National Map.
-  - Fuel and canopy: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, canopy cover, height, base height and
-    bulk density.
-  - Trees, plant cover and roof heights: Utah Geospatial Resource Center 2020 lidar, 0.5 m (lidar.py).
+  - Ground, trees, plant cover and roofs: Utah Geospatial Resource Center 2020 lidar, 0.5 m (surface.py, lidar.py,
+    roofs.py).
+  - Aerial photo: USDA NAIP, 0.6 m with near infrared (photo.py).
+  - Fuel and canopy: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, canopy base height and bulk density.
   - Buildings, roads, streams: OpenStreetMap through the Overpass API, plus Overture Maps building footprints
     (which add Microsoft's and Google's) for homes OpenStreetMap doesn't have yet.
+  - The hills around the map: USGS 3D Elevation Program and NAIP, coarse.
 
 Outputs (all north-up, covering exactly the same square in UTM):
-  public/data/meta.json      region, extent, elevation scale, sources and when they were fetched
-  public/data/dem.png        16-bit grayscale elevation, metres = base_m + value * step_m (dem-small.png: a quarter
-                             of the detail, for a quick first view)
-  public/data/elev.png       the same elevation, one value per fire cell
-  public/data/photo.webp     aerial photo (photo-small.webp: the same for a quick first view)
-  public/data/fuel.png       8-bit fuel model code per sim cell (Scott & Burgan numbers, 91-204), sharpened from
-                             LANDFIRE's 30 m with the lidar (sharpen_fuel below)
-  public/data/canopy.png     RGB per sim cell: canopy base height dm, canopy bulk density kg/m3 x 100, LANDFIRE's own
-                             fuel code before sharpening
-  public/data/features.json  buildings (footprints), roads and streams in local metres
-  public/data/trees.bin, veg.png  see lidar.py
-  public/data/around-*       elevation and photo of the hills around the map, for the view only
+  meta.json          region, extent, scales, how well things matched, sources and when they were fetched
+  ground/, photo/    tiles that load as you zoom (tiles.py)
+  trees/, roofs.json trees and roof shapes (lidar.py)
+  features.json      buildings (outlines), roads and streams in local metres from the south-west corner
+  elev.png           16-bit height per fire cell, metres = base_m + value * step_m
+  fuel.png           8-bit fuel model code per sim cell (Scott & Burgan numbers, 91-204), sharpened from LANDFIRE's
+                     30 m with the lidar (sharpen_fuel below)
+  canopy.png         RGB per sim cell: canopy base height dm, canopy bulk density kg/m3 x 100, LANDFIRE's own fuel code
+                     before sharpening
+  veg.png            plant cover per sim cell (lidar.py)
+  around-*           elevation and photo of the hills around the map, for the view only
 
-Usage: python3 scripts/prep_data.py [--region data/region.json] [--out public/data] [--only dem,photo,...]
-Raw downloads are cached in .cache/ (git-ignored), so a rerun only fetches what's missing.
+Usage: python3 scripts/prep_data.py [--region data/region.json] [--out public/data] [--only features,lidar,...]
+Raw downloads (about 6 GB) and working files (4 GB) stay in .cache/ (git-ignored), so a rerun only fetches what's missing.
 """
 from __future__ import annotations
 
@@ -47,13 +46,15 @@ from PIL import Image
 from pyproj import Transformer
 
 import lidar
+import photo
+import surface
+import tiles
 
 ROOT = Path(__file__).resolve().parent.parent
+WORK = ROOT / ".cache" / "work"
 UA = "terrain-data-prep/0.2"
 
 DEM_SERVICE = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
-# USGS's tiled imagery (NAIP in this area). Its raw NAIP server often times out.
-PHOTO_SERVICE = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export"
 # LANDFIRE moves its services between hosts and versions; try the newest first.
 LANDFIRE_SOURCES = [
     ("LF 2025", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_{layer}_CONUS/ImageServer/exportImage"),
@@ -66,7 +67,7 @@ OVERPASS = "https://overpass-api.de/api/interpreter"
 # OpenStreetMap hasn't mapped yet. Read straight from Overture's public bucket with DuckDB.
 OVERTURE_BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com"
 
-DEM_STEP_M = 0.04  # 4 cm per unit in dem.png: finer than the lidar, and a third smaller than 2 cm
+ELEV_STEP_M = 0.04  # 4 cm per unit in elev.png: finer than the lidar
 
 
 def log(msg: str) -> None:
@@ -124,69 +125,8 @@ def read_tiff(body: bytes) -> np.ndarray:
 
 
 def region_extent(region: dict) -> tuple[float, float, float, float]:
-    to_utm = Transformer.from_crs(4326, region["epsg"], always_xy=True)
-    cx, cy = to_utm.transform(region["center"]["lon"], region["center"]["lat"])
-    half = region["size_m"] / 2
-    # Snap to whole metres so reruns line up exactly.
-    x0, y0 = round(cx - half), round(cy - half)
+    x0, y0 = region["corner_utm"]
     return (x0, y0, x0 + region["size_m"], y0 + region["size_m"])
-
-
-def write_elev(vals: np.ndarray, n: int, out: Path) -> None:
-    """elev.png: the height at the middle of each fire cell, in the same units as dem.png. All the fire needs."""
-    from scipy.ndimage import map_coordinates
-
-    at = np.clip((np.arange(n) + 0.5) / n * vals.shape[0] - 0.5, 0, vals.shape[0] - 1.001)
-    grid = map_coordinates(vals.astype(np.float64), np.meshgrid(at, at, indexing="ij"), order=1)
-    Image.fromarray(np.round(grid).astype(np.uint16)).save(out / "elev.png", optimize=True)
-
-
-def prep_dem(region, bbox, out: Path, meta: dict) -> None:
-    n = region["dem_px"]
-    log(f"elevation: 3DEP {n}x{n} px ({region['size_m'] / n:.2f} m)")
-    body = export_image(
-        DEM_SERVICE, bbox, region["epsg"], (n, n),
-        format="tiff", pixelType="F32", noData="-9999", compression="None",
-        interpolation="RSP_BilinearInterpolation",
-    )
-    h = read_tiff(body).astype(np.float64)
-    if h.ndim == 3:
-        h = h[..., 0]
-    bad = (h < -1000) | ~np.isfinite(h)
-    if bad.any():
-        log(f"  filling {int(bad.sum())} empty cells")
-        h[bad] = np.nanmedian(np.where(bad, np.nan, h))
-    base = math.floor(float(h.min()))
-    vals = np.round((h - base) / DEM_STEP_M)
-    if vals.max() > 65535:
-        raise SystemExit("elevation range too large for these steps; raise DEM_STEP_M")
-    Image.fromarray(vals.astype(np.uint16)).save(out / "dem.png", optimize=True)
-    write_elev(vals, region["grid_px"], out)
-    small = vals.reshape(n // 4, 4, n // 4, 4).mean((1, 3)).round()
-    Image.fromarray(small.astype(np.uint16)).save(out / "dem-small.png", optimize=True)
-    meta["dem"] = {
-        "file": "dem.png", "px": n, "base_m": base, "step_m": DEM_STEP_M,
-        "min_m": round(float(h.min()), 2), "max_m": round(float(h.max()), 2),
-    }
-    log(f"  {h.min():.1f} to {h.max():.1f} m")
-
-
-def prep_photo(region, bbox, out: Path, meta: dict) -> None:
-    n = region["photo_px"]
-    tiles = max(1, n // 1024)
-    t = n // tiles
-    log(f"aerial photo: NAIP {n}x{n} px ({region['size_m'] / n:.2f} m) in {tiles * tiles} pieces")
-    x0, y0, x1, y1 = bbox
-    step = (x1 - x0) / tiles
-    canvas = Image.new("RGB", (n, n))
-    for r in range(tiles):
-        for c in range(tiles):
-            tb = (x0 + c * step, y1 - (r + 1) * step, x0 + (c + 1) * step, y1 - r * step)
-            body = export_image(PHOTO_SERVICE, tb, region["epsg"], (t, t), format="jpg")
-            canvas.paste(Image.open(io.BytesIO(body)).convert("RGB").resize((t, t)), (c * t, r * t))
-    canvas.save(out / "photo.webp", quality=80, method=6)
-    canvas.resize((n // 4, n // 4), Image.LANCZOS).save(out / "photo-small.webp", quality=72, method=6)
-    meta["photo"] = {"file": "photo.webp", "px": n}
 
 
 LANDFIRE_USED: dict[str, str] = {}
@@ -239,7 +179,7 @@ def sharpen_fuel(region, out: Path, meta: dict) -> None:
     canopy = np.asarray(Image.open(out / "canopy.png"))
     lf = canopy[..., 2].astype(int)
     veg = np.asarray(Image.open(out / "veg.png")).astype(int)
-    tall, height, brush = veg[..., 0], veg[..., 1] / 10, veg[..., 2]
+    tall, height, brush = veg[..., 0], veg[..., 1] / 10, np.asarray(Image.open(WORK / "brush.png")).astype(int)
     woody = tall + brush
     fuel = lf.copy()
     grass = (lf >= 101) & (lf <= 122)
@@ -279,7 +219,7 @@ def sharpen_fuel(region, out: Path, meta: dict) -> None:
 
 def prep_around(region, bbox, out: Path, meta: dict) -> None:
     """The hills around the map, so it doesn't end in thin air. Coarse, and only for looking at."""
-    size, dem_px, photo_px = region["around_m"], 512, 2048
+    size, dem_px, photo_px = region["around_m"], 512, 2560
     log(f"surroundings: {size / 1000:g} km square")
     cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
     box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
@@ -290,8 +230,9 @@ def prep_around(region, bbox, out: Path, meta: dict) -> None:
     h[h < -1000] = np.median(h[h > -1000])
     base = math.floor(float(h.min()))
     Image.fromarray(np.round((h - base) / 0.5).astype(np.uint16)).save(out / "around-dem.png", optimize=True)
-    body = export_image(PHOTO_SERVICE, box, region["epsg"], (photo_px, photo_px), format="jpg")
-    Image.open(io.BytesIO(body)).convert("RGB").save(out / "around-photo.webp", quality=72, method=6)
+    to_ll = Transformer.from_crs(region["epsg"], 4326, always_xy=True)
+    rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region["photo_year"], photo_px, log)
+    Image.fromarray(rgb).save(out / "around-photo.webp", quality=70, method=6)
     meta["around"] = {"size_m": size, "dem": "around-dem.png", "px": dem_px, "base_m": base, "step_m": 0.5, "photo": "around-photo.webp"}
 
 
@@ -358,18 +299,6 @@ out tags geom;"""
     log(f"  {len(buildings)} buildings, {len(roads)} roads, {len(streams)} streams")
 
 
-def point_in_ring(x: float, y: float, ring: list) -> bool:
-    inside = False
-    j = len(ring) - 1
-    for i in range(len(ring)):
-        xi, yi = ring[i]
-        xj, yj = ring[j]
-        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi + 1e-12) + xi:
-            inside = not inside
-        j = i
-    return inside
-
-
 def overture_release() -> str:
     body = fetch(OVERTURE_BUCKET + "/", {"list-type": "2", "prefix": "release/", "delimiter": "/"}, tries=2)
     import re
@@ -393,8 +322,13 @@ def overture_buildings(region, bbox, existing, to_utm, ll_box) -> list:
             FROM read_parquet('s3://overturemaps-us-west-2/release/{rel}/theme=buildings/type=building/*', hive_partitioning=1)
             WHERE bbox.xmin > {w} AND bbox.xmax < {e} AND bbox.ymin > {s} AND bbox.ymax < {n_}"""
     ).fetchall()
+    from shapely import STRtree
+    from shapely.geometry import Polygon
+
     x0, y0 = bbox[0], bbox[1]
     S = region["size_m"]
+    known = [Polygon(b["ring"]).buffer(0) for b in existing]
+    tree = STRtree(known)
     out = []
     for gj, height, floors, cls in rows:
         g = json.loads(gj)
@@ -409,11 +343,11 @@ def overture_buildings(region, bbox, existing, to_utm, ll_box) -> list:
             ring = ring[:-1]
         if len(ring) < 3:
             continue
-        cx = sum(p[0] for p in ring) / len(ring)
-        cy = sum(p[1] for p in ring) / len(ring)
-        if not (0 <= cx <= S and 0 <= cy <= S):
+        shape = Polygon(ring).buffer(0)
+        if not Polygon([(0, 0), (S, 0), (S, S), (0, S)]).contains(shape.centroid):
             continue
-        if any(point_in_ring(cx, cy, b["ring"]) for b in existing):
+        # OpenStreetMap has this one already if the two outlines share a third of the smaller one.
+        if any(shape.intersection(known[k]).area > 0.33 * min(shape.area, known[k].area) for k in tree.query(shape)):
             continue
         area = 0.5 * abs(sum(ring[i][0] * ring[i - 1][1] - ring[i - 1][0] * ring[i][1] for i in range(len(ring))))
         h = float(height) if height else (float(floors) * 3.2 + 1.5 if floors else (4.5 if area < 60 else 7.0))
@@ -425,7 +359,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--region", default=str(ROOT / "data" / "region.json"))
     ap.add_argument("--out", default=str(ROOT / "public" / "data"))
-    ap.add_argument("--only", default="dem,photo,features,lidar,fuel,around")
+    ap.add_argument("--only", default="features,lidar,ground,photo,fuel,around")
     args = ap.parse_args()
 
     region = json.loads(Path(args.region).read_text())
@@ -434,30 +368,45 @@ def main() -> None:
     bbox = region_extent(region)
     meta_path = out / "meta.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
-    if meta.get("extent_utm") and meta["extent_utm"] != list(bbox):
+    if meta.get("extent_utm") != list(bbox):
         meta = {}  # region moved: start over
     meta.update({
         "region": region["name"], "epsg": region["epsg"], "size_m": region["size_m"],
-        "extent_utm": list(bbox), "center": region["center"],
+        "extent_utm": list(bbox), "center": region["center"], "focus": region["focus_m"],
         "grid": {"px": region["grid_px"], "cell_m": region["size_m"] / region["grid_px"]},
     })
     log(f"{region['name']}: {region['size_m'] / 1000:g} km square, UTM {bbox}")
 
+    to_ll = Transformer.from_crs(region["epsg"], 4326, always_xy=True)
+    ground = lambda: surface.build(WORK, bbox, fetch, log)
+    picture = lambda: photo.build(WORK, photo.download(ROOT / ".cache" / "naip", to_ll.transform_bounds(*bbox), region["photo_year"], log), bbox, log)
+    found = lambda: json.loads((out / "features.json").read_text())
+
+    def prep_ground(*_):
+        log("ground: Utah 2020 lidar, 0.5 m, in tiles")
+        s = ground()
+        meta["elev"] = tiles.sim_ground(s, region["grid_px"], ELEV_STEP_M, out)
+        meta["ground"] = tiles.ground_tiles(s, found(), out, log)
+
+    def prep_photo(*_):
+        log("aerial photo: NAIP 0.6 m, in tiles")
+        meta["photo"] = tiles.photo_tiles(picture(), region["size_m"], out, log)
+
     steps = {
-        "dem": prep_dem, "photo": prep_photo, "features": prep_features, "fuel": prep_fuel, "around": prep_around,
-        "lidar": lambda *a: lidar.prep_lidar(*a, fetch, log),
+        "features": prep_features, "lidar": lambda *_: lidar.prep(region, ground(), picture(), out, meta, log),
+        "ground": prep_ground, "photo": prep_photo, "fuel": prep_fuel, "around": prep_around,
     }
     for name in args.only.split(","):
         steps[name](region, bbox, out, meta)
     meta.setdefault("sources", {})
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
     labels = {
-        "dem": "USGS 3D Elevation Program (lidar)",
-        "photo": "USDA NAIP aerial imagery via the USGS National Map imagery service",
-        "fuel": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy base height and bulk density; sharpened with lidar",
-        "lidar": "Utah Geospatial Resource Center: 2020 Northern and Central Utah lidar, 0.5 m",
-        "around": "USGS 3D Elevation Program and USDA NAIP",
         "features": "OpenStreetMap contributors and Overture Maps (ODbL)",
+        "lidar": "Utah Geospatial Resource Center: 2020 Northern and Central Utah lidar, 0.5 m",
+        "ground": "Utah Geospatial Resource Center: 2020 Northern and Central Utah lidar, 0.5 m",
+        "photo": f"USDA NAIP aerial photo, {meta.get('photo', {}).get('taken', region['photo_year'])}, 0.6 m",
+        "fuel": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy base height and bulk density; sharpened with lidar",
+        "around": "USGS 3D Elevation Program and USDA NAIP",
     }
     for name in args.only.split(","):
         meta["sources"][name] = {"name": labels[name], "fetched": stamp}
