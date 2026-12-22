@@ -3,6 +3,7 @@
 // 450 km squares, so the request says nothing about where in Utah the map is.
 import type { Weather } from "../sim/weather.ts";
 import { numbers, unblosc } from "./blosc.ts";
+import { ask } from "./feeds.ts";
 
 const ARCHIVE = "https://hrrrzarr.s3.amazonaws.com/sfc";
 const RAD = Math.PI / 180, R = 6371229, CONE = Math.sin(38.5 * RAD), TILE = 150, STEP = 3000;
@@ -40,8 +41,7 @@ const VARS = {
   u: "10m_above_ground/UGRD", v: "10m_above_ground/VGRD", gust: "surface/GUST", temp: "2m_above_ground/TMP", rh: "2m_above_ground/RH",
   sun: "surface/DSWRF", rain: "surface/APCP_1hr_acc_fcst", snow: "surface/SNOD",
 };
-type Get = (url: string) => Promise<Response>;
-const ask: Get = (url) => fetch(url, { signal: AbortSignal.timeout(30000) });
+type Get = typeof ask;
 
 const folder = (made: Date, path: string) => {
   const day = made.toISOString().slice(0, 10).replaceAll("-", ""), hour = String(made.getUTCHours()).padStart(2, "0");

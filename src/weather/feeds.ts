@@ -66,8 +66,11 @@ export function weatherAt(hours: Hour[], at: Date): Weather {
   return hours[hours.length - 1].w;
 }
 
+/** The only way out for the weather code: it can ask for a page, never send one. */
+export const ask = (url: string): Promise<Response> => fetch(url, { signal: AbortSignal.timeout(20000) });
+
 async function json(url: string) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  const res = await ask(url);
   if (!res.ok) throw new Error(`the weather service answered ${res.status}`);
   return res.json();
 }
