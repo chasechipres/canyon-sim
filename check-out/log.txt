@@ -1,0 +1,10 @@
+phone ready 10.816 s
+phone oak 10.982 s {"detail":true,"trees":{"trees":[25,485],"triangles":299438},"homes":{"homes":1,"windowsOnly":12,"parts":378,"triangles":10314,"draws":19},"err":0,"aa":true}
+phone meadow 8.886 s {"detail":true,"trees":{"trees":[17,230],"triangles":296876},"homes":{"homes":0,"windowsOnly":37,"parts":460,"triangles":1840,"draws":5},"err":0,"aa":true}
+phone road 8.099 s {"detail":true,"trees":{"trees":[0,124],"triangles":38098},"homes":{"homes":0,"windowsOnly":1,"parts":3,"triangles":12,"draws":1},"err":0,"aa":true}
+phone after pressing Detail: false,false
+full ready 19.351 s
+full oak 38.154 s {"detail":true,"trees":{"trees":[197,1630],"triangles":1687532},"homes":{"homes":5,"windowsOnly":97,"parts":2116,"triangles":46324,"draws":23},"err":0,"aa":false}
+full meadow 25.907 s {"detail":true,"trees":{"trees":[99,1031],"triangles":1522410},"homes":{"homes":1,"windowsOnly":261,"parts":3345,"triangles":23450,"draws":20},"err":0,"aa":false}
+full road 29.071 s {"detail":true,"trees":{"trees":[23,310],"triangles":233266},"homes":{"homes":0,"windowsOnly":10,"parts":63,"triangles":252,"draws":4},"err":0,"aa":false}
+full after pressing Detail: false,false
