@@ -6,7 +6,7 @@ import { gunzipSync } from "node:zlib";
 import { Fire, type FireInput } from "../src/sim/fire.ts";
 import { fuelModel } from "../src/sim/fuelModels.ts";
 import { Land } from "../src/sim/land.ts";
-import { match, plainGuess, run } from "../src/sim/score.ts";
+import { match, plainGuess, run, type Match } from "../src/sim/score.ts";
 import { parseHours, weatherAt } from "../src/weather/feeds.ts";
 
 const root = new URL("../replays/", import.meta.url);
@@ -57,12 +57,13 @@ function replay(id: string, runs: number, draw?: string) {
     canopyBase: Float32Array.from(g.canopy_base_dm, (v) => v / 10), canopyDensity: Float32Array.from(g.canopy_density_x100, (v) => v / 100),
     structures: [], hazards: [], start, weather: (t) => weatherAt(hours, new Date(start + t * 1000)), before: hours.filter((h) => h.time.getTime() < start),
   };
-  const half = when(0.5), end = when(0.95), rows = [];
+  const half = when(0.5), end = when(0.95);
+  const rows: (Match & { reach: number; bearing: number; same: number | null; sameOverlap: number; half: number; left: boolean; spots: number })[] = [];
   const count = new Uint16Array(n * n);
   for (let seed = 1; seed <= runs; seed++) {
     const f = new Fire({ ...ground, seed });
     const waiting = [...fire.ignitions].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
-    let same: number | null = null, sameMatch = null, atHalf = 0;
+    let same: number | null = null, sameMatch: Match | null = null, atHalf = 0;
     for (let t = 0; t <= end + 1e-6; t += 300) {
       while (waiting.length && (Date.parse(waiting[0].t) - start) / 1000 <= t) {
         const s = waiting.shift()!;
