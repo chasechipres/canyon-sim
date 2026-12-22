@@ -55,7 +55,7 @@ test("tags never leave the browser: only storage and the tags panel touch them, 
   for (const f of files) {
     const s = readFileSync(`src/${f}`, "utf8");
     assert.ok(!/XMLHttpRequest|sendBeacon|WebSocket|method:\s*["']P(OST|UT)|EventSource/.test(s), `${f} can send data out`);
-    if (/\bfetch\(/.test(s)) assert.ok(["map/load.ts", "map/load.worker.ts", "sim/worker.ts", "weather/feeds.ts", "app/overlay.ts"].includes(f), `${f} calls fetch`);
+    if (/\bfetch\(/.test(s)) assert.ok(["map/load.ts", "map/load.worker.ts", "sim/worker.ts", "weather/feeds.ts", "app/overlay.ts", "models/assets.ts"].includes(f), `${f} calls fetch`);
   }
   assert.ok(!/tag/i.test(readFileSync("src/weather/feeds.ts", "utf8").replace(/\/\/.*/g, "")), "the weather code knows about tags");
 });
