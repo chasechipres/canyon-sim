@@ -1,0 +1,35 @@
+{
+ "name": "Range Fire",
+ "where": "Above Orem at the mouth of Provo Canyon, Utah",
+ "official_acres": 3496,
+ "use": "tune",
+ "epsg": 32612,
+ "west": 440000,
+ "south": 4460000,
+ "size_m": 12000,
+ "before": "S2A_12TVK_20201009_1_L2A",
+ "after": "S2A_12TVK_20201019_0_L2A",
+ "within": [
+  442500,
+  4463500,
+  448800,
+  4469500
+ ],
+ "middle": [
+  445500,
+  4466200
+ ],
+ "ignitions": [
+  {
+   "x": 444600,
+   "y": 4463950,
+   "t": "2020-10-17T18:40Z"
+  }
+ ],
+ "starts_from": "Police gun range below the burn's southern tip (investigators); time is the satellite's first sight of it.",
+ "growth": {
+  "goes": "goes17",
+  "hours": 40
+ },
+ "landfire": "LF2016"
+}

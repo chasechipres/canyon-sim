@@ -1,0 +1,36 @@
+{
+ "name": "Fire Canyon Fire",
+ "where": "East of I-84 between Echo and Henefer, Utah",
+ "official_acres": 1670,
+ "use": "unseen",
+ "epsg": 32612,
+ "west": 456000,
+ "south": 4535000,
+ "size_m": 12000,
+ "before": "S2A_12TVL_20201009_1_L2A",
+ "after": "S2B_12TVL_20201103_1_L2A",
+ "threshold": 0.15,
+ "within": [
+  460000,
+  4539200,
+  464700,
+  4542400
+ ],
+ "middle": [
+  462400,
+  4540900
+ ],
+ "ignitions": [
+  {
+   "x": 460250,
+   "y": 4539480,
+   "t": "2020-10-17T19:00Z"
+  }
+ ],
+ "starts_from": "The burn's narrow south-west tip beside I-84; time is just before the satellite's first sight of it.",
+ "growth": {
+  "goes": "goes17",
+  "hours": 14
+ },
+ "landfire": "LF2016"
+}
