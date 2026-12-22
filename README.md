@@ -1,6 +1,7 @@
 # canyon-sim
 
-Tollgate Canyon, near Park City, Utah, in 3D from real public map data, with a wildfire simulation that runs in your
+Tollgate Canyon, near Park City, Utah, and the country north to Lewis Peak and east to I-80, in 3D from real public map
+data, with a wildfire simulation that runs in your
 browser. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
 
 ![A fire an hour after it started in the canyon on a red flag afternoon](docs/screenshots/fire.webp)
@@ -24,6 +25,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | Command | What it does |
 | --- | --- |
 | `npm test`, `npm run typecheck` | Check the code, the map and the fire model |
+| `npm run data:check` | Compare the map with its sources |
 | `npm run testfires` | Light test fires and look for impossible results |
 | `npm run calibrate` | Compare protection with real fires |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
@@ -46,48 +48,80 @@ them.
 
 ## The view
 
-- The ground is the lidar surface with the aerial photo on it, set in the 24 km of hills around it.
-- All 316,230 trees stand where the lidar found them, at their measured height, coloured from the photo. They burn
-  with the fire. Roof ridges and walls are at measured heights where the lidar caught them.
-- The sun is where it would be at that hour.
+- The ground is the lidar surface with the 2024 aerial photo on it, set in the 36 km of hills around it.
+- All 1,580,577 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+  off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
+- 1,677 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+- The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
-- **Loading:** a small version of the map comes first (under 900 KB), then the detail. A fire can start after about
-  1.7 MB of the 10 MB total. `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
-- Phones and computers with few cores get simpler shapes. `?quality=low` or `?quality=high` picks one.
+- **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
+  about 1.1 MB, and a fire can start after about 5.4 MB. The whole map is 173 MB, but nobody loads it all.
+  `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
+- Phones and computers with few cores get simpler shapes and load less. `?quality=low` or `?quality=high` picks one.
+
+### Measured, and guessed
+
+| | Measured | A guess |
+| --- | --- | --- |
+| Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
+| Homes | Outline, and for 1,677 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 513 roofs |
+| Trees | Place, height and spacing | Species (from shape and infrared), leaves and branches; crown width comes from spacing |
+| Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
+| Season | The photo's colours, 9 July 2024 | Every other time of year |
+
+"What's here?" on a home says which kind its roof is. `npm run data:check` compares the finished map with its sources
+and writes [docs/ACCURACY.json](docs/ACCURACY.json):
+
+| Check | Typical difference | Nine in ten within |
+| --- | --- | --- |
+| Drawn ground and the lidar | 3 cm | 12 cm |
+| Drawn ground and USGS elevation | 18 cm | 48 cm |
+| Roof faces and the lidar | 7 cm | 27 cm |
+| Tree heights and the lidar | 4 cm | 7 cm |
+| Photo and roof edges, sideways | 1.0 m | 4.3 m |
+
+- Two government survey marks inside the map agree with the ground to 0.2 m, and 0.5 m on top of Lewis Peak. USGS
+  elevation may share some of the same lidar, so the marks are the more independent check.
+- Mapped outlines sat about 3 m from the real roofs, so they were moved to fit.
+- Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
 
 `npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
-It also takes the same five views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
+It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
 
 ## The map
 
-A 5 km square around Tollgate Canyon, prepared by `scripts/prep_data.py` into `public/data/`. Every source is free,
-public and needs no key.
+A 12 km square from Tollgate Canyon to Lewis Peak and I-80, prepared by `scripts/prep_data.py` into `public/data/`.
+Every source is free, public and needs no key. Dates and terms are in [docs/PLAN.md](docs/PLAN.md).
 
 | Layer | Source | Detail |
 | --- | --- | --- |
-| Ground | USGS 3D Elevation Program (lidar) | 2.4 m |
-| 316,230 trees, plant cover, 473 of 577 roof heights | Utah Geospatial Resource Center 2020 lidar | 0.5 m |
-| Aerial photo | USDA NAIP through the USGS National Map | 1.2 m |
+| Ground, roofs, trees, plant cover | Utah Geospatial Resource Center 2020 lidar | 0.5 m |
+| Aerial photo with infrared | USDA NAIP, 9 July 2024 | 0.6 m |
 | Fuel, canopy base height, canopy bulk density | LANDFIRE 2025 | 30 m, sharpened to 10 m |
 | Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
-| Hills around the map (24 km square) | USGS elevation and photo | view only |
+| Hills around the map (36 km square) | USGS elevation, NAIP | view only |
 
-- **Trees** are peaks in the lidar's height above ground (`scripts/lidar.py`). Whether a tree is a conifer is read from
-  its colour in the photo, so expect some mistakes. Growth, clearing and building since 2020 aren't in it.
+- **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. Roofs under
+  trees, very small ones and those built since 2020 can't be measured.
+- **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. A tree is called a conifer if it's pointed
+  and dark in infrared: 3% are, which fits the mostly aspen and oak seen in the photo, but expect mistakes. Trees that
+  were bare in 2024 and lone masts are left out. Growth since 2020 isn't in it.
 - **Fuel** starts from LANDFIRE, which gives one value per 30 m and marks whole house lots as unburnable. The lidar's
   plant cover puts back clearings, thickets and the brush around homes (`sharpen_fuel` in `scripts/prep_data.py`).
-  Those rules are this project's estimate and change 37% of cells; LANDFIRE's own value is kept in `canopy.png`.
+  Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept in `canopy.png`.
 
 To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
 
 ```bash
 pip install -r requirements.txt
 npm run data                                        # everything, or for one part:
-python3 scripts/prep_data.py --only lidar,fuel      # dem, photo, features, lidar, fuel, around
+python3 scripts/prep_data.py --only lidar,fuel      # features, lidar, ground, photo, fuel, around
 ```
+
+A full rebuild downloads about 6 GB and needs 4 GB of working space, both kept in `.cache/`.
 
 The **data** workflow does the same on GitHub's machines when started by hand.
 

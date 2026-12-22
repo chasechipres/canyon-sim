@@ -1,6 +1,7 @@
 // How much does each kind of protection cut losses here, and how does that compare with real fires?
 //   npm run calibrate                 one-hour fires
 //   npm run calibrate -- --hours 3    longer ones
+//   npm run calibrate -- --seconds 600    up to 40 fires, for numbers to quote
 // Every home gets the same protection, in fire weather, from starts spread over the canyon's homes.
 import { readMap } from "../src/map/readFiles.ts";
 import { defend, emptyPlan } from "../src/map/scenario.ts";
@@ -26,8 +27,9 @@ const p = PRESETS.find((x) => x.id === "redflag")!, start = Date.parse(p.date);
 const lost = Object.fromEntries(Object.keys(plans).map((k) => [k, 0]));
 const began = performance.now();
 const at = process.argv.indexOf("--hours"), hours = at < 0 ? 1 : Number(process.argv[at + 1]);
+const quick = process.argv.indexOf("--seconds"), seconds = quick < 0 ? 50 : Number(process.argv[quick + 1]);
 let fires = 0;
-for (let id = 1; performance.now() - began < 50000 && id <= 40; id++) {
+for (let id = 1; performance.now() - began < seconds * 1000 && id <= 40; id++) {
   const s = structures[Math.floor(luck(id, 300) * structures.length)];
   const col = Math.round(s.col + 30 * (luck(id, 301) - 0.5)), row = Math.round(s.row + 30 * (luck(id, 302) - 0.5));
   const here: [string, number][] = [];

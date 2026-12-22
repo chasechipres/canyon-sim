@@ -119,7 +119,7 @@ south edge) and all of I-80 past Wanship, which runs as far east as -111.387 (Op
 Not used: Utah's 15 cm Hexagon and Google photos, which are licensed to the public sector only. Its older, sharper
 photos (2006 and 2009, 25 cm) are too old to show today's homes.
 
-**Steps**, one pull request each:
+**Steps** (2 to 5 came together in one pull request, since the tiles, roofs and trees share the same data files):
 
 1. Make the simulation light enough: memory only for ground that burns, wind solved with less padding, and only the
    changed part of the fire sent to the picture. Take the "before" pictures.

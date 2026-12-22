@@ -1,6 +1,7 @@
-// Fetches the map in the browser: a small version first, so there's something to look at, then the detail.
-import type { Features, Meta, Trees } from "./decode.ts";
+// Fetches the map in the browser, a tile at a time.
+import type { Features, Meta, Roof } from "./decode.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
+import type { TileTrees } from "./tiles.ts";
 
 const dir = `${import.meta.env.BASE_URL}data/`;
 export const dataUrl = (file: string) => new URL(dir + file, location.href).href;
@@ -37,30 +38,33 @@ async function picture(file: string): Promise<ImageBitmap> {
   return createImageBitmap(await r.blob());
 }
 
+/** The page and its first tiles: enough to draw the canyon. */
 export interface FirstLook {
   meta: Meta;
   features: Features;
-  ground: Ground;
-  photo: ImageBitmap;
 }
-
-const near = (meta: Meta, file: string) => unpack<Ground>({ what: "ground", url: dataUrl(file), meta, size: meta.size_m, base: meta.dem.base_m, step: meta.dem.step_m });
-
-/** Enough to draw the canyon: under 1 MB. */
 export async function loadFirst(): Promise<FirstLook> {
-  const metaReady = json<Meta>("meta.json");
-  const [meta, features, photo, ground] = await Promise.all([metaReady, json<Features>("features.json"), picture("photo-small.webp"), metaReady.then((m) => near(m, "dem-small.png"))]);
-  return { meta, features, ground, photo };
+  const [meta, features] = await Promise.all([json<Meta>("meta.json"), json<Features>("features.json")]);
+  return { meta, features };
 }
 
-export const loadGround = (meta: Meta) => near(meta, "dem.png");
-export const loadPhoto = () => picture("photo.webp");
-export const loadTrees = () => unpack<Trees>({ what: "trees", url: dataUrl("trees.bin") });
-export async function loadAround(meta: Meta): Promise<{ ground: Ground; photo: ImageBitmap }> {
-  const a = meta.around;
+/** Level 0 is the whole map; x counts from the west and y from the north. */
+export async function loadTile(meta: Meta, level: number, x: number, y: number): Promise<{ ground: Ground; photo: ImageBitmap }> {
   const [ground, photo] = await Promise.all([
-    unpack<Ground>({ what: "ground", url: dataUrl("around-dem.png"), meta, size: a.size_m, base: a.base_m, step: a.step_m }),
-    picture("around-photo.webp"),
+    unpack<Ground>({ what: "ground", url: dataUrl(`ground/${level}-${x}-${y}.bin`), side: meta.size_m / 2 ** level }),
+    picture(`photo/${level}-${x}-${y}.webp`),
   ]);
   return { ground, photo };
+}
+export const loadRoofs = () => json<Roof[]>("roofs.json");
+/** Trees of one square, counting from the south-west. */
+export const loadTrees = (meta: Meta, x: number, y: number) => unpack<TileTrees>({ what: "trees", url: dataUrl(`trees/${x}-${y}.bin`), base: meta.elev.tree_base_m });
+/** The hills around. Its ground is trimmed by one picture cell on each side; `size` is what's left. */
+export async function loadAround(meta: Meta): Promise<{ ground: Ground; photo: ImageBitmap; size: number }> {
+  const a = meta.around, size = (a.size_m * (a.px - 3)) / a.px;
+  const [ground, photo] = await Promise.all([
+    unpack<Ground>({ what: "around", url: dataUrl("around-dem.png"), side: size, base: a.base_m, step: a.step_m }),
+    picture("around-photo.webp"),
+  ]);
+  return { ground, photo, size };
 }

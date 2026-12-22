@@ -6,11 +6,15 @@ export interface Meta {
   region: string;
   size_m: number;
   extent_utm: [number, number, number, number];
+  /** Where weather is asked for, and where the view starts. */
   center: { lat: number; lon: number };
+  focus: [number, number];
   grid: { px: number; cell_m: number };
-  dem: { px: number; base_m: number; step_m: number; min_m: number; max_m: number };
-  photo: { px: number };
-  trees: { count: number };
+  elev: { base_m: number; step_m: number; min_m: number; max_m: number; tree_base_m: number };
+  ground: { levels: number; corners: number };
+  photo: { levels: number; px: number; taken: string };
+  trees: { count: number; files: number; parts: number };
+  roofs: { measured: number; of: number };
   around: { size_m: number; px: number; base_m: number; step_m: number };
   sources: Record<string, { name: string; fetched: string }>;
 }
@@ -25,6 +29,21 @@ export interface Building {
   /** Roof edge and top above ground, m, where the lidar measured them. */
   eave?: number;
   ridge?: number;
+  /** Lowest ground under it, m above sea level. */
+  floor: number;
+  /** Its roof's main colour in the photo. */
+  rgb: number[];
+}
+
+/** A roof the lidar measured: corners in cm from the map's south-west corner, and faces with heights in cm above the
+ * building's floor. */
+export interface Roof {
+  /** Place in features.buildings. */
+  b: number;
+  xy: number[];
+  faces: { c: number[]; h: number[]; rgb: number[] }[];
+  /** Mean distance between the faces and the lidar, m. */
+  off: number;
 }
 
 export interface Road {
@@ -53,17 +72,6 @@ export interface Grids {
   canopyDensity: Float32Array;
 }
 
-export interface Trees {
-  count: number;
-  /** Local metres. */
-  x: Float32Array;
-  y: Float32Array;
-  height: Float32Array;
-  radius: Float32Array;
-  /** 0 broadleaf, 1 conifer. */
-  kind: Uint8Array;
-}
-
 export function decodeElevation(png: Uint8Array, base: number, step: number): Float32Array {
   const img = decode(png);
   const out = new Float32Array(img.width * img.height);
@@ -87,32 +95,4 @@ export function decodeGrids(fuelPng: Uint8Array, vegPng: Uint8Array, canopyPng: 
     g.canopyDensity[i] = c.data[i * c.channels + 1] / 100;
   }
   return g;
-}
-
-export function decodeTrees(b: ArrayBuffer): Trees {
-  const n = new DataView(b).getUint32(0, true);
-  if (b.byteLength !== 4 + 7 * n) throw new Error("trees.bin is cut short");
-  const at = (skip: number) => new Uint8Array(b, 4 + skip * n, n);
-  const u16 = (skip: number) => Float32Array.from(new Uint16Array(b, 4 + skip * n, n), (v) => v / 10);
-  return {
-    count: n, x: u16(0), y: u16(2),
-    height: Float32Array.from(at(4), (v) => v * 0.15),
-    radius: Float32Array.from(at(5), (v) => v * 0.05),
-    kind: at(6),
-  };
-}
-
-/** Resample the elevation image to sim cell centres. */
-export function toGrid(dem: Float32Array, px: number, n: number): Float32Array {
-  const out = new Float32Array(n * n);
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      const fx = Math.min(px - 1.001, Math.max(0, ((c + 0.5) / n) * px - 0.5));
-      const fy = Math.min(px - 1.001, Math.max(0, ((r + 0.5) / n) * px - 0.5));
-      const x = Math.floor(fx), y = Math.floor(fy), tx = fx - x, ty = fy - y;
-      const k = y * px + x;
-      out[r * n + c] = (dem[k] * (1 - tx) + dem[k + 1] * tx) * (1 - ty) + (dem[k + px] * (1 - tx) + dem[k + px + 1] * tx) * ty;
-    }
-  }
-  return out;
 }

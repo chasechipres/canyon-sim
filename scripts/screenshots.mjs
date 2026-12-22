@@ -45,6 +45,10 @@ const VIEWS = {
   "view-trees-close": [2440, 3470, 24, 2490, 3570, 7],
   "view-hillside": [2100, 900, 220, 1500, 2600, 0],
   "view-north": [2600, 3300, 700, 3840, 10500, 0],
+  "view-lewis-peak": [4300, 9300, 260, 3840, 10500, 0],
+  "view-i80": [8300, 7600, 420, 10700, 8900, 0],
+  "view-another-home": [11043, 5847, 16, 11021, 5877, 3],
+  "view-whole-map": [950, -800, 1600, 2500, 2100, 0],
 };
 /** Burn for a while, then hold that moment. */
 const burn = async (page, minutes) => {
@@ -70,11 +74,30 @@ await fine.evaluate(() => {
   window.canyon.view.hold(true);
   document.getElementById("ui").style.display = "none";
 }).catch(() => {});
-for (const [name, where] of Object.entries(VIEWS)) await step(name, async () => {
-  await look(fine, ...where);
-  await fine.evaluate(() => { for (let k = 0; k < 3; k++) window.canyon.view.still(); });
+const keep = async (name) => {
   const png = await fine.evaluate(() => { const { view } = window.canyon; view.still(); return view.canvas.toDataURL("image/png"); });
   writeFileSync(`pictures/${name}.png`, Buffer.from(png.split(",")[1], "base64"));
+};
+for (const [name, where] of Object.entries(VIEWS)) await step(name, async () => {
+  await look(fine, ...where);
+  await fine.evaluate(() => window.canyon.view.arrive());
+  await look(fine, ...where); // the ground under the camera may be finer now
+  await fine.evaluate(() => window.canyon.view.arrive());
+  await fine.evaluate(() => { for (let k = 0; k < 3; k++) window.canyon.view.still(); });
+  await keep(name);
+});
+await step("fire at full quality", async () => {
+  await fine.evaluate(() => { const { app, session } = window.canyon; session.ignite(210, app.land.info.n - 60); });
+  await burn(fine, 60);
+  for (const [name, ...where] of [["fire-fine", 300, 200, 700, 2300, 1300, 0], ["fire-fine-close", 0, 0, 0, 0, 0, 0]]) {
+    if (where[0]) await look(fine, ...where);
+    else {
+      const at = await fine.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]), S = window.canyon.app.land.info.size; return [b.x + S / 2, S / 2 - b.z]; });
+      await look(fine, at[0] - 250, at[1] - 300, 110, at[0], at[1], 10);
+    }
+    await fine.evaluate(async () => { const { view } = window.canyon; await view.arrive(); view.fillSky(); for (let k = 0; k < 4; k++) view.still(); });
+    await keep(name);
+  }
 });
 await fine.close();
 
@@ -118,8 +141,8 @@ await step("compare", async () => {
   await page.selectOption("#hours", "1");
   await page.evaluate(() => { window.canyon.session.playing = false; });
   await page.click("#compare");
-  await page.waitForSelector(".helped, .helped + p", { timeout: 150_000 });
-  await page.waitForFunction(() => document.querySelector("#compare").textContent === "Compare plans");
+  await page.waitForSelector(".helped, .helped + p", { timeout: 400_000 });
+  await page.waitForFunction(() => document.querySelector("#compare").textContent === "Compare plans", null, { timeout: 400_000 });
   await page.waitForTimeout(800);
   await page.evaluate(() => document.querySelector(".compare").scrollIntoView());
   await page.waitForTimeout(800);

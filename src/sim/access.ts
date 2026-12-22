@@ -50,15 +50,14 @@ export class Access {
     this.open = new Uint8Array(this.cells.length);
     // A home's way out starts at the nearest road within 250 m that leads somewhere: long driveways aren't mapped.
     const whole = this.reachable(() => false).slice();
+    const far = 250 / cell, R = Math.floor(far);
     this.door = structures.map((s) => {
-      let best = -1, bd = 250 / cell;
-      for (let k = 0; k < this.cells.length; k++) {
-        if (!whole[k]) continue;
-        const d = Math.hypot((this.cells[k] % n) - s.col, Math.floor(this.cells[k] / n) - s.row);
-        if (d < bd) {
-          bd = d;
-          best = k;
-        }
+      let best = -1, bd = far;
+      for (let r = Math.max(0, Math.floor(s.row) - R); r <= Math.min(n - 1, Math.ceil(s.row) + R); r++) for (let c = Math.max(0, Math.floor(s.col) - R); c <= Math.min(n - 1, Math.ceil(s.col) + R); c++) {
+        const k = index.get(r * n + c), d = Math.hypot(c - s.col, r - s.row);
+        if (k === undefined || !whole[k] || d > bd || (d === bd && best >= 0 && k > best) || d >= far) continue;
+        bd = d;
+        best = k;
       }
       return best;
     });

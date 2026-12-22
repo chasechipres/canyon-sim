@@ -1,0 +1,57 @@
+{
+  "ground_drawn_vs_lidar": {
+    "checked": 400,
+    "typical_m": 0.03,
+    "nine_in_ten_within_m": 0.12
+  },
+  "ground_vs_usgs": {
+    "checked": 150,
+    "typical_m": 0.18,
+    "nine_in_ten_within_m": 0.48,
+    "average_m": -0.02
+  },
+  "ground_vs_survey_marks": [
+    {
+      "id": "LO0306",
+      "name": "E 107",
+      "mark_m": 1855.09,
+      "map_m": 1855.28
+    },
+    {
+      "id": "LO0727",
+      "name": "WANSHIP",
+      "mark_m": 2837.0,
+      "map_m": 2836.49
+    }
+  ],
+  "roof_height_vs_lidar": {
+    "checked": 11662,
+    "typical_m": 0.07,
+    "nine_in_ten_within_m": 0.27
+  },
+  "roofs_measured": {
+    "measured": 1677,
+    "of": 2190
+  },
+  "mapped_outlines_moved": {
+    "typical_m": 3.0,
+    "nine_in_ten_within_m": 4.53
+  },
+  "photo_vs_roofs": {
+    "checked": 227,
+    "typical_m": 1.03,
+    "nine_in_ten_within_m": 4.26,
+    "average_east_m": -0.25,
+    "average_north_m": 0.25
+  },
+  "tree_height_vs_lidar": {
+    "checked": 1200,
+    "typical_m": 0.04,
+    "nine_in_ten_within_m": 0.07
+  },
+  "tree_foot_vs_lidar": {
+    "checked": 1200,
+    "typical_m": 0.0,
+    "nine_in_ten_within_m": 0.0
+  }
+}
