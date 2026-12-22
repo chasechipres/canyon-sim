@@ -22,7 +22,8 @@ for h in HOSTS:
     except Exception as e: log["folders"][h] = f"failed: {e}"
 for p in sorted(pathlib.Path("replays").glob("*/source.json")):
     s = json.loads(p.read_text())
-    if s["landfire"] != "LF2020": continue; out = pathlib.Path("landfire") / p.parent.name; out.mkdir(parents=True, exist_ok=True)
+    if s["landfire"] != "LF2020": continue
+    out = pathlib.Path("landfire") / p.parent.name; out.mkdir(parents=True, exist_ok=True)
     pad = 300; box = [s["west"] - pad, s["south"] - pad, s["west"] + s["size_m"] + pad, s["south"] + s["size_m"] + pad]; px = (s["size_m"] + 2 * pad) // 10
     for layer, keys in WANT.items():
         # Oldest naming first: the map must be from before the fire.
