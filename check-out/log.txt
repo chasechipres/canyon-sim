@@ -1,0 +1,7 @@
+[low error] Failed to load resource: the server responded with a status of 404 (Not Found)
+low woods: Blender: 0 frames a second. 209 trees up close, 248k triangles; 373 house parts, 1k
+low house: Blender: 0 frames a second. 0 trees up close, 0k triangles; 1161 house parts, 25k
+high woods: Blender: 0 frames a second. 852 trees up close, 1289k triangles; 2684 house parts, 18k
+low house-today: Today: 0 frames a second. 0 trees up close, 0k triangles
+high house: Blender: 0 frames a second. 8 trees up close, 6k triangles; 3214 house parts, 62k
+high house-today: Today: 0 frames a second. 8 trees up close, 3k triangles
