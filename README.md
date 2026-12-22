@@ -69,6 +69,25 @@ Estimates, not published values: how many embers fly and how far, how gusts come
 much hardening helps, and how often tanks burst. The result is good for comparing plans; the exact number of homes
 lost isn't a prediction.
 
+### Checking it
+
+- `npm run testfires` lights fires all over the canyon in every kind of weather and looks for impossible results:
+  burning water, ground that un-burns, numbers that aren't numbers, a fire that changes with how it's stepped, or
+  protection that doesn't protect. It prints the number of any fire that fails so it can be run again. Runs on every
+  pull request.
+- `npm run calibrate` compares protection here with a study of five real California fires
+  ([Zamanialaei and others 2025](https://doi.org/10.1038/s41467-025-63386-2)):
+
+  | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
+  | --- | --- | --- |
+  | First 1.5 m cleared | 17% / 10% | 17% |
+  | Hardening | 31% / 26% | |
+  | Defensible space | 51% / 63% | |
+  | Hardening and defensible space | 70% / 75% | up to 52% |
+
+  **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
+  studied, which may explain some of that, but treat those results as optimistic.
+
 ## Wind and weather
 
 - **Wind over the terrain** (`src/sim/wind.ts`): the airflow is solved over the real ground, so wind speeds up on

@@ -8,7 +8,9 @@
     "prepare": "node scripts/install-hooks.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\"",
-    "data": "python3 scripts/prep_data.py"
+    "data": "python3 scripts/prep_data.py",
+    "calibrate": "node scripts/calibrate.ts",
+    "testfires": "node scripts/testfires.ts"
   },
   "engines": {
     "node": ">=22.18"

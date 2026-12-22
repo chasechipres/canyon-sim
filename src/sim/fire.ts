@@ -99,6 +99,14 @@ const BETWEEN = DIRS.map(([c, r]): [number, number, number, number] | null => {
   return Math.abs(c) === 2 ? [sx, 0, sx, sy] : [0, sy, sx, sy];
 });
 
+/**
+ * How much of the exposure still gets through to a protected building. Estimates, compared with five real California
+ * fires (Zamanialaei and others 2025, doi.org/10.1038/s41467-025-63386-2) by `npm run calibrate`. Clearing the first
+ * 1.5 m matches them in one-hour fires (17% fewer losses). Hardening with defensible space does better here (about 70%)
+ * than there (up to 52%), so the app calls its results for full protection optimistic.
+ */
+export const THROUGH = { hardened: { embers: 0.55, flames: 0.65 }, clearEdge: { embers: 0.8, flames: 0.8 } };
+
 const MINUTE = 60;
 const WEATHER_EVERY = 600;
 /** Flames over about 1.2 m (4 ft, 346 kW/m) stop people on foot: the usual fire line safety limit. */
@@ -523,7 +531,7 @@ export class Fire {
         for (let dc = -1; dc <= 1; dc++) {
           const cc = c + dc, rr = r + dr;
           const s = cc < 0 || rr < 0 || cc >= n || rr >= n ? -1 : this.structAt[rr * n + cc];
-          if (s >= 0) this.expose(s, catches * (dc || dr ? 0.12 : 0.6) * this.emberWeakness(s), "embers");
+          if (s >= 0) this.expose(s, catches * (dc || dr ? 0.12 : 0.6) * this.weakness(s, "embers"), "embers");
         }
       }
       if (this.state[j] !== UNBURNED || !this.burnable[j]) continue;
@@ -541,15 +549,9 @@ export class Fire {
     }
   }
 
-  // How much protection helps is an estimate, guided by what surveys after real fires agree on: embers light most homes
-  // lost, hardened vents and roofs cut that sharply, and a clean first 1.5 m helps most on top of a hardened home.
-  private emberWeakness(s: number): number {
+  private weakness(s: number, to: "embers" | "flames"): number {
     const b = this.structures[s];
-    return (b.hardened ? 0.15 : 1) * (b.clearEdge ? 0.55 : 1);
-  }
-  private flameWeakness(s: number): number {
-    const b = this.structures[s];
-    return (b.hardened ? 0.25 : 1) * (b.clearEdge ? 0.7 : 1);
+    return (b.hardened ? THROUGH.hardened[to] : 1) * (b.clearEdge ? THROUGH.clearEdge[to] : 1);
   }
 
   private expose(s: number, amount: number, why: string) {
@@ -588,7 +590,7 @@ export class Fire {
       }
       const heat = ground + neighbours;
       this.structState[s] = heat > 50 ? THREATENED : FINE;
-      if (heat > 0) hits.push([s, (this.flameWeakness(s) * heat) / 6000, ground >= neighbours ? "flames nearby" : "a burning neighbour"]);
+      if (heat > 0) hits.push([s, (this.weakness(s, "flames") * heat) / 6000, ground >= neighbours ? "flames nearby" : "a burning neighbour"]);
     }
     for (const [s, x, why] of hits) this.expose(s, x, why);
     if (!this.access || Math.round(this.t / MINUTE) % 2) return;
@@ -648,7 +650,7 @@ export class Fire {
           const o = this.structAt[j];
           if (o < 0 || seen.has(o)) continue;
           seen.add(o);
-          this.expose(o, (burst ? 1.5 : 0.6) * this.flameWeakness(o), what.toLowerCase());
+          this.expose(o, (burst ? 1.5 : 0.6) * this.weakness(o, "flames"), what.toLowerCase());
         }
       }
     });
