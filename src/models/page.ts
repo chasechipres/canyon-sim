@@ -62,7 +62,7 @@ async function main() {
     const t = performance.now() - since;
     if (t < 2000) return;
     const c = trees.count(), h = homes.count();
-    say.textContent = `${blender ? "Blender" : "Today"}: ${Math.round((frames * 1000) / t)} frames a second. ${c.full + c.simple} trees up close, ${(c.triangles / 1000).toFixed(0)}k triangles${blender ? `; ${h.parts} house parts, ${(h.triangles / 1000).toFixed(0)}k` : ""}`;
+    say.textContent = `${blender ? "Blender" : "Today"}: ${((frames * 1000) / t).toFixed(frames < 20 ? 1 : 0)} frames a second. ${c.full + c.simple} trees up close, ${(c.triangles / 1000).toFixed(0)}k triangles${blender ? `; ${h.parts} house parts, ${(h.triangles / 1000).toFixed(0)}k` : ""}`;
     [frames, since] = [0, performance.now()];
   };
 }

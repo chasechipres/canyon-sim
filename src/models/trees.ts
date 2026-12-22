@@ -50,13 +50,15 @@ function dress(mat: THREE.Material, base: THREE.Material, kind: Kind, key: strin
 float edge = pic.a * (1.0 + 0.25 * small);
 ${smooth ? "edge = mix(clamp((edge - 0.45) / max(fwidth(edge), 0.0001) + 0.5, 0.0, 1.0), smoothstep(0.12, uSolid, edge), clamp(small, 0.0, 1.0));\nif (edge < 0.05) discard;\ndiffuseColor.a = edge;" : "if (edge < 0.45) discard;"}
 bool wood = vTone.y < 0.5;
+float shaded = clamp(vTone.x, 0.0, 1.25); // on slivers thinner than a pixel the card's shade can run far past its ends
 vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
 if (!wood && !(abs(dot(flat_, normalize(vViewPosition))) > 0.16 + 0.12 * pic.b)) discard; // a card seen edge-on is only a streak
 if (!wood) pic.r = pow(pic.r, uDeep.x) * uDeep.y;`)
+      .replace("vec2 tone = vec2(pic.r * vTone.x, vTone.y);", "vec2 tone = vec2(pic.r * shaded, vTone.y);")
       // Bark has its own colour; twigs among the leaves are brown; each leaf is a little different.
       .replace("vec3 leafy = mix(vBark, vLeaf * (0.4 + 1.9 * tone.x), tone.y);", `
 vec3 ownLeaf = vLeaf * mix(vec3(0.72, 0.92, 0.55), vec3(1.02, 1.06, 0.55), pic.b);
-vec3 leafy = wood ? pow(pic.rgb, vec3(2.2)) * vTone.x * 1.3 : mix(vec3(0.16, 0.12, 0.085) * (0.3 + tone.x), ownLeaf * (0.05 + 2.4 * tone.x), smoothstep(0.2, 0.6, pic.g));`)
+vec3 leafy = wood ? pow(pic.rgb, vec3(2.2)) * shaded * 1.3 : mix(vec3(0.16, 0.12, 0.085) * (0.3 + tone.x), ownLeaf * (0.05 + 2.4 * tone.x), smoothstep(0.2, 0.6, pic.g));`)
       .replace("vec3 nonPerturbedNormal = normal;", `vec3 nonPerturbedNormal = normal;
 {
   // Small bumps from the picture, whichever way the card or trunk runs.
@@ -65,6 +67,7 @@ vec3 leafy = wood ? pow(pic.rgb, vec3(2.2)) * vTone.x * 1.3 : mix(vec3(0.16, 0.1
   vec3 perpX = cross(py, normal), perpY = cross(normal, px), T = perpX * ux.x + perpY * uy.x, B = perpX * ux.y + perpY * uy.y;
   float big = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
   normal = normalize(normal * 1.0 - (T * bump.x - B * bump.y) * big * (wood ? 1.0 : 1.25));
+  if (!(dot(normal, normal) > 0.5)) normal = nonPerturbedNormal;
 }`)
       .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
 // Sun through the leaves: thin leaves glow yellow-green when lit from behind, and pass light on to their neighbours.
