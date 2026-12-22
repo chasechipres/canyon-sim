@@ -2,7 +2,7 @@
 // slopes, with fire, burn scars, snow, plans and the fuel map drawn on it. Starts coarse and sharpens as detail loads.
 import * as THREE from "three";
 import type { Ground } from "../map/load.worker.ts";
-import { FIRE_GLSL, NOISE_GLSL, type FireMap } from "./fireGlsl.ts";
+import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap } from "./fireGlsl.ts";
 
 export class Terrain {
   readonly mesh: THREE.Mesh;
@@ -17,6 +17,7 @@ export class Terrain {
     uSlope: { value: THREE.Texture };
     uOverlay: { value: THREE.Texture };
     uSnow: { value: number };
+    uSummer: { value: number };
     uWet: { value: number };
     uBrush: { value: THREE.Vector4 };
     uBrushColor: { value: THREE.Color };
@@ -33,7 +34,7 @@ export class Terrain {
     this.overlay.needsUpdate = true;
     this.uniforms = {
       uPhoto: { value: photoTexture(photo) }, uSlope: { value: slopeTexture(ground) }, uOverlay: { value: this.overlay },
-      uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) },
+      uSnow: { value: 0 }, uSummer: { value: 1 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) },
     };
 
     const m = segments + 1, pos = new Float32Array(3 * m * m), uv = new Float32Array(2 * m * m), nrm = new Int8Array(3 * m * m);
@@ -73,17 +74,17 @@ uniform sampler2D uPhoto, uSlope, uOverlay;
 uniform float uSnow, uWet;
 uniform vec4 uBrush;
 uniform vec3 uBrushColor;
-${NOISE_GLSL}${FIRE_GLSL}
+${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}
 vec3 slopeAt(vec2 uv) {
   vec2 s = texture2D(uSlope, uv).xy * 2.0 - 1.0;
   return vec3(s.x, sqrt(max(0.05, 1.0 - dot(s, s))), s.y);
 }`)
         .replace("#include <map_fragment>", `
 vec3 up = slopeAt(vMapAt);
-vec3 ground = texture2D(uPhoto, vMapAt).rgb;
+vec3 ground = season(texture2D(uPhoto, vMapAt).rgb);
 // The photo is a little flat; lift it, and add grain close up where it runs out of detail.
 float grey = dot(ground, vec3(0.299, 0.587, 0.114));
-ground = clamp(mix(vec3(grey), ground, 1.22), 0.0, 1.0);
+ground = clamp(mix(vec3(grey), ground, 1.35), 0.0, 1.0);
 float near = 1.0 - smoothstep(150.0, 900.0, length(vViewPosition));
 if (near > 0.0) ground *= 1.0 + near * (fbm(vAt.xz * 1.3) - 0.47) * 0.7;
 ground *= 1.0 - 0.3 * uWet;

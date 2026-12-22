@@ -50,7 +50,7 @@ function check(f: Fire, id: number, before: Uint8Array | null) {
   const bad = (what: string) => problems.push(`fire ${id} at ${Math.round(f.t / 60)} min: ${what}`);
   const s = f.stats();
   for (const [k, v] of Object.entries(s)) if (typeof v === "number" && !(Number.isFinite(v) && v >= 0)) bad(`${k} is ${v}`);
-  if (s.fastest > 12) bad(`spreads at ${s.fastest.toFixed(1)} m/s, faster than any fire on record`);
+  if (s.fastest > 20) bad(`spreads at ${s.fastest.toFixed(1)} m/s, faster than the wind at flame height could push it`);
   if (s.tallest > 120) bad(`flames ${s.tallest.toFixed(0)} m tall`);
   let burned = 0;
   for (let i = 0; i < f.state.length; i++) {

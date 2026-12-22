@@ -1,9 +1,10 @@
 // The hills around the map, coarse and for the view only. Nothing out here burns.
 import * as THREE from "three";
 import type { Ground } from "../map/load.worker.ts";
+import { SEASON_GLSL } from "./fireGlsl.ts";
 import { photoTexture, slopeTexture } from "./terrain.ts";
 
-export function createSurroundings(g: Ground, photo: ImageBitmap, size: number, inner: number, segments = 383): THREE.Mesh {
+export function createSurroundings(g: Ground, photo: ImageBitmap, size: number, inner: number, summer: { value: number }, segments = 383): THREE.Mesh {
   const m = segments + 1, geo = new THREE.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2);
   const p = geo.getAttribute("position").array as Float32Array;
   for (let j = 0, k = 1; j < m; j++) for (let i = 0; i < m; i++, k += 3) {
@@ -14,16 +15,16 @@ export function createSurroundings(g: Ground, photo: ImageBitmap, size: number, 
   geo.computeBoundingSphere();
   const mat = new THREE.MeshStandardMaterial({ roughness: 1 });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uPhoto: { value: photoTexture(photo) }, uSlope: { value: slopeTexture(g) }, uSize: { value: size }, uInner: { value: inner / 2 } });
+    Object.assign(s.uniforms, { uPhoto: { value: photoTexture(photo) }, uSlope: { value: slopeTexture(g) }, uSize: { value: size }, uInner: { value: inner / 2 }, uSummer: summer });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nuniform sampler2D uPhoto, uSlope;\nuniform float uSize, uInner;")
+      .replace("#include <common>", `#include <common>\nvarying vec3 vAt;\nuniform sampler2D uPhoto, uSlope;\nuniform float uSize, uInner;${SEASON_GLSL}`)
       .replace("#include <map_fragment>", `
 if (max(abs(vAt.x), abs(vAt.z)) < uInner) discard;
 vec2 at = vAt.xz / uSize + 0.5;
-diffuseColor.rgb = texture2D(uPhoto, at).rgb;
+diffuseColor.rgb = season(texture2D(uPhoto, at).rgb);
 float grey = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-diffuseColor.rgb = clamp(mix(vec3(grey), diffuseColor.rgb, 1.22), 0.0, 1.0);`)
+diffuseColor.rgb = clamp(mix(vec3(grey), diffuseColor.rgb, 1.35), 0.0, 1.0);`)
       .replace("#include <normal_fragment_maps>", `
 vec2 sl = texture2D(uSlope, at).xy * 2.0 - 1.0;
 normal = normalize((viewMatrix * vec4(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y, 0.0)).xyz);`);

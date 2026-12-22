@@ -2,7 +2,7 @@
 // the camera get a fuller shape, far ones a simple one, and very far ones only the tallest. They burn with the fire.
 import * as THREE from "three";
 import type { Trees } from "../map/decode.ts";
-import { FIRE_GLSL, type FireMap } from "./fireGlsl.ts";
+import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap } from "./fireGlsl.ts";
 import type { Terrain } from "./terrain.ts";
 
 const CHUNK = 250;
@@ -68,14 +68,14 @@ export class Forest {
       buckets[2 * (r * side + c) + trees.kind[k]].push(k);
     }
     const shapes = [[broadleaf(1), broadleaf(0)], [conifer(1), conifer(0)]];
-    const mats = [0, 1].map((kind) => this.material(terrain, fire, kind));
+    const mats = [0, 1].map((kind) => [true, false].map((close) => this.material(terrain, fire, kind, close)));
     const m = new THREE.Matrix4();
     buckets.forEach((list, b) => {
       if (!list.length) return;
       list.sort((i, j) => trees.height[j] - trees.height[i]); // tallest first, so far chunks can stop early
       const kind = b % 2, q = b >> 1, cx = ((q % side) + 0.5) * CHUNK - S / 2, cz = (((q / side) | 0) + 0.5) * CHUNK - S / 2;
-      const near = new THREE.InstancedMesh(shapes[kind][0], mats[kind], list.length);
-      const far = new THREE.InstancedMesh(shapes[kind][1], mats[kind], 1);
+      const near = new THREE.InstancedMesh(shapes[kind][0], mats[kind][0], list.length);
+      const far = new THREE.InstancedMesh(shapes[kind][1], mats[kind][1], 1);
       far.instanceMatrix = near.instanceMatrix;
       const a = near.instanceMatrix.array as Float32Array;
       list.forEach((k, i) => {
@@ -95,24 +95,26 @@ export class Forest {
     });
   }
 
-  private material(terrain: Terrain, fire: FireMap, kind: number): THREE.Material {
+  private material(terrain: Terrain, fire: FireMap, kind: number, close: boolean): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 1 });
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, fire.uniforms, { uPhoto: terrain.uniforms.uPhoto, uSnow: terrain.uniforms.uSnow });
+      Object.assign(s.uniforms, fire.uniforms, { uPhoto: terrain.uniforms.uPhoto, uSnow: terrain.uniforms.uSnow, uSummer: terrain.uniforms.uSummer });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", `#include <common>
 uniform sampler2D uPhoto;
 varying vec3 vLeaf;
 varying vec4 vFire;
 varying float vUp;
-${FIRE_GLSL}`)
+varying vec3 vTree;
+${FIRE_GLSL}${SEASON_GLSL}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
 vec3 root = instanceMatrix[3].xyz;
 vec2 at = root.xz / uSize + 0.5;
-vFire = fireAt(at);
+vFire = fireCell(ivec2(at * uCells)); // one cell is enough for one tree
 vUp = position.y;
+vTree = position + vec3(root.x, 0.0, root.z);
 float tone = fract(root.x * 0.137 + root.z * 0.219);
-vec3 leaf = textureLod(uPhoto, at, 1.0).rgb;
+vec3 leaf = season(textureLod(uPhoto, at, 1.0).rgb);
 float grey = dot(leaf, vec3(0.3, 0.6, 0.1));
 leaf = mix(vec3(grey), leaf, 1.3) * mix(${kind ? "vec3(0.62, 0.78, 0.66)" : "vec3(0.92, 1.05, 0.72)"}, vec3(1.0), 0.25);
 vLeaf = leaf * (0.85 + 0.3 * tone);
@@ -121,17 +123,22 @@ float bare = vFire.z * (1.0 - vFire.x * 0.6);
 transformed.xz *= 1.0 - 0.72 * bare;
 transformed.y *= 1.0 - 0.25 * bare * tone;`);
       s.fragmentShader = s.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vLeaf;\nvarying vec4 vFire;\nvarying float vUp;\nuniform float uSnow, uTime;")
+        .replace("#include <common>", `#include <common>\nvarying vec3 vLeaf, vTree;\nvarying vec4 vFire;\nvarying float vUp;\nuniform float uSnow, uTime;${close ? NOISE_GLSL : ""}`)
         .replace("#include <map_fragment>", `
 vec3 leafy = vLeaf * mix(0.5, 1.12, smoothstep(0.1, 0.9, vUp)); // darker inside and below
 leafy = mix(leafy, vec3(0.9, 0.93, 0.97), uSnow * smoothstep(0.35, 0.9, vUp) * 0.8);
+${close ? `
+// Clumps of leaves, and a ragged outline instead of a smooth ball.
+float clump = 0.6 * noise(vTree.xz * 5.0 + vTree.y * 6.0) + 0.4 * noise(vTree.xy * 12.0 + vTree.z * 9.0);
+if (abs(dot(normalize(vNormal), normalize(vViewPosition))) < 0.75 * clump - 0.05) discard;
+leafy *= 0.45 + 1.1 * clump;` : ""}
 diffuseColor.rgb = mix(leafy, vec3(0.03, 0.026, 0.023), vFire.z * 0.95);`)
         .replace("#include <emissivemap_fragment>", `
 // Tall flames wrap the crown; low ones only light it from below.
 float lick = vFire.x * smoothstep(1.15, 0.0, vUp - 1.3 * vFire.y + 0.25);
 totalEmissiveRadiance += mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.6, 0.18), vFire.y) * lick * (0.4 + 3.0 * vFire.y) * (0.75 + 0.25 * sin(uTime * 11.0 + vUp * 9.0));`);
     };
-    mat.customProgramCacheKey = () => `tree${kind}`;
+    mat.customProgramCacheKey = () => `tree${kind}${close}`;
     return mat;
   }
 

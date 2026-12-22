@@ -115,7 +115,7 @@ export class View {
       }
     };
     await Promise.all([
-      part("The hills around", loadAround(this.meta), (a) => this.scene.add(createSurroundings(a.ground, a.photo, this.meta.around.size_m, this.meta.size_m, this.light ? 255 : 383))),
+      part("The hills around", loadAround(this.meta), (a) => this.scene.add(createSurroundings(a.ground, a.photo, this.meta.around.size_m, this.meta.size_m, this.terrain.uniforms.uSummer, this.light ? 255 : 383))),
       part("The detailed ground", loadGround(this.meta), (g) => {
         this.terrain.setGround(g);
         this.forest?.settle(this.terrain);
@@ -131,6 +131,9 @@ export class View {
   setTime(date: Date, cloud: number) {
     const { elevation, azimuth } = sunPosition(date, this.meta.center.lat, this.meta.center.lon);
     this.sky.set(elevation, azimuth, cloud);
+    // Oak and maple green up in May and turn from mid September.
+    const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400e3;
+    this.terrain.uniforms.uSummer.value = THREE.MathUtils.smoothstep(day, 125, 145) * (1 - THREE.MathUtils.smoothstep(day, 252, 275));
     this.plume.shade.uSun.value.copy(this.sky.sun.color).multiplyScalar(0.25 + 0.28 * this.sky.sun.intensity);
     this.plume.shade.uAir.value.copy(this.sky.fill.color).multiplyScalar(0.12 + 0.5 * this.sky.fill.intensity);
   }
