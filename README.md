@@ -80,10 +80,10 @@ lost isn't a prediction.
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 17% / 10% | 17% |
-  | Hardening | 31% / 26% | |
-  | Defensible space | 51% / 63% | |
-  | Hardening and defensible space | 70% / 75% | up to 52% |
+  | First 1.5 m cleared | 12% / 18% | 17% |
+  | Hardening | 22% / 27% | |
+  | Defensible space | 59% / 59% | |
+  | Hardening and defensible space | 76% / 73% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.

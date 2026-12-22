@@ -102,8 +102,8 @@ const BETWEEN = DIRS.map(([c, r]): [number, number, number, number] | null => {
 /**
  * How much of the exposure still gets through to a protected building. Estimates, compared with five real California
  * fires (Zamanialaei and others 2025, doi.org/10.1038/s41467-025-63386-2) by `npm run calibrate`. Clearing the first
- * 1.5 m matches them in one-hour fires (17% fewer losses). Hardening with defensible space does better here (about 70%)
- * than there (up to 52%), so the app calls its results for full protection optimistic.
+ * 1.5 m cuts losses 12 to 18% here and 17% there. Hardening with defensible space does better here (about 75%) than
+ * there (up to 52%), so the app calls its results for full protection optimistic.
  */
 export const THROUGH = { hardened: { embers: 0.55, flames: 0.65 }, clearEdge: { embers: 0.8, flames: 0.8 } };
 
