@@ -5,8 +5,9 @@ For each building:
   2. turn the heights to face along the walls, and split them into flat faces by growing planes;
   3. redraw the faces as polygons with straight edges, and move ridges, hips and valleys to where their planes meet;
   4. measure how far the lidar's own points are from the result.
-A building the lidar can't see properly (built after 2020, gone, or under trees) keeps its mapped outline, and the app
-says its roof is a guess.
+Where that fails (trees over the roof, too many small parts), `simple` fits the best of a few plain shapes to the points
+that look like roof: flat, one slope, gable or hip. A building with nothing standing there in the lidar (built after 2020)
+keeps its mapped outline, and the app says its roof is a guess.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ CELL = 0.4  # cells of the turned grid, m
 TALL = 1.9  # lower than this isn't a roof
 FLAT = 0.16  # how far a point may be from its roof plane, m
 SMALLEST = 5.0  # smallest roof face, m2
+STEEPEST = 1.5  # rise over run: steeper planes are walls, dormer sides or trees, not roof
 
 
 def _mask(ring: np.ndarray, x0: float, y1: float, n_r: int, n_c: int, px: float) -> np.ndarray:
@@ -102,7 +104,7 @@ def faces(z: np.ndarray, ok: np.ndarray) -> tuple[np.ndarray, list[np.ndarray]]:
                 got = None
                 break
             p = _fit(xx[got], yy[got], z[got])
-        if got is None or nd.binary_erosion(got).sum() * CELL**2 < SMALLEST * 0.3 or got.sum() * CELL**2 < SMALLEST:
+        if got is None or math.hypot(p[0], p[1]) > STEEPEST or nd.binary_erosion(got).sum() * CELL**2 < SMALLEST * 0.3 or got.sum() * CELL**2 < SMALLEST:
             continue
         planes.append(p)
         label[got] = len(planes)
@@ -187,6 +189,27 @@ def square_off(v: np.ndarray, outer: list, owns: list) -> None:
             v[one] = corner
 
 
+def absorb(label: np.ndarray, count: int) -> np.ndarray:
+    """Slivers and specks turn into needles once their edges are straightened, so they join the face they touch most."""
+    for _ in range(3):
+        changed = False
+        for k in range(1, count + 1):
+            one, m = nd.label(label == k)
+            for j in range(1, m + 1):
+                cells = one == j
+                core = nd.binary_erosion(cells, iterations=1).sum() * CELL**2
+                if cells.sum() * CELL**2 >= 3 and core >= 0.6:
+                    continue
+                touch = label[nd.binary_dilation(cells) & ~cells]
+                touch = touch[touch > 0]
+                label = label.copy()
+                label[cells] = np.bincount(touch).argmax() if len(touch) else 0
+                changed = True
+        if not changed:
+            break
+    return label
+
+
 def polygons(label: np.ndarray, planes: list) -> dict | None:
     """Faces as straight-edged polygons sharing their corners. Corners in metres on the turned grid."""
     import shapely
@@ -202,13 +225,12 @@ def polygons(label: np.ndarray, planes: list) -> dict | None:
     solid = np.isin(parts, [i + 1 for i in range(k) if area[i] >= max(8, 0.12 * area.max())])
     idx = nd.distance_transform_edt(label == 0, return_distances=False, return_indices=True)
     label = np.where(solid, label[tuple(idx)], 0)
+    label = absorb(label, len(planes))
     shapes, owner = [], []
     for k in range(1, len(planes) + 1):
         one, m = nd.label(label == k)
         for j in range(1, m + 1):
             cells = one == j
-            if cells.sum() * CELL**2 < 1.5:
-                continue
             boxes = []
             for r in np.nonzero(cells.any(1))[0]:
                 run = np.flatnonzero(np.diff(np.concatenate([[0], cells[r].view(np.int8), [0]])))
@@ -380,10 +402,126 @@ def measure(S, b: dict) -> dict | None:
     g = corners + lo
     out = np.column_stack([mid[0] + g[:, 0] * ca - g[:, 1] * sa, mid[1] + g[:, 0] * sa + g[:, 1] * ca])
     # Grid heights are at cell middles; corners are measured from cell edges.
-    fs = [(ring_i, [float(base + planes[k][0] * (corners[i][0] - CELL / 2) + planes[k][1] * (corners[i][1] - CELL / 2) + planes[k][2]) for i in ring_i]) for ring_i, k in poly["faces"]]
+    # A face carried past its own points can shoot up or down at a corner, so none goes beyond the heights it was seen at.
+    beside = nd.maximum_filter(np.where(tall, z, -9), 5)
+    cap = [float(beside[min(H - 1, max(0, int(p[1] / CELL))), min(W - 1, max(0, int(p[0] / CELL)))]) for p in corners]
+    fs = []
+    for ring_i, k in poly["faces"]:
+        own_z = z[(seen == k + 1) & (np.abs(z - model) < 0.4)]
+        low, high = (own_z.min() - 0.25, own_z.max() + 0.25) if len(own_z) else (-9, 99)
+        h = [planes[k][0] * (corners[i][0] - CELL / 2) + planes[k][1] * (corners[i][1] - CELL / 2) + planes[k][2] for i in ring_i]
+        fs.append((ring_i, [float(base + min(high, max(low, v), cap[i] + 0.25 if cap[i] > -9 else 99)) for i, v in zip(ring_i, h)]))
     steep = [math.degrees(math.atan(math.hypot(planes[k][0], planes[k][1]))) for _, k in poly["faces"]]
     return {
         "corners": out, "faces": fs, "outer": poly["outer"], "move": (dx, dy), "pitch": steep,
         "off_mean": float(off.mean()), "off_90": float(np.percentile(off, 90)), "floor": float(ground[inside].min()),
         "area": float(sum((seen == k + 1).sum() for k in range(len(planes))) * CELL**2),
     }
+
+
+def plain_shapes(half: float, wide: float) -> dict[str, tuple]:
+    """Plain roofs over a box, `half` along (u) and `wide` across (v): the height from 0 at the eaves to 1 at the top, and
+    the outlines of its faces."""
+    from shapely.geometry import Polygon
+
+    L, W, r = half + 9, wide + 9, max(0.0, half - wide)
+    rect = lambda u0, v0, u1, v1: Polygon([(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+    out = {
+        "flat": (lambda u, v: np.ones_like(u), [rect(-L, -W, L, W)]),
+        "gable": (lambda u, v: 1 - np.abs(v) / wide, [rect(-L, -W, L, 0), rect(-L, 0, L, W)]),
+        "gable across": (lambda u, v: 1 - np.abs(u) / half, [rect(-L, -W, 0, W), rect(0, -W, L, W)]),
+    }
+    for name, a, b in (("slope east", 1, 0), ("slope west", -1, 0), ("slope north", 0, 1), ("slope south", 0, -1)):
+        out[name] = (lambda u, v, a=a, b=b: 0.5 + 0.5 * (a * u / half + b * v / wide), [rect(-L, -W, L, W)])
+    if r > 0.5:
+        far = L - r
+        out["hip"] = (
+            lambda u, v: np.minimum(1 - np.abs(v) / wide, (half - np.abs(u)) / wide),
+            [Polygon([(-r - far, -far), (r + far, -far), (r, 0), (-r, 0)]), Polygon([(-r - far, far), (-r, 0), (r, 0), (r + far, far)]),
+             Polygon([(r, 0), (r + far, -far), (r + far, far)]), Polygon([(-r, 0), (-r - far, far), (-r - far, -far)])],
+        )
+    return out
+
+
+def simple(S, b: dict) -> dict | None:
+    """A plain roof fitted to what the lidar shows inside the outline, for buildings `measure` gives up on."""
+    from shapely import get_parts, minimum_rotated_rectangle, set_precision
+    from shapely.geometry import Polygon
+
+    ring = np.array(b["ring"], float)
+    x0, y0 = np.floor(ring.min(0) - 8)
+    x1, y1 = np.ceil(ring.max(0) + 8)
+    r0, r1, c0, c1 = S.row(y1), S.row(y0), S.col(x0), S.col(x1)
+    if r0 < -MARGIN or c0 < -MARGIN or r1 > S.n + MARGIN or c1 > S.n + MARGIN or max(x1 - x0, y1 - y0) > 250:
+        return None
+    up, ground = S.above(r0, r1, c0, c1), S.ground(r0, r1, c0, c1)
+    top = up + ground
+    bend = nd.median_filter(np.abs(top - nd.uniform_filter(top, 3)), 3)
+    roofish = (up > TALL) & (bend < 0.3)
+    dx, dy, fit = slide(ring, roofish, x0, y1, 9)
+    if fit < 0.15:
+        dx = dy = 0.0
+    moved = ring + (dx, dy)
+    inside = _mask(moved, x0, y1, *up.shape, PX)
+    use = inside & roofish
+    if use.sum() < 30 or use.sum() < 0.3 * inside.sum():
+        return None
+    box = np.array(minimum_rotated_rectangle(Polygon(moved)).exterior.coords)[:4]
+    e0, e1 = box[1] - box[0], box[2] - box[1]
+    if math.hypot(*e1) > math.hypot(*e0):
+        e0, e1 = e1, e0
+    half, wide = math.hypot(*e0) / 2, math.hypot(*e1) / 2
+    if wide < 1:
+        return None
+    mid, ux = box.mean(0), e0 / (2 * half)
+    to = lambda x, y: ((x - mid[0]) * ux[0] + (y - mid[1]) * ux[1], -(x - mid[0]) * ux[1] + (y - mid[1]) * ux[0])
+    rows, cols = np.nonzero(use)
+    u, v = to(x0 + (cols + 0.5) * PX, y1 - (rows + 0.5) * PX)
+    z = top[rows, cols]
+    floor = float(ground[inside].min())
+    best = None
+    for name, (g, parts) in plain_shapes(half, wide).items():
+        q = np.clip(g(u, v), 0, 1)
+        keep = z <= np.percentile(z, 85)  # branches over the roof are above it, never below
+        for _ in range(6):
+            if name == "flat":
+                low, rise = float(np.median(z[keep])), 0.0
+            else:
+                A = np.column_stack([np.ones(keep.sum()), q[keep]])
+                low, rise = np.linalg.lstsq(A, z[keep], rcond=None)[0]
+            off = np.abs(z - low - rise * q)
+            keep = off <= max(0.12, np.percentile(off, 65))
+        slope = rise / (half if name in ("gable across", "slope east", "slope west") else wide) / (2 if name.startswith("slope") else 1)
+        if rise < 0 or slope > 1.3 or low - floor < 1.8:
+            continue
+        cost = off[keep].mean() * (1.0 if name == "flat" else 1.1)  # the plainer one, if it's as good
+        if best is None or cost < best[0]:
+            best = (cost, name, g, parts, low, rise, float(off[keep].mean()))
+    if best is None or best[-1] > 0.3:
+        return None
+    _, name, g, parts, low, rise, off = best
+    corners: list = []
+    at: dict[tuple, int] = {}
+    faces_ = []
+    local = Polygon(np.column_stack(to(moved[:, 0], moved[:, 1])))
+    if not local.is_valid:
+        return None
+    if local.area > 0.8 * 4 * half * wide:
+        local = Polygon([(-half, -wide), (half, -wide), (half, wide), (-half, wide)])
+    for p in parts:
+        for piece in get_parts(set_precision(local.intersection(p), 0.01)):
+            if piece.geom_type != "Polygon" or piece.area < 1:
+                continue
+            pts = np.array(piece.exterior.coords)[:-1]
+            h = low + rise * np.clip(g(pts[:, 0], pts[:, 1]), 0, 1)
+            ids = []
+            for a, c in pts:
+                key = (round(float(a), 2), round(float(c), 2))
+                if key not in at:
+                    at[key] = len(corners)
+                    corners.append((mid[0] + a * ux[0] - c * ux[1], mid[1] + a * ux[1] + c * ux[0]))
+                ids.append(at[key])
+            faces_.append((ids, [float(q) for q in h]))
+    if not faces_:
+        return None
+    return {"corners": np.array(corners), "faces": faces_, "move": (dx, dy), "floor": floor, "off_mean": off, "simple": name}

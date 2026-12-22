@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tileNormals } from "../src/map/tiles.ts";
 import { faces, longAxis } from "../src/scene/buildings.ts";
+import { treeShapes } from "../src/scene/treeModels.ts";
 
 test("baked slopes point away from the climb", () => {
   // Ground rising 1 m per metre toward the east: 5 steps, so 8 numbers a row with the extra rim.
@@ -25,4 +26,18 @@ test("a roof ridge runs along the long side of a house, whatever way it faces", 
   assert.ok(Math.abs(a.half - 8) < 1e-6 && Math.abs(a.wide - 4) < 1e-6);
   assert.ok(Math.hypot(a.cx - 100, a.cy - 50) < 1e-6);
   assert.ok(Math.abs(Math.abs(a.ux * c + a.uy * s) - 1) < 1e-6);
+});
+
+test("tree crowns stay inside their size, and the trunk doesn't poke out of the top", () => {
+  for (const rich of [true, false]) treeShapes(rich).forEach((g, k) => {
+    const p = g.getAttribute("position").array, tone = g.getAttribute("aTone").array;
+    let leaf = 0, wood = 0, wide = 0;
+    for (let i = 0; i < p.length / 3; i++) {
+      if (tone[2 * i + 1]) leaf = Math.max(leaf, p[3 * i + 1]);
+      else wood = Math.max(wood, p[3 * i + 1]);
+      wide = Math.max(wide, Math.hypot(p[3 * i], p[3 * i + 2]));
+    }
+    assert.ok(wood < leaf - 0.05, `shape ${k}: trunk to ${wood}, leaves to ${leaf}`);
+    assert.ok(leaf > 0.9 && leaf < 1.1 && wide > 0.8 && wide < 1.4, `shape ${k}: ${leaf} tall, ${wide} wide`);
+  });
 });

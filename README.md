@@ -57,7 +57,8 @@ them.
 
 ## The view
 
-- The ground is the lidar surface with the 2024 aerial photo on it, set in the 36 km of hills around it.
+- The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
+  are painted over with the ground colour around them, because the real ones stand there in 3D. It's set in the 36 km of hills around it.
 - All 1,580,566 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
 - 1,677 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
@@ -68,7 +69,8 @@ them.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
   about 1.1 MB, and a fire can start after about 5.4 MB. The whole map is 173 MB, but nobody loads it all.
   `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
-- Phones and computers with few cores get simpler shapes and load less. `?quality=low` or `?quality=high` picks one.
+- Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
+  itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
 
 ### Measured, and guessed
 
@@ -80,7 +82,7 @@ them.
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
 
-"What's here?" on a home says which kind its roof is. `npm run data:check` compares the finished map with its sources
+"What's here?" on a home says how its roof is known: measured, a plain shape fitted, or a guess. `npm run data:check` compares the finished map with its sources
 and writes [docs/ACCURACY.json](docs/ACCURACY.json):
 
 | Check | Typical difference | Nine in ten within |
@@ -123,8 +125,9 @@ checked, with its licence, date and coverage, and why it was used or not.
 | Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
 | Hills around the map (36 km square) | USGS elevation, NAIP | view only |
 
-- **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. Roofs under
-  trees, very small ones and those built since 2020 can't be measured.
+- **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. No corner may stand higher
+  than the lidar beside it, which is what used to make odd spikes. Where trees or clutter hide the faces, the best of a
+  few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
   where aspen and maple grow; the rest are oak. The limits are an estimate, checked against a November photo. Trees that

@@ -104,27 +104,73 @@ def picture(im: Image.Image, to: Path, level: int) -> int:
     return to.stat().st_size
 
 
-def photo_tiles(P, q: Square, folder: Path, work: Path) -> int:
-    total = 0
+def bare_ground(a: np.ndarray, S: Surface, roofs: np.ndarray, x: float, y: float, step: float) -> np.ndarray:
+    """The photo without what the app draws standing up: trees, their shadows, and roofs, which lean a few metres off
+    their place in it. They're painted over with the colour of open ground nearby. a is bands x rows x columns from the
+    corner x, y; roofs marks buildings on the square's lidar grid, margin included."""
+    n = a.shape[1]
+    r = np.clip(((S.north - y + (np.arange(n) + 0.5) * step) / PX).astype(int), -S_MARGIN, S.n + S_MARGIN - 1)
+    c = np.clip(((x - S.west + (np.arange(n) + 0.5) * step) / PX).astype(int), -S_MARGIN, S.n + S_MARGIN - 1)
+    up = S.above(r[0], r[-1] + 1, c[0], c[-1] + 1)[np.ix_(r - r[0], c - c[0])]
+    home = roofs[np.ix_(r + S_MARGIN, c + S_MARGIN)]
+    tall = up > 1.6
+    # Things lean and crowns have grown since the lidar, so reach a little past them.
+    cover = nd.binary_dilation(tall & ~home, iterations=3) | nd.binary_dilation(home, iterations=5)
+    light = a.sum(0)
+    open_ = (~cover).astype(np.float32)
 
-    def make(level: int, x: int, y: int) -> Image.Image:
-        """x and y count within the square."""
+    def around(px: int, w: np.ndarray):
+        m = nd.uniform_filter(w, px, mode="nearest")
+        return np.stack([nd.uniform_filter(b * w, px, mode="nearest") for b in a]) / np.maximum(m, 1e-6), m
+
+    usual = np.stack([np.median(b[~cover]) if (~cover).any() else np.median(b) for b in a])[:, None, None]
+    near, m = around(61, open_)
+    near = np.where(m > 0.02, near, usual)
+    shade = (light < 0.76 * near.sum(0)) & nd.binary_dilation(tall, iterations=16)
+    w = open_ * ~nd.binary_dilation(shade, iterations=1)
+    out = np.zeros_like(a)
+    left = np.ones(a.shape[1:], np.float32)
+    for px in (9, 25, 71, 141):  # the nearest open ground that's enough to go by
+        got, m = around(px, w)
+        take = left * np.clip(m / 0.12, 0, 1)
+        out += got * take
+        left -= take
+    out += usual * left
+    # Where the trees are thick the floor is leaf litter in shade.
+    thick = nd.uniform_filter((tall & ~home).astype(np.float32), 21)
+    speckle = nd.gaussian_filter(np.random.default_rng(int(abs(x) + 7 * abs(y))).normal(size=light.shape), 0.8) * 0.13
+    out *= (1 - 0.32 * np.clip(thick * 1.5 - 0.6, 0, 1)) * (1 + speckle)
+    soft = np.clip(nd.uniform_filter(1 - w, 5) * 2 - 0.1, 0, 1)
+    return a * (1 - soft) + out * soft
+
+
+def photo_tiles(P, q: Square, folder: Path, work: Path, S: Surface, roofs: np.ndarray) -> int:
+    """Levels 2 to 5 of one square. The two finest show bare ground, since trees and homes stand on them in 3D; from
+    further off the photo's own trees do the work."""
+    total = 0
+    pad = 72
+
+    def make(level: int, x: int, y: int) -> tuple[Image.Image, Image.Image]:
+        """The photo and the bare ground. x and y count within the square."""
         nonlocal total
         m = 1 << (level - 2)
         side = q.side / m
         if level == LEVELS - 1:
-            a = P.patch(q.west + x * side, q.north - y * side, side, side, side / PHOTO, order=3)[:3]
-            im = Image.fromarray(np.clip(np.round(a.transpose(1, 2, 0)), 0, 255).astype(np.uint8))
+            step = side / PHOTO
+            wx, wy, wide = q.west + x * side - pad * step, q.north - y * side + pad * step, side + 2 * pad * step
+            a = P.patch(wx, wy, wide, wide, step, order=3)[:3]
+            both = [Image.fromarray(np.clip(np.round(v[:, pad:-pad, pad:-pad].transpose(1, 2, 0)), 0, 255).astype(np.uint8)) for v in (a, bare_ground(a, S, roofs, wx, wy, step))]
         else:
-            im = Image.new("RGB", (2 * PHOTO, 2 * PHOTO))
+            both = [Image.new("RGB", (2 * PHOTO, 2 * PHOTO)) for _ in range(2)]
             for j in range(2):
                 for i in range(2):
-                    im.paste(make(level + 1, 2 * x + i, 2 * y + j), (i * PHOTO, j * PHOTO))
-            im = im.resize((PHOTO, PHOTO), Image.LANCZOS)
-        total += picture(im, folder / f"{level}-{q.x * m + x}-{q.y * m + y}.avif", level)
-        return im
+                    for whole, part in zip(both, make(level + 1, 2 * x + i, 2 * y + j)):
+                        whole.paste(part, (i * PHOTO, j * PHOTO))
+            both = [im.resize((PHOTO, PHOTO), Image.LANCZOS) for im in both]
+        total += picture(both[level >= LEVELS - 2], folder / f"{level}-{q.x * m + x}-{q.y * m + y}.avif", level)
+        return both[0], both[1]
 
-    make(2, 0, 0).save(work / f"photo-{q.name}.png")
+    make(2, 0, 0)[0].save(work / f"photo-{q.name}.png")
     return total
 
 
