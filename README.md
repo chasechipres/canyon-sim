@@ -1,8 +1,8 @@
 # canyon-sim
 
-Tollgate Canyon, near Park City, Utah, and the country north to Lewis Peak and east to I-80, in 3D from real public map
-data, with a wildfire simulation that runs in your
-browser. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
+Tollgate Canyon, near Park City, Utah, in 3D from real public map data, with a wildfire simulation that runs in your
+browser. The map is one piece, 27 by 18 km: north to Lewis Peak, east to I-80, and southwest to Summit Park, Lambs Canyon
+and the ground the 2021 Parleys Canyon Fire burned. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
 
 ![A fire an hour after it started in the canyon on a red flag afternoon](docs/screenshots/fire.webp)
 
@@ -58,7 +58,7 @@ them.
 ## The view
 
 - The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
-  are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden road is filled in from the road. It's set in the 36 km of hills around it.
+  are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden road is filled in from the road. It's set in the 48 km of hills around it.
 - All 1,580,566 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
 - 1,678 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
@@ -67,7 +67,7 @@ them.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
-  about 1.0 MB, and a fire can start after about 4.5 MB. The whole map is 159 MB, but nobody loads it all.
+  about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
   `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
@@ -108,7 +108,7 @@ next.
 
 ## The map
 
-A 12 km square from Tollgate Canyon to Lewis Peak and I-80, prepared by `scripts/prep_data.py` into `public/data/`.
+27 by 18 km, from Lewis Peak and I-80 southwest to where the 2021 Parleys Canyon Fire burned, prepared by `scripts/prep_data.py` into `public/data/`.
 It's made of 3 km squares
 that are built, loaded and simulated separately, so it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source
 checked, with its licence, date and coverage, and why it was used or not.
@@ -123,7 +123,7 @@ checked, with its licence, date and coverage, and why it was used or not.
 | What buildings are for | USA Structures (FEMA, Oak Ridge) | one word each |
 | Fuel, canopy base height, canopy bulk density | LANDFIRE 2025 | 30 m, sharpened to 10 m |
 | Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
-| Hills around the map (36 km square) | USGS elevation, NAIP | view only |
+| Hills around the map (48 km square) | USGS elevation, NAIP | view only |
 
 - **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. No corner may stand higher
   than the lidar beside it, which is what used to make odd spikes. Where trees or clutter hide the faces, the best of a

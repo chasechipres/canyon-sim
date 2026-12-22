@@ -1,15 +1,33 @@
 {
   "name": "Tollgate Canyon",
   "note": "Everything is in metres from corner_utm (UTM zone 12N, EPSG:26912), so saved tags and plans stay in place however far the map grows. whole_m is the map's west, south, east and north edge, in whole squares of square_m. A fire runs in a window of fire_m a side that moves to where it starts. center is where weather is asked for until then, focus_m where the view starts.",
-  "corner_utm": [455691, 4512298],
-  "whole_m": [0, 0, 12000, 12000],
+  "corner_utm": [
+    455691,
+    4512298
+  ],
+  "whole_m": [
+    -15000,
+    -6000,
+    12000,
+    12000
+  ],
   "square_m": 3000,
   "fire_m": 12000,
   "cell_m": 10,
-  "center": { "lat": 40.7831, "lon": -111.4955 },
-  "focus_m": [2500, 2100],
+  "center": {
+    "lat": 40.7831,
+    "lon": -111.4955
+  },
+  "focus_m": [
+    2500,
+    2100
+  ],
   "epsg": 26912,
   "photo_year": 2024,
-  "fall_days": ["2024-10-23", "2025-10-28", "2025-11-02"],
-  "around_m": 36000
+  "fall_days": [
+    "2024-10-23",
+    "2025-10-28",
+    "2025-11-02"
+  ],
+  "around_m": 48000
 }
