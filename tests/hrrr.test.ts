@@ -21,9 +21,9 @@ test("unpacks what the archive's own library packed", () => {
 
 test("a damaged or short file is refused", () => {
   assert.throws(() => unblosc(bytes(SINGLE).slice(0, 400)), /cut short/);
-  const bad = new Uint8Array(bytes(SINGLE));
+  const bad = new Uint8Array(bytes(HALF));
   bad.fill(255, 24, 40); // the first instructions, right after the header
-  assert.throws(() => unblosc(bad.buffer));
+  assert.throws(() => unblosc(bad.buffer), /damaged/);
 });
 
 test("places land where NOAA's own grid puts them", () => {
