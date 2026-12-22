@@ -66,3 +66,12 @@ vec4 fireAt(vec2 uv) {
   return mix(mix(fireCell(c), fireCell(c + ivec2(1, 0)), f.x), mix(fireCell(c + ivec2(0, 1)), fireCell(c + ivec2(1, 1)), f.x), f.y);
 }
 `;
+
+/** The photo was taken in fall, with the oak and maple red. In spring and summer those leaves are shown green. */
+export const SEASON_GLSL = /* glsl */ `
+uniform float uSummer;
+vec3 season(vec3 c) {
+  float red = smoothstep(0.42, 0.68, (c.r - c.g) / max(c.r, 0.01)) * uSummer;
+  return mix(c, dot(c, vec3(0.35, 0.55, 0.1)) * vec3(0.62, 0.98, 0.3), red);
+}
+`;

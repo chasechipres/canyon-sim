@@ -47,7 +47,7 @@ const burn = async (page, minutes) => {
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 watch(page, "desktop");
 await step("load", async () => {
-  await page.goto(`${url}?quality=${process.env.QUALITY ?? "high"}`);
+  await page.goto(`${url}?quality=${process.env.QUALITY ?? "low"}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
   await page.waitForFunction(() => window.canyon?.session.ready);
   await page.waitForTimeout(1500);
