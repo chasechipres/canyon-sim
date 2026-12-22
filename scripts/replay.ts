@@ -1,12 +1,14 @@
 // Runs the simulation on real past fires and scores it against what really burned.
 //   npm run replay                          every fire in replays/
 //   npm run replay -- --fire parleys-canyon-2021 --runs 10
+//   npm run replay -- --set shrubMoisture=100 --set windScale=0.8     with some of the fire's numbers changed
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { Fire, type FireInput } from "../src/sim/fire.ts";
 import { fuelModel } from "../src/sim/fuelModels.ts";
 import { Land } from "../src/sim/land.ts";
 import { match, plainGuess, run } from "../src/sim/score.ts";
+import type { Settings } from "../src/sim/settings.ts";
 import { parseHours, weatherAt } from "../src/weather/feeds.ts";
 
 const root = new URL("../replays/", import.meta.url);
@@ -45,7 +47,7 @@ export function readReplay(id: string) {
 const quantile = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(q * v.length))];
 const acres = (cells: number, cell: number) => Math.round((cells * cell * cell) / 4046.86);
 
-function replay(id: string, runs: number, draw?: string) {
+function replay(id: string, runs: number, settings: Partial<Settings>, draw?: string) {
   const { fire, layer: g, hours } = readReplay(id);
   const { px: n, cell_m: cell } = fire.grid;
   const start = Math.min(...fire.ignitions.map((s) => Date.parse(s.t)));
@@ -60,7 +62,7 @@ function replay(id: string, runs: number, draw?: string) {
   const half = when(0.5), end = when(0.95), rows = [];
   const count = new Uint16Array(n * n);
   for (let seed = 1; seed <= runs; seed++) {
-    const f = new Fire({ ...ground, seed });
+    const f = new Fire({ ...ground, seed, settings });
     const waiting = [...fire.ignitions].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
     let same: number | null = null, sameMatch = null, atHalf = 0;
     for (let t = 0; t <= end + 1e-6; t += 300) {
@@ -101,6 +103,7 @@ function replay(id: string, runs: number, draw?: string) {
 
 if (process.argv[1]?.endsWith("replay.ts")) {
   const only = arg("fire", ""), runs = Number(arg("runs", "5")), draw = arg("draw", "");
+  const settings = Object.fromEntries(process.argv.flatMap((a, k) => (a === "--set" ? [process.argv[k + 1].split("=")] : [])).map(([k, v]) => [k, Number(v)]));
   const ids = readdirSync(root).filter((d) => existsSync(new URL(`${d}/fire.json`, root)) && (!only || d === only));
-  for (const id of ids) console.log(JSON.stringify(replay(id, runs, draw || undefined), null, 1));
+  for (const id of ids) console.log(JSON.stringify(replay(id, runs, settings, draw || undefined), null, 1));
 }

@@ -107,6 +107,10 @@ All in `src/sim/`, plain TypeScript with no browser needed.
 Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
 large fuel starts when there's no weather history.
 
+**Every number that can be changed** is in `src/sim/settings.ts` with its normal value, range and source, and listed in
+[docs/SETTINGS.md](docs/SETTINGS.md) (`npm run settings` rewrites it). Leaving them alone gives the normal fire. Try one on
+a real past fire with `npm run replay -- --set shrubMoisture=100`. The app's panel for them comes later.
+
 **The fire** (`src/sim/fire.ts`) runs on 10 m cells:
 
 - **Spread:** fire moves along 16 directions at the elliptical rate for each, so fronts keep their shape. A gust only
