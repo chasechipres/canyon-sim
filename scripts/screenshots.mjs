@@ -44,13 +44,18 @@ const burn = async (page, minutes) => {
   await page.waitForTimeout(2500);
 };
 
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-watch(page, "desktop");
-await step("load", async () => {
-  await page.goto(`${url}?quality=${process.env.QUALITY ?? "low"}`);
+const open = async (page, quality) => {
+  await page.goto(`${url}?quality=${quality}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
   await page.waitForFunction(() => window.canyon?.session.ready);
   await page.waitForTimeout(1500);
+};
+const home = (page) => page.evaluate(() => { const v = window.canyon.view; v.flyHome(); v.flight.t = 0.999; });
+
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+watch(page, "desktop");
+await step("canyon", async () => {
+  await open(page, "low");
   await snap(page, "canyon");
 });
 await step("homes", async () => {
@@ -60,23 +65,64 @@ await step("homes", async () => {
 });
 await step("fire", async () => {
   await page.evaluate(() => window.canyon.session.ignite(210, 440));
-  await burn(page, 45);
-  await page.evaluate(() => { window.canyon.view.flyHome(); window.canyon.view.flight && (window.canyon.view.flight.t = 0.999); });
+  await burn(page, 60);
+  await home(page);
   await page.waitForTimeout(1500);
   await snap(page, "fire");
 });
 await step("fire close", async () => {
-  const at = await page.evaluate(() => { const f = window.canyon.view.flames; const b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); return [b.x, b.z]; });
+  const at = await page.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); return [b.x, b.z]; });
   await look(page, at[0] - 330, 150, at[1] + 420, at[0], 10, at[1]);
   await page.waitForTimeout(2500);
   await snap(page, "fire-close");
 });
-await step("wind", async () => {
-  await page.evaluate(() => { window.canyon.view.windShown = true; window.canyon.view.flyHome(); window.canyon.view.flight.t = 0.999; });
-  await page.waitForTimeout(6000);
+await step("weather and wind", async () => {
+  await home(page);
+  await page.click("#tab-Weather");
+  await page.click("#wind");
+  await page.waitForTimeout(4000);
   await snap(page, "wind");
+  await page.click("#wind");
+});
+await step("live weather", async () => {
+  await page.click("#live");
+  await page.waitForFunction(() => window.canyon.app.conditions.label === "Right now");
+  await page.waitForTimeout(2500);
+  await snap(page, "live");
+  await page.selectOption("#preset", "redflag");
+});
+await step("compare", async () => {
+  await page.click("#tab-Protect");
+  await page.selectOption("#runs", "3");
+  await page.selectOption("#hours", "1");
+  await page.evaluate(() => { window.canyon.session.playing = false; });
+  await page.click("#compare");
+  await page.waitForSelector(".helped, .helped + p", { timeout: 150_000 });
+  await page.waitForFunction(() => document.querySelector("#compare").textContent === "Compare plans");
+  await page.waitForTimeout(800);
+  await snap(page, "compare");
+});
+await step("tags", async () => {
+  await page.click("#tab-Tags");
+  await page.click("#tag-propane");
+  await page.mouse.click(820, 430);
+  await page.waitForSelector(".tags li");
+  await page.click("#fuel");
+  await page.waitForTimeout(2500);
+  await snap(page, "tags");
 });
 await page.close();
+
+const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+watch(phone, "phone");
+await step("phone", async () => {
+  await open(phone, "low");
+  await phone.touchscreen.tap(200, 330); // a real tap on the canyon
+  await phone.waitForFunction(() => window.canyon.session.spec.starts.length === 1);
+  await burn(phone, 60);
+  await snap(phone, "phone");
+});
+await phone.close();
 await browser.close();
 log.push(bad ? `${bad} problems` : "No problems");
 writeFileSync("pictures/console.txt", log.join("\n") + "\n");

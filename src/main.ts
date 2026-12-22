@@ -1,66 +1,220 @@
 import "./style.css";
+import { clock, feet, fill, h, mph } from "./app/dom.ts";
+import { firePanel } from "./app/firePanel.ts";
+import { drawPins } from "./app/markers.ts";
+import { FUEL_GROUPS, drawGround, fuelName, markHomes, needFuel } from "./app/overlay.ts";
+import { TOOLS, protectPanel } from "./app/protectPanel.ts";
 import { Session } from "./app/session.ts";
+import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
+import { tagsPanel } from "./app/tagsPanel.ts";
+import { timeline } from "./app/timeline.ts";
+import { cloudOf, weatherPanel } from "./app/weatherPanel.ts";
 import { dataUrl, loadFirst } from "./map/load.ts";
-import { emptyPlan } from "./map/scenario.ts";
+import { TAG_KINDS } from "./map/scenario.ts";
 import { View } from "./scene/view.ts";
+import { compass } from "./sim/weather.ts";
+import { NEVER } from "./sim/messages.ts";
+import { weatherAt } from "./weather/feeds.ts";
 import { PRESETS } from "./weather/presets.ts";
 
 async function main() {
-  const say = document.getElementById("loading-what")!;
+  const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
   let first;
   try {
     first = await loadFirst();
   } catch (e) {
-    say.textContent = `Couldn't load the map: ${(e as Error).message}`;
+    say.textContent = `Couldn't load the map: ${(e as Error).message}. Check your connection and reload the page.`;
     return;
   }
   const asked = new URLSearchParams(location.search).get("quality");
   const light = asked === "low" || (asked !== "high" && (Math.min(innerWidth, innerHeight) < 700 || (navigator.hardwareConcurrency ?? 8) <= 2));
-  const view = new View(document.getElementById("view")!, first, light);
-  document.getElementById("loading")!.classList.add("done");
+  let view: View;
+  try {
+    view = new View(document.getElementById("view")!, first, light);
+  } catch {
+    say.textContent = "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
+    return;
+  }
+  const begin = presetConditions(PRESETS[1].id);
+  const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""));
+  const app = new App(first, view, session);
+  session.spec = { ...session.spec, plan: app.plan, tags: app.tags };
 
-  const { px: n, cell_m: cell } = first.meta.grid, S = first.meta.size_m, preset = PRESETS[1];
-  const session = new Session({ seed: 1, start: Date.parse(preset.date), weather: preset.weather, before: [], embers: true, starts: [], plan: emptyPlan(n * n), tags: [] }, dataUrl(""));
-  session.onFrame = (f) => view.setFrame(f);
-  session.onWind = (w) => view.setWind(w);
-  view.setWeather(preset.weather);
-
-  const ui = document.getElementById("ui")!;
-  ui.innerHTML = `<button id="play">Play</button><input id="time" type="range" min="0" max="60" value="0" aria-label="Time" /><span id="facts">Tap the canyon to start a fire</span>`;
-  const play = ui.querySelector<HTMLButtonElement>("#play")!, time = ui.querySelector<HTMLInputElement>("#time")!, facts = ui.querySelector("#facts")!;
-  play.onclick = () => (session.playing = !session.playing);
-  time.oninput = () => {
-    session.playing = false;
-    session.seek(Number(time.value));
+  // ---------------------------------------------------------------- page
+  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app) };
+  type Tab = keyof typeof panels;
+  let tab: Tab = "Fire", open = true;
+  const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
+  const body = h("div", { className: "body" });
+  const show = (t: Tab) => {
+    open = t === tab ? !open || innerWidth > 720 : true; // on a phone, tapping the open tab folds the sheet
+    tab = t;
+    const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag" };
+    if (t !== "Weather") app.tool = natural[t];
+    app.changed();
   };
+  for (const t of Object.keys(panels) as Tab[]) tabs.append(h("button", { role: "tab", id: `tab-${t}`, onclick: () => show(t) }, t));
+  for (const [t, p] of Object.entries(panels)) {
+    p.el.setAttribute("role", "tabpanel");
+    p.el.setAttribute("aria-labelledby", `tab-${t}`);
+    body.append(p.el);
+  }
+  const side = h("aside", { className: "side" }, h("header", {}, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Wildfire simulator")), tabs, body);
+  const bar = timeline(app);
+  const hint = h("div", { className: "hint", role: "status", hidden: true });
+  const windChip = h("div", { className: "chip" });
+  const key = h("div", { className: "key", hidden: true }, ...FUEL_GROUPS.map((g) => h("span", {}, h("i", { style: `background:rgb(${g.color})` }), g.name)));
+  const toggle = (id: string, label: string, get: () => boolean, set: (on: boolean) => void) =>
+    h("button", { id, "aria-pressed": String(get()), onclick: (e) => { set(!get()); (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(get())); } }, label);
+  let windOn = false;
+  const look = toggle("look", "What's here?", () => app.tool === "look", (on) => app.setTool(on ? "look" : "fire"));
+  const top = h("div", { className: "top" }, windChip, h("div", { className: "row" },
+    toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
+    toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); if (on) void needFuel(app); }),
+    look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")), key);
+  const card = h("div", { className: "card", hidden: true });
+  document.getElementById("ui")!.append(side, top, hint, card, bar.el);
+  loading.classList.add("done");
 
-  let clock = -1;
+  let note = "";
+  app.onNotice = (t) => {
+    note = t;
+    drawHint();
+  };
+  const drawHint = () => {
+    const tool = app.tool === "tag" ? `Tap where the ${TAG_KINDS[app.tagKind].label.toLowerCase()} is` : app.tool === "look" ? "Tap anywhere to see how fire would behave there" : TOOLS.find((t) => t.tool === app.tool)?.hint ?? "";
+    hint.textContent = note || tool;
+    hint.hidden = !hint.textContent;
+  };
+  const refresh = () => {
+    for (const [t, p] of Object.entries(panels)) p.el.hidden = t !== tab;
+    tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.id === `tab-${tab}`)));
+    side.classList.toggle("folded", !open);
+    look.setAttribute("aria-pressed", String(app.tool === "look"));
+    drawHint();
+    drawGround(app);
+    markHomes(app);
+    drawPins(app);
+    card.hidden = true;
+    view.controls.enableRotate = !BRUSHES.has(app.tool);
+    view.terrain.uniforms.uBrush.value.w = 0;
+  };
+  app.on(refresh);
+  refresh();
+
+  // ---------------------------------------------------------------- simulation to picture
+  session.onFrame = (f) => {
+    view.setFrame(f);
+    marksAt = -1;
+  };
+  session.onWind = (w) => {
+    app.wind = w;
+    view.setWind(w);
+    fill(windChip, h("i", { className: "arrow", "aria-hidden": "true" }, "↑"), `Wind ${mph(w.weather.windSpeed)} from ${compass(w.weather.windFromDeg)}`);
+  };
+  session.onFailed = (why) => app.notice(`The simulation hit a problem: ${why}. Reload the page to start again.`);
+
+  let skyAt = NaN, marksAt = -1, lastNow = 0;
   view.onFrame = (dt) => {
     session.tick(dt);
     view.setMoment(session.now, session.playing ? 1 : 0);
-    const minute = Math.floor(session.now / 300);
-    if (minute !== clock) {
-      clock = minute;
-      view.setTime(new Date(session.spec.start + session.now * 1000), 0);
+    app.tickNotice();
+    const at = session.spec.start + session.now * 1000, five = Math.floor(at / 300e3);
+    if (five !== skyAt) {
+      skyAt = five;
+      const { weather } = app.conditions, w = Array.isArray(weather) ? weatherAt(weather, new Date(at)) : weather;
+      view.setTime(new Date(at), cloudOf(app, w, at));
+      view.setWeather(w);
     }
-    const s = session.stats;
-    if (!s || !session.spec.starts.length) return;
-    play.textContent = session.playing ? "Pause" : "Play";
-    time.max = String(session.ahead);
-    if (session.playing) time.value = String(session.now);
-    facts.textContent = `${Math.floor(s.t / 3600)} h ${Math.floor((s.t % 3600) / 60)} min: ${Math.round(s.burnedHa * 2.471)} acres, ${s.homesLost} homes lost`;
+    if (Math.floor(session.now / 60) !== marksAt) {
+      marksAt = Math.floor(session.now / 60);
+      markHomes(app);
+    }
+    // Tanks that failed since the last frame.
+    if (session.playing) session.frame?.tankAt.forEach((t, k) => {
+      if (t >= NEVER || t <= lastNow || t > session.now) return;
+      const tag = app.tags.filter((q) => q.kind === "propane" || q.kind === "fuel-tank")[k], S = app.land.info.size;
+      if (tag) view.burst(tag.x - S / 2, S / 2 - tag.y);
+    });
+    lastNow = session.now;
+    const arrow = windChip.querySelector<HTMLElement>(".arrow");
+    if (arrow && app.wind) {
+      // Point the arrow the way the wind blows on screen, whichever way the camera faces.
+      const facing = Math.atan2(view.controls.target.x - view.camera.position.x, -(view.controls.target.z - view.camera.position.z));
+      arrow.style.transform = `rotate(${app.wind.weather.windFromDeg + 180 - (facing * 180) / Math.PI}deg)`;
+    }
+    panels[tab].tick();
+    bar.tick();
   };
 
-  let down: [number, number] | null = null;
-  view.canvas.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
-  view.canvas.addEventListener("pointerup", (e) => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  // ---------------------------------------------------------------- touch and mouse
+  const c = view.canvas;
+  let down: { x: number; y: number; painting: boolean } | null = null, fingers = 0;
+  const strokeAt = (e: PointerEvent) => {
     const p = view.pick(e.clientX, e.clientY);
-    if (p) session.ignite(Math.floor((p.x + S / 2) / cell), Math.floor((p.z + S / 2) / cell));
+    if (!p) return;
+    app.stroke(p.x, p.z);
+    drawGround(app);
+  };
+  c.addEventListener("pointerdown", (e) => {
+    fingers++;
+    view.stopFlight();
+    card.hidden = true;
+    down = fingers === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, painting: BRUSHES.has(app.tool) } : null;
+    if (down?.painting) {
+      view.controls.enabled = false;
+      strokeAt(e);
+    }
+  });
+  c.addEventListener("pointermove", (e) => {
+    if (!BRUSHES.has(app.tool)) return;
+    const p = view.pick(e.clientX, e.clientY), u = view.terrain.uniforms;
+    u.uBrush.value.set(p?.x ?? 0, p?.z ?? 0, 0, p ? app.brush : 0);
+    if (down?.painting) strokeAt(e);
+  });
+  const lift = (e: PointerEvent, cancelled: boolean) => {
+    fingers = Math.max(0, fingers - 1);
+    const was = down;
+    down = null;
+    view.controls.enabled = true;
+    if (!was) return;
+    if (was.painting) return app.setPlan(app.plan);
+    if (cancelled || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 7) return;
+    const p = view.pick(e.clientX, e.clientY);
+    if (!p) return;
+    if (app.tool === "look") void inspect(p.x, p.z, e.clientX, e.clientY);
+    else app.tap(p.x, p.z);
+  };
+  c.addEventListener("pointerup", (e) => lift(e, false));
+  c.addEventListener("pointercancel", (e) => lift(e, true));
+  window.addEventListener("keydown", (e) => {
+    if ((e.target as HTMLElement).closest("input, select, button, summary")) return;
+    if (e.key === " ") {
+      e.preventDefault();
+      session.playing = session.spec.starts.length > 0 && !session.playing;
+    } else if (e.key === "Escape") app.setTool("fire");
   });
 
-  await view.sharpen((m) => (facts.textContent = m));
+  const inspect = async (x: number, z: number, px: number, py: number) => {
+    const [col, row] = app.cell(x, z), s = await session.inspect(col, row), b = view.buildings.pick(x, z);
+    const f = session.frame, lit = f?.lit[row * app.land.info.n + col] ?? NEVER;
+    const line = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
+    const caught = b >= 0 && f && f.structLit[b] <= session.now ? f.structLit[b] : lit <= session.now ? lit : null;
+    fill(card, h("strong", {}, b >= 0 ? `${app.land.structures[b].kind === "home" ? "Home" : "Building"} ${b + 1}` : fuelName(s.fuel)),
+      h("dl", { className: "facts" },
+        ...(caught !== null ? line("Caught fire", clock(session.spec.start + caught * 1000)) : []),
+        ...(b >= 0 ? [...line("Hardened", app.plan.hardened.has(b) ? "Yes" : "No"), ...line("First 5 feet clear", app.plan.clearEdge.has(b) ? "Yes" : "No")] : []),
+        ...(s.rate > 0 ? [...line("Fire would spread", s.rate * 2.237 < 0.1 ? "very slowly" : `${(s.rate * 2.237).toFixed(1)} mph`), ...line("Flames", feet(s.flame)), ...line("In the treetops", s.crown ? "Yes" : "No")] : line("Fire", "won't spread here")),
+        ...line("Slope", `${Math.round(s.slope * 100)}%`), ...line("Wind here", mph(s.wind)), ...line("Dead grass moisture", `${s.fineMoisture.toFixed(1)}%`)));
+    card.hidden = false;
+    const w = card.offsetWidth, H = card.offsetHeight;
+    card.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, px + 14))}px`;
+    card.style.top = `${Math.max(8, Math.min(innerHeight - H - 8, py - H / 2))}px`;
+  };
+
+  await view.sharpen((m) => app.notice(m));
+  drawPins(app);
   document.body.dataset.sharp = "yes";
-  Object.assign(window, { canyon: { session, view } }); // for scripts/screenshots.mjs
+  Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }
 void main();
