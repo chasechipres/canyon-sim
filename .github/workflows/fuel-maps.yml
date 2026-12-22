@@ -1,0 +1,19 @@
+name: fuel-maps
+# Throwaway: downloads LANDFIRE for the replay fires and commits it to this branch. Delete the branch afterwards.
+on:
+  push:
+    branches: [tmp/fuel-maps]
+    paths: [fetch.py]
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 fetch.py
+      - run: |
+          git add landfire
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Fuel maps for the replays"
+          git push
