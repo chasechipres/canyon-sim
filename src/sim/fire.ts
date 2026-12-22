@@ -13,6 +13,7 @@ import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH
 import { settle, type Settings } from "./settings.ts";
 import { TEN_M_TO_20_FT, compass, type Weather } from "./weather.ts";
 import { towardAngle, windAtFlames } from "./wind.ts";
+import { spreadOut, type WindField } from "./windField.ts";
 
 export interface Structure {
   /** "home" counts toward homes lost; anything else (shed, garage, vehicle) is just something that burns. */
@@ -52,6 +53,8 @@ export interface FireInput {
   start: number;
   /** Weather at t seconds into the fire. */
   weather: (t: number) => Weather;
+  /** Winds that differ across the map, at t seconds in. Leave out, or give null, to use `weather`'s wind everywhere. */
+  winds?: (t: number) => WindField | null;
   /** Hourly weather before the start, oldest first, to work out how dry the fuel is. */
   before?: { time: Date; w: Weather }[];
   embers?: boolean;
@@ -109,6 +112,8 @@ const BETWEEN = DIRS.map(([c, r]): [number, number, number, number] | null => {
 
 const MINUTE = 60;
 const WEATHER_EVERY = 600;
+/** Cells along one side of the blocks that share a wind before the terrain bends it: 100 m at 10 m a cell. */
+const WIND_BLOCK = 10;
 /** Flames over about 1.2 m (4 ft, 346 kW/m) stop people on foot: the usual fire line safety limit. */
 const TOO_HOT_TO_PASS = 346;
 
@@ -187,6 +192,9 @@ export class Fire {
   private seed: number;
   private start: number;
   private getWeather: (t: number) => Weather;
+  private getWinds?: FireInput["winds"];
+  /** Wind in the open per block of cells, [east, north], when it differs across the map. */
+  private openWind: Float32Array | null = null;
   weather: Weather;
   private dead: DeadFuel;
   private speed = 0; // 20 ft wind in the open, gusts included, m/s
@@ -208,6 +216,7 @@ export class Fire {
     this.set = settle(input.settings);
     this.start = input.start;
     this.getWeather = input.weather;
+    this.getWinds = input.winds;
     this.embers = input.embers ?? true;
     this.burnable = new Uint8Array(N);
     this.site = new Uint8Array(N);
@@ -306,6 +315,8 @@ export class Fire {
       this.speed = speed;
       this.toward = toward;
       this.version++;
+      const field = this.getWinds?.(this.t);
+      this.openWind = field ? spreadOut(field, this.n, WIND_BLOCK, g, turn, TEN_M_TO_20_FT * this.set.windScale) : null;
     }
   }
 
@@ -319,6 +330,20 @@ export class Fire {
       this.events.push({ t: this.t, kind: "weather", text: `Wind now ${Math.round(w.windSpeed * 2.237)} mph from ${compass(w.windFromDeg)}` });
     }
     this.blow(true);
+  }
+
+  /** Wind over open level ground at a cell: speed, m/s, and the map angle it blows toward. */
+  private openAt(i: number): [number, number] {
+    const { n, openWind: o } = this;
+    if (!o) return [this.speed, this.toward];
+    const b = 2 * (((((i / n) | 0) / WIND_BLOCK) | 0) * Math.ceil(n / WIND_BLOCK) + (((i % n) / WIND_BLOCK) | 0));
+    return [Math.hypot(o[b], o[b + 1]), Math.atan2(o[b + 1], o[b])];
+  }
+
+  /** Wind 20 ft above the plants at a cell, bent around the terrain: [east, north], m/s. */
+  private windOver(i: number): [number, number] {
+    const { wind } = this.land, [speed, toward] = this.openAt(i);
+    return wind.at(wind.index(i), speed, toward, this.weather.solar, this.wind, this.set.slopeBreeze);
   }
 
   private bed(code: number, site: number): Fuelbed {
@@ -344,7 +369,7 @@ export class Fire {
     }
     const { land } = this;
     const code = this.fuel[i], site = this.site[i], bed = this.bed(code, site);
-    const [u, v] = land.wind.at(land.wind.index(i), this.speed, this.toward, this.weather.solar, this.wind, this.set.slopeBreeze);
+    const [u, v] = this.windOver(i);
     const wind20 = Math.hypot(u, v) * 196.85; // m/s to ft/min
     const fromUpslope = Math.atan2(v, u) - land.upslope[i];
     const cover = this.tallCover[i] / 100, high = this.tallHeight[i];
@@ -545,9 +570,10 @@ export class Fire {
       if (luck(seed, EMBER, i, age) > Math.min(0.9, this.set.emberRate * many * Math.min(0.25, I / 80000))) continue;
       const [far, side] = bell(luck(seed, EMBER, i, age, 1), luck(seed, EMBER, i, age, 2));
       const flame = flameLength(I, this.crowned[i]);
-      const dist = Math.min(2500 * Math.max(1, this.set.emberDistance), this.set.emberDistance * (25 + 7 * this.speed * Math.sqrt(flame)) * Math.exp(0.6 * far));
+      const [speed, toward] = this.openAt(i);
+      const dist = Math.min(2500 * Math.max(1, this.set.emberDistance), this.set.emberDistance * (25 + 7 * speed * Math.sqrt(flame)) * Math.exp(0.6 * far));
       if (dist < 3 * cell) continue; // falls in the fire's own flames
-      const a = this.toward + 0.25 * side;
+      const a = toward + 0.25 * side;
       const c = Math.round((i % n) + (Math.cos(a) * dist) / cell), r = Math.round(((i / n) | 0) - (Math.sin(a) * dist) / cell);
       if (c < 0 || r < 0 || c >= n || r >= n) continue;
       const j = r * n + c, site = this.site[j];
@@ -709,7 +735,7 @@ export class Fire {
     const i = row * this.n + col;
     this.work(i);
     const { land } = this;
-    const [u, v] = land.wind.at(land.wind.index(i), this.speed, this.toward, this.weather.solar);
+    const [u, v] = this.windOver(i);
     const bearing = (x: number, y: number) => ((90 - (Math.atan2(y, x) * 180) / Math.PI) % 360 + 360) % 360;
     const site = this.site[i];
     return {

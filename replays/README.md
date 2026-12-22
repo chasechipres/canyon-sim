@@ -9,8 +9,11 @@ Scores before any change to the fire model are kept here for good, so later ones
 
 | Fire | Real | Simulated | Overlap | Overlap at the real size | A plain circle would get |
 | --- | --- | --- | --- | --- | --- |
-| **First run, 22 Dec 2026, nothing tuned** | | | | | |
+| **First run, 22 Dec 2026, nothing tuned, one wind for the whole map** | | | | | |
 | Parleys Canyon, stand-in fuel | 539 acres | 1,794 acres | 0.41 | 0.50 | 0.26 |
+
+| **Trials, fire model unchanged** | | | | | |
+| Parleys Canyon, a wind for every 3 km | 539 acres | 1,896 acres | 0.41 | 0.52 | 0.26 |
 
 - **Overlap** runs from 0 (none) to 1 (perfect): twice the area common to both, divided by the two areas added up.
 - **At the real size** compares shapes only: the simulation is stopped when it has burned as much as the real fire did.
