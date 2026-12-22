@@ -3,7 +3,7 @@ import { SETTINGS, stepOf, type Setting, type SettingName } from "../sim/setting
 import { fill, h, plural } from "./dom.ts";
 import type { App } from "./state.ts";
 
-const BASIS: Record<Setting["basis"], string> = { published: "Published.", fitted: "Set on real fires.", estimate: "This project's estimate." };
+const BASIS: Record<Setting["basis"], string> = { published: "Published. ", fitted: "", estimate: "An estimate. " };
 
 /** How a value reads: "0.8x", "60%", "6 h". Zero moisture means the weather decides. */
 export function shown(name: SettingName, v: number): string {
@@ -21,11 +21,11 @@ export function settingsPanel(app: App): { el: HTMLElement; tick: () => void } {
     const rows = mine.map((name) => {
       const s: Setting = SETTINGS[name], out = h("output", {});
       const input = h("input", { type: "range", id: `set-${name}`, min: String(s.min), max: String(s.max), step: String(stepOf(s)), ariaLabel: s.label });
-      const undo = h("button", { className: "link", onclick: () => change(name, s.value) }, `Normal is ${shown(name, s.value)}`);
+      const undo = h("button", { className: "link", onclick: () => change(name, s.value) }, `Put back to ${shown(name, s.value)}`);
       input.oninput = () => (out.textContent = shown(name, Number(input.value)));
       input.onchange = () => change(name, Number(input.value));
       return {
-        name, row: h("div", { className: "setting" }, h("label", { className: "slide" }, h("span", {}, s.label.replace(/ \(0: .*\)/, "")), out, input), h("small", {}, `${BASIS[s.basis]} ${s.from}. `, undo)),
+        name, row: h("div", { className: "setting" }, h("label", { className: "slide" }, h("span", {}, s.label.replace(/ \(0: .*\)/, "")), out, input), h("small", {}, `${BASIS[s.basis]}${s.from}. `, undo)),
         sync: () => {
           const v = app.numbers[name] ?? s.value;
           if (document.activeElement !== input) input.value = String(v);

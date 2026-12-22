@@ -129,7 +129,7 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
       const at = app.conditions.start + app.session.now * 1000;
       fill(now, h("strong", {}, app.conditions.label), h("div", {}, `${dayOf(at)}, ${clock(at)}`),
         h("div", { className: "wind" }, h("i", { className: "arrow", style: `transform: rotate(${w.windFromDeg + 180}deg)`, "aria-hidden": "true" }, "↑"), `${mph(w.windSpeed)} from ${compass(w.windFromDeg)}, gusts ${mph(w.windGust)}`),
-        h("div", {}, `${degF(w.tempC)}, ${Math.round(w.rh)}% humidity${w.rain > 0.05 ? ", rain" : ""}${w.snowDepth > 0.02 ? ", snow on the ground" : ""}`));
+        h("div", {}, `${degF(w.tempC)}, ${Math.round(w.rh)}% humidity${w.rain > 0.05 ? (w.tempC < 1 ? ", snowing" : ", rain") : ""}${w.snowDepth > 0.02 ? ", snow on the ground" : ""}`));
       sliders.forEach((s) => s.sync(w));
     },
   };
