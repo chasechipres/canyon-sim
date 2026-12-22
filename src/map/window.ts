@@ -15,6 +15,14 @@ export interface SquareFile {
   buildings: Building[];
   roads: Road[];
   streams: Features["streams"];
+  /** Lakes and ponds, and how high the water stands. */
+  water?: Pond[];
+}
+export interface Pond {
+  id: string;
+  name: string;
+  ring: [number, number][];
+  level: number;
 }
 /** Which square a building is in, and its place in that square's list. */
 export interface Slot {
