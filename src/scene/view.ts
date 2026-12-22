@@ -43,8 +43,12 @@ export class View {
   private flamesAt = -1;
   private now = 0;
   private pace = 0;
+  private warm = false;
   private readonly meta: FirstLook["meta"];
   private flight: { from: THREE.Vector3; to: THREE.Vector3; aimFrom: THREE.Vector3; aimTo: THREE.Vector3; t: number } | null = null;
+  /** Share of full sharpness, lowered while frames are slow. */
+  private sharp = 1;
+  private slow = 0;
   private readonly home: { at: THREE.Vector3; aim: THREE.Vector3 };
 
   constructor(host: HTMLElement, first: FirstLook, light: boolean) {
@@ -90,7 +94,7 @@ export class View {
     }
     const aim = new THREE.Vector3(hx - S / 2, 0, S / 2 - hy);
     aim.y = this.terrain.heightAt(aim.x, aim.z);
-    this.home = { aim, at: new THREE.Vector3(aim.x - 1500, aim.y + 1350, aim.z + 2500) };
+    this.home = { aim, at: new THREE.Vector3(aim.x - 1550, aim.y + 1600, aim.z + 2900) };
     this.camera.position.copy(this.home.at);
     this.controls.target.copy(aim);
     this.setTime(new Date(), 0);
@@ -115,7 +119,7 @@ export class View {
       }
     };
     await Promise.all([
-      part("The hills around", loadAround(this.meta), (a) => this.scene.add(createSurroundings(a.ground, a.photo, this.meta.around.size_m, this.meta.size_m, this.terrain.uniforms.uSummer, this.light ? 255 : 383))),
+      part("The hills around", loadAround(this.meta), (a) => this.scene.add(createSurroundings(a.ground, a.photo, this.meta.around.size_m, this.meta.size_m, this.terrain.uniforms, this.light ? 255 : 383))),
       part("The detailed ground", loadGround(this.meta), (g) => {
         this.terrain.setGround(g);
         this.forest?.settle(this.terrain);
@@ -157,9 +161,10 @@ export class View {
 
   /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
   setMoment(t: number, pace: number) {
-    if (t < this.now) this.plume.clear();
+    const jumped = t < this.now || t > this.now + 900;
     this.now = this.fire.uniforms.uNow.value = t;
     this.pace = pace;
+    if (jumped) this.warm = true;
     if (!this.frame || (this.flamesAt >= 0 && Math.abs(t - this.flamesAt) < 20)) return;
     this.flamesAt = t;
     const { lit, look } = this.frame, n = this.meta.grid.px, cell = this.meta.grid.cell_m, S = this.meta.size_m;
@@ -175,6 +180,13 @@ export class View {
       const c = this.buildings.center(k);
       for (let q = 0; q < 3; q++) this.flames.push({ x: c[0], z: c[1], y: this.terrain.heightAt(c[0], c[1]) + 4, tall: 9 });
     });
+  }
+
+  /** After a jump in time, run the smoke for a while unseen so the sky already has its plume. */
+  fillSky() {
+    this.warm = false;
+    this.plume.clear();
+    for (let k = 0; k < 90; k++) this.plume.update(0.12, this.flames, this.breeze, this.terrain, 1);
   }
 
   burst(x: number, z: number) {
@@ -217,7 +229,7 @@ export class View {
 
   private resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.light ? 1.5 : 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.light ? 1.5 : 2) * this.sharp);
     this.renderer.setSize(w, h);
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
@@ -228,7 +240,17 @@ export class View {
     this.plume.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
 
+  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. */
+  private pacing(dt: number) {
+    this.slow = dt > 0.04 ? this.slow + dt : Math.max(0, this.slow - 2 * dt);
+    if (this.slow < 1.2 || this.sharp <= 0.5) return;
+    this.slow = 0;
+    this.sharp = Math.max(0.5, this.sharp - 0.17);
+    this.resize();
+  }
+
   private draw(dt: number) {
+    if (document.body.dataset.sharp && !document.hidden) this.pacing(dt);
     this.onFrame(dt);
     this.fire.uniforms.uTime.value += dt;
     if (this.flight) {
@@ -243,6 +265,7 @@ export class View {
     const p = this.camera.position, half = this.meta.size_m / 2;
     if (Math.abs(p.x) < half && Math.abs(p.z) < half) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 14);
     this.forest?.update(p);
+    if (this.warm) this.fillSky();
     this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), this.flames, this.breeze, this.terrain, this.pace);
     this.wind.update(dt, this.breeze, this.terrain);
     if (this.composer) this.composer.render(dt);

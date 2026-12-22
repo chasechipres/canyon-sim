@@ -14,6 +14,7 @@ Outputs (all north-up, covering exactly the same square in UTM):
   public/data/meta.json      region, extent, elevation scale, sources and when they were fetched
   public/data/dem.png        16-bit grayscale elevation, metres = base_m + value * step_m (dem-small.png: a quarter
                              of the detail, for a quick first view)
+  public/data/elev.png       the same elevation, one value per fire cell
   public/data/photo.webp     aerial photo (photo-small.webp: the same for a quick first view)
   public/data/fuel.png       8-bit fuel model code per sim cell (Scott & Burgan numbers, 91-204), sharpened from
                              LANDFIRE's 30 m with the lidar (sharpen_fuel below)
@@ -131,6 +132,15 @@ def region_extent(region: dict) -> tuple[float, float, float, float]:
     return (x0, y0, x0 + region["size_m"], y0 + region["size_m"])
 
 
+def write_elev(vals: np.ndarray, n: int, out: Path) -> None:
+    """elev.png: the height at the middle of each fire cell, in the same units as dem.png. All the fire needs."""
+    from scipy.ndimage import map_coordinates
+
+    at = np.clip((np.arange(n) + 0.5) / n * vals.shape[0] - 0.5, 0, vals.shape[0] - 1.001)
+    grid = map_coordinates(vals.astype(np.float64), np.meshgrid(at, at, indexing="ij"), order=1)
+    Image.fromarray(np.round(grid).astype(np.uint16)).save(out / "elev.png", optimize=True)
+
+
 def prep_dem(region, bbox, out: Path, meta: dict) -> None:
     n = region["dem_px"]
     log(f"elevation: 3DEP {n}x{n} px ({region['size_m'] / n:.2f} m)")
@@ -151,6 +161,7 @@ def prep_dem(region, bbox, out: Path, meta: dict) -> None:
     if vals.max() > 65535:
         raise SystemExit("elevation range too large for these steps; raise DEM_STEP_M")
     Image.fromarray(vals.astype(np.uint16)).save(out / "dem.png", optimize=True)
+    write_elev(vals, region["grid_px"], out)
     small = vals.reshape(n // 4, 4, n // 4, 4).mean((1, 3)).round()
     Image.fromarray(small.astype(np.uint16)).save(out / "dem-small.png", optimize=True)
     meta["dem"] = {

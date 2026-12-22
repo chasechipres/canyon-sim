@@ -7,7 +7,7 @@ import { chromium } from "playwright-core";
 
 const url = process.env.SCREENSHOT_URL ?? "http://127.0.0.1:4173/";
 mkdirSync("pictures", { recursive: true });
-const log = [];
+const log = { lines: [], push(x) { this.lines.push(x); writeFileSync("pictures/console.txt", this.lines.join("\n") + "\n"); } }; // saved as it goes
 let bad = 0;
 const watch = (page, who) => {
   page.setDefaultTimeout(150_000);
@@ -38,9 +38,9 @@ const look = (page, ...p) => page.evaluate(([x, y, z, tx, ty, tz]) => {
 }, p);
 /** Burn for a while, then hold that moment. */
 const burn = async (page, minutes) => {
-  await page.evaluate((m) => { const s = window.canyon.session; s.speed = 600; s.playing = true; window.until = m * 60; }, minutes);
-  await page.waitForFunction(() => window.canyon.session.now >= window.until);
-  await page.evaluate(() => { const s = window.canyon.session; s.playing = false; s.seek(window.until); });
+  await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; window.until = m * 60; s.send({ type: "until", t: window.until }); }, minutes);
+  await page.waitForFunction(() => window.canyon.session.ahead >= window.until);
+  await page.evaluate(() => window.canyon.session.seek(window.until));
   await page.waitForTimeout(2500);
 };
 
@@ -100,6 +100,8 @@ await step("compare", async () => {
   await page.waitForSelector(".helped, .helped + p", { timeout: 150_000 });
   await page.waitForFunction(() => document.querySelector("#compare").textContent === "Compare plans");
   await page.waitForTimeout(800);
+  await page.evaluate(() => document.querySelector(".compare").scrollIntoView());
+  await page.waitForTimeout(800);
   await snap(page, "compare");
 });
 await step("tags", async () => {
@@ -125,6 +127,5 @@ await step("phone", async () => {
 await phone.close();
 await browser.close();
 log.push(bad ? `${bad} problems` : "No problems");
-writeFileSync("pictures/console.txt", log.join("\n") + "\n");
-console.log(log.join("\n"));
+console.log(log.lines.join("\n"));
 process.exit(bad ? 1 : 0);

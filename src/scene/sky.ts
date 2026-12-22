@@ -71,7 +71,7 @@ export class Sky {
     this.uniforms.uSun.value.copy(warm).multiplyScalar(day * (1 - cloud));
     // At night the light stands in for the moon: high, blue and dim.
     if (deg < -1) this.toSun.set(0.35, 0.85, 0.4).normalize();
-    this.sun.color.copy(deg < -1 ? new THREE.Color(0x9fb8ff) : warm);
+    this.sun.color.copy(deg < -1 ? new THREE.Color(0xc9d6f5) : warm);
     this.sun.intensity = deg < -1 ? 0.35 : 4.1 * THREE.MathUtils.smoothstep(deg, -1, 14) * (1 - 0.8 * cloud) + 0.05;
     this.sun.position.copy(this.toSun).multiplyScalar(7000);
     this.fill.color.copy(top).lerp(low, 0.35).lerp(new THREE.Color(0xffffff), 0.35 * day);

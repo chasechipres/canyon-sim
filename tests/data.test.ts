@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readMap, readTrees } from "../src/map/readFiles.ts";
+import { toGrid } from "../src/map/decode.ts";
+import { readDem, readMap, readTrees } from "../src/map/readFiles.ts";
 
 const map = readMap();
 const n = map.meta.grid.px;
@@ -38,4 +39,15 @@ test("most roofs were measured, and the numbers make sense", () => {
   const seen = b.filter((x) => x.ridge !== undefined);
   assert.ok(seen.length / b.length > 0.7);
   for (const x of seen) assert.ok(x.eave! <= x.ridge! && x.ridge! < 25);
+});
+
+test("the small elevation files agree with the full one", () => {
+  const { meta, elev } = readMap(), dem = readDem(meta), full = toGrid(dem, meta.dem.px, meta.grid.px);
+  let worst = 0;
+  elev.forEach((v, i) => (worst = Math.max(worst, Math.abs(v - full[i]))));
+  assert.ok(worst < 0.05, `elev.png is off by up to ${worst} m`);
+  const small = toGrid(readDem(meta, "dem-small.png"), 512, meta.grid.px);
+  let sum = 0;
+  small.forEach((v, i) => (sum += Math.abs(v - full[i])));
+  assert.ok(sum / small.length < 1, `dem-small.png is off by ${sum / small.length} m on average`);
 });

@@ -26,6 +26,7 @@ export const acres = (ha: number) => {
   const a = ha * 2.47105;
   return a > 0 && a < 1 ? "under 1" : Math.round(a).toLocaleString();
 };
+export const acreText = (ha: number) => `${acres(ha)} ${acres(ha) === "1" || acres(ha) === "under 1" ? "acre" : "acres"}`;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 export function lasted(s: number): string {
   const m = Math.floor(s / 60);

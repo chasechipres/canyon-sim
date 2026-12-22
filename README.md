@@ -1,11 +1,57 @@
 # canyon-sim
 
-Tollgate Canyon, near Park City, Utah, mapped in 3D from real public data (lidar elevation, aerial photos,
-vegetation and fuel maps), with weather and natural disaster simulations that run in your browser. Wildfire
-comes first: tap anywhere to start a fire and watch it spread with the real terrain, fuel and wind.
+Tollgate Canyon, near Park City, Utah, in 3D from real public map data, with a wildfire simulation that runs in your
+browser. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
 
-Status: **remake under way.** [docs/PLAN.md](docs/PLAN.md) has the plan: what it simulates, the data it uses and the
-order it's built in. An earlier version is in pull request #1.
+It's for learning and planning, **not a forecast**. The spread formulas are published ones; some rules, listed under
+[How the fire behaves](#how-the-fire-behaves), are estimates. In a real fire, follow official orders.
+
+## Run it
+
+You need Node 22.18 or newer. The map is already in the repo.
+
+```bash
+npm install
+npm run dev        # then open http://127.0.0.1:5173
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm test`, `npm run typecheck` | Check the code, the map and the fire model |
+| `npm run testfires` | Light test fires and look for impossible results |
+| `npm run calibrate` | Compare protection with real fires |
+| `npm run build`, `npm run budget` | Build the site and check how much it downloads |
+| `npm run screenshots` | Take pictures in a real browser |
+
+## Using the app
+
+- **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
+  "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
+- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
+- **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
+  fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
+  the Fire tab shows it without. "Compare plans" tests every plan over many fires.
+- **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
+- Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
+
+**Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
+checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
+them.
+
+## The view
+
+- The ground is the lidar surface with the aerial photo on it, set in the 24 km of hills around it.
+- All 316,230 trees stand where the lidar found them, at their measured height, coloured from the photo. They burn
+  with the fire. Roof ridges and walls are at measured heights where the lidar caught them.
+- The sun is where it would be at that hour.
+- Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
+- The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
+  going back through a fire only changes the clock.
+- **Loading:** a small version of the map comes first (under 900 KB), then the detail. A fire can start after about
+  1.7 MB of the 10 MB total. `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
+- Phones and computers with few cores get simpler shapes. `?quality=low` or `?quality=high` picks one.
+
+`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
 
 ## The map
 
@@ -35,8 +81,7 @@ npm run data                                        # everything, or for one par
 python3 scripts/prep_data.py --only lidar,fuel      # dem, photo, features, lidar, fuel, around
 ```
 
-The **data** workflow does the same on GitHub's machines when started by hand. You need Node 22.18 or newer for
-`npm install`, `npm run typecheck` and `npm test`, which checks that the map's layers line up.
+The **data** workflow does the same on GitHub's machines when started by hand.
 
 ## How the fire behaves
 
@@ -112,38 +157,13 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 
-## Using the app
-
-- **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
-  "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
-- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
-- **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
-  fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
-  the Fire tab shows it without. "Compare plans" tests every plan over many fires.
-- **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
-- Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
-
-**Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
-checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
-them.
-
-## The view
-
-`npm run dev` opens the app at http://127.0.0.1:5173.
-
-- The ground is the lidar surface with the aerial photo on it, set in the 24 km of hills around it.
-- All 316,230 trees stand where the lidar found them, at their measured height, coloured from the photo. They burn
-  with the fire. Roof ridges and walls are at measured heights where the lidar caught them.
-- The sun is where it would be at that hour.
-- Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
-- The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
-  going back through a fire only changes the clock.
-- Phones and computers with few cores get simpler shapes. `?quality=low` or `?quality=high` picks one.
-
-`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
-
 ## Workflow
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
 - `npm install` turns on the git hooks in `.githooks/`: no Claude attribution in commit messages, no secrets or
   map tags committed, and README.md updated with every change to the app. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## What's next
+
+[docs/PLAN.md](docs/PLAN.md) has the design and the order it was built in. After wildfire: rain and flash floods, which
+are worse on burned ground, then snow and avalanches, and wind damage.

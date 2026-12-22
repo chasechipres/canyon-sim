@@ -71,7 +71,7 @@ vec4 fireAt(vec2 uv) {
 export const SEASON_GLSL = /* glsl */ `
 uniform float uSummer;
 vec3 season(vec3 c) {
-  float red = smoothstep(0.42, 0.68, (c.r - c.g) / max(c.r, 0.01)) * uSummer;
+  float red = smoothstep(0.27, 0.45, (c.r - c.g) / max(c.r, 0.01)) * uSummer;
   return mix(c, dot(c, vec3(0.35, 0.55, 0.1)) * vec3(0.62, 0.98, 0.3), red);
 }
 `;

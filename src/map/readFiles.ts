@@ -1,6 +1,6 @@
 // Reads the real map from disk for tests and scripts. Not used by the app.
 import { readFileSync } from "node:fs";
-import { decodeElevation, decodeGrids, decodeTrees, toGrid, type Features, type Grids, type Meta, type Trees } from "./decode.ts";
+import { decodeElevation, decodeGrids, decodeTrees, type Features, type Grids, type Meta, type Trees } from "./decode.ts";
 
 const dir = new URL("../../public/data/", import.meta.url);
 const bytes = (f: string) => new Uint8Array(readFileSync(new URL(f, dir)));
@@ -17,8 +17,12 @@ export function readMap(): FileMap {
   const meta = JSON.parse(readFileSync(new URL("meta.json", dir), "utf8")) as Meta;
   const features = JSON.parse(readFileSync(new URL("features.json", dir), "utf8")) as Features;
   const grids = decodeGrids(bytes("fuel.png"), bytes("veg.png"), bytes("canopy.png"));
-  const dem = decodeElevation(bytes("dem.png"), meta.dem.base_m, meta.dem.step_m);
-  return { meta, features, grids, elev: toGrid(dem, meta.dem.px, meta.grid.px) };
+  return { meta, features, grids, elev: decodeElevation(bytes("elev.png"), meta.dem.base_m, meta.dem.step_m) };
+}
+
+/** The full elevation, for checking the smaller files against. */
+export function readDem(meta: Meta, file = "dem.png"): Float32Array {
+  return decodeElevation(bytes(file), meta.dem.base_m, meta.dem.step_m);
 }
 
 export function readTrees(): Trees {
