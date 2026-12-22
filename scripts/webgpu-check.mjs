@@ -31,13 +31,14 @@ async function run(name, options, query, pictures) {
       await s.view.arrive();
       const time = async (mode, n) => {
         s.set(mode);
-        for (let k = 0; k < (soft ? 1 : 30) || (mode === "new" && s.owed > 0); k++) { s.draw(1 / 60); await done(); }
+        if (mode === "new") { s.draw(0.001); s.catchUp(); await done(); }
+        for (let k = 0; k < (soft ? 1 : 30); k++) { s.draw(1 / 60); await done(); }
         const each = [];
         for (let k = 0; k < n; k++) { const t = performance.now(); s.draw(1 / 60); await done(); each.push(performance.now() - t); }
         each.sort((a, b) => a - b);
         res.ms[mode] = [each[n >> 1], each[Math.floor(n * 0.95)]].map((v) => +v.toFixed(1));
       };
-      const n = soft ? 3 : 150;
+      const n = soft ? 1 : 150;
       await time("today", n);
       if (s.smoke) await time("new", n);
       await new Promise((ok) => setTimeout(ok, 300));

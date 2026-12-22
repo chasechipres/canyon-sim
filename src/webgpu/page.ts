@@ -178,7 +178,7 @@ async function main() {
     since = now;
   };
   requestAnimationFrame(loop);
-  Object.assign(window, { smokeTest: { view, land, session, draw, set, go, get smoke() { return smoke; }, get owed() { return owed; }, device: got, why, hold: () => (held = true) } }); // for scripts/webgpu-check.mjs
+  Object.assign(window, { smokeTest: { view, land, session, draw, set, go, get smoke() { return smoke; }, catchUp: () => { for (; smoke && owed > 0; owed -= STEP) smoke.step(STEP); }, device: got, why, hold: () => (held = true) } }); // for scripts/webgpu-check.mjs
   document.body.dataset.ready = "yes";
 }
 main().catch((e: Error) => {
