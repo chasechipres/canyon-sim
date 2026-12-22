@@ -26,6 +26,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm test`, `npm run typecheck` | Check the code, the map and the fire model |
 | `npm run testfires` | Light test fires and look for impossible results |
 | `npm run calibrate` | Compare protection with real fires |
+| `npm run replay` | Run real past fires and score the result against what burned |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
 
@@ -150,6 +151,11 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
+
+- `npm run replay` runs real past fires with their own ground, start and hourly weather, and scores the result against
+  the burn a satellite measured. **First score, before any tuning:** the 2021 Parleys Canyon Fire burned 539 acres; the
+  simulation burned about 1,800. It went the right distance but spread much too wide. See
+  [replays/README.md](replays/README.md) for how it's scored and [docs/REALISM.md](docs/REALISM.md) for what comes next.
 
 ## Wind and weather
 

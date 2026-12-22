@@ -1,0 +1,40 @@
+{
+ "name": "Parleys Canyon Fire",
+ "where": "South side of I-80 west of Summit Park, Utah",
+ "official_acres": 541,
+ "use": "tune",
+ "epsg": 32612,
+ "west": 441000,
+ "south": 4506000,
+ "size_m": 8000,
+ "before": "S2B_12TVL_20210813_1_L2A",
+ "after": "S2A_12TVL_20210904_1_L2A",
+ "within": [
+  443000,
+  4508000,
+  448000,
+  4512000
+ ],
+ "middle": [
+  445200,
+  4509700
+ ],
+ "ignitions": [
+  {
+   "x": 444085,
+   "y": 4510255,
+   "t": "2021-08-14T19:15Z"
+  },
+  {
+   "x": 445905,
+   "y": 4510715,
+   "t": "2021-08-14T19:15Z"
+  }
+ ],
+ "starts_from": "News: first call shortly after 1:15 PM, two roadside fires about a mile apart. Placed at the two ends of the burn along I-80.",
+ "growth": {
+  "goes": "goes17",
+  "hours": 12
+ },
+ "landfire": "LF2020"
+}

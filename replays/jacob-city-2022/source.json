@@ -1,0 +1,35 @@
+{
+ "name": "Jacob City Fire",
+ "where": "Soldier Canyon east of Stockton, Utah",
+ "official_acres": 4105,
+ "use": "unseen",
+ "epsg": 32612,
+ "west": 382000,
+ "south": 4469000,
+ "size_m": 14000,
+ "before": "S2A_12TUK_20220704_0_L2A",
+ "after": "S2A_12TUK_20220711_0_L2A",
+ "within": [
+  386000,
+  4472000,
+  393800,
+  4479000
+ ],
+ "middle": [
+  390000,
+  4475500
+ ],
+ "ignitions": [
+  {
+   "x": 387700,
+   "y": 4476100,
+   "t": "2022-07-09T20:50Z"
+  }
+ ],
+ "starts_from": "The burn's western tip in Soldier Canyon; time is the satellite's first sight of it.",
+ "growth": {
+  "goes": "goes17",
+  "hours": 46
+ },
+ "landfire": "LF2020"
+}
