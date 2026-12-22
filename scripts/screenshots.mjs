@@ -12,7 +12,8 @@ let bad = 0;
 const watch = (page, who) => {
   page.setDefaultTimeout(150_000);
   page.on("console", (m) => {
-    if (m.type() === "error") bad++;
+    // The app looks for NOAA's newest weather run, and the browser notes each one that isn't there yet. That's expected.
+    if (m.type() === "error" && !/hrrrzarr/.test(m.location().url)) bad++;
     if (m.type() !== "debug") log.push(`[${who} ${m.type()}] ${m.text()}`);
   });
   page.on("pageerror", (e) => {
