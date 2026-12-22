@@ -3,6 +3,12 @@
 Tollgate Canyon, near Park City, Utah, in 3D from real public map data, with a wildfire simulation that runs in your
 browser. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
 
+![A fire an hour after it started in the canyon on a red flag afternoon](docs/screenshots/fire.webp)
+
+| Up close | Comparing ways to protect homes |
+| --- | --- |
+| ![The edge of a burning hillside, with flames, smoke and embers](docs/screenshots/fire-close.webp) | ![Homes lost under each protection plan, side by side](docs/screenshots/compare.webp) |
+
 It's for learning and planning, **not a forecast**. The spread formulas are published ones; some rules, listed under
 [How the fire behaves](#how-the-fire-behaves), are estimates. In a real fire, follow official orders.
 
