@@ -1,6 +1,7 @@
 // Turns the base map, a protection plan and private tags into what the fire runs on.
 import type { Features, Grids } from "./decode.ts";
 import type { Hazard, Structure } from "../sim/fire.ts";
+import type { Box } from "../sim/messages.ts";
 
 export type TagKind = "propane" | "fuel-tank" | "woodpile" | "hay" | "vehicle" | "shed" | "water" | "lawn" | "note";
 
@@ -191,14 +192,16 @@ export function compose(base: Base, plan: Plan, tags: Tag[]): Scene {
   return { fuel, tallCover, tallHeight: grids.tallHeight, canopyBase, canopyDensity, structures, hazards };
 }
 
-/** Paint a treatment in a circle around x, y. */
-export function paint(m: MapInfo, plan: Plan, x: number, y: number, radius: number, what: number) {
+/** Paint a treatment in a circle around x, y. Returns the square of cells it's in. */
+export function paint(m: MapInfo, plan: Plan, x: number, y: number, radius: number, what: number): Box {
   const [c0, r0] = cellAt(m, x, y), R = Math.ceil(radius / m.cell);
-  for (let r = Math.max(0, r0 - R); r <= Math.min(m.n - 1, r0 + R); r++) {
-    for (let c = Math.max(0, c0 - R); c <= Math.min(m.n - 1, c0 + R); c++) {
+  const left = Math.max(0, c0 - R), right = Math.min(m.n - 1, c0 + R), top = Math.max(0, r0 - R), bottom = Math.min(m.n - 1, r0 + R);
+  for (let r = top; r <= bottom; r++) {
+    for (let c = left; c <= right; c++) {
       if (Math.hypot(c - c0, r - r0) * m.cell <= radius) plan.land[r * m.n + c] = what;
     }
   }
+  return { c: left, r: top, w: right - left + 1, h: bottom - top + 1 };
 }
 
 /** Defensible space: mowed within 10 m of the walls, thinned to 30 m (Utah and NFPA home ignition zones). */

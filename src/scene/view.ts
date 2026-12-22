@@ -101,10 +101,20 @@ export class View {
     this.resize();
     addEventListener("resize", () => this.resize());
     const clock = new THREE.Timer();
-    r.setAnimationLoop(() => {
+    this.loop = () => {
       clock.update();
       this.draw(Math.min(0.06, clock.getDelta()));
-    });
+    };
+    r.setAnimationLoop(this.loop);
+  }
+  private readonly loop: () => void;
+  /** Stop drawing over and over, for taking pictures on a machine with no graphics card. */
+  hold(on: boolean) {
+    this.renderer.setAnimationLoop(on ? null : this.loop);
+  }
+  /** Draw one picture now. */
+  still() {
+    this.draw(0.03);
   }
 
   /** Fetch the fine detail. Each part appears as it arrives; one that fails leaves the simple version in place. */
@@ -148,7 +158,7 @@ export class View {
 
   setFrame(f: Frame) {
     this.frame = f;
-    this.fire.set(f.lit, f.look);
+    this.fire.set(f);
     this.buildings.setBurning(f.structLit);
     this.flamesAt = -1;
   }
@@ -167,11 +177,11 @@ export class View {
     if (jumped) this.warm = true;
     if (!this.frame || (this.flamesAt >= 0 && Math.abs(t - this.flamesAt) < 20)) return;
     this.flamesAt = t;
-    const { lit, look } = this.frame, n = this.meta.grid.px, cell = this.meta.grid.cell_m, S = this.meta.size_m;
+    const { lit, look, box } = this.frame, cell = this.meta.grid.cell_m, S = this.meta.size_m;
     this.flames = [];
     for (let i = 0; i < lit.length; i++) {
       if (lit[i] > t || t - lit[i] > look[4 * i + 1] * 8) continue;
-      const x = ((i % n) + 0.5) * cell - S / 2, z = (((i / n) | 0) + 0.5) * cell - S / 2;
+      const x = (box.c + (i % box.w) + 0.5) * cell - S / 2, z = (box.r + ((i / box.w) | 0) + 0.5) * cell - S / 2;
       const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
       this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
     }

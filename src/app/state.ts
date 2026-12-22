@@ -1,9 +1,9 @@
 // What the app knows, and the changes the panels can make. Panels listen for "change" and redraw themselves.
 import type { FirstLook } from "../map/load.ts";
-import { loadPlan, loadTags, savePlan, saveTags } from "../map/storage.ts";
+import { loadPlan, loadTags, savePlan, saveTags, type PlanMap } from "../map/storage.ts";
 import { AS_IS, CLEARED, MOWED, THINNED, baseStructures, cellAt, defend, emptyPlan, paint, roadCells, type Base, type Plan, type Tag, type TagKind } from "../map/scenario.ts";
 import type { View } from "../scene/view.ts";
-import type { WindField } from "../sim/messages.ts";
+import type { Box, WindField } from "../sim/messages.ts";
 import type { Weather } from "../sim/weather.ts";
 import type { Hour } from "../weather/feeds.ts";
 import { PRESETS } from "../weather/presets.ts";
@@ -25,6 +25,7 @@ export class App {
   readonly session: Session;
   readonly land: Pick<Base, "info" | "structures" | "roads">;
   readonly homes: number;
+  private readonly places: PlanMap;
   plan: Plan;
   tags: Tag[];
   /** Whether the plan is in force. Turning it off and on shows the same fire with and without it. */
@@ -46,7 +47,8 @@ export class App {
     const { px: n, cell_m: cell } = first.meta.grid, info = { n, cell, size: first.meta.size_m };
     this.land = { info, structures: baseStructures(first.features, info), roads: roadCells(first.features, info) };
     this.homes = this.land.structures.filter((s) => s.kind === "home").length;
-    this.plan = loadPlan(n * n);
+    this.places = { info, buildings: this.land.structures.map((s) => [(s.col + 0.5) * cell, info.size - (s.row + 0.5) * cell]) };
+    this.plan = loadPlan(this.places);
     this.tags = loadTags(first.meta.size_m);
     this.conditions = presetConditions(PRESETS[1].id);
   }
@@ -89,7 +91,7 @@ export class App {
   setPlan(p: Plan) {
     this.plan = p;
     this.usePlan = true;
-    if (!savePlan(p)) this.notice("This browser won't save your plan. It will be gone when you close the page.");
+    if (!savePlan(p, this.places)) this.notice("This browser won't save your plan. It will be gone when you close the page.");
     this.runPlan();
   }
   runPlan() {
@@ -148,10 +150,10 @@ export class App {
         return;
     }
   }
-  /** Paint with the brush, without running the fire yet. */
-  stroke(x: number, z: number) {
+  /** Paint with the brush, without running the fire yet. Returns the cells it touched. */
+  stroke(x: number, z: number): Box {
     const S = this.land.info.size, what = this.tool === "thin" ? THINNED : this.tool === "break" ? CLEARED : AS_IS;
-    paint(this.land.info, this.plan, x + S / 2, S / 2 - z, this.brush, what);
+    return paint(this.land.info, this.plan, x + S / 2, S / 2 - z, this.brush, what);
   }
 }
 

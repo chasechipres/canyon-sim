@@ -1,7 +1,7 @@
 // How burning ground looks at the moment being shown. The graphics card gets when each cell caught and how it burned,
 // and works out the rest from the clock, so playing, pausing and going back only change one number.
 import * as THREE from "three";
-import { NEVER } from "../sim/messages.ts";
+import { NEVER, type Box, type Frame } from "../sim/messages.ts";
 
 export class FireMap {
   readonly lit: THREE.DataTexture;
@@ -22,15 +22,31 @@ export class FireMap {
     this.look = new THREE.DataTexture(new Uint8Array(4 * n * n), n, n, THREE.RGBAFormat);
     for (const t of [this.lit, this.look]) {
       t.magFilter = t.minFilter = THREE.NearestFilter;
+      t.onUpdate = () => (t.userData.sent = true); // the first time, everything has to go
       t.needsUpdate = true;
     }
     this.uniforms = { uLit: { value: this.lit }, uLook: { value: this.look }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: { value: n }, uSize: { value: size } };
   }
 
-  set(lit: Float32Array, look: Uint8Array) {
-    this.lit.image.data = lit as Float32Array<ArrayBuffer>;
-    this.look.image.data = look as Uint8Array<ArrayBuffer>;
-    this.lit.needsUpdate = this.look.needsUpdate = true;
+  private was: Box = { c: 0, r: 0, w: 0, h: 0 };
+  /** Draw a frame. Only the rows that hold fire, now or before, go to the graphics card again. */
+  set(f: Pick<Frame, "box" | "lit" | "look">) {
+    const lit = this.lit.image.data as Float32Array, look = this.look.image.data as Uint8Array, { n, was } = this, { box } = f;
+    for (let r = was.r; r < was.r + was.h; r++) lit.fill(NEVER, r * n + was.c, r * n + was.c + was.w);
+    for (let r = 0; r < box.h; r++) {
+      const at = (box.r + r) * n + box.c;
+      lit.set(f.lit.subarray(r * box.w, (r + 1) * box.w), at);
+      look.set(f.look.subarray(4 * r * box.w, 4 * (r + 1) * box.w), 4 * at);
+    }
+    const top = Math.min(was.h ? was.r : n, box.h ? box.r : n), end = Math.max(was.r + was.h, box.r + box.h);
+    this.was = box;
+    if (end <= top) return;
+    for (const t of [this.lit, this.look]) {
+      // three.js counts four numbers to a pixel here, whatever the format, and wants each row by itself.
+      if (t.userData.sent && end - top < n / 2) for (let r = top; r < end; r++) t.addUpdateRange(4 * r * n, 4 * n);
+      else t.clearUpdateRanges();
+      t.needsUpdate = true;
+    }
   }
 }
 

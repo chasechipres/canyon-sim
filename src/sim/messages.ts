@@ -18,14 +18,28 @@ export interface RunSpec {
   tags: Tag[];
 }
 
+export interface Box {
+  c: number;
+  r: number;
+  w: number;
+  h: number;
+}
+/** When a cell caught, from a frame. */
+export function litAt(f: Frame, col: number, row: number): number {
+  const c = col - f.box.c, r = row - f.box.r;
+  return c < 0 || r < 0 || c >= f.box.w || r >= f.box.h ? NEVER : f.lit[r * f.box.w + c];
+}
+
 /** Every minute of the fire so far is in here, so the page can show any moment without asking again. */
 export interface Frame {
   type: "frame";
   run: number;
   t: number;
-  /** Seconds at which each cell caught; NEVER if it hasn't. */
+  /** The part of the map that has burned: first column and row, and how many. Nothing outside it has. */
+  box: Box;
+  /** Seconds at which each cell in the box caught; NEVER if it hasn't. */
   lit: Float32Array;
-  /** Per cell: strength (log scale), flame time / 8 s, glow time / 16 s, crown fire. */
+  /** Per cell in the box: strength (log scale), flame time / 8 s, glow time / 16 s, crown fire. */
   look: Uint8Array;
   structLit: Float32Array;
   cutOffAt: Float32Array;

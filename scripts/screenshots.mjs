@@ -32,10 +32,20 @@ const step = async (name, f) => {
 };
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const snap = (page, name) => page.screenshot({ path: `pictures/${name}.png`, timeout: 150_000 });
-const look = (page, ...p) => page.evaluate(([x, y, z, tx, ty, tz]) => {
-  const { view } = window.canyon, aim = view.terrain.heightAt(tx, tz) + ty;
-  view.flyTo(view.camera.position.clone().set(x, view.terrain.heightAt(x, z) + y, z), view.controls.target.clone().set(tx, aim, tz), true);
+/** Stand somewhere and look somewhere. Metres east and north of the map's south-west corner, and above the ground, so
+ * the same numbers show the same view whatever the size of the map. */
+const look = (page, ...p) => page.evaluate(([x, y, up, tx, ty, tup]) => {
+  const { view, app } = window.canyon, S = app.land.info.size, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n];
+  view.flyTo(view.camera.position.clone().set(...at(x, y, up)), view.controls.target.clone().set(...at(tx, ty, tup)), true);
 }, p);
+/** The views to compare from one version to the next. */
+const VIEWS = {
+  "view-homes": [2920, 1000, 130, 2750, 1500, 10],
+  "view-home-close": [3056, 580, 30, 2984, 652, 3],
+  "view-trees-close": [2440, 3470, 24, 2490, 3570, 7],
+  "view-hillside": [2100, 900, 220, 1500, 2600, 0],
+  "view-north": [2600, 3300, 700, 3840, 10500, 0],
+};
 /** Burn for a while, then hold that moment. */
 const burn = async (page, minutes) => {
   await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; window.until = m * 60; s.send({ type: "until", t: window.until }); }, minutes);
@@ -52,27 +62,38 @@ const open = async (page, quality) => {
 };
 const home = (page) => page.evaluate(() => { const v = window.canyon.view; v.flyHome(); v.flight.t = 0.999; });
 
+// Full quality, one picture at a time: software 3D is far too slow to run it live.
+const fine = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+watch(fine, "full quality");
+await step("full quality", () => open(fine, "high"));
+await fine.evaluate(() => {
+  window.canyon.view.hold(true);
+  document.getElementById("ui").style.display = "none";
+}).catch(() => {});
+for (const [name, where] of Object.entries(VIEWS)) await step(name, async () => {
+  await look(fine, ...where);
+  await fine.evaluate(() => { for (let k = 0; k < 3; k++) window.canyon.view.still(); });
+  const png = await fine.evaluate(() => { const { view } = window.canyon; view.still(); return view.canvas.toDataURL("image/png"); });
+  writeFileSync(`pictures/${name}.png`, Buffer.from(png.split(",")[1], "base64"));
+});
+await fine.close();
+
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 watch(page, "desktop");
 await step("canyon", async () => {
   await open(page, "low");
   await snap(page, "canyon");
 });
-await step("homes", async () => {
-  await look(page, 420, 130, 1500, 250, 10, 1000);
-  await page.waitForTimeout(1200);
-  await snap(page, "homes");
-});
 await step("fire", async () => {
-  await page.evaluate(() => window.canyon.session.ignite(210, 440));
+  await page.evaluate(() => { const { app, session } = window.canyon; session.ignite(210, app.land.info.n - 60); });
   await burn(page, 60);
   await home(page);
   await page.waitForTimeout(1500);
   await snap(page, "fire");
 });
 await step("fire close", async () => {
-  const at = await page.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); return [b.x, b.z]; });
-  await look(page, at[0] - 330, 150, at[1] + 420, at[0], 10, at[1]);
+  const at = await page.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); const S = window.canyon.app.land.info.size; return [b.x + S / 2, S / 2 - b.z]; });
+  await look(page, at[0] - 330, at[1] - 420, 150, at[0], at[1], 10);
   await page.waitForTimeout(2500);
   await snap(page, "fire-close");
 });

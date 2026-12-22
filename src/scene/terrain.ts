@@ -32,6 +32,7 @@ export class Terrain {
     this.overlay.magFilter = THREE.LinearFilter;
     this.overlay.minFilter = THREE.LinearFilter;
     this.overlay.needsUpdate = true;
+    this.overlay.onUpdate = () => (this.overlay.userData.sent = true);
     this.uniforms = {
       uPhoto: { value: photoTexture(photo) }, uSlope: { value: slopeTexture(ground) }, uOverlay: { value: this.overlay },
       uSnow: { value: 0 }, uSummer: { value: 1 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) },

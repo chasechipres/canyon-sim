@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { canyonTime, lasted } from "../src/app/dom.ts";
-import { mergeTags, planFromJson, planToJson, readTags } from "../src/map/storage.ts";
+import { fromOldPlan, mergeTags, planFromJson, planToJson, readTags } from "../src/map/storage.ts";
 import { emptyPlan } from "../src/map/scenario.ts";
 
 const tag = (o: object) => ({ id: "a", kind: "propane", x: 10, y: 20, note: "by the shed", created: "2026-08-01", ...o });
@@ -17,14 +17,29 @@ test("tags survive export and import; junk doesn't get in", () => {
   assert.deepEqual(mergeTags([tag({ note: "old" }), tag({ id: "c" })] as never, t).map((x) => [x.id, x.note.length]), [["c", 11], ["a", 11], ["b", 200]]);
 });
 
-test("a plan survives being saved", () => {
-  const p = emptyPlan(100);
-  p.land[7] = 3;
-  p.hardened.add(4);
-  p.clearEdge.add(9);
-  assert.deepEqual(planFromJson(JSON.parse(JSON.stringify(planToJson(p))), 100), p);
-  assert.deepEqual(planFromJson({ land: [[500, 1], [3, 99]] }, 100), emptyPlan(100));
-  assert.deepEqual(planFromJson(null, 100), emptyPlan(100));
+const square = (n: number, buildings: [number, number][] = []) => ({ info: { n, cell: 10, size: 10 * n }, buildings });
+
+test("a plan survives being saved, and still fits when the map grows", () => {
+  const small = square(20, [[35, 45], [150, 20]]), p = emptyPlan(400);
+  p.land[19 * 20 + 3] = 3; // 35 m east, 5 m north
+  p.land[7] = 1;
+  p.hardened.add(1);
+  p.clearEdge.add(0);
+  const saved = JSON.parse(JSON.stringify(planToJson(p, small)));
+  assert.deepEqual(planFromJson(saved, small), p);
+  // A bigger map with the same corner, its buildings in another order and one redrawn 2 m away.
+  const big = planFromJson(saved, square(50, [[400, 400], [152, 20], [35, 45]]));
+  assert.equal(big.land[49 * 50 + 3], 3);
+  assert.equal(big.land.reduce((a, v) => a + (v ? 1 : 0), 0), 2);
+  assert.deepEqual([[...big.hardened], [...big.clearEdge]], [[1], [2]]);
+  assert.deepEqual(planFromJson({ land: [[5000, 1, 1], [3, 3, 99]] }, small), emptyPlan(400));
+  assert.deepEqual(planFromJson(null, small), emptyPlan(400));
+});
+
+test("ground painted on the first, 5 km map lands in the same place", () => {
+  const now = planFromJson(fromOldPlan({ land: [[499 * 500 + 2, 2]], hardened: [4] }), square(1200));
+  assert.equal(now.land[1199 * 1200 + 2], 2);
+  assert.equal(now.hardened.size, 0);
 });
 
 test("clock hours land right in summer, winter and on the days the clocks change", () => {
