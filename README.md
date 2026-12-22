@@ -56,7 +56,7 @@ large fuel starts when there's no weather history.
 **The fire** (`src/sim/fire.ts`) runs on 10 m cells:
 
 - **Spread:** fire moves along 16 directions at the elliptical rate for each, so fronts keep their shape. A gust only
-  speeds the fire up while it blows. A road or cleared line one cell wide holds surface fire, but embers can cross it.
+  speeds the fire up while it blows. Fire can't outrun the wind at flame height (Andrews, Cruz and Rothermel 2013). A road or cleared line one cell wide holds surface fire, but embers can cross it.
 - **Embers** land ahead in a lognormal pattern (Sardoy and others 2008) and can light spot fires and homes.
 - **Homes** catch from flames, embers and burning neighbours within 30 m, then light the ground around them.
 - **Tanks** you've tagged vent burning gas or burst.

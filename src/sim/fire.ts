@@ -9,7 +9,7 @@ import { fuelModel } from "./fuelModels.ts";
 import type { Land } from "./land.ts";
 import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
 import { DeadFuel, SITE_CLASSES, ignitionProbability, siteClass } from "./moisture.ts";
-import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S } from "./rothermel.ts";
+import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH_TO_FT_PER_MIN } from "./rothermel.ts";
 import { TEN_M_TO_20_FT, compass, type Weather } from "./weather.ts";
 import { towardAngle, windAtFlames } from "./wind.ts";
 
@@ -331,7 +331,9 @@ export class Fire {
     const fromUpslope = Math.atan2(v, u) - land.upslope[i];
     const cover = this.tallCover[i] / 100, high = this.tallHeight[i];
     const s = surfaceSpread(bed, wind20 * windAtFlames(fuelModel(code).depth, cover, high * 3.2808), fromUpslope, land.tanSlope[i]);
-    let ros = s.ros * FT_PER_MIN_TO_M_PER_S;
+    // The formula runs away in heavy grass and very strong wind. Fire doesn't outrun the wind at flame height
+    // (Andrews, Cruz and Rothermel 2013).
+    let ros = Math.min(s.ros, Math.max(bed.r0, s.effectiveWindMph * MPH_TO_FT_PER_MIN)) * FT_PER_MIN_TO_M_PER_S;
     let heat = bed.heatPerArea * 11.357; // BTU/ft^2 to kJ/m^2
     this.lowHeat[i] = heat;
     if (this.canopyDensity[i] > 0.015 && ros > 0) {
