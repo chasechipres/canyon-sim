@@ -53,6 +53,22 @@ All in `src/sim/`, plain TypeScript with no browser needed.
 Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
 large fuel starts when there's no weather history.
 
+**The fire** (`src/sim/fire.ts`) runs on 10 m cells:
+
+- **Spread:** fire moves along 16 directions at the elliptical rate for each, so fronts keep their shape. A gust only
+  speeds the fire up while it blows. Fire can't outrun the wind at flame height (Andrews, Cruz and Rothermel 2013). A road or cleared line one cell wide holds surface fire, but embers can cross it.
+- **Embers** land ahead in a lognormal pattern (Sardoy and others 2008) and can light spot fires and homes.
+- **Homes** catch from flames, embers and burning neighbours within 30 m, then light the ground around them.
+- **Tanks** you've tagged vent burning gas or burst.
+- **Roads out** (`access.ts`): a road is closed while flames over 4 ft stand next to it. The simulation reports which
+  homes have no way out. It doesn't model traffic, smoke, gates or police closures.
+- **Luck repeats** (`luck.ts`): the same seed gives the same gusts and embers whatever the protection plan, so a
+  before-and-after comparison shows the plan and not chance.
+
+Estimates, not published values: how many embers fly and how far, how gusts come and go, how quickly homes catch, how
+much hardening helps, and how often tanks burst. The result is good for comparing plans; the exact number of homes
+lost isn't a prediction.
+
 ## Wind and weather
 
 - **Wind over the terrain** (`src/sim/wind.ts`): the airflow is solved over the real ground, so wind speeds up on
