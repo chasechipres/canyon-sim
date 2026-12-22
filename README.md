@@ -4,7 +4,8 @@ Tollgate Canyon, near Park City, Utah, mapped in 3D from real public data (lidar
 vegetation and fuel maps), with weather and natural disaster simulations that run in your browser. Wildfire
 comes first: tap anywhere to start a fire and watch it spread with the real terrain, fuel and wind.
 
-Status: **repository set up.** The first version (the canyon in 3D plus the wildfire simulation) is in progress.
+Status: **remake under way.** [docs/PLAN.md](docs/PLAN.md) has the plan: what it simulates, the data it uses and the
+order it's built in. An earlier version is in pull request #1.
 
 ## Workflow
 
