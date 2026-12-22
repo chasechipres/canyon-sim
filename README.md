@@ -69,6 +69,16 @@ Estimates, not published values: how many embers fly and how far, how gusts come
 much hardening helps, and how often tanks burst. The result is good for comparing plans; the exact number of homes
 lost isn't a prediction.
 
+### Comparing ways to protect homes
+
+`src/sim/strategies.ts` has six plans for the whole canyon: nothing, clear the first 5 feet, harden homes, defensible
+space, fuel breaks along roads, and everything together. `src/sim/compare.ts` runs the same fire many times under each,
+and under your own plan. Run 1 has the same gusts and embers under every plan, and so does run 2, and so on. It reports:
+
+- homes lost as a range (the middle run, and what eight runs in ten fall between), acres burned and homes cut off
+- how big the job is: homes to work on and acres to thin
+- which homes each plan helps most
+
 ### Checking it
 
 - `npm run testfires` lights fires all over the canyon in every kind of weather and looks for impossible results:
