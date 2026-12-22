@@ -149,7 +149,7 @@ def prep_dem(region, bbox, out: Path, meta: dict) -> None:
     base = math.floor(float(h.min()))
     vals = np.round((h - base) / DEM_STEP_M)
     if vals.max() > 65535:
-        raise SystemExit("elevation range too large for 2 cm steps; raise DEM_STEP_M")
+        raise SystemExit("elevation range too large for these steps; raise DEM_STEP_M")
     Image.fromarray(vals.astype(np.uint16)).save(out / "dem.png", optimize=True)
     small = vals.reshape(n // 4, 4, n // 4, 4).mean((1, 3)).round()
     Image.fromarray(small.astype(np.uint16)).save(out / "dem-small.png", optimize=True)
