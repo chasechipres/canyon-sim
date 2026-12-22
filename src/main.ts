@@ -225,6 +225,7 @@ async function main() {
 
   view.onTrouble = (m) => app.notice(m);
   await view.sharpen();
+  if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   drawPins(app);
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs

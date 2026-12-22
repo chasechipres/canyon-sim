@@ -18,6 +18,7 @@ import { Breeze, Plume, WindLines, type Flame } from "./smoke.ts";
 import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Forest } from "./trees.ts";
+import type { Layer } from "../webgpu/layer.ts";
 
 export class View {
   readonly terrain: Terrain;
@@ -52,11 +53,16 @@ export class View {
   /** Share of full sharpness, lowered while frames are slow. */
   private sharp = 1;
   private slow = 0;
+  /** Fuller smoke and flames, where the browser can draw them. Without it, or until it's here, `plume` does. */
+  private layer: Layer | null = null;
+  private lastWind: WindField | null = null;
+  private at: FirstLook;
   private readonly home: { at: THREE.Vector3; aim: THREE.Vector3 };
 
   constructor(host: HTMLElement, first: FirstLook, light: boolean) {
     this.light = light;
     this.meta = first.meta;
+    this.at = first;
     const { size_m: S, grid } = first.meta;
     this.renderer = new THREE.WebGLRenderer({ antialias: light, powerPreference: "high-performance" });
     const r = this.renderer;
@@ -88,6 +94,7 @@ export class View {
     this.terrain.onSharper = () => {
       this.sky.sun.shadow.needsUpdate = true;
       this.brush.again();
+      this.layer?.sharper();
     };
     this.scene.fog = this.sky.fog;
     this.plume = new Plume(light);
@@ -163,6 +170,36 @@ export class View {
     }
   }
 
+  /** Swap the simple smoke and flames for fuller ones, drawn with WebGPU. Changes nothing where that isn't there. */
+  async fuller(): Promise<void> {
+    if (!navigator.gpu) return;
+    try {
+      const { startLayer } = await import("../webgpu/layer.ts");
+      this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, (why) => this.simpler(why));
+      this.layer?.setWindow(this.at.features.buildings);
+      if (this.frame) this.layer?.setFrame(this.frame);
+      if (this.lastWind) this.layer?.setWind(this.lastWind);
+    } catch (e) {
+      this.simpler((e as Error).message);
+    }
+  }
+  private stage() {
+    const { renderer, scene, camera, composer, sky, terrain, breeze, buildings } = this;
+    return { renderer, scene, camera, composer, sky, terrain, breeze, buildings };
+  }
+  /** Back to the simple smoke. */
+  private simpler(why: string) {
+    console.warn(`showing the simple smoke: ${why}`);
+    this.layer?.end();
+    this.layer = null;
+    this.warm = true;
+  }
+  /** Whether the fuller smoke is on screen. */
+  get full(): boolean {
+    return this.drawnFull;
+  }
+  private drawnFull = false;
+
   /** Middle of the fire window in the world. */
   private readonly mid = { x: 0, z: 0 };
   /** The fire window moved: nothing burns there yet. */
@@ -175,6 +212,8 @@ export class View {
     this.fire.move(this.mid.x, this.mid.z);
     this.breeze.move(this.mid.x, this.mid.z);
     this.buildings.setWindow(at.features.buildings, at.slots, at.window);
+    this.at = at;
+    this.layer?.setWindow(at.features.buildings);
   }
 
   setTime(date: Date, cloud: number) {
@@ -198,9 +237,12 @@ export class View {
     this.fire.set(f);
     this.buildings.setBurning(f.structLit);
     this.flamesAt = -1;
+    this.layer?.setFrame(f);
   }
   setWind(w: WindField) {
     this.breeze.set(w.m, w.field, w.speed, w.toward);
+    this.lastWind = w;
+    this.layer?.setWind(w);
   }
   set windShown(on: boolean) {
     this.wind.show(on, this.breeze, this.terrain);
@@ -287,11 +329,19 @@ export class View {
     this.plume.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
 
-  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. */
+  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. The fuller
+   * smoke gets softer first, and gives way to the simple one before the land gets blurry. */
   private pacing(dt: number) {
     this.slow = dt > 0.04 ? this.slow + dt : Math.max(0, this.slow - 2 * dt);
-    if (this.slow < 1.2 || this.sharp <= 0.5) return;
+    if (this.slow < 1.2) return;
     this.slow = 0;
+    if (this.drawnFull && this.layer?.ease()) return;
+    if (this.drawnFull && this.sharp < 0.8) {
+      this.sharp = 1;
+      this.simpler("this device is too slow for the fuller one");
+      return this.resize();
+    }
+    if (this.sharp <= 0.5) return;
     this.sharp = Math.max(0.5, this.sharp - 0.17);
     this.resize();
   }
@@ -316,10 +366,20 @@ export class View {
     this.buildings.update(p);
     this.brush.update(p);
     this.sky.follow(p, this.controls.target);
-    if (this.warm) this.fillSky();
-    this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), this.flames, this.breeze, this.terrain, this.pace);
+    const full = this.layer?.wants(this.now) ?? false;
+    if (full !== this.drawnFull) {
+      this.warm = true;
+      this.drawnFull = full;
+    }
+    if (this.warm && full) {
+      this.warm = false;
+      this.plume.clear();
+    } else if (this.warm) this.fillSky();
+    // Where the fuller smoke is drawn, this is only for tanks that burst.
+    this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), full ? [] : this.flames, this.breeze, this.terrain, this.pace);
     this.wind.update(dt, this.breeze, this.terrain);
-    if (this.composer) this.composer.render(dt);
+    if (full) this.layer!.draw(dt, this.now, this.pace > 0);
+    else if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }
 }

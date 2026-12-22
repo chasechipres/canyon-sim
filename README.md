@@ -37,6 +37,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run calibrate` | Compare protection with real fires |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
+| `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
 
 ## Using the app
 
@@ -64,6 +65,13 @@ them.
 - 1,677 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
+- **Fuller smoke:** browsers with WebGPU (Safari 26, iOS 26, recent Chrome, Edge and Firefox) get smoke that moves as air
+  does. A box of up to 900,000 cells of air sits over the fire. Every burning cell and home warms it and fills it with
+  smoke, the simulated wind blows through it, and the sun and the flames light it. Flames stand on the line where the
+  ground is catching, and on the roofs of burning homes. It's a layer on top (`src/webgpu/`): the land is still drawn as
+  before, then its colours and distances are handed over. Everyone else gets the simple smoke, and so does a device that
+  can't keep up. `?smoke=simple` always picks the simple one. How much heat rises, how much smoke a fuel gives and how
+  a home burns are estimates, marked in `src/webgpu/source.ts`.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
