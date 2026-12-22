@@ -83,11 +83,28 @@ vec4 fireAt(vec2 uv) {
 }
 `;
 
-/** The photo was taken in fall, with the oak and maple red. In spring and summer those leaves are shown green. */
+/** The photo was taken on 9 July. Everything else is a tint on top of it: an estimate, for looks only. */
+export interface Season {
+  /** Green grass of May and June, turned leaves of late September, bare branches: each 0..1. */
+  uSpring: { value: number };
+  uFall: { value: number };
+  uBare: { value: number };
+}
+export const makeSeason = (): Season => ({ uSpring: { value: 0 }, uFall: { value: 0 }, uBare: { value: 0 } });
+
+/** season(colour) tints the ground; leaves(colour, 0..1) tints one tree, each a little different. */
 export const SEASON_GLSL = /* glsl */ `
-uniform float uSummer;
+uniform float uSpring, uFall, uBare;
+vec3 leaves(vec3 c, float own) {
+  float l = dot(c, vec3(0.3, 0.6, 0.1));
+  vec3 turned = mix(vec3(1.75, 0.62, 0.2), vec3(1.7, 1.15, 0.25), own) * l * 1.25; // maple and oak red to aspen gold
+  c = mix(c, turned, uFall * smoothstep(0.0, 0.35, uFall + own * 0.5 - 0.25));
+  return mix(c, l * vec3(1.25, 1.02, 0.86), uBare * 0.85);
+}
 vec3 season(vec3 c) {
-  float red = smoothstep(0.27, 0.45, (c.r - c.g) / max(c.r, 0.01)) * uSummer;
-  return mix(c, dot(c, vec3(0.35, 0.55, 0.1)) * vec3(0.62, 0.98, 0.3), red);
+  float l = dot(c, vec3(0.3, 0.6, 0.1)), green = smoothstep(-0.01, 0.05, (c.g - c.r) + 0.3 * (c.g - c.b)), leafy = green * smoothstep(0.012, 0.05, l);
+  c = mix(c, leaves(c, 0.45), leafy);
+  float dry = smoothstep(0.02, 0.16, c.r - c.b) * (1.0 - green);
+  return mix(c, l * vec3(0.72, 1.12, 0.45), dry * uSpring * 0.7);
 }
 `;

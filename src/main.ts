@@ -35,6 +35,12 @@ async function main() {
     say.textContent = "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
     return;
   }
+  try {
+    await view.begin();
+  } catch (e) {
+    say.textContent = `Couldn't load the ground: ${(e as Error).message}. Check your connection and reload the page.`;
+    return;
+  }
   const begin = presetConditions(PRESETS[1].id);
   const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""));
   const app = new App(first, view, session);
@@ -203,6 +209,7 @@ async function main() {
       h("dl", { className: "facts" },
         ...(caught !== null ? line("Caught fire", clock(session.spec.start + caught * 1000)) : []),
         ...(b >= 0 ? [...line("Hardened", app.plan.hardened.has(b) ? "Yes" : "No"), ...line("First 5 feet clear", app.plan.clearEdge.has(b) ? "Yes" : "No")] : []),
+        ...(b >= 0 ? line("Roof shape", view.buildings.roofOff(b) === null ? "A guess" : `Measured, within ${Math.max(1, Math.round(view.buildings.roofOff(b)! * 39.37))} in`) : []),
         ...(s.rate > 0 ? [...line("Fire would spread", s.rate * 2.237 < 0.1 ? "very slowly" : `${(s.rate * 2.237).toFixed(1)} mph`), ...line("Flames", feet(s.flame)), ...line("In the treetops", s.crown ? "Yes" : "No")] : line("Fire", "won't spread here")),
         ...line("Slope", `${Math.round(s.slope * 100)}%`), ...line("Wind here", mph(s.wind)), ...line("Dead grass moisture", `${s.fineMoisture.toFixed(1)}%`)));
     card.hidden = false;

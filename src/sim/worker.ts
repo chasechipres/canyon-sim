@@ -27,7 +27,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
       get("meta.json").then((r) => r.json() as Promise<Meta>), get("features.json").then((r) => r.json() as Promise<Features>),
       bytes("fuel.png"), bytes("veg.png"), bytes("canopy.png"), bytes("elev.png"),
     ]);
-    rig = new Rig({ meta, features, grids: decodeGrids(fuel, veg, canopy), elev: decodeElevation(elev, meta.dem.base_m, meta.dem.step_m) });
+    rig = new Rig({ meta, features, grids: decodeGrids(fuel, veg, canopy), elev: decodeElevation(elev, meta.elev.base_m, meta.elev.step_m) });
     post({ type: "ready" });
   };
 

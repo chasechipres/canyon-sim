@@ -21,7 +21,7 @@ export class Sky {
     uToSun: { value: this.toSun }, uNight: { value: 0 },
   };
 
-  constructor(mapSize: number, shadowPx: number) {
+  constructor(shadowPx: number) {
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(1, 48, 24),
       new THREE.ShaderMaterial({
@@ -45,16 +45,37 @@ export class Sky {
     );
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
-    const s = this.sun.shadow, half = mapSize * 0.71;
+    const s = this.sun.shadow;
     this.sun.castShadow = true;
     s.mapSize.set(shadowPx, shadowPx);
-    s.camera.left = s.camera.bottom = -half;
-    s.camera.right = s.camera.top = half;
     s.camera.near = 100;
-    s.camera.far = 14000;
-    s.bias = -0.0004;
-    s.normalBias = 2;
+    s.camera.far = 24000;
     s.autoUpdate = false; // the sun moves slowly: redraw only when told
+    this.shine(0, 0, 0, 3000);
+  }
+
+  private readonly lit = new THREE.Vector4(0, 0, 0, 3000);
+  /** Draw shadows for a circle on the ground: small and crisp up close, wide from afar. */
+  private shine(x: number, y: number, z: number, reach: number) {
+    this.lit.set(x, y, z, reach);
+    const s = this.sun.shadow, c = s.camera;
+    c.left = c.bottom = -reach;
+    c.right = c.top = reach;
+    c.updateProjectionMatrix();
+    const px = (2 * reach) / s.mapSize.x;
+    s.bias = -0.00001 - px * 0.00006;
+    s.normalBias = Math.min(2.5, 0.05 + px * 0.9);
+    this.sun.target.position.set(x, y, z);
+    this.sun.position.copy(this.toSun).multiplyScalar(12000).add(this.sun.target.position);
+    this.sun.target.updateMatrixWorld();
+    s.needsUpdate = true;
+  }
+  /** Keep the shadows where the camera looks. Moves only when the view has changed enough to matter. */
+  follow(eye: THREE.Vector3, aim: THREE.Vector3) {
+    const d = eye.distanceTo(aim), reach = THREE.MathUtils.clamp(d * 1.5, 160, 8500), mid = aim.clone().lerp(eye, 0.25);
+    const off = Math.hypot(mid.x - this.lit.x, mid.z - this.lit.z);
+    if (off < this.lit.w * 0.22 && reach > this.lit.w * 0.7 && reach < this.lit.w * 1.35) return;
+    this.shine(mid.x, aim.y, mid.z, reach);
   }
 
   /** Sun height above the horizon and compass direction, radians; cloud 0..1. */
@@ -73,7 +94,7 @@ export class Sky {
     if (deg < -1) this.toSun.set(0.35, 0.85, 0.4).normalize();
     this.sun.color.copy(deg < -1 ? new THREE.Color(0xc9d6f5) : warm);
     this.sun.intensity = deg < -1 ? 0.35 : 4.1 * THREE.MathUtils.smoothstep(deg, -1, 14) * (1 - 0.8 * cloud) + 0.05;
-    this.sun.position.copy(this.toSun).multiplyScalar(7000);
+    this.shine(this.lit.x, this.lit.y, this.lit.z, this.lit.w);
     this.fill.color.copy(top).lerp(low, 0.35).lerp(new THREE.Color(0xffffff), 0.35 * day);
     this.fill.groundColor.set(0x5d5140);
     this.fill.intensity = 0.3 + 0.75 * day;

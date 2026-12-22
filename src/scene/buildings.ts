@@ -1,11 +1,15 @@
-// Buildings from their mapped outlines, with walls and roof ridges at the heights the lidar measured. The graphics
-// card gets when each one caught, so they burn and collapse in step with the moment being shown.
+// Buildings. Where the lidar could measure a roof, every face is drawn at its real height and slope, in its colour in
+// the photo. The rest get their mapped outline and a plain ridged roof, which is a guess. Walls, windows, doors and
+// overhangs are always a guess: nothing free shows them. The graphics card gets when each one caught, so they burn and
+// collapse in step with the moment being shown.
 import * as THREE from "three";
-import type { Building } from "../map/decode.ts";
+import type { Building, Roof } from "../map/decode.ts";
 import { NEVER } from "../sim/messages.ts";
 import type { Terrain } from "./terrain.ts";
 
 type P = [number, number];
+/** How far eaves reach past the walls, m: estimate. */
+const OVERHANG = 0.5;
 
 /** The long axis of an outline: centre, unit direction, half length and half width of its tightest box. */
 export function longAxis(ring: P[]): { cx: number; cy: number; ux: number; uy: number; half: number; wide: number } {
@@ -47,101 +51,212 @@ function cut(ring: P[], d: (p: P) => number, sign: number): P[] {
   return out;
 }
 
+const turn = (ring: P[]) => ring.reduce((s, a, k) => { const b = ring[(k + 1) % ring.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
+
+/** One roof face: a polygon, counter-clockwise, with the height of each corner above the building's lowest ground. */
+export interface Face {
+  ring: P[];
+  h: number[];
+  rgb: number[];
+}
+
+/** Roof faces in local metres, measured if there's a roof for it, else a plain ridge along the outline. */
+export function faces(b: Building, roof?: Roof): Face[] {
+  if (roof) return roof.faces.map((f) => {
+    const ring = f.c.map((i): P => [roof.xy[2 * i] / 100, roof.xy[2 * i + 1] / 100]), h = f.h.map((v) => v / 100);
+    return turn(ring) < 0 ? { ring: ring.reverse(), h: h.reverse(), rgb: f.rgb } : { ring, h, rgb: f.rgb };
+  });
+  const ring = turn(b.ring) < 0 ? [...b.ring].reverse() : b.ring, ax = longAxis(ring);
+  const side = (p: P) => -(p[0] - ax.cx) * ax.uy + (p[1] - ax.cy) * ax.ux;
+  // Big buildings have nearly flat roofs; homes don't.
+  const top = Math.max(2.6, b.ridge ?? b.height), rise = Math.min(top * 0.45, ax.wide * (b.area > 500 ? 0.06 : 0.42));
+  return [1, -1].map((sign) => cut(ring, side, sign)).filter((r) => r.length > 2).map((r) => ({ ring: r, h: r.map((p) => top - rise * Math.min(1, Math.abs(side(p)) / Math.max(1, ax.wide))), rgb: b.rgb }));
+}
+
+/** Everything the graphics card needs for a list of buildings. */
+interface Shell {
+  pos: number[];
+  /** Which building, and 0 wall, 1 roof, 2 trim. */
+  id: number[];
+  colour: number[];
+  /** On walls: metres along, metres up from the ground there, wall length and height. */
+  wall: number[];
+}
+
+function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, S: number, zero: number) {
+  const base = b.floor - zero, list = faces(b, roof);
+  const put = (x: number, y: number, up: number, part: number, rgb: number[], w: number[]) => {
+    o.pos.push(x - S / 2, base + up, S / 2 - y);
+    o.id.push(k, part);
+    o.colour.push(...rgb);
+    o.wall.push(...w);
+  };
+  const quad = (a: P, c: P, lowA: number, lowC: number, topA: number, topC: number, part: number, rgb: number[]) => {
+    const len = Math.hypot(c[0] - a[0], c[1] - a[1]), tall = Math.min(topA, topC);
+    for (const [p, y, u] of [[a, lowA, 0], [c, lowC, len], [c, topC, len], [a, lowA, 0], [c, topC, len], [a, topA, 0]] as [P, number, number][]) put(p[0], p[1], y, part, rgb, [u, y, len, tall]);
+  };
+  const edges = new Map<string, { a: P; c: P; ha: number; hc: number; mate: boolean }>();
+  const key = (p: P) => `${Math.round(p[0] * 20)},${Math.round(p[1] * 20)}`;
+  for (const f of list) {
+    const tri = THREE.ShapeUtils.triangulateShape(f.ring.map((p) => new THREE.Vector2(...p)), []);
+    for (const t of tri) {
+      const [p, q, r] = t.map((i) => f.ring[i]), flip = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
+      for (const i of flip ? [t[0], t[2], t[1]] : t) put(f.ring[i][0], f.ring[i][1], f.h[i], 1, f.rgb, [0, 0, 0, 0]);
+    }
+    f.ring.forEach((a, i) => {
+      const j = (i + 1) % f.ring.length, c = f.ring[j], back = edges.get(`${key(c)};${key(a)}`);
+      if (!back) return edges.set(`${key(a)};${key(c)}`, { a, c, ha: f.h[i], hc: f.h[j], mate: false });
+      back.mate = true;
+      // Two faces meet. If one is higher there, there's a bit of wall between them.
+      const da = f.h[i] - back.hc, dc = f.h[j] - back.ha;
+      if (Math.max(Math.abs(da), Math.abs(dc)) < 0.12) return;
+      if (da + dc > 0) quad(a, c, back.hc, back.ha, f.h[i], f.h[j], 2, [0, 0, 0]);
+      else quad(c, a, f.h[j], f.h[i], back.ha, back.hc, 2, [0, 0, 0]);
+    });
+  }
+  // The rest of the edges are the rim. Walls stand back from it all round, meeting at the corners.
+  const small = b.area < 25 ? 0.15 : OVERHANG, rim = [...edges.values()].filter((e) => !e.mate && Math.hypot(e.c[0] - e.a[0], e.c[1] - e.a[1]) > 0.03);
+  const after = new Map(rim.map((e) => [key(e.a), e])), before = new Map(rim.map((e) => [key(e.c), e]));
+  const way = (e: { a: P; c: P }): P => { const l = Math.hypot(e.c[0] - e.a[0], e.c[1] - e.a[1]); return [(e.c[0] - e.a[0]) / l, (e.c[1] - e.a[1]) / l]; };
+  const corner = (p: P, one: P, two: P): P => {
+    // Where the two walls' lines cross, `small` to the left (inside) of each edge.
+    const turnBy = one[0] * two[1] - one[1] * two[0], x = -one[1] - two[1], y = one[0] + two[0], along = 1 + one[0] * two[0] + one[1] * two[1];
+    if (along < 0.3) return [p[0] + small * (one[0] * -0.5 + two[0] * 0.5 - one[1]), p[1] + small * (one[1] * -0.5 + two[1] * 0.5 + one[0])];
+    return Math.abs(turnBy) < 1e-6 ? [p[0] - one[1] * small, p[1] + one[0] * small] : [p[0] + (x * small) / along, p[1] + (y * small) / along];
+  };
+  for (const e of rim) {
+    const t = 0.24, d = way(e), prev = before.get(key(e.a)), next = after.get(key(e.c));
+    // The roof's edge board, the soffit under it, and the wall.
+    quad(e.a, e.c, e.ha - t, e.hc - t, e.ha, e.hc, 2, [0, 0, 0]);
+    const wa = corner(e.a, prev ? way(prev) : d, d), wc = corner(e.c, d, next ? way(next) : d);
+    const soffit: [P, number][] = [[e.a, e.ha - t], [wa, e.ha - t], [wc, e.hc - t], [e.a, e.ha - t], [wc, e.hc - t], [e.c, e.hc - t]];
+    for (const [p, y] of soffit) put(p[0], p[1], y, 2, [0, 0, 0], [0, 0, 0, 0]);
+    if ((wc[0] - wa[0]) * d[0] + (wc[1] - wa[1]) * d[1] > 0.02) quad(wa, wc, -4, -4, Math.max(0.3, e.ha - t), Math.max(0.3, e.hc - t), 0, [0, 0, 0]);
+  }
+}
+
 export class Buildings {
   readonly mesh: THREE.Mesh;
+  private readonly list: Building[];
+  private readonly terrain: Terrain;
   private readonly when: THREE.DataTexture;
   private readonly marks: THREE.DataTexture;
   private readonly centers: [number, number, number][];
 
   constructor(list: Building[], terrain: Terrain, clock: { uNow: { value: number }; uTime: { value: number } }) {
-    const S = terrain.size, pos: number[] = [], id: number[] = [], roof: number[] = [], mid: number[] = [];
-    this.centers = [];
-    list.forEach((b, k) => {
-      const ring = b.ring.map(([x, y]): P => [x - S / 2, y - S / 2]);
-      if (THREE.ShapeUtils.isClockWise(ring.map((p) => new THREE.Vector2(...p)))) ring.reverse();
-      const ax = longAxis(ring);
-      const side = (p: P) => -(p[0] - ax.cx) * ax.uy + (p[1] - ax.cy) * ax.ux;
-      let floor = Infinity;
-      for (const [x, y] of ring) floor = Math.min(floor, terrain.heightAt(x, -y));
-      const eave = floor + (b.eave ?? Math.max(2.4, b.height * 0.75)), ridge = floor + Math.max(b.ridge ?? b.height + 1, (b.eave ?? 0) + 0.3);
-      const top = (p: P) => ridge - (ridge - eave) * Math.min(1, Math.abs(side(p)) / Math.max(1, ax.wide));
-      const v = (p: P, y: number, r: number) => {
-        pos.push(p[0], y, -p[1]);
-        id.push(k);
-        roof.push(r);
-        mid.push(ax.cx / S + 0.5, -ax.cy / S + 0.5);
-      };
-      for (const sign of [1, -1]) {
-        const half = cut(ring, side, sign);
-        if (half.length < 3) continue;
-        for (const t of THREE.ShapeUtils.triangulateShape(half.map((p) => new THREE.Vector2(...p)), [])) {
-          const [a, c, d] = t.map((q) => half[q]);
-          const flip = (c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0]) < 0;
-          for (const p of flip ? [a, d, c] : [a, c, d]) v(p, top(p), 1);
-        }
-        half.forEach((a, q) => {
-          const c = half[(q + 1) % half.length];
-          if (Math.abs(side(a)) < 0.01 && Math.abs(side(c)) < 0.01) return; // the cut itself isn't a wall
-          for (const [p, y] of [[a, floor - 3], [c, floor - 3], [c, top(c)], [a, floor - 3], [c, top(c)], [a, top(a)]] as [P, number][]) v(p, y, 0);
-        });
-      }
-      this.centers.push([ax.cx, -ax.cy, Math.hypot(ax.half, ax.wide) + 4]);
+    this.list = list;
+    this.terrain = terrain;
+    const half = terrain.size / 2;
+    this.centers = list.map((b) => {
+      const ax = longAxis(b.ring);
+      return [ax.cx - half, half - ax.cy, Math.hypot(ax.half, ax.wide) + 4];
     });
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("aId", new THREE.Float32BufferAttribute(id, 1));
-    geo.setAttribute("aRoof", new THREE.Float32BufferAttribute(roof, 1));
-    geo.setAttribute("aMid", new THREE.Float32BufferAttribute(mid, 2));
-    geo.computeVertexNormals();
-
     const n = Math.max(1, list.length);
     this.when = new THREE.DataTexture(new Float32Array(n).fill(NEVER), n, 1, THREE.RedFormat, THREE.FloatType);
     this.marks = new THREE.DataTexture(new Uint8Array(4 * n), n, 1, THREE.RGBAFormat);
     this.when.needsUpdate = this.marks.needsUpdate = true;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uWhen: { value: this.when }, uMarks: { value: this.marks }, uNow: clock.uNow, uTime: clock.uTime, uPhoto: terrain.uniforms.uPhoto, uSnow: terrain.uniforms.uSnow });
+      Object.assign(s.uniforms, { uWhen: { value: this.when }, uMarks: { value: this.marks }, uNow: clock.uNow, uTime: clock.uTime, uSnow: terrain.uniforms.uSnow });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", `#include <common>
-attribute float aId, aRoof;
-attribute vec2 aMid;
+attribute vec2 aId;
+attribute vec3 aColour;
+attribute vec4 aWall;
 uniform highp sampler2D uWhen;
-uniform sampler2D uMarks, uPhoto;
+uniform sampler2D uMarks;
 uniform float uNow;
-varying float vAge, vRoof, vId;
-varying vec4 vMark;
-varying vec3 vRoofColor, vPos;`)
+varying float vAge, vPart;
+flat varying float vId;
+varying vec4 vMark, vWall;
+varying vec3 vRoofColour, vPos;`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
-vAge = uNow - texelFetch(uWhen, ivec2(int(aId + 0.5), 0), 0).r;
-vMark = texelFetch(uMarks, ivec2(int(aId + 0.5), 0), 0);
-vRoof = aRoof;
-vId = aId;
+vAge = uNow - texelFetch(uWhen, ivec2(int(aId.x + 0.5), 0), 0).r;
+vMark = texelFetch(uMarks, ivec2(int(aId.x + 0.5), 0), 0);
+vPart = aId.y;
+vId = aId.x;
 vPos = position;
-vRoofColor = textureLod(uPhoto, aMid, 1.0).rgb;`);
+vWall = aWall;
+vRoofColour = pow(aColour, vec3(2.2));`);
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>
-varying float vAge, vRoof, vId;
-varying vec4 vMark;
-varying vec3 vRoofColor, vPos;
-uniform float uTime, uSnow;`)
+varying float vAge, vPart;
+flat varying float vId;
+varying vec4 vMark, vWall;
+varying vec3 vRoofColour, vPos;
+uniform float uTime, uSnow;
+float dice(float k) { return fract(sin(vId * 12.9898 + k * 78.233) * 43758.5453); }`)
         .replace("#include <map_fragment>", `
-float tone = fract(vId * 0.6180339);
-vec3 wall = mix(vec3(0.42, 0.31, 0.22), vec3(0.62, 0.57, 0.5), tone); // logs, stain and stucco
-vec3 top = mix(vRoofColor, vec3(0.32, 0.3, 0.29), 0.35);
-diffuseColor.rgb = mix(wall, mix(top, vec3(0.92, 0.94, 0.98), uSnow), vRoof);
-diffuseColor.rgb = mix(diffuseColor.rgb, vMark.rgb, vMark.a);
+bool isRoof = vPart > 0.5 && vPart < 1.5, isWall = vPart < 0.5;
+float seen = length(vViewPosition), glass = 0.0;
+// Wall colours and windows are made up: logs, stained boards or stucco, a window every few metres on each floor.
+float pickOne = dice(1.0);
+vec3 wall = pickOne < 0.35 ? mix(vec3(0.24, 0.13, 0.07), vec3(0.36, 0.22, 0.12), dice(2.0)) : pickOne < 0.75 ? mix(vec3(0.2, 0.17, 0.14), vec3(0.42, 0.36, 0.28), dice(2.0)) : mix(vec3(0.5, 0.46, 0.4), vec3(0.3, 0.33, 0.33), dice(2.0));
+vec3 trim = pickOne < 0.35 ? wall * 0.7 : mix(vec3(0.6, 0.58, 0.54), vec3(0.12, 0.1, 0.09), step(0.45, dice(3.0)));
+vec3 paint = isRoof ? vRoofColour : isWall ? wall : trim;
+if (isWall) {
+  float close = 1.0 - smoothstep(60.0, 220.0, seen);
+  float board = fract(vWall.y / (pickOne < 0.35 ? 0.32 : 0.2));
+  if (pickOne < 0.75) paint *= 1.0 - close * 0.45 * smoothstep(0.72, 1.0, board);
+  if (vWall.y < 0.5) paint = mix(paint, vec3(0.3, 0.29, 0.27), 0.8); // foundation
+  // Windows fit whole between the ends of the wall and under the eave.
+  float count = floor((vWall.z - 0.8) / 2.7), floors = floor((vWall.w - 0.3) / 2.7);
+  if (count >= 1.0 && vWall.y > 0.0) {
+    float gap = vWall.z / count, cell = floor(vWall.x / gap), level = floor(vWall.y / 2.7);
+    vec2 at = vec2((fract(vWall.x / gap) - 0.5) * gap, vWall.y - level * 2.7 - 1.55);
+    vec2 size = vec2(0.45 + 0.35 * dice(9.0 + cell), 0.62);
+    bool here = level < floors && dice(cell * 3.1 + level * 7.7 + floor(vWall.z * 10.0)) > 0.22;
+    vec2 off = abs(at) - size, soft = max(fwidth(vWall.xy), vec2(0.02));
+    float frame = here ? (1.0 - smoothstep(0.1, 0.1 + soft.x, off.x)) * (1.0 - smoothstep(0.1, 0.1 + soft.y, off.y)) : 0.0;
+    glass = here ? (1.0 - smoothstep(0.0, soft.x, off.x)) * (1.0 - smoothstep(0.0, soft.y, off.y)) : 0.0;
+    float bar = 1.0 - smoothstep(0.03, 0.03 + soft.x, abs(at.x));
+    paint = mix(paint, trim, frame);
+    glass *= 1.0 - bar;
+    paint = mix(paint, vec3(0.035, 0.045, 0.055), glass);
+  }
+}
+if (isRoof) {
+  float close = 1.0 - smoothstep(50.0, 260.0, seen);
+  float rows = fract(vPos.y / 0.16), chips = fract(sin(dot(floor(vPos * vec3(3.0, 6.0, 3.0)), vec3(12.99, 78.23, 37.7))) * 43758.5);
+  paint *= 1.0 + close * (0.22 * (chips - 0.5) - 0.16 * smoothstep(0.75, 1.0, rows));
+  paint = mix(paint, vec3(0.92, 0.94, 0.98), uSnow);
+}
+diffuseColor.rgb = mix(paint, vMark.rgb, vMark.a);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), smoothstep(300.0, 2400.0, vAge));
 // The roof falls in over the hour or so a house burns.
-if (vRoof > 0.5 && vAge > 2700.0 && fract(sin(dot(floor(vPos.xz * 0.9), vec2(12.99, 78.23))) * 43758.5) < smoothstep(2700.0, 4500.0, vAge)) discard;`)
+if (vPart > 0.5 && vAge > 2700.0 && fract(sin(dot(floor(vPos.xz * 0.9), vec2(12.99, 78.23))) * 43758.5) < smoothstep(2700.0, 4500.0, vAge)) discard;`)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.12, glass);")
         .replace("#include <emissivemap_fragment>", `
 if (vAge > 0.0) {
   float burn = smoothstep(0.0, 400.0, vAge) * (1.0 - smoothstep(3600.0, 5400.0, vAge));
   float flick = 0.7 + 0.3 * sin(uTime * 9.0 + vId * 7.0 + vPos.x + vPos.y * 2.0);
-  totalEmissiveRadiance += vec3(1.0, 0.34, 0.06) * burn * flick * mix(1.3, 2.6, vRoof);
+  totalEmissiveRadiance += vec3(1.0, 0.34, 0.06) * burn * flick * (isRoof ? 2.6 : 1.3 + 2.5 * glass);
 }`);
     };
-    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.setRoofs([]);
+  }
+
+  private off = new Map<number, number>();
+  /** How far a measured roof is from the lidar on average, m, or null for a guessed one. */
+  roofOff(k: number): number | null {
+    return this.off.get(k) ?? null;
+  }
+
+  /** Build them all, with the roofs the lidar measured. */
+  setRoofs(roofs: Roof[]) {
+    this.off = new Map(roofs.map((r) => [r.b, r.off]));
+    const o: Shell = { pos: [], id: [], colour: [], wall: [] }, by = new Map(roofs.map((r) => [r.b, r]));
+    this.list.forEach((b, k) => addBuilding(o, k, b, by.get(k), this.terrain.size, this.terrain.zero));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(o.pos, 3));
+    geo.setAttribute("aId", new THREE.Float32BufferAttribute(o.id, 2));
+    geo.setAttribute("aColour", new THREE.BufferAttribute(new Uint8Array(o.colour), 3, true));
+    geo.setAttribute("aWall", new THREE.Float32BufferAttribute(o.wall, 4));
+    geo.computeVertexNormals();
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = geo;
   }
 
   /** When each building caught fire. Extra values for tagged sheds and vehicles are ignored. */

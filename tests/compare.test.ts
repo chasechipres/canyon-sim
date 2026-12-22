@@ -31,7 +31,7 @@ test("the same fires under two plans: everything together loses fewer homes, and
   const p = PRESETS.find((x) => x.id === "redflag")!;
   const plans = [plan("nothing"), { ...plan("nothing"), id: "again" }, plan("all")];
   let results: PlanResult[] = [], steps = 0;
-  for (const s of compare(rig, { starts: [[210, 440]], start: Date.parse(p.date), weather: () => p.weather, hours: 1, runs: 3, plans, tags: [] })) {
+  for (const s of compare(rig, { starts: [[210, rig.base.info.n - 60]], start: Date.parse(p.date), weather: () => p.weather, hours: 1, runs: 3, plans, tags: [] })) {
     results = s.results;
     assert.equal(s.done, ++steps);
   }
