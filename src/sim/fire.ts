@@ -4,7 +4,7 @@
 //
 // Plain TypeScript with no browser needed: it runs in a Web Worker in the app and under node in tests.
 import { Access } from "./access.ts";
-import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate } from "./crown.ts";
+import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate, torchingIntensity } from "./crown.ts";
 import { fuelModel } from "./fuelModels.ts";
 import type { Land } from "./land.ts";
 import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
@@ -128,6 +128,9 @@ export class Fire {
   private heat: Float32Array; // kJ/m^2 released as the front passes
   private resid: Float32Array;
   private crown: Uint8Array;
+  /** Heat from the surface fuel alone, and the share of the head rate at which fire lights the crowns. */
+  private lowHeat: Float32Array;
+  private crownFrom: Float32Array;
   private stamp: Int32Array;
   private version = 0;
   private beds = new Map<number, Fuelbed>();
@@ -200,6 +203,8 @@ export class Fire {
     this.heat = new Float32Array(N);
     this.resid = new Float32Array(N);
     this.crown = new Uint8Array(N);
+    this.lowHeat = new Float32Array(N);
+    this.crownFrom = new Float32Array(N);
     this.stamp = new Int32Array(N).fill(-1);
     this.state = new Uint8Array(N);
     this.litAt = new Float32Array(N).fill(Infinity);
@@ -328,11 +333,13 @@ export class Fire {
     const s = surfaceSpread(bed, wind20 * windAtFlames(fuelModel(code).depth, cover, high * 3.2808), fromUpslope, land.tanSlope[i]);
     let ros = s.ros * FT_PER_MIN_TO_M_PER_S;
     let heat = bed.heatPerArea * 11.357; // BTU/ft^2 to kJ/m^2
+    this.lowHeat[i] = heat;
     if (this.canopyDensity[i] > 0.015 && ros > 0) {
       const running = runningCrownRate(this.bed(0, site), wind20, fromUpslope, land.tanSlope[i]);
       const c = crownFire(ros, heat * ros, running, this.canopyBase[i], high, this.canopyDensity[i]);
       if (c.kind) {
         this.crown[i] = c.kind;
+        this.crownFrom[i] = torchingIntensity(Math.max(0.1, this.canopyBase[i])) / (heat * ros);
         ros = c.ros;
         heat = c.intensity / c.ros;
       }
@@ -373,19 +380,25 @@ export class Fire {
     return best;
   }
 
+  /** How hot cell i burns when fire enters at this rate. The side or back of a fire may stay under the crowns. */
+  private burnAt(i: number, rate: number) {
+    const up = this.crown[i] !== SURFACE && rate >= this.crownFrom[i] * this.ros[i];
+    if (up !== this.crowned[i] > 0) this.crownCells += up ? 1 : -1;
+    this.crowned[i] = up ? this.crown[i] : SURFACE;
+    this.intensity[i] = (up ? this.heat[i] : this.lowHeat[i]) * rate; // kJ/m^2 x m/s = kW/m
+  }
+
   private light(i: number, t: number, rate: number) {
     this.work(i);
     this.state[i] = BURNING;
     this.litAt[i] = t;
-    this.intensity[i] = this.heat[i] * rate; // kJ/m^2 x m/s = kW/m
+    this.burnAt(i, rate);
     // Flames last while the front crosses the cell plus the fuel's own burning time.
     this.flamesFor[i] = Math.min(1800, Math.max(45, this.resid[i] + (0.5 * this.cell) / Math.max(rate, 1e-3)));
     const m = fuelModel(this.fuel[i]);
     this.glowFor[i] = m.load100h + m.load10h > 0.05 ? 3600 : 900; // logs glow for an hour, grass for minutes (estimate)
-    this.crowned[i] = this.crown[i];
     this.flaming.push(i);
     this.burnedCells++;
-    if (this.crown[i]) this.crownCells++;
     this.progress.fill(0, 16 * i, 16 * i + 16);
     const c = i % this.n, r = (i / this.n) | 0;
     if (c === 2 || r === 2 || c === this.n - 3 || r === this.n - 3) this.leftMap = true;
@@ -462,7 +475,7 @@ export class Fire {
         } else if (at < litAt[j] - 1e-3) {
           // A quicker way in, found within the same step.
           litAt[j] = at;
-          this.intensity[j] = this.heat[j] * rate;
+          this.burnAt(j, rate);
         } else continue;
         if (!this.waiting[j]) {
           this.waiting[j] = 1;

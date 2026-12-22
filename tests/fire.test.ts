@@ -4,6 +4,7 @@ import { Fire, UNBURNED, type FireInput, type Structure } from "../src/sim/fire.
 import { Access } from "../src/sim/access.ts";
 import { Land } from "../src/sim/land.ts";
 import type { Weather } from "../src/sim/weather.ts";
+import { thinned } from "../src/map/scenario.ts";
 import type { Road } from "../src/map/decode.ts";
 
 const n = 120, cell = 10, start = Date.parse("2026-08-20T21:00Z");
@@ -110,15 +111,15 @@ test("snow and soaking rain stop fire", () => {
   }
 });
 
-test("dense conifers over burning brush crown; the same trees spaced and limbed up rarely do", () => {
+test("dense conifers over burning brush crown; the same stand thinned doesn't", () => {
   const f32 = (v: number) => new Float32Array(n * n).fill(v);
-  const run = (density: number, base: number, cover: number) => {
-    const f = make({ ...west, windSpeed: 12, windGust: 12, solar: 700 }, { fuel: all(165), tallCover: all(cover), tallHeight: f32(16), canopyBase: f32(base), canopyDensity: f32(density) });
+  const run = (fuel: number, density: number, base: number, cover: number) => {
+    const f = make({ ...west, windSpeed: 12, windGust: 12, solar: 700 }, { fuel: all(fuel), tallCover: all(cover), tallHeight: f32(16), canopyBase: f32(base), canopyDensity: f32(density) });
     f.ignite(30, 60);
     f.advance(1800);
     return f.stats();
   };
-  const dense = run(0.2, 0.5, 40), open = run(0.05, 5, 25);
+  const dense = run(165, 0.2, 0.5, 40), open = run(thinned(165), 0.1, 2.5, 24);
   assert.ok(dense.crownHa > 0.5 * dense.burnedHa, `${dense.crownHa} of ${dense.burnedHa} ha`);
   assert.ok(open.crownHa < 0.1 * open.burnedHa, `${open.crownHa} of ${open.burnedHa} ha`);
 });
