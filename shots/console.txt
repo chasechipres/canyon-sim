@@ -1,0 +1,9 @@
+open: 17 s
+wind over the map, m/s: 0.1 to 6.2
+live: 63 s
+burned ha at 1 h: 27 normal, 166 at 1.6x
+kept after reload: {"spreadRate":1.6}
+after reset: {}
+settings change the fire: 100 s
+phone: 28 s
+No problems
