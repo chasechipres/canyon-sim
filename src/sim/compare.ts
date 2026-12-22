@@ -70,9 +70,9 @@ export interface HomeGain {
 }
 
 /** Homes the plan helps most in this fire, best first. */
-export function homesHelped(rig: Rig, nothing: PlanResult, plan: PlanResult): HomeGain[] {
+export function homesHelped(structures: { kind: string }[], nothing: PlanResult, plan: PlanResult): HomeGain[] {
   const runs = nothing.lost.length || 1;
-  return rig.base.structures
+  return structures
     .flatMap((s, k): HomeGain[] => (s.kind === "home" ? [{ building: k, before: nothing.timesLost[k] / runs, after: plan.timesLost[k] / runs }] : []))
     .filter((g) => g.before > g.after)
     .sort((a, b) => b.before - b.after - (a.before - a.after) || b.before - a.before);

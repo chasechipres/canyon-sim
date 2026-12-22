@@ -112,6 +112,21 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 
+## Using the app
+
+- **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
+  "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
+- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
+- **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
+  fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
+  the Fire tab shows it without. "Compare plans" tests every plan over many fires.
+- **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
+- Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
+
+**Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
+checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
+them.
+
 ## The view
 
 `npm run dev` opens the app at http://127.0.0.1:5173.

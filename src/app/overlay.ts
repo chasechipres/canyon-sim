@@ -1,0 +1,64 @@
+// The coloured layers laid on the ground: your plan, the fuel map, and marks on homes.
+import { decodeGrids } from "../map/decode.ts";
+import { dataUrl } from "../map/load.ts";
+import { fuelModel } from "../sim/fuelModels.ts";
+import { LAND_COLORS, type App } from "./state.ts";
+
+export const FUEL_GROUPS: { name: string; from: number; to: number; color: [number, number, number] }[] = [
+  { name: "Grass", from: 101, to: 109, color: [236, 215, 120] },
+  { name: "Sage and grass", from: 121, to: 124, color: [186, 190, 110] },
+  { name: "Brush (oak, tall sage)", from: 141, to: 149, color: [196, 112, 58] },
+  { name: "Trees over brush", from: 161, to: 165, color: [70, 146, 92] },
+  { name: "Trees over leaf litter", from: 181, to: 189, color: [32, 96, 66] },
+  { name: "Cut or fallen wood", from: 201, to: 204, color: [130, 70, 130] },
+];
+export function fuelName(code: number): string {
+  if (code < 101) return ({ 91: "Road or building", 92: "Snow or ice", 93: "Watered ground", 98: "Water", 99: "Bare ground" } as Record<number, string>)[code] ?? "Doesn't burn";
+  const m = fuelModel(code);
+  return `${FUEL_GROUPS.find((g) => code >= g.from && code <= g.to)?.name ?? "Mixed fuel"} (${m.name})`;
+}
+
+let fuel: Uint8Array | null = null, asking: Promise<void> | null = null;
+/** The fuel map is only fetched if someone wants to see it. */
+export function needFuel(app: App): Promise<void> {
+  return (asking ??= Promise.all(["fuel.png", "veg.png", "canopy.png"].map(async (f) => new Uint8Array(await (await fetch(dataUrl(f))).arrayBuffer())))
+    .then(([f, v, c]) => {
+      fuel = decodeGrids(f, v, c).fuel;
+      drawGround(app);
+    })
+    .catch(() => {
+      asking = null;
+      app.notice("The fuel map didn't load");
+    }));
+}
+
+export function drawGround(app: App) {
+  const tex = app.view.terrain.overlay, out = tex.image.data as Uint8Array, { land } = app.plan, { roads } = app.land;
+  for (let i = 0; i < land.length; i++) {
+    const o = 4 * i;
+    out[o + 3] = 0;
+    if (app.fuelShown && fuel) {
+      const code = roads[i] ? 91 : fuel[i], g = FUEL_GROUPS.find((q) => code >= q.from && code <= q.to);
+      const [r, b, c] = g?.color ?? [150, 150, 155], deep = g ? 1 - (code - g.from) * 0.05 : 1;
+      out[o] = r * deep;
+      out[o + 1] = b * deep;
+      out[o + 2] = c * deep;
+      out[o + 3] = 185;
+    }
+    const mine = app.usePlan && !roads[i] ? LAND_COLORS[land[i]] : undefined;
+    if (mine) out.set(mine, o);
+  }
+  tex.needsUpdate = true;
+}
+
+/** Hardened homes blue, cleared edges pale green, homes that have lost their way out purple. */
+export function markHomes(app: App) {
+  const list = app.land.structures, marks = new Uint8Array(4 * list.length), f = app.session.frame, now = app.session.now;
+  list.forEach((s, k) => {
+    const hard = app.usePlan && app.plan.hardened.has(k), edge = app.usePlan && app.plan.clearEdge.has(k);
+    if (hard) marks.set([70, 130, 190, 170], 4 * k);
+    else if (edge) marks.set([140, 190, 130, 130], 4 * k);
+    if (f && s.kind === "home" && f.cutOffAt[k] <= now && f.structLit[k] > now) marks.set([196, 92, 214, 230], 4 * k);
+  });
+  app.view.buildings.setMarks(marks);
+}

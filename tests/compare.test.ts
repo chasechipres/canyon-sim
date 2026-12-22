@@ -39,7 +39,7 @@ test("the same fires under two plans: everything together loses fewer homes, and
   assert.equal(steps, 9);
   assert.deepEqual(none.lost, again.lost);
   assert.ok(range(all.lost).mean < range(none.lost).mean, `${all.lost} vs ${none.lost}`);
-  const helped = homesHelped(rig, none, all);
+  const helped = homesHelped(rig.base.structures, none, all);
   assert.ok(helped.length > 0 && helped[0].before > helped[0].after);
   assert.ok(helped.every((h, k) => !k || h.before - h.after <= helped[k - 1].before - helped[k - 1].after));
 });
