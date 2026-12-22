@@ -261,7 +261,7 @@ fn burning(xz: vec2f) -> vec3f {
     let o = vec2i(k & 1, k >> 1); let g = mix(1.0 - f.x, f.x, f32(o.x)) * mix(1.0 - f.y, f.y, f32(o.y));
     let t = textureLoad(lit, i + o, 0).x; let l = textureLoad(look, i + o, 0);
     let tt = min(t, u.now + 45.0); when += g * tt;
-    slope += tt * vec2f(select(-1.0, 1.0, o.x == 1) * mix(1.0 - f.y, f.y, f32(o.y)), select(-1.0, 1.0, o.y == 1) * mix(1.0 - f.x, f.x, f32(o.x))); house = max(house, l.w * g);
+    slope += tt * vec2f(select(-1.0, 1.0, o.x == 1) * mix(1.0 - f.y, f.y, f32(o.y)), select(-1.0, 1.0, o.y == 1) * mix(1.0 - f.x, f.x, f32(o.x))); house = max(house, l.w * smoothstep(0.05, 0.45, g));
     if (t < 1e8) { L += g * l; w += g; }
   }
   if (w < 0.05) { return vec3f(house, 0.2, 0.8); } // ground under a home doesn't burn, but the home does

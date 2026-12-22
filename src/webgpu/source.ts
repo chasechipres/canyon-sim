@@ -13,8 +13,8 @@ const RISES = 0.7;
 const AIR = 0.98;
 /** Heat per burned area, kJ/m2: kept between a thin grass fire and a heavy forest fire. */
 const PER_M2 = [1500, 40000];
-/** A burning home: heat, kW, smoke, g/s, and flames above the ground, m (estimates). */
-const HOUSE = { kw: 12000, smoke: 90, tall: 18 };
+/** A burning home: heat, kW, smoke, g/s, and flame height above the ground, m (estimates). They are drawn from the ground up, so taller, to clear the roof. */
+const HOUSE = { kw: 12000, smoke: 90, tall: 18, drawn: 34 };
 
 export interface Air {
   /** World x and z of the north-west corner, m. */
@@ -158,7 +158,7 @@ export class Source {
     }
     for (const h of this.homes) {
       const k = this.home(h, t) ? spot(h.x, h.z) : -1;
-      if (k >= 0) look[4 * k + 3] = HOUSE.tall;
+      if (k >= 0) look[4 * k + 3] = HOUSE.drawn;
     }
   }
 }
