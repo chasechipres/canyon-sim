@@ -41,6 +41,10 @@ export interface Where {
   cell: number;
 }
 
+/** The frame's strength, 0 to 255, as kW per metre of front; and flame length, m, by strength and by how much of the crown burns. */
+const KW = Float32Array.from({ length: 256 }, (_, v) => 100 * (2 ** (v / 25.5) - 1));
+const TALL = Float32Array.from({ length: 1024 }, (_, v) => Math.min(45, flameLength(KW[v >> 2], v & 3)));
+
 export class Source {
   readonly t: number;
   readonly run: number;
@@ -66,20 +70,24 @@ export class Source {
   private readonly homes: (Home & { at: number })[] = [];
 
   constructor(frame: Frame, at: Where, home: (k: number) => Home | null) {
-    const { lit, look, box } = frame, cell = (this.cell = at.cell), order: number[] = [];
+    const { lit, look, box } = frame, cell = (this.cell = at.cell), wide = box.w;
     this.t = frame.t;
     this.run = frame.run;
-    for (let i = 0; i < lit.length; i++) if (lit[i] < NEVER) order.push(i);
-    order.sort((a, b) => lit[a] - lit[b]);
-    const n = (this.n = order.length), make = () => new Float32Array(n);
+    const across = (a: number, b: number, here: number) => (a < NEVER && b < NEVER ? (b - a) / 2 : a < NEVER ? here - a : b < NEVER ? b - here : 0) / cell;
+    // In the order they caught. Time and place packed into one number sort many times faster than places by their time.
+    let n = 0;
+    for (let i = 0; i < lit.length; i++) if (lit[i] < NEVER) n++;
+    const order = new Float64Array(n), PLACES = 2 ** 22;
+    for (let i = 0, k = 0; i < lit.length; i++) if (lit[i] < NEVER) order[k++] = Math.round(lit[i] * 16) * PLACES + i;
+    order.sort();
+    this.n = n;
+    const make = () => new Float32Array(n);
     [this.x, this.z, this.lit, this.flaming, this.glow, this.front, this.perM2, this.tall, this.strong] = [make(), make(), make(), make(), make(), make(), make(), make(), make()];
-    order.forEach((i, k) => {
-      const c = i % box.w, r = (i / box.w) | 0;
-      const near = (dc: number, dr: number) => (c + dc < 0 || r + dr < 0 || c + dc >= box.w || r + dr >= box.h ? NEVER : lit[(r + dr) * box.w + c + dc]);
+    for (let k = 0; k < n; k++) {
+      const i = order[k] % PLACES, c = i % wide, r = (i / wide) | 0;
       // How fast the front passed here: from how much later it reached one side than the other.
-      const across = (a: number, b: number) => (a < NEVER && b < NEVER ? (b - a) / 2 : a < NEVER ? lit[i] - a : b < NEVER ? b - lit[i] : 0) / cell;
-      const slow = Math.hypot(across(near(-1, 0), near(1, 0)), across(near(0, -1), near(0, 1)));
-      const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1), flames = look[4 * i + 1] * 8;
+      const dx = across(c > 0 ? lit[i - 1] : NEVER, c < wide - 1 ? lit[i + 1] : NEVER, lit[i]), dz = across(r > 0 ? lit[i - wide] : NEVER, r < box.h - 1 ? lit[i + wide] : NEVER, lit[i]), slow = Math.sqrt(dx * dx + dz * dz);
+      const kw = KW[look[4 * i]], flames = look[4 * i + 1] * 8;
       this.x[k] = at.x + (box.c + c + 0.5) * cell - at.size / 2;
       this.z[k] = at.z + (box.r + r + 0.5) * cell - at.size / 2;
       this.lit[k] = lit[i];
@@ -88,9 +96,9 @@ export class Source {
       // The simulation counts from a cell's first flame to its last. One spot flames for less: take off the time to cross.
       this.front[k] = Math.max(8, flames - 0.5 * cell * slow);
       this.perM2[k] = Math.min(PER_M2[1], Math.max(PER_M2[0], kw * slow));
-      this.tall[k] = Math.min(45, flameLength(kw, look[4 * i + 3] / 85));
+      this.tall[k] = TALL[4 * look[4 * i] + Math.min(3, Math.round(look[4 * i + 3] / 85))];
       this.strong[k] = look[4 * i] / 255;
-    });
+    }
     this.cold = make();
     this.began = n ? this.lit[0] : 0;
     for (let k = 0; k < n; k++) {
@@ -202,7 +210,9 @@ export class Source {
       const c = Math.floor((this.x[k] - a.x) / a.cell), r = Math.floor((this.z[k] - a.z) / a.cell), i = r * a.nx + c;
       if (c < 0 || r < 0 || c >= a.nx || r >= a.nz) continue;
       lit[i] = this.lit[k];
-      look.set([this.tall[k], this.strong[k], this.front[k]], 4 * i);
+      look[4 * i] = this.tall[k];
+      look[4 * i + 1] = this.strong[k];
+      look[4 * i + 2] = this.front[k];
     }
   }
 
