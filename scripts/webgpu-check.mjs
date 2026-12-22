@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 
 const url = process.env.TEST_URL ?? "http://127.0.0.1:5173/webgpu-test.html", soft = process.env.SOFTWARE === "1";
 mkdirSync("pictures", { recursive: true });
-const args = soft ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] : ["--ignore-gpu-blocklist"];
+const args = soft ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] : ["--ignore-gpu-blocklist"];
 const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADED !== "1", args });
 const report = { browser: browser.version(), runs: [], problems: [] };
 const note = (level, text) => console.log(`::${level}::${text.replaceAll("\n", " ").slice(0, 3000)}`);

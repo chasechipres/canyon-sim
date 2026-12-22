@@ -13,8 +13,8 @@ const RISES = 0.7;
 const AIR = 0.98;
 /** Heat per burned area, kJ/m2: kept between a thin grass fire and a heavy forest fire. */
 const PER_M2 = [1500, 40000];
-/** A burning home, kW, and its smoke, g/s (estimates). */
-const HOUSE = { kw: 12000, smoke: 90 };
+/** A burning home: heat, kW, smoke, g/s, and flames above the ground, m (estimates). */
+const HOUSE = { kw: 12000, smoke: 90, tall: 18 };
 
 export interface Air {
   /** World x and z of the north-west corner, m. */
@@ -128,7 +128,7 @@ export class Source {
       const g = this.gives(c, t);
       if (g[0] > 0) add(c.x, c.z, g[0], g[1], g[2], t - c.lit <= c.flames ? Math.max(1.5, c.tall) : 0);
     }
-    for (const h of this.homes) if (this.home(h, t)) add(h.x, h.z, HOUSE.kw, HOUSE.smoke, HOUSE.smoke * 0.95, 11);
+    for (const h of this.homes) if (this.home(h, t)) add(h.x, h.z, HOUSE.kw, HOUSE.smoke, HOUSE.smoke * 0.95, HOUSE.tall);
     // Flames lean into the next cell: give every column the tallest height around it.
     const was = Float32Array.from({ length: a.nx * a.nz }, (_, k) => out[4 * k + 3]);
     was.forEach((v, k) => {
@@ -158,7 +158,7 @@ export class Source {
     }
     for (const h of this.homes) {
       const k = this.home(h, t) ? spot(h.x, h.z) : -1;
-      if (k >= 0) look[4 * k + 3] = 11;
+      if (k >= 0) look[4 * k + 3] = HOUSE.tall;
     }
   }
 }

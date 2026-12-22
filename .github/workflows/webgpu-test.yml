@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: ${{ fromJSON(contains(github.event.head_commit.message, '[mac]') && '["macos-15"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
