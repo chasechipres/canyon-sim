@@ -1,11 +1,11 @@
-// The tree shapes: conifer, oak and aspen, two of each, built from cards of leaves on a trunk. Every tree on the map is
-// one of these, stretched to the height and crown the lidar measured. How the leaves are arranged is made up. The map says
-// which are evergreens, aspens, maples and oaks (scripts/lidar.py); maples use the oak's shape, taller.
+// The simple tree shapes: conifer, oak, aspen and maple, two of each, built from cards of leaves on a trunk. They stand on
+// the map until the detailed ones made in Blender have loaded (models.ts), and stay on devices too slow for those. Every
+// tree is one of these, stretched to the height and crown the lidar measured; how the leaves are arranged is made up.
 import * as THREE from "three";
 
-export const SHAPES = ["conifer", "conifer", "oak", "oak", "aspen", "aspen"] as const;
+export const SHAPES = ["conifer", "conifer", "oak", "oak", "aspen", "aspen", "maple", "maple"] as const;
 /** Height over crown radius of each shape as built. */
-export const PROPORTION = { conifer: 4.6, oak: 1.9, aspen: 3.6 };
+export const PROPORTION = { conifer: 4.6, oak: 1.9, aspen: 3.6, maple: 3 };
 /** Camera heights the flat pictures of each tree are taken from, degrees above level. */
 export const TILTS = [4, 30, 56, 82];
 /** Half the width of a picture, in crown radii. */
@@ -166,10 +166,10 @@ function broadleaf(seed: number, tall: number, from: number, rich: boolean): Car
   return o;
 }
 
-/** The six shapes, 1 m tall with a 1 m crown radius. */
+/** The eight shapes, 1 m tall with a 1 m crown radius. */
 export function treeShapes(rich: boolean): THREE.BufferGeometry[] {
   return SHAPES.map((kind, k) => {
-    const o = kind === "conifer" ? conifer(11 + k, rich) : kind === "oak" ? broadleaf(31 + k, PROPORTION.oak, 0.02, rich) : broadleaf(51 + k, PROPORTION.aspen, 0.3, rich);
+    const o = kind === "conifer" ? conifer(11 + k, rich) : kind === "oak" ? broadleaf(31 + k, PROPORTION.oak, 0.02, rich) : kind === "maple" ? broadleaf(41 + k, PROPORTION.maple, 0.12, rich) : broadleaf(51 + k, PROPORTION.aspen, 0.3, rich);
     for (let i = 1; i < o.pos.length; i += 3) o.pos[i] /= PROPORTION[kind];
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(o.pos, 3));
@@ -180,45 +180,58 @@ export function treeShapes(rich: boolean): THREE.BufferGeometry[] {
   });
 }
 
-/** Flat pictures of every shape from four heights, for trees further off: shade and leaf-or-wood, and which way it faces. */
-export function photograph(renderer: THREE.WebGLRenderer, shapes: THREE.BufferGeometry[], leaf: THREE.Texture, cell: number): { tone: THREE.Texture; facing: THREE.Texture } {
+/** Small bumps from a picture, whichever way the card or trunk runs. `at` is the spot as seen from the camera, negated. */
+export const BUMP = /* glsl */ `
+vec3 bumped(sampler2D map, vec2 uv, vec3 at, vec3 n, float strong) {
+  vec3 bump = texture2D(map, uv).xyz * 2.0 - 1.0, px = dFdx(at), py = dFdy(at);
+  vec2 ux = dFdx(uv), uy = dFdy(uv);
+  vec3 perpX = cross(py, n), perpY = cross(n, px), T = perpX * ux.x + perpY * uy.x, B = perpX * ux.y + perpY * uy.y;
+  float big = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
+  vec3 r = normalize(n - strong * (T * bump.x - B * bump.y) * big);
+  return dot(r, r) > 0.5 ? r : n;
+}`;
+
+/** Flat pictures of every shape from four heights, for trees further off: shade, leaf or wood; and which way it faces.
+ * `tone` is the shader's sum for one spot, from `t`, the leaf picture there, and `vTone`. */
+export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.BufferGeometry; leaf: THREE.Texture; bumps?: THREE.Texture; tone?: string }[], cell: number, lift = 0): { tone: THREE.Texture; facing: THREE.Texture } {
   const w = cell * SHAPES.length, h = cell * TILTS.length, scene = new THREE.Scene();
+  const old = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
   const shoot = (facing: boolean) => {
-    const target = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    const target = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
     target.texture.anisotropy = 4;
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: { uLeaf: { value: leaf } },
-      vertexShader: `attribute vec2 aTone; varying vec2 vUv, vTone; varying vec3 vN; void main() { vUv = uv; vTone = aTone; vN = mat3(viewMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform sampler2D uLeaf; varying vec2 vUv, vTone; varying vec3 vN; void main() {
-        vec4 t = texture2D(uLeaf, vUv); if (t.a < 0.4) discard;
-        gl_FragColor = ${facing ? "vec4(normalize(vN) * 0.5 + 0.5, 1.0)" : "vec4(t.r * vTone.x, vTone.y, 0.0, 1.0)"}; }`,
-    });
-    const old = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
     renderer.setRenderTarget(target);
     renderer.setClearColor(0, 0);
     renderer.autoClear = false;
     renderer.clear();
-    SHAPES.forEach((kind, i) => TILTS.forEach((deg, j) => {
-      const e = THREE.MathUtils.degToRad(deg), P = PROPORTION[kind], hh = (P * Math.cos(e) + 2 * FRAME * Math.sin(e)) / 2;
-      const cam = new THREE.OrthographicCamera(-FRAME, FRAME, hh, -hh, 0.1, 40);
-      cam.position.set(0, P / 2 + 20 * Math.sin(e), 20 * Math.cos(e));
-      cam.up.set(0, 1, 0);
-      cam.lookAt(0, P / 2, 0);
-      const mesh = new THREE.Mesh(shapes[i], mat);
-      mesh.scale.y = P;
-      scene.clear();
-      scene.add(mesh);
-      target.viewport.set(i * cell, j * cell, cell, cell);
-      target.scissor.set(i * cell, j * cell, cell, cell);
-      target.scissorTest = true;
-      renderer.setRenderTarget(target);
-      renderer.render(scene, cam);
-    }));
-    renderer.setRenderTarget(old.target);
-    renderer.setClearColor(old.clear, old.alpha);
-    renderer.autoClear = old.auto;
-    mat.dispose();
+    set.forEach(({ shape, leaf, bumps, tone }, i) => {
+      const mat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, uniforms: { uLeaf: { value: leaf }, uBumps: { value: bumps ?? null } },
+        vertexShader: `attribute vec2 aTone; varying vec2 vUv, vTone; varying vec3 vN, vAt; void main() { vAt = -(viewMatrix * modelMatrix * vec4(position, 1.0)).xyz; vUv = uv; vTone = aTone; vN = mat3(viewMatrix) * normalize(normal + vec3(0.0, ${lift.toFixed(2)}, 0.0)); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform sampler2D uLeaf, uBumps; varying vec2 vUv, vTone; varying vec3 vN, vAt; ${bumps ? BUMP : ""} void main() {
+          vec4 t = texture2D(uLeaf, vUv); if (t.a < 0.4) discard;
+          gl_FragColor = ${facing ? `vec4(${bumps ? "bumped(uBumps, vUv, vAt, normalize(vN), 1.4)" : "normalize(vN)"} * 0.5 + 0.5, 1.0)` : tone ?? "vec4(t.r * vTone.x, vTone.y, 0.0, 1.0)"}; }`,
+      });
+      TILTS.forEach((deg, j) => {
+        const e = THREE.MathUtils.degToRad(deg), P = PROPORTION[SHAPES[i]], hh = (P * Math.cos(e) + 2 * FRAME * Math.sin(e)) / 2;
+        const cam = new THREE.OrthographicCamera(-FRAME, FRAME, hh, -hh, 0.1, 40), mesh = new THREE.Mesh(shape, mat);
+        cam.position.set(0, P / 2 + 20 * Math.sin(e), 20 * Math.cos(e));
+        cam.lookAt(0, P / 2, 0);
+        mesh.scale.y = P;
+        scene.clear();
+        scene.add(mesh);
+        target.viewport.set(i * cell, j * cell, cell, cell);
+        target.scissor.set(i * cell, j * cell, cell, cell);
+        target.scissorTest = true;
+        renderer.setRenderTarget(target);
+        renderer.render(scene, cam);
+      });
+      mat.dispose();
+    });
     return target.texture;
   };
-  return { tone: shoot(false), facing: shoot(true) };
+  const out = { tone: shoot(false), facing: shoot(true) };
+  renderer.setRenderTarget(old.target);
+  renderer.setClearColor(old.clear, old.alpha);
+  renderer.autoClear = old.auto;
+  return out;
 }

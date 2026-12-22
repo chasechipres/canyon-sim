@@ -76,8 +76,18 @@ async function main() {
     h("button", { id, "aria-pressed": String(get()), onclick: (e) => { set(!get()); (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(get())); } }, label);
   let windOn = false;
   const look = toggle("look", "What's here?", () => app.tool === "look", (on) => app.setTool(on ? "look" : "fire"));
+  // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
+  const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? localStorage.getItem(LOOK);
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || (light && (nav.deviceMemory ?? 8) <= 2));
+  const detail = toggle("detail", "Detail", () => view.detail, (on) => {
+    localStorage.setItem(LOOK, on ? "fine" : "simple");
+    void view.setDetail(on);
+  });
+  view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
   const top = h("div", { className: "top" }, windChip, h("div", { className: "row" },
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
+    detail,
     toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
     look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")), key);
   const card = h("div", { className: "card", hidden: true });
@@ -226,6 +236,7 @@ async function main() {
   view.onTrouble = (m) => app.notice(m);
   await view.sharpen();
   drawPins(app);
+  if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }
