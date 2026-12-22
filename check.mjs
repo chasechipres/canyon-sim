@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 mkdirSync("check-out", { recursive: true });
 const lines = [], say = (s) => { lines.push(s); console.log(s); writeFileSync("check-out/log.txt", lines.join("\n")); };
 const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-await Promise.all([["low", 390, 700], ["high", 640, 400]].map(async ([q, width, height]) => {
+await Promise.all([["high", 640, 400]].map(async ([q, width, height]) => {
   const p = await b.newPage({ viewport: { width, height } });
   p.on("console", (m) => m.type() !== "debug" && say(`[${q} ${m.type()}] ${m.text().slice(0, 600)}`));
   p.on("pageerror", (e) => say(`[${q} crash] ${e.message}`));
@@ -12,8 +12,8 @@ await Promise.all([["low", 390, 700], ["high", 640, 400]].map(async ([q, width, 
   const shot = async (n) => { await p.screenshot({ path: `check-out/${q}-${n}.png`, timeout: 200000 }); say(`${q} ${n}: ${await p.textContent("#say")}`); };
   try {
     await wait("Blender:"); await shot("woods");
-    await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent === "House").click()); await p.waitForTimeout(25000); await shot("house");
-    await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent === "Today").click()); await wait("Today:"); await shot("house-today");
+    await p.waitForTimeout(15000); await shot("woods-2");
+    for (const place of ["Aspen", "Douglas-fir"]) { await p.evaluate((n) => [...document.querySelectorAll("button")].find((x) => x.textContent === n).click(), place); await p.waitForTimeout(25000); await shot(place); }
   } catch (e) { say(`${q} FAILED ${e.message.slice(0, 300)} | ${await p.textContent("#say")}`); }
 }));
 await b.close();
