@@ -19,16 +19,19 @@ It's for learning and planning, **not a forecast**. The spread formulas are publ
 
 ## Run it
 
-You need Node 22.18 or newer. The map is already in the repo.
+You need Node 22.18 or newer. The map is too big for git, so it's on this repository's releases; while the repository is
+private, sign in with `gh auth login` first.
 
 ```bash
 npm install
+npm run map        # downloads the map into public/data/
 npm run dev        # then open http://127.0.0.1:5173
 ```
 
 | Command | What it does |
 | --- | --- |
 | `npm test`, `npm run typecheck` | Check the code, the map and the fire model |
+| `npm run map` | Download the map that goes with this version of the code |
 | `npm run data:check` | Compare the map with its sources |
 | `npm run testfires` | Light test fires and look for impossible results |
 | `npm run calibrate` | Compare protection with real fires |
@@ -44,6 +47,8 @@ npm run dev        # then open http://127.0.0.1:5173
   fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
   the Fire tab shows it without. "Compare plans" tests every plan over many fires.
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
+- A fire is simulated in a 12 km square around where it starts. Tap further away, with nothing burning, and the square
+  moves there. Your plan and tags stay where you put them.
 - Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
 
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
@@ -53,15 +58,15 @@ them.
 ## The view
 
 - The ground is the lidar surface with the 2024 aerial photo on it, set in the 36 km of hills around it.
-- All 1,580,566 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+- All 1,580,556 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
-- 1,677 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+- 1,678 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
-  about 1.1 MB, and a fire can start after about 5.4 MB. The whole map is 173 MB, but nobody loads it all.
+  about 1.0 MB, and a fire can start after about 4.5 MB. The whole map is 159 MB, but nobody loads it all.
   `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less. `?quality=low` or `?quality=high` picks one.
 
@@ -70,7 +75,7 @@ them.
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
-| Homes | Outline, and for 1,677 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 513 roofs |
+| Homes | Outline, and for 1,678 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 512 roofs |
 | Trees | Place, height and spacing | Species (from shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -102,7 +107,8 @@ next.
 ## The map
 
 A 12 km square from Tollgate Canyon to Lewis Peak and I-80, prepared by `scripts/prep_data.py` into `public/data/`.
-Every source is free, public and needs no key. Dates and terms are in [docs/PLAN.md](docs/PLAN.md).
+It's made of 3 km squares
+that are built, loaded and simulated separately, so it can grow. Every source is free, public and needs no key. Dates and terms are in [docs/PLAN.md](docs/PLAN.md).
 
 | Layer | Source | Detail |
 | --- | --- | --- |
@@ -119,19 +125,21 @@ Every source is free, public and needs no key. Dates and terms are in [docs/PLAN
   were bare in 2024 and lone masts are left out. Growth since 2020 isn't in it.
 - **Fuel** starts from LANDFIRE, which gives one value per 30 m and marks whole house lots as unburnable. The lidar's
   plant cover puts back clearings, thickets and the brush around homes (`sharpen_fuel` in `scripts/prep_data.py`).
-  Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept in `canopy.png`.
+  Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept beside it.
 
 To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
 
 ```bash
 pip install -r requirements.txt
-npm run data                                        # everything, or for one part:
-python3 scripts/prep_data.py --only lidar,fuel      # features, lidar, ground, photo, fuel, around
+npm run data                                        # everything; picks up where it stopped
+python3 scripts/prep_data.py --squares 0-3,1-3 --again   # or just some squares, by column and row from the north-west
 ```
 
-A full rebuild downloads about 6 GB and needs 4 GB of working space, both kept in `.cache/`.
+A square takes two to three minutes. Downloads are kept in `.cache/`, up to about 8 GB, oldest dropped first.
 
-The **data** workflow does the same on GitHub's machines when started by hand.
+**Where the map is kept** (`scripts/map.mjs`): on a release of this repository, in four files, with their fingerprints in
+`data/map.json`. `npm run map -- --pack public/data NAME` makes the files for a new one. The **data** workflow builds and
+packs a map on GitHub's machines when started by hand.
 
 ## How the fire behaves
 
@@ -199,8 +207,9 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   ridges, slows in hollows and bends around hills. The method is Jackson and Hunt's (1975) linear theory; a test checks
   it against the published speed-up over a ridge. Slopes also get daytime upslope and night-time downslope breezes.
   It doesn't model rotors or the fire's own wind. The shelter behind steep ridges is an estimate.
-- **Real weather** (`src/weather/feeds.ts`), fetched by your browser, free and without keys. Only the map's centre point
-  is sent, never where you tapped or tagged.
+- **Real weather** (`src/weather/feeds.ts`), fetched by your browser, free and without keys. Only the
+  middle of the 12 km fire square is sent, never where you tapped or tagged. The square moves in 3 km steps, so its middle
+  gives a rough idea of the part of the map you're looking at.
   - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
     as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.
   - National Weather Service: the nearest station's latest reading and any warnings in force.

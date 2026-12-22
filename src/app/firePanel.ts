@@ -35,7 +35,7 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
         const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
         fill(more, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()));
         warning.hidden = !st.leftMap;
-        warning.textContent = "The fire has reached the edge of the map. The real one would be bigger.";
+        warning.textContent = "The fire has reached the edge of the area being simulated. The real one would be bigger.";
       }
       const events = s.events.filter((e) => e.t <= s.now);
       if (events.length !== shownEvents) {
@@ -43,7 +43,7 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
         fill(log, ...events.slice(-40).reverse().map((e) =>
           h("li", { className: e.kind }, h("time", {}, clock(s.spec.start + e.t * 1000)),
             e.col === undefined || e.row === undefined ? h("span", {}, e.text)
-              : h("button", { className: "link", onclick: () => { const { cell, size } = app.land.info; app.view.lookAt((e.col! + 0.5) * cell - size / 2, (e.row! + 0.5) * cell - size / 2, 500); } }, e.text))));
+              : h("button", { className: "link", onclick: () => app.view.lookAt(...app.cellWorld(e.col!, e.row!), 500) }, e.text))));
       }
     },
   };

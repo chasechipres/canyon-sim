@@ -5,7 +5,7 @@ import { fill, h, plural } from "./dom.ts";
 import type { App } from "./state.ts";
 
 export function tagsPanel(app: App): { el: HTMLElement; tick: () => void } {
-  const S = app.land.info.size, effect = h("p", { className: "small" }), list = h("ul", { className: "tags" });
+  const effect = h("p", { className: "small" }), list = h("ul", { className: "tags" });
   const kinds = h("div", { className: "kinds", role: "group", ariaLabel: "What to tag" });
   for (const [k, t] of Object.entries(TAG_KINDS) as [TagKind, (typeof TAG_KINDS)[TagKind]][]) {
     kinds.append(h("button", { id: `tag-${k}`, onclick: () => { app.tagKind = k; app.setTool("tag"); } }, h("i", { style: `background:${t.color}`, "aria-hidden": "true" }, t.short), t.label));
@@ -15,7 +15,7 @@ export function tagsPanel(app: App): { el: HTMLElement; tick: () => void } {
     file.value = "";
     if (!f) return;
     try {
-      const add = readTags(JSON.parse(await f.text()), S);
+      const add = readTags(JSON.parse(await f.text()), app.first.meta.whole);
       app.setTags(mergeTags(app.tags, add));
       app.notice(`${plural(add.length, "tag")} added from the file`);
     } catch (e) {
@@ -52,7 +52,7 @@ export function tagsPanel(app: App): { el: HTMLElement; tick: () => void } {
         const k = TAG_KINDS[t.kind];
         // Notes don't change the fire, so saving one doesn't run it again.
         const note = h("input", { type: "text", value: t.note, placeholder: "Add a note", maxLength: 200, ariaLabel: `Note for ${k.label}`, onchange: () => { t.note = note.value; app.saveNotes(); } });
-        return h("li", {}, h("button", { className: "link", onclick: () => app.view.lookAt(t.x - S / 2, S / 2 - t.y, 260) }, h("i", { style: `background:${k.color}`, "aria-hidden": "true" }, k.short), k.label), note,
+        return h("li", {}, h("button", { className: "link", onclick: () => app.view.lookAt(...app.world(t.x, t.y), 260) }, h("i", { style: `background:${k.color}`, "aria-hidden": "true" }, k.short), k.label), note,
           h("button", { className: "x", ariaLabel: `Delete ${k.label}`, onclick: () => app.setTags(app.tags.filter((q) => q.id !== t.id)) }, "×"));
       }));
     },

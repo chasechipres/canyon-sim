@@ -1,6 +1,7 @@
 // The fire being watched: its settings, the worker running it, and the moment on screen. The simulation runs a little
 // ahead of the picture, so going back is instant. Any change runs the fire again from the start with the same luck.
 import type { FireEvent, Stats } from "../sim/fire.ts";
+import type { Window } from "../map/window.ts";
 import type { Frame, FromSim, Inspection, RunSpec, ToSim, WindField } from "../sim/messages.ts";
 
 export const LONGEST = 24 * 3600;
@@ -21,6 +22,7 @@ export class Session {
   /** Fire seconds per real second. */
   speed = 300;
   ready = false;
+  private readonly waiting: (() => void)[] = [];
   /** Shown track, and the one still catching up after a change. */
   private shown = blank(0);
   private coming: Track | null = null;
@@ -35,12 +37,24 @@ export class Session {
   onWind: (w: WindField) => void = () => {};
   onFailed: (why: string) => void = () => {};
 
-  constructor(spec: RunSpec, dir: string) {
+  private readonly dir: string;
+
+  constructor(spec: RunSpec, dir: string, window: Window) {
     this.spec = spec;
+    this.dir = dir;
     this.worker = new Worker(new URL("../sim/worker.ts", import.meta.url), { type: "module" });
     this.worker.onerror = (e) => this.onFailed(e.message || "the simulation stopped");
     this.worker.onmessage = (e: MessageEvent<FromSim>) => this.hear(e.data);
-    this.send({ type: "load", dir });
+    this.send({ type: "load", dir, window });
+  }
+  /** Simulate somewhere else on the map, with no fire yet. */
+  move(window: Window, c: Pick<RunSpec, "plan" | "tags">) {
+    this.spec = { ...this.spec, ...c, starts: [] };
+    this.now = 0;
+    this.playing = this.ready = false;
+    this.coming = null;
+    this.shown = blank(++this.runs); // whatever the old place still sends is ignored
+    this.send({ type: "load", dir: this.dir, window });
   }
   private send(m: ToSim) {
     this.worker.postMessage(m);
@@ -50,6 +64,7 @@ export class Session {
     switch (m.type) {
       case "ready":
         this.ready = true;
+        this.waiting.splice(0).forEach((go) => go());
         this.rerun();
         this.onReady();
         break;
@@ -116,7 +131,7 @@ export class Session {
     this.now = Math.max(0, Math.min(t, this.ahead));
   }
   private ask() {
-    if (!this.spec.starts.length) return;
+    if (!this.ready || !this.spec.starts.length) return;
     const t = Math.min(LONGEST, Math.ceil((this.now + (this.playing ? 2.5 * this.speed : 0)) / 60) * 60);
     if (t <= this.asked) return;
     this.asked = t;
@@ -144,7 +159,8 @@ export class Session {
     return this.shown.frame;
   }
 
-  inspect(col: number, row: number): Promise<Inspection> {
+  async inspect(col: number, row: number): Promise<Inspection> {
+    if (!this.ready) await new Promise<void>((go) => this.waiting.push(go));
     const ask = ++this.asks;
     return new Promise((ok) => {
       this.answers.set(ask, ok);

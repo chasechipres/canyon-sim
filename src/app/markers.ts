@@ -34,7 +34,7 @@ function pin(color: string, text: string): THREE.SpriteMaterial {
 }
 
 export function drawPins(app: App) {
-  const { view } = app, { size, cell } = app.land.info;
+  const { view } = app;
   view.markers.clear();
   const put = (x: number, z: number, m: THREE.SpriteMaterial, big: number) => {
     const s = new THREE.Sprite(m);
@@ -44,6 +44,6 @@ export function drawPins(app: App) {
     s.renderOrder = 10;
     view.markers.add(s);
   };
-  for (const t of app.tags) put(t.x - size / 2, size / 2 - t.y, pin(TAG_KINDS[t.kind].color, TAG_KINDS[t.kind].short), 0.03);
-  for (const s of app.session.spec.starts) put((s.col + 0.5) * cell - size / 2, (s.row + 0.5) * cell - size / 2, pin("#ff8a3c", "▲"), 0.024);
+  for (const t of app.tags) put(...app.world(t.x, t.y), pin(TAG_KINDS[t.kind].color, TAG_KINDS[t.kind].short), 0.03);
+  for (const s of app.session.spec.starts) put(...app.cellWorld(s.col, s.row), pin("#ff8a3c", "▲"), 0.024);
 }

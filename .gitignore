@@ -9,8 +9,11 @@ playwright-report/
 .DS_Store
 __pycache__/
 .venv/
-# Raw downloads from the data prep script (the processed files in public/data are committed).
+# Raw downloads from the data prep script, and the map itself: get it with `npm run map` (scripts/map.mjs).
 .cache/
+public/data/
+public/data.new/
+dist-map/
 # Map tags you add in the app can describe real homes. They live in your browser; exported copies stay out of git.
 *.tags.json
 private/

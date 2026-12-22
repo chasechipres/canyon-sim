@@ -14,6 +14,8 @@ export class FireMap {
     uTime: { value: number };
     uCells: { value: number };
     uSize: { value: number };
+    /** How far the window has moved from the middle of the world, east and south, m. */
+    uWindow: { value: THREE.Vector2 };
   };
 
   constructor(n: number, size: number) {
@@ -25,7 +27,13 @@ export class FireMap {
       t.onUpdate = () => (t.userData.sent = true); // the first time, everything has to go
       t.needsUpdate = true;
     }
-    this.uniforms = { uLit: { value: this.lit }, uLook: { value: this.look }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: { value: n }, uSize: { value: size } };
+    this.uniforms = { uLit: { value: this.lit }, uLook: { value: this.look }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: { value: n }, uSize: { value: size }, uWindow: { value: new THREE.Vector2() } };
+  }
+
+  /** Put the window somewhere else, with nothing burning. */
+  move(east: number, south: number) {
+    this.set({ box: { c: 0, r: 0, w: 0, h: 0 }, lit: new Float32Array(0), look: new Uint8Array(0) });
+    this.uniforms.uWindow.value.set(east, south);
   }
 
   private was: Box = { c: 0, r: 0, w: 0, h: 0 };
@@ -64,8 +72,11 @@ export const FIRE_GLSL = /* glsl */ `
 uniform highp sampler2D uLit;
 uniform sampler2D uLook;
 uniform float uNow, uTime, uCells, uSize;
+uniform vec2 uWindow;
+/** World x and z to 0..1 across the fire window. */
+vec2 fireUv(vec2 p) { return (p - uWindow) / uSize + 0.5; }
 vec4 fireCell(ivec2 c) {
-  c = clamp(c, ivec2(0), ivec2(int(uCells) - 1));
+  if (min(c.x, c.y) < 0 || max(c.x, c.y) >= int(uCells)) return vec4(0.0);
   float age = uNow - texelFetch(uLit, c, 0).r;
   if (age < 0.0) return vec4(0.0);
   vec4 look = texelFetch(uLook, c, 0);

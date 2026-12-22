@@ -32,7 +32,7 @@ const step = async (name, f) => {
 };
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const snap = (page, name) => page.screenshot({ path: `pictures/${name}.png`, timeout: 150_000 });
-/** Stand somewhere and look somewhere. Metres east and north of the map's south-west corner, and above the ground, so
+/** Stand somewhere and look somewhere. Metres east and north of the region's corner (data/region.json), and above the ground, so
  * the same numbers show the same view whatever the size of the map. */
 const look = (page, ...p) => page.evaluate(([x, y, up, tx, ty, tup]) => {
   const { view, app } = window.canyon, S = app.land.info.size, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n];
@@ -50,6 +50,13 @@ const VIEWS = {
   "view-another-home": [11043, 5847, 16, 11021, 5877, 3],
   "view-whole-map": [950, -800, 1600, 2500, 2100, 0],
 };
+/** Light a fire at a place on the map, in the same metres. */
+const light = (page, e, n) => page.evaluate(async ([e, n]) => {
+  const { app, session } = window.canyon, [x, z] = app.world(e, n);
+  await app.reach(x, z, true);
+  while (!session.ready) await new Promise((ok) => setTimeout(ok, 50));
+  session.ignite(...app.cell(x, z));
+}, [e, n]);
 /** Burn for a while, then hold that moment. */
 const burn = async (page, minutes) => {
   await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; window.until = m * 60; s.send({ type: "until", t: window.until }); }, minutes);
@@ -87,7 +94,7 @@ for (const [name, where] of Object.entries(VIEWS)) await step(name, async () => 
   await keep(name);
 });
 await step("fire at full quality", async () => {
-  await fine.evaluate(() => { const { app, session } = window.canyon; session.ignite(210, app.land.info.n - 60); });
+  await light(fine, 2105, 595);
   await burn(fine, 60);
   for (const [name, ...where] of [["fire-fine", 300, 200, 700, 2300, 1300, 0], ["fire-fine-close", 0, 0, 0, 0, 0, 0]]) {
     if (where[0]) await look(fine, ...where);
@@ -108,7 +115,7 @@ await step("canyon", async () => {
   await snap(page, "canyon");
 });
 await step("fire", async () => {
-  await page.evaluate(() => { const { app, session } = window.canyon; session.ignite(210, app.land.info.n - 60); });
+  await light(page, 2105, 595);
   await burn(page, 60);
   await home(page);
   await page.waitForTimeout(1500);

@@ -3,11 +3,19 @@ import type { Weather } from "../sim/weather.ts";
 import { clearSky, compass, sunPosition } from "../sim/weather.ts";
 import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, type Hour } from "../weather/feeds.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
+import { middle } from "../map/window.ts";
 import { canyonTime, clock, dayOf, degF, fill, h, mph } from "./dom.ts";
 import { hourConditions, presetConditions, type App } from "./state.ts";
 
 export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
-  const { lat, lon } = app.first.meta.center;
+  // Weather is for the middle of the fire window, never for where someone tapped.
+  let place = app.first.window, { lat, lon } = middle(app.first.meta, place);
+  app.on(() => {
+    if (app.first.window === place) return;
+    place = app.first.window;
+    ({ lat, lon } = middle(app.first.meta, place));
+    forecast = null;
+  });
   const now = h("div", { className: "now" }), alerts = h("div", {}), station = h("p", { className: "small" });
   const status = h("p", { className: "small", role: "status" });
   let forecast: Hour[] | null = null, busy = 0;

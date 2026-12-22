@@ -1,8 +1,7 @@
 """The aerial photo: USDA NAIP originals, 0.6 m, red, green, blue and near infrared (used by prep_data.py).
 
 The files are public domain and come from Microsoft's Planetary Computer, which hosts USDA's originals for free. The
-National Map's own picture service only gives a softened copy without infrared. They are joined into one grid on disk,
-.cache/work/photo.npy, and read a piece at a time.
+National Map's own picture service only gives a softened copy without infrared. Each square of the map reads its own part.
 """
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ import numpy as np
 STAC = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
 TOKEN = "https://planetarycomputer.microsoft.com/api/sas/v1/token/naip"
 PX = 0.6
-MARGIN_M = 60
+MARGIN_M = 12  # a little past the lidar's own margin
 
 
 def _json(url: str, body: dict | None = None) -> dict:
@@ -27,45 +26,88 @@ def _json(url: str, body: dict | None = None) -> dict:
         return json.load(r)
 
 
-def download(folder: Path, box_ll, year: int, log) -> list[Path]:
-    """Every original touching the box (west, south, east, north), about 450 MB each."""
+def find(folder: Path, box_ll, year: int) -> list[dict]:
+    """Every original touching the box (west, south, east, north): its address and its own box in degrees."""
     folder.mkdir(parents=True, exist_ok=True)
-    listing = folder / f"list-{year}.json"
+    listing = folder / ("list-" + "-".join(f"{v:.4f}" for v in box_ll) + f"-{year}.json")
     if not listing.exists():
         found = _json(STAC, {"collections": ["naip"], "bbox": list(box_ll), "datetime": f"{year}-01-01/{year}-12-31", "limit": 100})
-        listing.write_text(json.dumps([f["assets"]["image"]["href"] for f in found["features"]]))
-    out = []
-    for url in json.loads(listing.read_text()):
-        to = folder / url.split("/")[-1]
-        out.append(to)
-        if to.exists():
-            continue
-        log(f"  fetching {to.name}")
-        part = to.with_suffix(".part")
-        with urllib.request.urlopen(f"{url}?{_json(TOKEN)['token']}", timeout=120) as r, part.open("wb") as f:
-            shutil.copyfileobj(r, f, 1 << 20)
-        part.rename(to)
-    if not out:
-        raise SystemExit(f"no NAIP photos for {year} here")
-    return out
+        if not found["features"]:
+            raise SystemExit(f"no NAIP photos for {year} here")
+        listing.write_text(json.dumps([{"url": f["assets"]["image"]["href"], "box": f["bbox"], "day": f["properties"]["datetime"][:10]} for f in found["features"]]))
+    return json.loads(listing.read_text())
+
+
+KEEP = 7  # originals kept on disk at once, about 450 MB each
+
+
+def original(folder: Path, url: str, log) -> Path:
+    """One original, downloaded if it isn't here. Makes room by dropping the one used longest ago."""
+    to = folder / url.split("/")[-1]
+    if to.exists():
+        to.touch()
+        return to
+    old = sorted(folder.glob("m_*.tif"), key=lambda f: f.stat().st_mtime)
+    for f in old[: max(0, len(old) - KEEP + 1)]:
+        f.unlink()
+    log(f"  fetching {to.name}")
+    part = to.with_suffix(".part")
+    with urllib.request.urlopen(f"{url}?{_json(TOKEN)['token']}", timeout=120) as r, part.open("wb") as f:
+        shutil.copyfileobj(r, f, 1 << 20)
+    part.rename(to)
+    return to
 
 
 class Photo:
-    """Colours by place, in local metres from the map's south-west corner. `shift` moves the photo onto the lidar."""
+    """Colours by place around one square, in the map's own metres."""
 
-    def __init__(self, folder: Path):
-        info = json.loads((folder / "photo.json").read_text())
-        self.west, self.north, self.date = info["west"], info["north"], info["date"]
-        self.a = np.load(folder / "photo.npy", mmap_mode="r")
-        self.shift = (0.0, 0.0)
+    def __init__(self, square, box, corner, folder: Path, year: int, to_ll, log):
+        import tifffile
+
+        # Every original sits on the same 0.6 m grid, so they join without blurring.
+        box = (box[0] - MARGIN_M, box[1] - MARGIN_M, box[2] + MARGIN_M, box[3] + MARGIN_M)
+        west, north = np.floor(box[0] / PX) * PX, np.ceil(box[3] / PX) * PX
+        n = int((box[2] - box[0]) / PX) + 2
+        self.a, have = np.zeros((n, n, 4), np.uint8), np.zeros((n, n), bool)
+        self.days: dict[str, int] = {}
+        for f in sorted(find(folder, to_ll.transform_bounds(*box), year), key=lambda f: f["url"]):
+            if have.all():
+                break
+            with tifffile.TiffFile(original(folder, f["url"], log)) as t:
+                page = t.pages[0]
+                tie, tw, tl = page.tags[33922].value, page.tilewidth, page.tilelength
+                c0, r0 = (tie[3] - west) / PX, (north - tie[4]) / PX
+                if abs(c0 - round(c0)) > 0.02 or abs(r0 - round(r0)) > 0.02:
+                    raise SystemExit(f"{f['url']} isn't on the shared 0.6 m grid")
+                c0, r0 = int(round(c0)), int(round(r0))
+                across = (page.imagewidth + tw - 1) // tw
+                for ty in range(max(0, -r0 // tl), min((page.imagelength + tl - 1) // tl, (n - r0 + tl - 1) // tl)):
+                    for tx in range(max(0, -c0 // tw), min(across, (n - c0 + tw - 1) // tw)):
+                        k = ty * across + tx
+                        y, x = r0 + ty * tl, c0 + tx * tw
+                        rs, cs, re, ce = max(0, -y), max(0, -x), min(tl, n - y, page.imagelength - ty * tl), min(tw, n - x, page.imagewidth - tx * tw)
+                        if re <= rs or ce <= cs:
+                            continue
+                        at = (slice(y + rs, y + re), slice(x + cs, x + ce))
+                        if have[at].all():
+                            continue
+                        t.filehandle.seek(page.dataoffsets[k])
+                        q = page.decode(t.filehandle.read(page.databytecounts[k]), k)[0].reshape(tl, tw, -1)[rs:re, cs:ce]
+                        new = ~have[at] & (q.max(2) > 0)
+                        self.a[at][new] = q[new]
+                        have[at] |= new
+                        self.days[f["day"]] = self.days.get(f["day"], 0) + int(new.sum())
+        self.gaps = int((~have).sum())
+        if self.gaps > 0.02 * have.size:
+            raise SystemExit(f"square {square.name}: {self.gaps / have.size:.0%} of the photo is missing")
+        self.west, self.north = west - corner[0], north - corner[1]
 
     def patch(self, x0: float, y1: float, w: float, h: float, step: float, order: int = 1) -> np.ndarray:
         """Bands x rows x columns, float32, at the centres of `step` metre pixels from the north-west corner x0, y1."""
         from scipy.ndimage import map_coordinates
 
-        dx, dy = self.shift
-        cols = (x0 - dx + (np.arange(int(round(w / step))) + 0.5) * step - self.west) / PX - 0.5
-        rows = (self.north - (y1 - dy) + (np.arange(int(round(h / step))) + 0.5) * step) / PX - 0.5
+        cols = (x0 + (np.arange(int(round(w / step))) + 0.5) * step - self.west) / PX - 0.5
+        rows = (self.north - y1 + (np.arange(int(round(h / step))) + 0.5) * step) / PX - 0.5
         c0, r0 = max(0, int(cols[0]) - 3), max(0, int(rows[0]) - 3)
         a = self.a[r0 : int(rows[-1]) + 5, c0 : int(cols[-1]) + 5].astype(np.float32)
         at = np.meshgrid(rows - r0, cols - c0, indexing="ij")
@@ -75,47 +117,6 @@ class Photo:
 def ndvi(p: np.ndarray) -> np.ndarray:
     """How green and alive, -1 to 1, from a patch."""
     return (p[3] - p[0]) / np.maximum(1, p[3] + p[0])
-
-
-def build(folder: Path, files: list[Path], bbox, log) -> Photo:
-    import tifffile
-
-    mark = folder / "photo.json"
-    want = {"bbox": list(bbox), "files": sorted(f.name for f in files)}
-    if mark.exists() and all(json.loads(mark.read_text()).get(k) == v for k, v in want.items()):
-        return Photo(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    # Every original sits on the same 0.6 m grid, so they join without blurring.
-    west, north = (np.floor((bbox[0] - MARGIN_M) / PX) * PX, np.ceil((bbox[3] + MARGIN_M) / PX) * PX)
-    n = int((bbox[2] - bbox[0] + 2 * MARGIN_M) / PX) + 2
-    out = np.lib.format.open_memmap(folder / "photo.npy", "w+", np.uint8, (n, n, 4))
-    have = np.zeros((n, n), bool)
-    for f in sorted(files):
-        with tifffile.TiffFile(f) as t:
-            page = t.pages[0]
-            tie = page.tags[33922].value
-            c0, r0 = (tie[3] - west) / PX, (north - tie[4]) / PX
-            if abs(c0 - round(c0)) > 0.02 or abs(r0 - round(r0)) > 0.02:
-                raise SystemExit(f"{f.name} isn't on the shared 0.6 m grid")
-            c0, r0 = int(round(c0)), int(round(r0))
-            a = page.asarray()
-        rs, cs, re, ce = max(0, -r0), max(0, -c0), min(a.shape[0], n - r0), min(a.shape[1], n - c0)
-        if re <= rs or ce <= cs:
-            continue
-        for r in range(rs, re, 1000):
-            q = a[r : min(re, r + 1000), cs:ce]
-            at = (slice(r0 + r, r0 + r + q.shape[0]), slice(c0 + cs, c0 + ce))
-            new = ~have[at] & (q.max(2) > 0)
-            out[at][new] = q[new]
-            have[at] |= new
-        log(f"  {f.name}: {have.mean():.0%} covered")
-    out.flush()
-    gaps = int((~have).sum())
-    if gaps:
-        log(f"  {gaps} photo cells have no picture")
-    date = files[0].stem.split("_")[-1]
-    mark.write_text(json.dumps({**want, "west": west - bbox[0], "north": north - bbox[1], "gaps": gaps, "date": f"{date[:4]}-{date[4:6]}-{date[6:8]}"}))
-    return Photo(folder)
 
 
 class _Remote(io.RawIOBase):

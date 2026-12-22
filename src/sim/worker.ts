@@ -1,6 +1,8 @@
 // Runs fires away from the page. A run is described completely by its RunSpec, so any change (a new fire start, a
 // new plan) simply runs it again from the beginning: same seed, same weather, same luck.
-import { decodeElevation, decodeGrids, type Features, type Meta } from "../map/decode.ts";
+import type { Meta } from "../map/decode.ts";
+import { decodeFire, unzip } from "../map/tiles.ts";
+import { joinFeatures, joinGrids, squaresIn, type SquareFile, type Window } from "../map/window.ts";
 import { weatherAt, type Hour } from "../weather/feeds.ts";
 import { compare } from "./compare.ts";
 import type { Fire, Stats } from "./fire.ts";
@@ -13,21 +15,24 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   let rig: Rig | null = null, fire: Fire | null = null, spec: RunSpec | null = null;
   let run = 0, until = 0, startsDone = 0, eventsSent = 0, windSent = "", job = 0, looping = false;
   let stats: Stats[] = [];
+  /** Where on the map the fire window is. */
+  let place: Window = { x: 0, y: 0 };
 
   const weatherOf = (s: RunSpec) => (Array.isArray(s.weather) ? (t: number) => weatherAt(s.weather as Hour[], new Date(s.start + t * 1000)) : () => s.weather as Weather);
 
   const load = async (dir: string) => {
+    const window = place;
     const get = async (f: string) => {
       const r = await fetch(dir + f);
       if (!r.ok) throw new Error(`${f} didn't load (${r.status})`);
       return r;
     };
-    const bytes = async (f: string) => new Uint8Array(await (await get(f)).arrayBuffer());
-    const [meta, features, fuel, veg, canopy, elev] = await Promise.all([
-      get("meta.json").then((r) => r.json() as Promise<Meta>), get("features.json").then((r) => r.json() as Promise<Features>),
-      bytes("fuel.png"), bytes("veg.png"), bytes("canopy.png"), bytes("elev.png"),
+    const meta = (await (await get("meta.json")).json()) as Meta, names = squaresIn(meta, window);
+    const [files, squares] = await Promise.all([
+      Promise.all(names.map(async (q) => (await (await get(`squares/${q}.json`)).json()) as SquareFile)),
+      Promise.all(names.map(async (q) => decodeFire(await unzip(await (await get(`fire/${q}.bin`)).arrayBuffer()), meta.elev.base_m, meta.elev.step_m))),
     ]);
-    rig = new Rig({ meta, features, grids: decodeGrids(fuel, veg, canopy), elev: decodeElevation(elev, meta.elev.base_m, meta.elev.step_m) });
+    rig = new Rig({ meta, features: joinFeatures(window, names, files).features, ...joinGrids(meta, squares) });
     post({ type: "ready" });
   };
 
@@ -115,7 +120,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     const m = e.data;
     try {
       switch (m.type) {
-        case "load": await load(m.dir); break;
+        case "load": fire = null; place = m.window; await load(m.dir); break;
         case "run": begin(m.run, m.spec); break;
         case "until": until = Math.max(until, m.t); go(); break;
         case "inspect": if (fire) post({ type: "inspect", ask: m.ask, spot: fire.inspect(m.col, m.row) }); break;
