@@ -25,9 +25,9 @@
     }
   ],
   "roof_height_vs_lidar": {
-    "checked": 5663,
+    "checked": 12388,
     "typical_m": 0.07,
-    "nine_in_ten_within_m": 0.33
+    "nine_in_ten_within_m": 0.26
   },
   "roofs_measured": {
     "measured": 1677,
@@ -38,8 +38,8 @@
     "nine_in_ten_within_m": 4.53
   },
   "photo_vs_roofs": {
-    "checked": 105,
-    "typical_m": 1.06,
+    "checked": 240,
+    "typical_m": 1.03,
     "nine_in_ten_within_m": 4.2,
     "average_east_m": -0.25,
     "average_north_m": 0.25

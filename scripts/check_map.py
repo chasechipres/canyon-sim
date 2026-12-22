@@ -11,7 +11,6 @@ import gzip
 import json
 import math
 import struct
-import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -87,11 +86,8 @@ def main() -> None:
     listed = json.loads((DATA / "roofs.json").read_text())
     homes = json.loads((DATA / "features.json").read_text())["buildings"]
     off, photo_off = [], []
-    began = time.time()
     shift = np.arange(-20, 21) * 0.25
-    for k in rng.permutation(len(listed)):
-        if time.time() - began > 30:
-            break
+    for k in rng.permutation(len(listed))[:250]:
         r = listed[k]
         v, floor = np.array(r["xy"]).reshape(-1, 2) / 100, homes[r["b"]]["floor"]
         for f in r["faces"]:

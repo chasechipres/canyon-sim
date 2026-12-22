@@ -82,9 +82,9 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
 | --- | --- | --- |
 | Drawn ground and the lidar | 3 cm | 12 cm |
 | Drawn ground and USGS elevation | 18 cm | 48 cm |
-| Roof faces and the lidar | 7 cm | 27 cm |
+| Roof faces and the lidar | 7 cm | 26 cm |
 | Tree heights and the lidar | 4 cm | 7 cm |
-| Photo and roof edges, sideways | 1.0 m | 4.3 m |
+| Photo and roof edges, sideways | 1.0 m | 4.2 m |
 
 - Two government survey marks inside the map agree with the ground to 0.2 m, and 0.5 m on top of Lewis Peak. USGS
   elevation may share some of the same lidar, so the marks are the more independent check.
