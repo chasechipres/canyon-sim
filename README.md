@@ -110,7 +110,16 @@ simulated fire, moment, wind and camera. It needs a browser with WebGPU and says
 - A block of air over the fire is pushed around by the simulation's wind, the hills and the fire's own heat. How much heat
   and smoke goes in comes from each burning cell (`source.ts`). Smoke per kilogram burned, the share of heat that rises, and
   what a burning home gives off are estimates.
-- `node scripts/webgpu-check.mjs` opens the page in Chrome and times it. On GitHub it runs on this branch only.
+- Without WebGPU the page shows today's smoke and says why.
+- `node scripts/webgpu-check.mjs` opens the page in Chrome and times it. On GitHub it runs on this branch only: without
+  WebGPU on Linux, and with it on a Mac when a commit message says `[mac]`.
+
+| Time per picture, GitHub's Mac (a slow, shared graphics chip) | Today | WebGPU smoke |
+| --- | --- | --- |
+| Computer settings, 1600 x 1000 | 38 ms | 88 ms |
+| Phone settings, phone-sized window | 11 ms | 29 ms |
+
+No real phone has been timed. Burning homes' flames are still harder to see than in the app.
 
 ## The map
 

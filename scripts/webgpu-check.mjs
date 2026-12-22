@@ -6,7 +6,8 @@ import { chromium } from "playwright-core";
 
 const url = process.env.TEST_URL ?? "http://127.0.0.1:5173/webgpu-test.html", soft = process.env.SOFTWARE === "1";
 mkdirSync("pictures", { recursive: true });
-const args = soft ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] : ["--ignore-gpu-blocklist"];
+// Chrome with software 3D has no WebGPU, so that run checks that the page still works and shows today's smoke.
+const args = soft ? ["--disable-features=WebGPU,WebGPUService", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] : ["--ignore-gpu-blocklist"];
 const browser = await chromium.launch({ channel: "chrome", headless: process.env.HEADED !== "1", args });
 const report = { browser: browser.version(), runs: [], problems: [] };
 const note = (level, text) => console.log(`::${level}::${text.replaceAll("\n", " ").slice(0, 3000)}`);
@@ -70,6 +71,7 @@ async function run(name, options, query, pictures) {
   } catch (e) {
     out.failed = e.message.slice(0, 400);
   }
+  if (soft && !out.failed && !out.why) out.failed = "expected no WebGPU here";
   if (out.failed) report.problems.push(`${name}: ${out.failed}`);
   report.runs.push(out);
   note("notice", JSON.stringify(out));
