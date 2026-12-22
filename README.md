@@ -40,10 +40,13 @@ npm run dev        # then open http://127.0.0.1:5173
 
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
-- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
+- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own. Live weather has a
+  different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off.
 - **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
   fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
   the Fire tab shows it without. "Compare plans" tests every plan over many fires.
+- **Settings:** all 25 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
+  Changes are kept in your browser until you press "Back to normal".
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
 - Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
 
@@ -144,14 +147,19 @@ All in `src/sim/`, plain TypeScript with no browser needed.
   joined the way FARSITE does (Finney 1998). A stand can torch tree by tree or run through the crowns.
 - **Dead fuel moisture** (`moisture.ts`): moves toward what the air allows with 1, 10 and 100 hour lags. Slopes facing
   the sun dry faster, shade keeps fuel damp, rain soaks it.
-- **Live fuel moisture:** the Growing Season Index over the last 21 days, as the 2016 fire danger system does.
+- **Live fuel moisture:** follows the time of year, from oak and sagebrush samples cut near Lehi
+  ([Fire 2020, 3, 6](https://doi.org/10.3390/fire3010006); the months between samples are an estimate). Grass cures sooner in
+  a dry spell, by the Growing Season Index over the last 21 days.
+- **Spread speed and embers** are set at 0.8 and 0.3 of the plain model, from three real Utah fires
+  ([replays/README.md](replays/README.md)).
 
 Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
 large fuel starts when there's no weather history.
 
 **Every number that can be changed** is in `src/sim/settings.ts` with its normal value, range and source, and listed in
 [docs/SETTINGS.md](docs/SETTINGS.md) (`npm run settings` rewrites it). Leaving them alone gives the normal fire. Try one on
-a real past fire with `npm run replay -- --set shrubMoisture=100`. The app's panel for them comes later.
+a real past fire with `npm run replay -- --set shrubMoisture=100`. In the app they're
+on the Settings tab.
 
 **The fire** (`src/sim/fire.ts`) runs on 10 m cells:
 
@@ -190,18 +198,21 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 14% / 13% | 17% |
-  | Hardening | 29% / 27% | |
-  | Defensible space | 70% / 59% | |
-  | Hardening and defensible space | 77% / 71% | up to 52% |
+  | First 1.5 m cleared | 19% / 16% | 17% |
+  | Hardening | 19% / 26% | |
+  | Defensible space | 56% / 62% | |
+  | Hardening and defensible space | 70% / 71% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
 
-- `npm run replay` runs real past fires with their own ground, start and hourly weather, and scores the result against
-  the burn a satellite measured. **First score, before any tuning:** the 2021 Parleys Canyon Fire burned 539 acres; the
-  simulation burned about 1,800. It went the right distance but spread much too wide. See
-  [replays/README.md](replays/README.md) for how it's scored and [docs/REALISM.md](docs/REALISM.md) for what comes next.
+- `npm run replay` runs six real Utah fires with their own ground, start and hourly weather, and scores the result against
+  the burn a satellite measured. Untouched, the model burned 4 to 14 times too much. After tuning on three of them, two of the three it had never seen came
+  out at 0.95 and 1.8 times the real size (4.0 and 8.1 before) and the third is still 10 times too big. The shape is still
+  poor: often no better than a plain circle. Trust it for roughly how big and how fast, not exactly where.
+  The simulation has no firefighters, and real fires were fought, so some extra is expected. See
+  [replays/README.md](replays/README.md) for every score and [docs/REALISM.md](docs/REALISM.md) for the data and what comes
+  next.
 
 ## Wind and weather
 
@@ -217,8 +228,8 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Wind that differs across the map** (`src/weather/hrrr.ts`): reads NOAA's 3 km weather model (HRRR), a new run every
   hour and 18 hours ahead, straight from its public archive. Wind, gusts, temperature, humidity, sun, rain and snow at every
   3 km point, about 6 MB. It asks for a 450 km square, so the map's place isn't sent. The fire can take a different wind in
-  each part of the map (`src/sim/windField.ts`) and then bends each one around the terrain. **Not in the app yet.** Try it on
-  a real fire with `npm run replay -- --winds model`.
+  each part of the map (`src/sim/windField.ts`) and then bends each one around the terrain. If it can't be had, the
+  fire uses one wind for the whole map and the Weather tab says so. Try it on a real fire with `npm run replay -- --winds model`.
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 

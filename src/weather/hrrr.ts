@@ -2,9 +2,9 @@
 // hours ahead, a value every 3 km, so wind can differ from one end of the map to the other. Free, no key. The files cover
 // 450 km squares, so the request says nothing about where in Utah the map is.
 import type { Weather } from "../sim/weather.ts";
-import { placeOnGrid, windsOver, type WindField } from "../sim/windField.ts";
+import { placeOnGrid, type HourlyWinds, type WindField } from "../sim/windField.ts";
 import { numbers, unblosc } from "./blosc.ts";
-import { ask } from "./feeds.ts";
+import { ask, type Hour } from "./feeds.ts";
 
 const ARCHIVE = "https://hrrrzarr.s3.amazonaws.com/sfc";
 const RAD = Math.PI / 180, R = 6371229, CONE = Math.sin(38.5 * RAD), TILE = 150, STEP = 3000;
@@ -116,9 +116,8 @@ export async function readRun(made: Date, box: { south: number; west: number; no
  * A run's winds as the fire takes them.
  * @param n fire cells along one side of the map
  * @param where latitude and longitude of a fire cell
- * @param start when the fire starts, ms since 1970
  */
-export function modelWinds(run: ModelRun, n: number, where: (col: number, row: number) => { lat: number; lon: number }, start: number): (t: number) => WindField | null {
+export function modelWinds(run: ModelRun, n: number, where: (col: number, row: number) => { lat: number; lon: number }): HourlyWinds {
   const [c0, r0] = toGrid(run.points[0].lat, run.points[0].lon);
   const place = placeOnGrid(n, (col, row) => {
     const p = where(col, row), [c, r] = toGrid(p.lat, p.lon);
@@ -127,5 +126,16 @@ export function modelWinds(run: ModelRun, n: number, where: (col: number, row: n
   const fields = run.at.map((h): WindField => ({
     cols: run.cols, rows: run.rows, place, speed: h.map((w) => w.windSpeed), gust: h.map((w) => w.windGust), fromDeg: h.map((w) => w.windFromDeg),
   }));
-  return windsOver(run.times.map((t) => t.getTime()), fields, start);
+  return { times: run.times.map((t) => t.getTime()), fields };
+}
+
+/** The same hours, with the model's wind at the point nearest a place wherever the run covers them. */
+export function withModelWind(hours: Hour[], run: ModelRun, lat: number, lon: number): Hour[] {
+  const far = (p: { lat: number; lon: number }) => Math.hypot(p.lat - lat, (p.lon - lon) * Math.cos(lat * RAD));
+  const near = run.points.reduce((best, p, k) => (far(p) < far(run.points[best]) ? k : best), 0);
+  const at = new Map(run.times.map((t, h) => [t.getTime(), run.at[h][near]]));
+  return hours.map((h) => {
+    const m = at.get(h.time.getTime());
+    return m ? { ...h, w: { ...h.w, windSpeed: m.windSpeed, windGust: m.windGust, windFromDeg: m.windFromDeg } } : h;
+  });
 }

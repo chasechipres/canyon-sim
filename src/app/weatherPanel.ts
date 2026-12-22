@@ -2,15 +2,24 @@
 import type { Weather } from "../sim/weather.ts";
 import { clearSky, compass, sunPosition } from "../sim/weather.ts";
 import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, type Hour } from "../weather/feeds.ts";
+import { withModelWind } from "../weather/hrrr.ts";
+import { liveWinds } from "../weather/live.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
 import { canyonTime, clock, dayOf, degF, fill, h, mph } from "./dom.ts";
 import { hourConditions, presetConditions, type App } from "./state.ts";
+
+const FINE = "From NOAA's weather model, a new run every hour. About 6 MB.";
 
 export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
   const { lat, lon } = app.first.meta.center;
   const now = h("div", { className: "now" }), alerts = h("div", {}), station = h("p", { className: "small" });
   const status = h("p", { className: "small", role: "status" });
-  let forecast: Hour[] | null = null, busy = 0;
+  let forecast: Hour[] | null = null, busy = 0, gotAt = 0;
+  // The 3 km wind is an extra: if it can't be had, the fire uses one wind for the whole map, and says so.
+  let model: Promise<Awaited<ReturnType<typeof liveWinds>>> | null = null;
+  const fine = h("input", { type: "checkbox", id: "fine-wind", checked: true, onchange: () => { if (isLive()) void live(Number(ahead.value)); } });
+  const fineSays = h("small", {}, FINE);
+  const isLive = () => app.conditions.label === "Right now" || app.conditions.label.startsWith("Forecast");
 
   const get = async (what: string, f: () => Promise<void>) => {
     const mine = ++busy;
@@ -24,9 +33,31 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
   };
 
   const live = (hoursAhead: number) => get("the weather", async () => {
+    const was = app.conditions;
+    if (Date.now() - gotAt > 3600e3) {
+      forecast = model = null;
+      gotAt = Date.now();
+    }
     forecast ??= await fetchForecast(lat, lon);
     const start = Math.floor((Date.now() + hoursAhead * 3600e3) / 60e3) * 60e3;
-    app.setConditions(hourConditions(hoursAhead ? `Forecast, ${dayOf(start)}` : "Right now", start, forecast));
+    let hours = forecast, winds;
+    fineSays.textContent = FINE;
+    if (fine.checked) {
+      try {
+        const m = await (model ??= liveWinds(app.first.meta));
+        const last = m.winds.times[m.winds.times.length - 1];
+        if (start < last) {
+          hours = withModelWind(forecast, m.run, lat, lon);
+          winds = m.winds;
+        }
+        fineSays.textContent = start < last ? `From NOAA's ${clock(m.run.made.getTime())} run, good until ${clock(last)}. One wind for the whole map after that.` : `NOAA's fine wind only reaches ${clock(last)}, so this start uses one wind for the whole map.`;
+      } catch (e) {
+        model = null;
+        fineSays.textContent = `Couldn't get it (${(e as Error).message}), so there's one wind for the whole map.`;
+      }
+    }
+    if (app.conditions !== was) return; // another day was picked meanwhile
+    app.setConditions(hourConditions(hoursAhead ? `Forecast, ${dayOf(start)}` : "Right now", start, hours, winds));
     if (weatherAt(forecast, new Date(start)).snowDepth > 0.02) app.notice("There's snow on the ground, so fire won't spread");
     // Extras: the fire doesn't depend on them, so a failure here is quiet.
     fetchWarnings(lat, lon).then((w) => fill(alerts, ...[...new Set(w)].map((x) => h("p", { className: "alert" }, `In force now: ${x}`))), () => {});
@@ -81,10 +112,11 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
 
   const el = h("section", {}, now, alerts, station, status,
     h("h3", {}, "Live"), h("div", { className: "row" }, h("button", { id: "live", onclick: () => live(Number(ahead.value)) }, "Get live weather"), ahead),
+    h("label", { className: "check" }, fine, h("span", {}, "A different wind every 3 km", fineSays)),
     h("h3", {}, "A past day"), h("div", { className: "row" }, day, hour, h("button", { id: "past", onclick: past }, "Load")),
     h("p", { className: "small" }, ...PAST_DAYS.map((p) => h("button", { className: "link", onclick: () => { day.value = p.day; past(); } }, p.label))),
     h("h3", {}, "Ready-made"), ready, own,
-    h("p", { className: "small" }, "From Open-Meteo and the National Weather Service. Only the middle of the map is sent to them, never where you tap or what you tag."));
+    h("p", { className: "small" }, "From Open-Meteo, the National Weather Service and NOAA's 3 km weather model. At most the middle of the map is sent to them, never where you tap or what you tag."));
 
   let shown = "";
   return {

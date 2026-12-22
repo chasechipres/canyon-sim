@@ -65,6 +65,9 @@ details { display: grid; gap: 10px; }
 details[open] summary { margin-bottom: 10px; }
 summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 details .slide { margin-bottom: 8px; }
+.setting { margin-bottom: 14px; }
+.setting .slide { margin-bottom: 2px; }
+output.changed { color: var(--ember); }
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .kinds button { text-align: left; display: flex; gap: 8px; align-items: center; font-size: 13px; line-height: 1.2; padding: 6px 8px; }

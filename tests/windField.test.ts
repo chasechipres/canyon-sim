@@ -50,3 +50,11 @@ test("between hours a wind turns the short way, and outside them there's none", 
   assert.ok(winds(1800)!.speed[0] > 4.9);
   assert.equal(winds(3601), null);
 });
+
+test("the drawn wind is the wind the fire feels, corner by corner", () => {
+  const f = burn({ winds: () => field([1, 1, 9, 9], [270, 270, 270, 270]) }), v = f.windMap(), m = f.land.wind.m;
+  const speed = (r: number, c: number) => Math.hypot(v[2 * (r * m + c)], v[2 * (r * m + c) + 1]);
+  assert.ok(speed(2, m >> 1) > 3 * speed(m - 3, m >> 1), "windy north, calm south");
+  const cell = Math.floor(2.5 * f.land.wind.step), spot = f.inspect(f.n >> 1, cell);
+  assert.ok(Math.abs(spot.wind - speed(2, m >> 1)) < 0.2 * spot.wind);
+});

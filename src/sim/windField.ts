@@ -15,6 +15,13 @@ export interface WindField {
   fromDeg: ArrayLike<number>;
 }
 
+/** Winds hour by hour, as plain data, so the page can hand them to a worker. */
+export interface HourlyWinds {
+  /** ms since 1970, in order. */
+  times: number[];
+  fields: WindField[];
+}
+
 /** The affine fit from map metres to grid positions, given where three corners of the map fall on the grid. */
 export function placeOnGrid(n: number, toGrid: (col: number, row: number) => [number, number]): WindField["place"] {
   const o = toGrid(0, 0), e = toGrid(n - 1, 0), s = toGrid(0, n - 1), k = n - 1;

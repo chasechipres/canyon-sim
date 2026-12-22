@@ -5,6 +5,7 @@ import { drawPins } from "./app/markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes, needFuel } from "./app/overlay.ts";
 import { TOOLS, protectPanel } from "./app/protectPanel.ts";
 import { Session } from "./app/session.ts";
+import { settingsPanel } from "./app/settingsPanel.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
 import { timeline } from "./app/timeline.ts";
@@ -44,10 +45,10 @@ async function main() {
   const begin = presetConditions(PRESETS[1].id);
   const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""));
   const app = new App(first, view, session);
-  session.spec = { ...session.spec, plan: app.plan, tags: app.tags };
+  session.spec = { ...session.spec, plan: app.plan, tags: app.tags, settings: app.numbers };
 
   // ---------------------------------------------------------------- page
-  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app) };
+  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
   type Tab = keyof typeof panels;
   let tab: Tab = "Fire", open = true;
   const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
@@ -55,8 +56,8 @@ async function main() {
   const show = (t: Tab) => {
     open = t === tab ? !open || innerWidth > 720 : true; // on a phone, tapping the open tab folds the sheet
     tab = t;
-    const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag" };
-    if (t !== "Weather") app.tool = natural[t];
+    const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag", Settings: app.tool };
+    if (t !== "Weather" && t !== "Settings") app.tool = natural[t];
     app.changed();
   };
   for (const t of Object.keys(panels) as Tab[]) tabs.append(h("button", { role: "tab", id: `tab-${t}`, onclick: () => show(t) }, t));

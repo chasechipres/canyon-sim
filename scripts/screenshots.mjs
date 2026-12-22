@@ -131,9 +131,17 @@ await step("weather and wind", async () => {
 await step("live weather", async () => {
   await page.click("#live");
   await page.waitForFunction(() => window.canyon.app.conditions.label === "Right now");
+  log.push(`fine wind: ${await page.textContent("label:has(#fine-wind) small")}`);
   await page.waitForTimeout(2500);
   await snap(page, "live");
   await page.selectOption("#preset", "redflag");
+});
+await step("settings", async () => {
+  await page.click("#tab-Settings");
+  await page.evaluate(() => { const i = document.querySelector("#set-spreadRate"); i.value = "1.2"; i.dispatchEvent(new Event("change")); });
+  await page.waitForTimeout(1500);
+  await snap(page, "settings");
+  await page.click("#reset-settings");
 });
 await step("compare", async () => {
   await page.click("#tab-Protect");

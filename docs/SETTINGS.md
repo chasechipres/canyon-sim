@@ -2,13 +2,13 @@
 
 Every number in the fire that can be changed. Written by `npm run settings` from `src/sim/settings.ts`; edit that file, not this one.
 
-18 of the 25 are this project's own estimates rather than published values. Those are the first to doubt.
+17 of the 25 are this project's own estimates. Those are the first to doubt.
 
 ## Spread
 
 | Setting | What it does | Normal | Range | Basis |
 | --- | --- | --- | --- | --- |
-| `spreadRate` | Spread speed | 1x | 0.1 to 3 | Published. 1 is Rothermel's own rate; fire analysts change it to match a fire they can see (Rothermel and Rinehart 1983) |
+| `spreadRate` | Spread speed | 0.8x | 0.1 to 3 | Set on real fires. Set on three Utah fires. 1 is Rothermel's own rate, and fire analysts change it to match a fire they can see (Rothermel and Rinehart 1983) |
 | `shrubRate` | Spread speed in brush | 1x | 0.1 to 3 | Published. As above, for the shrub fuel models only |
 | `grassRate` | Spread speed in grass | 1x | 0.1 to 3 | Published. As above, for the grass and grass-shrub fuel models only |
 | `timberRate` | Spread speed under trees | 1x | 0.1 to 3 | Published. As above, for the timber and slash fuel models only |
@@ -30,14 +30,14 @@ Every number in the fire that can be changed. Written by `npm run settings` from
 | Setting | What it does | Normal | Range | Basis |
 | --- | --- | --- | --- | --- |
 | `deadOffset` | Add to dead fuel moisture, points | 0 | -10 to 20 | Estimate. 0 uses what the weather gives |
-| `herbMoisture` | Green grass moisture (0: from the weather), % | 0 | 0 to 300 | Published. Growing Season Index when 0 (Jolly and others 2005) |
-| `shrubMoisture` | Live shrub moisture (0: from the weather), % | 0 | 0 to 300 | Published. Growing Season Index when 0 (Jolly and others 2005) |
+| `herbMoisture` | Green grass moisture (0: from the weather), % | 0 | 0 to 300 | Published. Time of year in northern Utah when 0, or sooner in a dry spell (Growing Season Index, Jolly and others 2005) |
+| `shrubMoisture` | Live shrub moisture (0: from the weather), % | 0 | 0 to 300 | Published. Time of year when 0, from oak and sagebrush cut near Lehi, Utah (Fire 2020, 3, 6) |
 
 ## Embers
 
 | Setting | What it does | Normal | Range | Basis |
 | --- | --- | --- | --- | --- |
-| `emberRate` | Embers thrown | 1x | 0 to 10 | Estimate. This project; 0 turns them off |
+| `emberRate` | Embers thrown | 0.3x | 0 to 10 | Set on real fires. Set on three Utah fires, which it hardly changes; 0 turns them off |
 | `emberDistance` | How far they fly | 1x | 0.1 to 5 | Estimate. This project; the pattern follows Sardoy and others 2008 |
 | `emberCatch` | Share that start a fire where fuel is dry enough | 0.25 | 0 to 1 | Estimate. This project, on top of Schroeder's 1969 chance |
 
@@ -46,7 +46,7 @@ Every number in the fire that can be changed. Written by `npm run settings` from
 | Setting | What it does | Normal | Range | Basis |
 | --- | --- | --- | --- | --- |
 | `homeHeat` | Flame strength that lights a home in a minute, kW/m | 6000 | 1000 to 30000 | Estimate. This project |
-| `homeEmbers` | How easily embers light a home | 1x | 0 to 5 | Estimate. This project |
+| `homeEmbers` | How easily embers light a home | 3.3x | 0 to 15 | Estimate. This project. Goes with the embers thrown: no test fire here lost homes |
 | `homeBurns` | How long a home burns, min | 75 | 10 to 300 | Estimate. This project |
 | `hardenedEmbers` | Ember exposure left after hardening | 0.55 | 0 to 1 | Estimate. Set against five California fires (Zamanialaei and others 2025) |
 | `hardenedFlames` | Flame exposure left after hardening | 0.65 | 0 to 1 | Estimate. As above |

@@ -1,10 +1,12 @@
 // What the app knows, and the changes the panels can make. Panels listen for "change" and redraw themselves.
 import type { FirstLook } from "../map/load.ts";
-import { loadPlan, loadTags, savePlan, saveTags, type PlanMap } from "../map/storage.ts";
+import { loadPlan, loadSettings, loadTags, savePlan, saveSettings, saveTags, type PlanMap } from "../map/storage.ts";
 import { AS_IS, CLEARED, MOWED, THINNED, baseStructures, cellAt, defend, emptyPlan, paint, roadCells, type Base, type Plan, type Tag, type TagKind } from "../map/scenario.ts";
 import type { View } from "../scene/view.ts";
 import type { Box, WindField } from "../sim/messages.ts";
+import type { Settings } from "../sim/settings.ts";
 import type { Weather } from "../sim/weather.ts";
+import type { HourlyWinds } from "../sim/windField.ts";
 import type { Hour } from "../weather/feeds.ts";
 import { PRESETS } from "../weather/presets.ts";
 import type { Session } from "./session.ts";
@@ -17,6 +19,8 @@ export interface Conditions {
   start: number;
   weather: Weather | Hour[];
   before: Hour[];
+  /** A wind for each part of the map, when the weather model gave one. */
+  winds?: HourlyWinds;
 }
 
 export class App {
@@ -28,6 +32,8 @@ export class App {
   private readonly places: PlanMap;
   plan: Plan;
   tags: Tag[];
+  /** The fire's numbers that have been changed from normal. */
+  numbers: Partial<Settings>;
   /** Whether the plan is in force. Turning it off and on shows the same fire with and without it. */
   usePlan = true;
   tool: Tool = "fire";
@@ -50,6 +56,7 @@ export class App {
     this.places = { info, buildings: this.land.structures.map((s) => [(s.col + 0.5) * cell, info.size - (s.row + 0.5) * cell]) };
     this.plan = loadPlan(this.places);
     this.tags = loadTags(first.meta.size_m);
+    this.numbers = loadSettings();
     this.conditions = presetConditions(PRESETS[1].id);
   }
 
@@ -80,7 +87,7 @@ export class App {
     this.conditions = c;
     // Different weather is a different fire: keep where it starts, begin again.
     this.session.now = 0;
-    this.session.change({ start: c.start, weather: c.weather, before: c.before, starts: this.session.spec.starts.map((s) => ({ ...s, t: 0 })) });
+    this.session.change({ start: c.start, weather: c.weather, before: c.before, winds: c.winds, starts: this.session.spec.starts.map((s) => ({ ...s, t: 0 })) });
     this.changed();
   }
 
@@ -96,6 +103,14 @@ export class App {
   }
   runPlan() {
     this.session.change({ plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length) });
+    this.changed();
+  }
+
+  /** Change the fire's numbers and run it again. */
+  setNumbers(s: Partial<Settings>) {
+    this.numbers = s;
+    if (!saveSettings(s)) this.notice("This browser won't save your settings. They will be gone when you close the page.");
+    this.session.change({ settings: s });
     this.changed();
   }
 
@@ -163,7 +178,7 @@ export function presetConditions(id: string): Conditions {
 }
 
 /** Real hours from a chosen start: the days before set how dry the fuel is. */
-export function hourConditions(label: string, start: number, hours: Hour[]): Conditions {
-  return { label, start, weather: hours.filter((x) => x.time.getTime() > start - 2 * 3600e3), before: hours.filter((x) => x.time.getTime() < start) };
+export function hourConditions(label: string, start: number, hours: Hour[], winds?: HourlyWinds): Conditions {
+  return { label, start, winds, weather: hours.filter((x) => x.time.getTime() > start - 2 * 3600e3), before: hours.filter((x) => x.time.getTime() < start) };
 }
 export const LAND_COLORS: Record<number, [number, number, number, number]> = { [CLEARED]: [226, 205, 170, 175], [THINNED]: [112, 200, 178, 120], [MOWED]: [176, 224, 120, 140] };
