@@ -57,6 +57,14 @@ test("a wind shift only speeds the fire up from then on, not back in time", () =
   assert.ok(ran <= most, `ran ${ran} m in a minute, can't be more than ${most}`);
 });
 
+test("fire never outruns the wind, even in tall hay in a gale", () => {
+  const f = make({ ...west, windSpeed: 25, windGust: 35, rh: 5, tempC: 38 }, { fuel: all(109) });
+  f.ignite(30, 60);
+  f.advance(60);
+  const { fastest } = f.stats();
+  assert.ok(fastest > 3 && fastest < 25, `${fastest} m/s`);
+});
+
 test("gusts in otherwise calm air give real numbers", () => {
   const f = make({ ...calm, windGust: 8 }, { embers: true });
   f.ignite(60, 60);

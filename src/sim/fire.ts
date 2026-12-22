@@ -9,7 +9,7 @@ import { fuelModel } from "./fuelModels.ts";
 import type { Land } from "./land.ts";
 import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
 import { DeadFuel, SITE_CLASSES, ignitionProbability, siteClass } from "./moisture.ts";
-import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S } from "./rothermel.ts";
+import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH_TO_FT_PER_MIN } from "./rothermel.ts";
 import { TEN_M_TO_20_FT, compass, type Weather } from "./weather.ts";
 import { towardAngle, windAtFlames } from "./wind.ts";
 
@@ -102,8 +102,8 @@ const BETWEEN = DIRS.map(([c, r]): [number, number, number, number] | null => {
 /**
  * How much of the exposure still gets through to a protected building. Estimates, compared with five real California
  * fires (Zamanialaei and others 2025, doi.org/10.1038/s41467-025-63386-2) by `npm run calibrate`. Clearing the first
- * 1.5 m matches them in one-hour fires (17% fewer losses). Hardening with defensible space does better here (about 70%)
- * than there (up to 52%), so the app calls its results for full protection optimistic.
+ * 1.5 m cuts losses 12 to 18% here and 17% there. Hardening with defensible space does better here (about 75%) than
+ * there (up to 52%), so the app calls its results for full protection optimistic.
  */
 export const THROUGH = { hardened: { embers: 0.55, flames: 0.65 }, clearEdge: { embers: 0.8, flames: 0.8 } };
 
@@ -339,7 +339,9 @@ export class Fire {
     const fromUpslope = Math.atan2(v, u) - land.upslope[i];
     const cover = this.tallCover[i] / 100, high = this.tallHeight[i];
     const s = surfaceSpread(bed, wind20 * windAtFlames(fuelModel(code).depth, cover, high * 3.2808), fromUpslope, land.tanSlope[i]);
-    let ros = s.ros * FT_PER_MIN_TO_M_PER_S;
+    // The formula runs away in heavy grass and very strong wind. Fire doesn't outrun the wind at flame height
+    // (Andrews, Cruz and Rothermel 2013).
+    let ros = Math.min(s.ros, Math.max(bed.r0, s.effectiveWindMph * MPH_TO_FT_PER_MIN)) * FT_PER_MIN_TO_M_PER_S;
     let heat = bed.heatPerArea * 11.357; // BTU/ft^2 to kJ/m^2
     this.lowHeat[i] = heat;
     if (this.canopyDensity[i] > 0.015 && ros > 0) {
