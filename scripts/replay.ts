@@ -1,6 +1,7 @@
 // Runs the simulation on real past fires and scores it against what really burned.
 //   npm run replay                          every fire in replays/
 //   npm run replay -- --fire parleys-canyon-2021 --runs 10
+//   npm run replay -- --winds model        with a wind for every 3 km instead of one for the whole map
 //   npm run replay -- --set shrubMoisture=100 --set windScale=0.8     with some of the fire's numbers changed
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -9,6 +10,7 @@ import { fuelModel } from "../src/sim/fuelModels.ts";
 import { Land } from "../src/sim/land.ts";
 import { match, plainGuess, run, type Match } from "../src/sim/score.ts";
 import type { Settings } from "../src/sim/settings.ts";
+import { placeOnGrid, windsOver, type WindField } from "../src/sim/windField.ts";
 import { parseHours, weatherAt } from "../src/weather/feeds.ts";
 
 const root = new URL("../replays/", import.meta.url);
@@ -44,10 +46,20 @@ export function readReplay(id: string) {
   return { fire, layer, hours };
 }
 
+/** The weather model's winds over the square, one grid an hour. */
+export function readWinds(id: string, n: number, start: number): (t: number) => WindField | null {
+  const w = JSON.parse(readFileSync(new URL(`${id}/winds.json`, root), "utf8")) as {
+    cols: number; rows: number; corners: Record<"nw" | "ne" | "sw", [number, number]>; time: string[]; speed: number[][]; gust: number[][]; from: number[][];
+  };
+  const place = placeOnGrid(n, (c, r) => (r ? w.corners.sw : c ? w.corners.ne : w.corners.nw));
+  const fields = w.time.map((_, h): WindField => ({ cols: w.cols, rows: w.rows, place, speed: w.speed[h], gust: w.gust[h], fromDeg: w.from[h] }));
+  return windsOver(w.time.map((t) => Date.parse(t + "Z")), fields, start);
+}
+
 const quantile = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(q * v.length))];
 const acres = (cells: number, cell: number) => Math.round((cells * cell * cell) / 4046.86);
 
-function replay(id: string, runs: number, settings: Partial<Settings>, draw?: string) {
+function replay(id: string, runs: number, settings: Partial<Settings>, byPlace: boolean, draw?: string) {
   const { fire, layer: g, hours } = readReplay(id);
   const { px: n, cell_m: cell } = fire.grid;
   const start = Math.min(...fire.ignitions.map((s) => Date.parse(s.t)));
@@ -58,6 +70,7 @@ function replay(id: string, runs: number, settings: Partial<Settings>, draw?: st
     land, fuel: g.fuel as Uint8Array, tallCover: g.tall_cover_pct as Uint8Array, tallHeight: Float32Array.from(g.tall_height_dm, (v) => v / 10),
     canopyBase: Float32Array.from(g.canopy_base_dm, (v) => v / 10), canopyDensity: Float32Array.from(g.canopy_density_x100, (v) => v / 100),
     structures: [], hazards: [], start, weather: (t) => weatherAt(hours, new Date(start + t * 1000)), before: hours.filter((h) => h.time.getTime() < start),
+    winds: byPlace ? readWinds(id, n, start) : undefined,
   };
   const half = when(0.5), end = when(0.95);
   const rows: (Match & { reach: number; bearing: number; same: number | null; sameOverlap: number; half: number; left: boolean; spots: number })[] = [];
@@ -106,5 +119,5 @@ if (process.argv[1]?.endsWith("replay.ts")) {
   const only = arg("fire", ""), runs = Number(arg("runs", "5")), draw = arg("draw", "");
   const settings = Object.fromEntries(process.argv.flatMap((a, k) => (a === "--set" ? [process.argv[k + 1].split("=")] : [])).map(([k, v]) => [k, Number(v)]));
   const ids = readdirSync(root).filter((d) => existsSync(new URL(`${d}/fire.json`, root)) && (!only || d === only));
-  for (const id of ids) console.log(JSON.stringify(replay(id, runs, settings, draw || undefined), null, 1));
+  for (const id of ids) console.log(JSON.stringify(replay(id, runs, settings, arg("winds", "one") === "model", draw || undefined), null, 1));
 }

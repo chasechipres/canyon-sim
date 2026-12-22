@@ -11,7 +11,7 @@ Free public sources, no keys:
   - Roads and buildings: Overture Maps, today's.
 
 Writes ground.bin.gz (the layers listed in fire.json, one after another, row 0 north), weather.json (the same shape as
-Open-Meteo's answer, so the app's own code reads it) and fire.json.
+Open-Meteo's answer, so the app's own code reads it), winds.json (every 3 km over the square) and fire.json.
 
 Usage: pip install numpy pillow rasterio h5py numcodecs pyarrow shapely
        python3 scripts/prep_replay.py <id> [--landfire DIR]
@@ -190,7 +190,7 @@ def growth(src: dict, sq: Square) -> list[dict]:
 # --- weather ----------------------------------------------------------------------------------------------------
 
 
-def weather(lat: float, lon: float, start: dt.datetime, before_h: int = 22 * 24, after_h: int = 36) -> dict:
+def weather(lat: float, lon: float, start: dt.datetime, before_h: int = 22 * 24, after_h: int = 36, sq: Square | None = None) -> dict:
     from numcodecs import Blosc
 
     x, y = transform(4326, HRRR_CRS, [lon], [lat])
@@ -247,6 +247,28 @@ def weather(lat: float, lon: float, start: dt.datetime, before_h: int = 22 * 24,
         speed.append(round(math.hypot(e, n), 2))
         bearing.append(round(math.degrees(math.atan2(-e, -n)) % 360, 1))
     out["wind_speed_10m"], out["wind_direction_10m"] = speed, bearing
+    if sq is None:
+        return out
+
+    # The winds at every model point over the square, from an hour before the start on.
+    corner = {}
+    for name, (x, y) in {"nw": (sq.west, sq.box[3]), "ne": (sq.box[2], sq.box[3]), "sw": (sq.west, sq.south), "se": (sq.box[2], sq.south)}.items():
+        a, b = transform(sq.epsg, HRRR_CRS, [x], [y])
+        corner[name] = ((a[0] + 2697520.142522) / 3000, (b[0] + 1587306.152557) / 3000)
+    c0, c1 = math.floor(min(p[0] for p in corner.values())), math.ceil(max(p[0] for p in corner.values()))
+    r0, r1 = math.floor(min(p[1] for p in corner.values())), math.ceil(max(p[1] for p in corner.values()))
+    grid = [(q, w) for w in range(r0, r1 + 1) for q in range(c0, c1 + 1)]
+    hours = [t for t in times if t >= start - dt.timedelta(hours=1)]
+    rows = {"speed": [], "gust": [], "from": []}
+    for t in hours:
+        s, g, d = [], [], []
+        for q, w in grid:
+            u, v, top = (value(t, k, w, q) for k in ("u", "v", "wind_gusts_10m"))
+            e, n = u * math.cos(turn) + v * math.sin(turn), v * math.cos(turn) - u * math.sin(turn)
+            s.append(round(math.hypot(e, n), 1)), g.append(round(max(math.hypot(e, n), top), 1)), d.append(round(math.degrees(math.atan2(-e, -n)) % 360))
+        rows["speed"].append(s), rows["gust"].append(g), rows["from"].append(d)
+    at = {k: [round(p[0] - c0, 4), round(p[1] - r0, 4)] for k, p in corner.items()}
+    out["winds"] = {"cols": c1 - c0 + 1, "rows": r1 - r0 + 1, "corners": at, "time": [f"{t:%Y-%m-%dT%H:%M}" for t in hours], **rows}
     return out
 
 
@@ -326,7 +348,9 @@ def main() -> None:
         o, b = sq.lonlat(s["x"], s["y"])
         starts.append({"col": int((s["x"] - sq.west) // sq.cell), "row": int((sq.box[3] - s["y"]) // sq.cell), "lat": round(b, 5), "lon": round(o, 5), "t": s["t"]})
     if a.only != "ground":
-        w = weather(starts[0]["lat"], starts[0]["lon"], when(starts[0]["t"]))
+        w = weather(starts[0]["lat"], starts[0]["lon"], when(starts[0]["t"]), sq=sq)
+        winds = w.pop("winds")
+        (out / "winds.json").write_text(json.dumps(winds, separators=(",", ":")))
         (out / "weather.json").write_text(json.dumps(w, separators=(",", ":")))
         print("weather: hours missing", sum(v is None for v in w["temperature_2m"]), "rain before", round(sum(w["precipitation"][: 22 * 24]), 1), "mm", flush=True)
     if a.only == "weather":

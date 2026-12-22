@@ -2,6 +2,7 @@
 // hours ahead, a value every 3 km, so wind can differ from one end of the map to the other. Free, no key. The files cover
 // 450 km squares, so the request says nothing about where in Utah the map is.
 import type { Weather } from "../sim/weather.ts";
+import { placeOnGrid, windsOver, type WindField } from "../sim/windField.ts";
 import { numbers, unblosc } from "./blosc.ts";
 import { ask } from "./feeds.ts";
 
@@ -109,4 +110,22 @@ export async function readRun(made: Date, box: { south: number; west: number; no
     };
   }));
   return { made, times: at.map((_, h) => new Date(made.getTime() + (h + 1) * 3600e3)), cols, rows, points, at };
+}
+
+/**
+ * A run's winds as the fire takes them.
+ * @param n fire cells along one side of the map
+ * @param where latitude and longitude of a fire cell
+ * @param start when the fire starts, ms since 1970
+ */
+export function modelWinds(run: ModelRun, n: number, where: (col: number, row: number) => { lat: number; lon: number }, start: number): (t: number) => WindField | null {
+  const [c0, r0] = toGrid(run.points[0].lat, run.points[0].lon);
+  const place = placeOnGrid(n, (col, row) => {
+    const p = where(col, row), [c, r] = toGrid(p.lat, p.lon);
+    return [c - c0, r - r0];
+  });
+  const fields = run.at.map((h): WindField => ({
+    cols: run.cols, rows: run.rows, place, speed: h.map((w) => w.windSpeed), gust: h.map((w) => w.windGust), fromDeg: h.map((w) => w.windFromDeg),
+  }));
+  return windsOver(run.times.map((t) => t.getTime()), fields, start);
 }
