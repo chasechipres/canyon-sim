@@ -114,7 +114,7 @@ export class Plume {
   private owedFire = 0;
 
   constructor(light: boolean) {
-    this.smoke = new Puffs(light ? 1400 : 3600, new THREE.ShaderMaterial({
+    this.smoke = new Puffs(light ? 2000 : 4500, new THREE.ShaderMaterial({
       uniforms: { uPx: this.px, ...this.shade }, vertexShader: VERT, transparent: true, depthWrite: false,
       fragmentShader: `
         varying vec4 vLook; varying float vFar; uniform vec3 uSun, uAir;
@@ -123,7 +123,7 @@ export class Plume {
           vec2 p = gl_PointCoord - 0.5;
           float r = length(p) * 2.0, a = vLook.y;
           float body = smoothstep(1.0, 0.15, r + 0.75 * (fbm(p * 5.0 + vLook.z * 61.0 + a * 0.8) - 0.5));
-          float thick = body * smoothstep(0.0, 0.08, a) * pow(1.0 - a, 1.4) * mix(0.26, 0.5, vLook.w);
+          float thick = body * smoothstep(0.0, 0.08, a) * pow(1.0 - a, 1.4) * mix(0.36, 0.62, vLook.w);
           // Don't fill the view when the camera flies through.
           thick *= smoothstep(10.0, 120.0, vFar);
           if (thick < 0.004) discard;
@@ -165,7 +165,7 @@ export class Plume {
     const n = flames.length, w = new THREE.Vector2();
     if (n) {
       this.owedFire += dt * Math.min(this.fire.count, n * 5);
-      this.owedSmoke += dt * Math.min(this.smoke.count / 14, 2 + n * 0.5) * (0.4 + 0.6 * pace);
+      this.owedSmoke += dt * Math.min(this.smoke.count / 16, 3 + n * 0.8) * (0.4 + 0.6 * pace);
       for (; this.owedFire >= 1; this.owedFire--) {
         const f = flames[(Math.random() * n) | 0], tall = Math.max(2.5, f.tall * (0.6 + 0.6 * Math.random()));
         breeze.at(f.x, f.z, 5, w);
@@ -173,7 +173,7 @@ export class Plume {
       }
       for (; this.owedSmoke >= 1; this.owedSmoke--) {
         const f = flames[(Math.random() * n) | 0], hot = Math.min(1, f.tall / 14);
-        this.smoke.add(f.x + 10 * (Math.random() - 0.5), f.y + f.tall * 0.8 + 3, f.z + 10 * (Math.random() - 0.5), 0, 9 + 26 * hot * (0.6 + 0.6 * Math.random()), 0, 11 + 9 * Math.random(), 14 + 26 * hot, hot);
+        this.smoke.add(f.x + 10 * (Math.random() - 0.5), f.y + f.tall * 0.8 + 3, f.z + 10 * (Math.random() - 0.5), 0, 9 + 26 * hot * (0.6 + 0.6 * Math.random()), 0, 12 + 10 * Math.random(), 18 + 34 * hot, hot);
       }
     }
     this.fire.step(dt, 0);
@@ -228,6 +228,12 @@ export class WindLines {
     this.lines.frustumCulled = false;
     this.lines.visible = false;
     this.lines.renderOrder = 2;
+  }
+
+  /** Show or hide. Trails are already drawn out when they appear. */
+  show(on: boolean, breeze: Breeze, terrain: Terrain) {
+    this.lines.visible = on;
+    if (on) for (let k = 0; k < 20; k++) this.update(0.08, breeze, terrain);
   }
 
   update(dt: number, breeze: Breeze, terrain: Terrain) {

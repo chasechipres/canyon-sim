@@ -156,7 +156,7 @@ export class View {
     this.breeze.set(w.m, w.field, w.speed, w.toward);
   }
   set windShown(on: boolean) {
-    this.wind.lines.visible = on;
+    this.wind.show(on, this.breeze, this.terrain);
   }
 
   /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
