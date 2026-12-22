@@ -3,14 +3,16 @@ import type { Weather } from "../sim/weather.ts";
 import { clearSky, compass, sunPosition } from "../sim/weather.ts";
 import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, type Hour } from "../weather/feeds.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
+import { middle } from "../map/window.ts";
 import { canyonTime, clock, dayOf, degF, fill, h, mph } from "./dom.ts";
 import { hourConditions, presetConditions, type App } from "./state.ts";
 
 export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
-  const { lat, lon } = app.first.meta.center;
+  // Always the middle of the fire window, never where someone tapped.
+  const where = () => middle(app.first.meta, app.first.window);
   const now = h("div", { className: "now" }), alerts = h("div", {}), station = h("p", { className: "small" });
   const status = h("p", { className: "small", role: "status" });
-  let forecast: Hour[] | null = null, busy = 0;
+  let forecast: Hour[] | null = null, forecastOf: object | null = null, busy = 0;
 
   const get = async (what: string, f: () => Promise<void>) => {
     const mine = ++busy;
@@ -24,7 +26,10 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
   };
 
   const live = (hoursAhead: number) => get("the weather", async () => {
+    const { lat, lon } = where(), place = app.first.window;
+    if (forecastOf !== place) forecast = null; // the fire window has moved
     forecast ??= await fetchForecast(lat, lon);
+    forecastOf = place;
     const start = Math.floor((Date.now() + hoursAhead * 3600e3) / 60e3) * 60e3;
     app.setConditions(hourConditions(hoursAhead ? `Forecast, ${dayOf(start)}` : "Right now", start, forecast));
     if (weatherAt(forecast, new Date(start)).snowDepth > 0.02) app.notice("There's snow on the ground, so fire won't spread");
@@ -44,7 +49,7 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
   const past = () => {
     if (!day.value) return;
     void get("that day's weather", async () => {
-      const start = canyonTime(day.value, Number(hour.value)), hours = await fetchPastDay(lat, lon, day.value);
+      const start = canyonTime(day.value, Number(hour.value)), { lat, lon } = where(), hours = await fetchPastDay(lat, lon, day.value);
       app.setConditions(hourConditions(dayOf(start), start, hours));
     });
   };

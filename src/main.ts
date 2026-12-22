@@ -2,7 +2,7 @@ import "./style.css";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
-import { FUEL_GROUPS, drawGround, fuelName, markHomes, needFuel } from "./app/overlay.ts";
+import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
 import { TOOLS, protectPanel } from "./app/protectPanel.ts";
 import { Session } from "./app/session.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
@@ -11,6 +11,7 @@ import { timeline } from "./app/timeline.ts";
 import { cloudOf, weatherPanel } from "./app/weatherPanel.ts";
 import { dataUrl, loadFirst } from "./map/load.ts";
 import { TAG_KINDS } from "./map/scenario.ts";
+import { inWindow } from "./map/window.ts";
 import { View } from "./scene/view.ts";
 import { compass } from "./sim/weather.ts";
 import { NEVER, litAt } from "./sim/messages.ts";
@@ -42,9 +43,9 @@ async function main() {
     return;
   }
   const begin = presetConditions(PRESETS[1].id);
-  const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""));
+  const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
-  session.spec = { ...session.spec, plan: app.plan, tags: app.tags };
+  session.spec = { ...session.spec, plan: app.plan, tags: app.simTags };
 
   // ---------------------------------------------------------------- page
   const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app) };
@@ -76,7 +77,7 @@ async function main() {
   const look = toggle("look", "What's here?", () => app.tool === "look", (on) => app.setTool(on ? "look" : "fire"));
   const top = h("div", { className: "top" }, windChip, h("div", { className: "row" },
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
-    toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); if (on) void needFuel(app); }),
+    toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
     look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")), key);
   const card = h("div", { className: "card", hidden: true });
   document.getElementById("ui")!.append(side, top, hint, card, bar.el);
@@ -139,8 +140,8 @@ async function main() {
     // Tanks that failed since the last frame.
     if (session.playing) session.frame?.tankAt.forEach((t, k) => {
       if (t >= NEVER || t <= lastNow || t > session.now) return;
-      const tag = app.tags.filter((q) => q.kind === "propane" || q.kind === "fuel-tank")[k], S = app.land.info.size;
-      if (tag) view.burst(tag.x - S / 2, S / 2 - tag.y);
+      const tag = app.simTags.filter((q) => q.kind === "propane" || q.kind === "fuel-tank")[k], w = app.first.window;
+      if (tag) view.burst(...app.world(tag.x + w.x, tag.y + w.y));
     });
     lastNow = session.now;
     const arrow = windChip.querySelector<HTMLElement>(".arrow");
@@ -166,10 +167,12 @@ async function main() {
     view.stopFlight();
     card.hidden = true;
     down = fingers === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, painting: BRUSHES.has(app.tool) } : null;
-    if (down?.painting) {
-      view.controls.enabled = false;
-      strokeAt(e);
-    }
+    if (!down?.painting) return;
+    view.controls.enabled = false;
+    const p = view.pick(e.clientX, e.clientY);
+    if (p && inWindow(app.first.meta, app.first.window, ...app.place(p.x, p.z))) return strokeAt(e);
+    down = null; // painting somewhere new: get it ready first, then they can paint
+    if (p) void app.reach(p.x, p.z).then((ok) => ok && app.notice("Ready. Drag to paint."));
   });
   c.addEventListener("pointermove", (e) => {
     if (!BRUSHES.has(app.tool)) return;
@@ -188,7 +191,7 @@ async function main() {
     const p = view.pick(e.clientX, e.clientY);
     if (!p) return;
     if (app.tool === "look") void inspect(p.x, p.z, e.clientX, e.clientY);
-    else app.tap(p.x, p.z);
+    else void app.tap(p.x, p.z);
   };
   c.addEventListener("pointerup", (e) => lift(e, false));
   c.addEventListener("pointercancel", (e) => lift(e, true));
@@ -201,6 +204,7 @@ async function main() {
   });
 
   const inspect = async (x: number, z: number, px: number, py: number) => {
+    if (!(await app.reach(x, z))) return;
     const [col, row] = app.cell(x, z), s = await session.inspect(col, row), b = view.buildings.pick(x, z);
     const f = session.frame, lit = f ? litAt(f, col, row) : NEVER;
     const line = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
@@ -218,7 +222,8 @@ async function main() {
     card.style.top = `${Math.max(8, Math.min(innerHeight - H - 8, py - H / 2))}px`;
   };
 
-  await view.sharpen((m) => app.notice(m));
+  view.onTrouble = (m) => app.notice(m);
+  await view.sharpen();
   drawPins(app);
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
