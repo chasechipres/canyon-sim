@@ -1,15 +1,14 @@
 // Opens the built app in a real Chrome and checks the smoke and flames: the fuller ones where there's a graphics card,
 // the simple ones where there isn't. Times both and takes pictures. Run by .github/workflows/webgpu.yml. To run it
 // yourself: `npm run build && npm run preview`, then `node scripts/webgpu-check.mjs`.
-// SOFTWARE=1 is for a machine with no graphics card: it checks the fallback. SOFTWARE=2 has the processor draw the fuller
-// smoke there, small and very slowly, to see that it works at all. NEEDED=file writes the list of map files that were asked for.
+// SOFTWARE=1 is for a machine with no graphics card. Then it can also write the list of map files it needed (NEEDED=file).
 // Writes pictures/smoke-*.jpg and pictures/smoke.json. Times wait for the graphics card to finish each picture.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
-const url = process.env.APP_URL ?? "http://127.0.0.1:4173/", soft = Number(process.env.SOFTWARE ?? 0), slow = soft === 2;
+const url = process.env.APP_URL ?? "http://127.0.0.1:4173/", soft = process.env.SOFTWARE === "1";
 mkdirSync("pictures", { recursive: true });
-const args = soft ? [...(slow ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"] : ["--disable-features=WebGPU,WebGPUService"]), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] : ["--ignore-gpu-blocklist"];
+const args = soft ? ["--disable-features=WebGPU,WebGPUService", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] : ["--ignore-gpu-blocklist"];
 const browser = await chromium.launch({ channel: "chrome", args });
 const report = { browser: browser.version(), runs: [], problems: [] }, needed = new Set();
 const note = (level, text, title = "") => console.log(`::${level}${title && ` title=${title}`}::${text.replaceAll("\n", " ").slice(0, 3800)}`);
@@ -25,7 +24,7 @@ async function run(name, quality, options, views) {
   page.on("console", (m) => /smoke/.test(m.text()) && (out.said = [...(out.said ?? []), m.text().slice(0, 300)]));
   page.on("pageerror", (e) => report.problems.push(`${name} crashed: ${e.message}`));
   try {
-    await page.goto(`${url}?quality=${quality}${slow ? "&smoke=full" : ""}`);
+    await page.goto(`${url}?quality=${quality}`);
     await page.waitForSelector("body[data-sharp]", { state: "attached" });
     await page.waitForFunction(() => window.canyon?.session.ready);
     await page.evaluate(async ({ soft }) => {
@@ -39,7 +38,7 @@ async function run(name, quality, options, views) {
       session.playing = false;
       while (session.ahead < 2160) await new Promise((ok) => setTimeout(ok, 50));
       session.seek(2100);
-      if (soft !== 1) for (let k = 0; k < 600 && !view.layer; k++) await new Promise((ok) => setTimeout(ok, 100));
+      if (!soft) for (let k = 0; k < 100 && !view.full; k++) await new Promise((ok) => setTimeout(ok, 100));
       view.hold(true);
       delete document.body.dataset.sharp; // no trading sharpness for speed while timing
       document.getElementById("ui").style.display = "none";
@@ -58,11 +57,7 @@ async function run(name, quality, options, views) {
           view.layer = kind === "full" ? layer : null;
           session.seek(2100);
           session.playing = true;
-          for (let k = 0; k < (soft ? 1 : 60); k++) {
-            view.draw(1 / 30); // the sky fills
-            if (soft && kind === "full") layer.catchUp = 0; // or it would take minutes
-            await done();
-          }
+          for (let k = 0; k < (soft ? 1 : 60); k++) { view.draw(1 / 30); await done(); } // the sky fills
           const each = [], n = soft ? 1 : 150;
           for (let k = 0; k < n; k++) { const t = performance.now(); view.draw(1 / 60); await done(); each.push(performance.now() - t); }
           each.sort((a, b) => a - b);
@@ -83,13 +78,13 @@ async function run(name, quality, options, views) {
       }, { at, soft });
       for (const [kind, data] of Object.entries(got.shots)) writeFileSync(`pictures/smoke-${name}-${where}-${kind}.jpg`, Buffer.from(data.split(",")[1], "base64"));
       // A small copy in the run's notes, in pieces, for reading where downloads are blocked.
-      const level = { "computer whole": "notice", "phone whole": slow ? "notice" : "warning" }[`${name} ${where}`];
+      const level = { "computer whole": "notice", "phone whole": "warning" }[`${name} ${where}`];
       if (process.env.PREVIEW === "1" && level && got.small.full) got.small.full.split(",")[1].match(/.{1,3600}/g).forEach((part, k) => note(level, part, `${name} ${k}`));
       Object.assign(out, { card: got.card, size: got.size, full: got.full });
       out.ms[where] = got.ms;
     }
-    if (soft === 1 && out.full) out.failed = "expected the simple smoke here";
-    if (soft !== 1 && !out.full) out.failed = "the fuller smoke never came";
+    if (soft && out.full) out.failed = "expected the simple smoke here";
+    if (!soft && !out.full) out.failed = "the fuller smoke never came";
   } catch (e) {
     out.failed = e.message.slice(0, 500);
   }
@@ -99,8 +94,8 @@ async function run(name, quality, options, views) {
   await context.close();
 }
 
-if (!slow) await run("computer", "high", { viewport: soft ? { width: 640, height: 400 } : { width: 1600, height: 1000 } }, VIEWS);
-await run("phone", "low", { viewport: slow ? { width: 360, height: 300 } : { width: 390, height: 844 }, deviceScaleFactor: soft ? 1 : 3, isMobile: true, hasTouch: true }, { whole: VIEWS.whole });
+await run("computer", "high", { viewport: soft ? { width: 640, height: 400 } : { width: 1600, height: 1000 } }, VIEWS);
+await run("phone", "low", { viewport: { width: 390, height: 844 }, deviceScaleFactor: soft ? 1 : 3, isMobile: true, hasTouch: true }, { whole: VIEWS.whole });
 await browser.close();
 writeFileSync("pictures/smoke.json", JSON.stringify(report, null, 1));
 if (process.env.NEEDED) writeFileSync(process.env.NEEDED, [...needed].filter((f) => f.includes("/data/")).map((f) => f.slice(1)).join("\n"));

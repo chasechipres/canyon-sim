@@ -70,7 +70,7 @@ them.
   smoke, the simulated wind blows through it, and the sun and the flames light it. Flames stand on the line where the
   ground is catching, and on the roofs of burning homes. It's a layer on top (`src/webgpu/`): the land is still drawn as
   before, then its colours and distances are handed over. Everyone else gets the simple smoke, and so does a device that
-  can't keep up. `?smoke=simple` always picks the simple one; `?smoke=full` tries the fuller one even without a graphics card. How much heat rises, how much smoke a fuel gives and how
+  can't keep up. `?smoke=simple` always picks the simple one. How much heat rises, how much smoke a fuel gives and how
   a home burns are estimates, marked in `src/webgpu/source.ts`.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
