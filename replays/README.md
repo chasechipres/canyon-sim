@@ -5,7 +5,7 @@ day's hourly weather, and compares what burns with what really burned.
 
 ## Scores
 
-**Second round, 22 Dec 2026: 22 fires, with the agencies' own start points and outlines**
+**Second round, 22 Dec 2026: 23 fires, with the agencies' own start points and outlines**
 
 Never used to tune, run once with the final numbers:
 
@@ -40,6 +40,9 @@ Used to tune:
 | Sublett 2022 | 344 acres | 0.22 | 0.24 | not timed |
 | Fire Canyon 2020 | 1,303 acres | 0.14 | 0.15 | 2.8x |
 | **All 15** | | **0.49**, wins 13 | 0.34 | |
+
+In neither group: Jacob City 2022 (3,045 acres) was unseen in the first round and wasn't used to tune in this one. Its shape
+scored **0.23**, where a plain circle gets 0.13. It burned 9.2 times too much and left the map.
 
 - **Overlap** runs from 0 (none) to 1 (perfect): twice the area common to both, divided by the two areas added up. The
   simulation is stopped when it has burned as much as the real fire did, so this compares shape and not speed.
