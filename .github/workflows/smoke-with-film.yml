@@ -44,6 +44,21 @@ jobs:
           path: slim.tgz
           retention-days: 1
           compression-level: 0
+  software:
+    name: simple smoke, no graphics card
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SOFTWARE: 1
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: slim
+      - run: tar -xzf slim.tgz
+      - run: cd slim && node scripts/smoke_film_check.mjs
+      - run: cd slim && node scripts/smoke_film_check.mjs before
+      - run: cd slim && node scripts/smoke_film_check.mjs dusk
   mac:
     name: with a graphics card
     needs: build

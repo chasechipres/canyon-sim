@@ -1,19 +1,14 @@
 // Opens the demo (`npm run demo`) in Chrome on a Mac with a real graphics card and makes sheets of pictures of the smoke at
 // dusk: the simple one and the new one, with the film look and without, and a few ways to light it.
 // `node scripts/smoke_film_check.mjs` looks; with a sheet's name it prints that sheet as notes.
-import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 
 const note = (level, text, title = "") => console.log(`::${level}${title && ` title=${title}`}::${String(text).replaceAll("\n", " | ").slice(0, 3800)}`);
 if (process.argv[2]) {
   const name = process.argv[2];
-  if (!existsSync(`${name}.png`)) process.exit(0);
-  let data;
-  for (const [side, q] of [[1500, 60], [1400, 55], [1300, 50], [1200, 45], [1100, 40], [1000, 35], [900, 30]]) {
-    execFileSync("sips", ["-Z", side, "-s", "format", "jpeg", "-s", "formatOptions", q, `${name}.png`, "--out", `${name}.jpg`], { stdio: "ignore" });
-    if ((data = readFileSync(`${name}.jpg`).toString("base64")).length < 72000) break;
-  }
+  if (!existsSync(`${name}.jpg`)) process.exit(0);
+  const data = readFileSync(`${name}.jpg`).toString("base64");
   data.match(/.{1,3600}/g).forEach((part, k) => note(k < 10 ? "notice" : "warning", part, `${name} ${k}`));
   process.exit(0);
 }
@@ -24,25 +19,37 @@ const server = createServer((q, r) => {
   if (!existsSync(f) || !statSync(f).isFile()) return void r.writeHead(404).end();
   r.writeHead(200, { "Content-Type": TYPES[f.split(".").pop()] ?? "application/octet-stream" }).end(readFileSync(f));
 }).listen(4176, "127.0.0.1");
+/** No graphics card: only the simple smoke, a picture at a time. */
+const soft = process.env.SOFTWARE === "1";
 const { chromium } = await import("playwright-core");
-const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", ...(soft ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-watchdog"] : [])] });
 const said = {}, trouble = [];
 
-const page = await (await browser.newContext({ viewport: { width: 720, height: 450 } })).newPage();
+const page = await (await browser.newContext({ viewport: soft ? { width: 480, height: 300 } : { width: 720, height: 450 } })).newPage();
 page.on("console", (m) => /error|warning/.test(m.type()) && !/404|not this one/.test(m.text()) && trouble.push(m.text().slice(0, 250)));
 page.on("pageerror", (e) => trouble.push(`crashed: ${e.message.slice(0, 250)}`));
 /** Run on to a moment, then hold it there: only the air keeps moving. */
-const until = (minutes) => page.evaluate(async (until) => {
+const until = (minutes) => page.evaluate(async ([until, soft]) => {
   const { session: s, view } = window.canyon;
   view.controls.autoRotate = false;
+  if (soft) {
+    s.playing = false;
+    s.send({ type: "until", t: until });
+    while (s.ahead < until) await new Promise((ok) => setTimeout(ok, 200));
+    s.seek(until);
+    view.hold(true);
+    await view.arrive();
+    for (let k = 0; k < 3; k++) view.still();
+    return;
+  }
   s.speed = 600;
   s.playing = true;
   while (s.now < until) await new Promise((ok) => setTimeout(ok, 50));
   s.playing = false;
   delete document.body.dataset.sharp;
-}, minutes * 60);
+}, [minutes * 60, soft]);
 const shot = async (film, fuller, light) => {
-  await page.evaluate(async ([film, fuller, light]) => {
+  await page.evaluate(async ([film, fuller, light, soft]) => {
     const { view } = window.canyon;
     if (view.filmed !== film) await view.setFilm(film ? {} : null);
     if (fuller) await view.fuller(true); else if (view.layer3d) view.simpler("not this one");
@@ -50,21 +57,27 @@ const shot = async (film, fuller, light) => {
       Object.assign(view.sky.onSmoke, light);
       view.sky.smokeSun(view.plume.shade.uSun.value).multiplyScalar(0.3);
     }
-    await new Promise((ok) => setTimeout(ok, 3500));
-  }, [film, fuller, light]);
-  return page.screenshot({ type: "jpeg", quality: 90, timeout: 60_000 });
+    if (soft) for (let k = 0; k < 4; k++) view.still();
+    else await new Promise((ok) => setTimeout(ok, 3500));
+  }, [film, fuller, light, soft]);
+  return page.screenshot({ type: "jpeg", quality: 90, timeout: 200_000 });
 };
 const sheet = async (name, rows) => {
   const made = [];
-  for (const [label, film, light] of rows) for (const fuller of [false, true]) made.push([`${label}, ${fuller ? "new" : "simple"}`, (await shot(film, fuller, light)).toString("base64")]);
+  for (const [label, film, light] of rows) for (const fuller of soft ? [false] : [false, true]) made.push([`${label}, ${fuller ? "new" : "simple"}`, (await shot(film, fuller, light)).toString("base64")]);
   const flat = await (await browser.newContext({ viewport: { width: 1440, height: 465 * rows.length } })).newPage();
   await flat.setContent(`<body style="margin:0;display:grid;grid-template-columns:720px 720px;font:16px sans-serif">${made.map(([l, d]) => `<div style="position:relative;height:465px"><img src="data:image/jpeg;base64,${d}" width="720" height="450"><b style="position:absolute;left:8px;bottom:22px;color:#fff;background:#000a;padding:2px 6px">${l}</b></div>`).join("")}</body>`);
   await flat.waitForTimeout(500);
-  await flat.screenshot({ path: `${name}.png` });
+  for (const q of [70, 60, 50, 40, 32, 25, 18]) {
+    const d = await flat.screenshot({ type: "jpeg", quality: q });
+    writeFileSync(`${name}.jpg`, d);
+    if (d.length < 53_000) break;
+  }
 };
 try {
-  await page.goto("http://127.0.0.1:4176/");
-  await page.waitForSelector("body[data-sharp]", { state: "attached", timeout: 90_000 });
+  await page.goto(`http://127.0.0.1:4176/${soft ? "?look=plain" : ""}`);
+  await page.waitForSelector("body[data-sharp]", { state: "attached", timeout: 400_000 });
+  page.setDefaultTimeout(400_000);
   await page.addStyleTag({ content: ".side, .top, .timeline, .hint, .card { visibility: hidden !important; }" });
   await until(66);
   await sheet("before", [["7:26 plain", false], ["7:26 film as it was", true, { share: 1, grey: 0 }], ["7:26 film 0.6", true, { share: 0.6, grey: 0.25 }]]);
