@@ -52,10 +52,11 @@ const shot = async (film, fuller, light) => {
   await page.evaluate(async ([film, fuller, light, soft]) => {
     const { view } = window.canyon;
     if (view.filmed !== film) await view.setFilm(film ? {} : null);
+    else if (film) view.setTime(...view.hour);
     if (fuller) await view.fuller(true); else if (view.layer3d) view.simpler("not this one");
     if (light) {
       Object.assign(view.sky.onSmoke, light);
-      view.sky.smokeSun(view.plume.shade.uSun.value).multiplyScalar(0.3);
+      view.sky.smokeSun(view.plume.shade.uSun.value).multiplyScalar(0.3 * view.sky.onSmoke.share);
     }
     if (soft) for (let k = 0; k < 4; k++) view.still();
     else await new Promise((ok) => setTimeout(ok, 3500));
@@ -80,9 +81,9 @@ try {
   page.setDefaultTimeout(400_000);
   await page.addStyleTag({ content: ".side, .top, .timeline, .hint, .card { visibility: hidden !important; }" });
   await until(66);
-  await sheet("before", [["7:26 plain", false], ["7:26 film as it was", true, { share: 1, grey: 0 }], ["7:26 film 0.6", true, { share: 0.6, grey: 0.25 }]]);
+  await sheet("before", [["7:26 plain", false], ["7:26 film as it was", true, { grey: 0, share: 1 }], ["7:26 film now", true]]);
   await until(98);
-  await sheet("dusk", [["7:58 plain", false], ["7:58 film as it was", true, { share: 1, grey: 0 }], ["7:58 film 0.5", true, { share: 0.5, grey: 0.3 }], ["7:58 film 0.3", true, { share: 0.3, grey: 0.5 }]]);
+  await sheet("dusk", [["7:58 plain", false], ["7:58 film as it was", true, { grey: 0, share: 1 }], ["7:58 film now", true]]);
   said.done = await page.evaluate(() => [window.canyon.view.whySimple, JSON.stringify(window.canyon.view.sky.toSun)].join());
 } catch (e) {
   trouble.push(e.message.slice(0, 600));
