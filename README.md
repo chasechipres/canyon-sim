@@ -2,7 +2,8 @@
 
 Tollgate Canyon, near Park City, Utah, in 3D from real public map data, with a wildfire simulation that runs in your
 browser. The map is one piece, 27 by 18 km: north to Lewis Peak, east to I-80, and southwest to Summit Park, Lambs Canyon
-and the ground the 2021 Parleys Canyon Fire burned. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
+and the ground the 2021 Parleys Canyon Fire burned. Tap to start a fire, feed it real weather, and see which ways of
+protecting homes work best.
 
 ![A fire an hour after it started in the canyon on a red flag afternoon](docs/screenshots/fire.webp)
 
@@ -58,10 +59,12 @@ them.
 ## The view
 
 - The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
-  are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden road is filled in from the road. It's set in the 48 km of hills around it.
-- All 1,580,566 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+  are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden
+  road is filled in from the road. It's set in the 48 km of hills around it.
+- All 5,934,113 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
-- 1,678 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+- 8,166 of 10,249 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 555 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
@@ -77,7 +80,7 @@ them.
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
-| Homes | Outline, and for 1,677 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 513 roofs |
+| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 1,528 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -108,10 +111,9 @@ next.
 
 ## The map
 
-27 by 18 km, from Lewis Peak and I-80 southwest to where the 2021 Parleys Canyon Fire burned, prepared by `scripts/prep_data.py` into `public/data/`.
-It's made of 3 km squares
-that are built, loaded and simulated separately, so it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source
-checked, with its licence, date and coverage, and why it was used or not.
+27 by 18 km, from Lewis Peak and I-80 southwest to where the 2021 Parleys Canyon Fire burned, prepared by
+`scripts/prep_data.py` into `public/data/`. It's made of 3 km squares that are built, loaded and simulated separately, so
+it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source checked, with its licence, date and coverage, and why it was used or not.
 
 | Layer | Source | Detail |
 | --- | --- | --- |
@@ -134,7 +136,7 @@ checked, with its licence, date and coverage, and why it was used or not.
   were bare in 2024 and lone masts are left out. Growth since 2020 isn't in it.
 - **Fuel** starts from LANDFIRE, which gives one value per 30 m and marks whole house lots as unburnable. The lidar's
   plant cover puts back clearings, thickets and the brush around homes (`sharpen_fuel` in `scripts/prep_data.py`).
-  Lakes, ponds and the Weber River are water, which doesn't burn. Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept beside it.
+  Lakes, ponds and the Weber River are water, which doesn't burn. Those rules are this project's estimate and change 28% of cells; LANDFIRE's own value is kept beside it.
 
 To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
 
