@@ -45,6 +45,13 @@ npm run dev        # then open http://127.0.0.1:5173
 
 ## Using the app
 
+- **Moving around by touch** works like Google Earth. The ground stays under your fingers, on slopes too.
+  - One finger moves, and a flick carries on.
+  - Pinch to zoom toward the spot between your fingers, and twist to turn around it.
+  - Slide two fingers up together to look toward the horizon, or down to look from above.
+  - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
+  - While a brush is on, one finger paints and two still move.
+- **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
   **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
@@ -83,6 +90,8 @@ npm run demo                                         # needs python3 with pillow
   burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
 - The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
   view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
+- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
+  touches; in Safari's engine all but the taps are made up by the page.
 - `src/app/demo.ts` has the fire, the weather and the camera. It burns about 66 acres in the first hour, and `npm run demo:check`
   fails if it's under 40. To change where it burns, change `ONLY` in
   `scripts/demo_map.py` too.

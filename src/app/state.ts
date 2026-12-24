@@ -124,9 +124,9 @@ export class App {
   changed() {
     this.hearers.forEach((f) => f());
   }
-  /** A short message near the top of the screen. */
-  notice(text: string) {
-    this.noticeEnds = performance.now() + 5000;
+  /** A short message near the top of the screen, for some seconds. */
+  notice(text: string, seconds = 5) {
+    this.noticeEnds = performance.now() + seconds * 1000;
     this.onNotice(text);
   }
   tickNotice() {

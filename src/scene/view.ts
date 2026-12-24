@@ -23,13 +23,16 @@ import { Sky } from "./sky.ts";
 import { Breeze, Plume, WindLines, type Flame } from "./smoke.ts";
 import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
+import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
 import type { Layer } from "../webgpu/layer.ts";
 
 export class View {
   readonly terrain: Terrain;
   readonly buildings: Buildings;
+  /** Mouse and trackpad. */
   readonly controls: OrbitControls;
+  readonly touch: Touch;
   readonly camera: THREE.PerspectiveCamera;
   readonly canvas: HTMLCanvasElement;
   readonly markers = new THREE.Group();
@@ -86,10 +89,11 @@ export class View {
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
     this.controls = new OrbitControls(this.camera, this.canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 25, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 25, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true, touches: { ONE: null, TWO: null } });
 
     this.fire = new FireMap(grid.px, S);
     this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
+    this.touch = new Touch(this.canvas, this.camera, this.controls.target, this.terrain, () => this.eyeUp, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
     const roofs = (q: string) => loadRoofs(q).catch(() => {
       this.onTrouble("Some roof shapes didn't load. Showing simpler ones.");
       return [];
@@ -437,6 +441,7 @@ export class View {
     this.flyTo(aim.clone().add(back).setY(aim.y + distance * 0.55), aim);
   }
   flyTo(at: THREE.Vector3, aim: THREE.Vector3, now = false) {
+    this.touch.stop();
     if (now) {
       this.camera.position.copy(at);
       this.controls.target.copy(aim);
@@ -526,6 +531,7 @@ export class View {
       this.controls.target.lerpVectors(f.aimFrom, f.aimTo, e);
       if (f.t >= 1) this.flight = null;
     }
+    this.touch.update(dt);
     this.controls.update();
     const p = this.camera.position;
     if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
