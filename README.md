@@ -264,10 +264,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 16% / 15% | 17% |
-  | Hardening | 27% / 27% | |
-  | Defensible space | 59% / 62% | |
-  | Hardening and defensible space | 76% / 74% | up to 52% |
+  | First 1.5 m cleared | 14% / 4% | 17% |
+  | Hardening | 31% / 14% | |
+  | Defensible space | 60% / 65% | |
+  | Hardening and defensible space | 71% / 75% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
