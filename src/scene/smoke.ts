@@ -162,6 +162,19 @@ export class Plume {
     this.group.add(this.fire.points, this.smoke.points);
   }
 
+  /** Whether any smoke is in the air. */
+  get shown(): boolean {
+    return this.smoke.alive > 0;
+  }
+  /** Leave how much shows through the smoke in the picture's fourth number, for whoever lays haze over it afterwards. */
+  leaveClear(on: boolean) {
+    for (const { points } of [this.smoke, this.fire]) {
+      const m = points.material as THREE.ShaderMaterial;
+      Object.assign(m, on ? { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor } : { blending: THREE.NormalBlending });
+      m.needsUpdate = true;
+    }
+  }
+
   resize(heightPx: number, fovDeg: number) {
     this.px.value = heightPx / (2 * Math.tan((fovDeg * Math.PI) / 360));
   }

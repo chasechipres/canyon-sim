@@ -39,12 +39,14 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
 | `npm run demo`, `npm run demo:check` | Build [the demo](#the-demo) and check it in a real browser |
+| `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
 
 ## Using the app
 
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
 - **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
+- **Film look:** a button at the top right for the light, clouds and haze of a film. See [below](#the-film-look).
 - **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
   fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
   the Fire tab shows it without. "Compare plans" tests every plan over many fires.
@@ -102,6 +104,33 @@ npm run demo                                         # needs python3 with pillow
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
+
+### The film look
+
+The **Film look** button turns it on and off, and your choice is remembered. It starts on, except on phones, and
+`?look=film` or `?look=plain` picks one. It changes light and air only, over the whole map (`src/scene/film.ts`):
+
+- **Sky** (`filmSky.ts`): sunlight scattered by air, dust and ozone for that hour, with as much cloud as the weather has. The
+  sun, the shade and far hills take their colours from it. What the clouds look like, and where they are, is a guess.
+- **Shadows** in three rings, from grass at your feet to whole hills, and leaves that don't turn white against a low sun.
+- **Haze** that's thickest in the canyons, thinner by midday, and lights up where the sun reaches it, in front of the smoke
+  too. Shade in corners, a camera's exposure and colours, and a little motion blur.
+- **Close to a road** (`roadside.ts`): an evened-out surface with wheel tracks, and tall dry grass along the edges. The road's
+  line, width and colour are the map's; the rest is a guess.
+
+It's one pass in place of the plain look's, so turning it off gives back exactly the picture there was. If drawing falls
+behind, the app turns it off by itself before the picture gets blurry.
+
+What it costs, in milliseconds for the middle picture at 1600x900, in Chrome on GitHub's virtual Mac. No real computer or
+phone has been timed yet:
+
+| | Off | On |
+|---|---|---|
+| Beside a road | 25.8 | 27.7 |
+| In the woods | 24.2 | 28.7 |
+| Whole canyon | 36.4 | 39.0 |
+| Low flight up the canyon | 26.6 | 28.1 |
+| Phone version, on that Mac | 18.5 | 23.4 |
 
 ### Measured, and guessed
 
