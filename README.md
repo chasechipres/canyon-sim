@@ -147,10 +147,10 @@ All in `src/sim/`, plain TypeScript with no browser needed.
   joined the way FARSITE does (Finney 1998). A stand can torch tree by tree or run through the crowns.
 - **Dead fuel moisture** (`moisture.ts`): moves toward what the air allows with 1, 10 and 100 hour lags. Slopes facing
   the sun dry faster, shade keeps fuel damp, rain soaks it.
-- **Live fuel moisture:** follows the time of year, from oak and sagebrush samples cut near Lehi
-  ([Fire 2020, 3, 6](https://doi.org/10.3390/fire3010006); the months between samples are an estimate). Grass cures sooner in
-  a dry spell, by the Growing Season Index over the last 21 days.
-- **Spread speed and embers** are set at 0.8 and 0.3 of the plain model, from three real Utah fires
+- **Live fuel moisture:** follows the time of year, from 9,741 samples of oak, sagebrush and grass cut in Utah and southern
+  Idaho ([Globe-LFMC 2.0](https://doi.org/10.6084/m9.figshare.c.6980418), CC0). Winter grass is an estimate. Grass cures
+  sooner in a dry spell, by the Growing Season Index over the last 21 days.
+- **Set on real fires:** grass spreads 1.75 times Rothermel's rate, brush 0.4 times, and embers are at 0.3
   ([replays/README.md](replays/README.md)).
 
 Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
@@ -198,21 +198,19 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 19% / 16% | 17% |
-  | Hardening | 19% / 26% | |
-  | Defensible space | 56% / 62% | |
-  | Hardening and defensible space | 70% / 71% | up to 52% |
+  | First 1.5 m cleared | 18% / 7% | 17% |
+  | Hardening | 34% / 20% | |
+  | Defensible space | 56% / 40% | |
+  | Hardening and defensible space | 71% / 55% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
 
-- `npm run replay` runs six real Utah fires with their own ground, start and hourly weather, and scores the result against
-  the burn a satellite measured. Untouched, the model burned 4 to 14 times too much. After tuning on three of them, two of the three it had never seen came
-  out at 0.95 and 1.8 times the real size (4.0 and 8.1 before) and the third is still 10 times too big. The shape is still
-  poor: often no better than a plain circle. Trust it for roughly how big and how fast, not exactly where.
-  The simulation has no firefighters, and real fires were fought, so some extra is expected. See
-  [replays/README.md](replays/README.md) for every score and [docs/REALISM.md](docs/REALISM.md) for the data and what comes
-  next.
+- `npm run replay` runs 23 real fires in Utah and southern Idaho with their own ground, start and hourly weather, and scores
+  the result against what really burned. On seven fires kept aside from tuning, **the shape beat a plain circle every time**
+  (0.59 against 0.28, where 1 is perfect). **The size isn't reliable yet:** from 0.03 to 13 times the real one. The
+  simulation has no firefighters, and real fires were fought. See [replays/README.md](replays/README.md) for every score and
+  [docs/REALISM.md](docs/REALISM.md) for the data and what comes next.
 
 ## Wind and weather
 

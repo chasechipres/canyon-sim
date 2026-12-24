@@ -20,10 +20,10 @@ const s = (group: Setting["group"], label: string, unit: string, value: number, 
   ({ group, label, unit, value, min, max, basis, from });
 
 export const SETTINGS = {
-  spreadRate: s("Spread", "Spread speed", "x", 0.8, 0.1, 3, "fitted", "Set on three Utah fires. 1 is Rothermel's own rate, and fire analysts change it to match a fire they can see (Rothermel and Rinehart 1983)"),
-  shrubRate: s("Spread", "Spread speed in brush", "x", 1, 0.1, 3, "published", "As above, for the shrub fuel models only"),
-  grassRate: s("Spread", "Spread speed in grass", "x", 1, 0.1, 3, "published", "As above, for the grass and grass-shrub fuel models only"),
-  timberRate: s("Spread", "Spread speed under trees", "x", 1, 0.1, 3, "published", "As above, for the timber and slash fuel models only"),
+  spreadRate: s("Spread", "Spread speed", "x", 1, 0.1, 3, "published", "1 is Rothermel's own rate; fire analysts change it to match a fire they can see (Rothermel and Rinehart 1983)"),
+  shrubRate: s("Spread", "Spread speed in brush", "x", 0.4, 0.1, 3, "fitted", "Set on 14 Utah and Idaho fires: Rothermel's rate is too fast for oak and sagebrush there. Shrub fuel models only"),
+  grassRate: s("Spread", "Spread speed in grass", "x", 1.75, 0.1, 5, "fitted", "Set on the same 14 fires: grass burned faster than Rothermel's rate. Grass and grass-shrub fuel models only"),
+  timberRate: s("Spread", "Spread speed under trees", "x", 1, 0.1, 3, "published", "1 is Rothermel's own rate. Timber and slash fuel models only"),
   goesOutAfter: s("Spread", "A cell that lights nothing goes out after", "h", 6, 0.5, 48, "estimate", "This project"),
   leafMoisture: s("Spread", "Conifer needle moisture", "%", 100, 60, 200, "published", "100% is the usual assumption (Scott and Reinhardt 2001)"),
 
@@ -35,9 +35,9 @@ export const SETTINGS = {
 
   deadOffset: s("Dryness", "Add to dead fuel moisture", "points", 0, -10, 20, "estimate", "0 uses what the weather gives"),
   herbMoisture: s("Dryness", "Green grass moisture (0: from the weather)", "%", 0, 0, 300, "published", "Time of year in northern Utah when 0, or sooner in a dry spell (Growing Season Index, Jolly and others 2005)"),
-  shrubMoisture: s("Dryness", "Live shrub moisture (0: from the weather)", "%", 0, 0, 300, "published", "Time of year when 0, from oak and sagebrush cut near Lehi, Utah (Fire 2020, 3, 6)"),
+  shrubMoisture: s("Dryness", "Live shrub moisture (0: from the weather)", "%", 0, 0, 300, "published", "Time of year when 0, from 9,016 samples of oak and sagebrush (Globe-LFMC 2.0)"),
 
-  emberRate: s("Embers", "Embers thrown", "x", 0.3, 0, 10, "fitted", "Set on three Utah fires, which it hardly changes; 0 turns them off"),
+  emberRate: s("Embers", "Embers thrown", "x", 0.3, 0, 10, "fitted", "Set on real Utah fires, which it changes little; 0 turns them off"),
   emberDistance: s("Embers", "How far they fly", "x", 1, 0.1, 5, "estimate", "This project; the pattern follows Sardoy and others 2008"),
   emberCatch: s("Embers", "Share that start a fire where fuel is dry enough", "", 0.25, 0, 1, "estimate", "This project, on top of Schroeder's 1969 chance"),
 

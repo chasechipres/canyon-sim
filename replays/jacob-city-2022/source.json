@@ -21,12 +21,12 @@
  ],
  "ignitions": [
   {
-   "x": 387700,
-   "y": 4476100,
-   "t": "2022-07-09T20:50Z"
+   "x": 387816,
+   "y": 4475479,
+   "t": "2022-07-09T20:34Z"
   }
  ],
- "starts_from": "The burn's western tip in Soldier Canyon; time is the satellite's first sight of it.",
+ "starts_from": "The agencies' own record of where and when it was reported (WFIGS). The first version was 0.6 km north.",
  "growth": {
   "goes": "goes17",
   "hours": 46

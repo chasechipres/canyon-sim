@@ -29,12 +29,12 @@
  ],
  "ignitions": [
   {
-   "x": 444600,
-   "y": 4463950,
-   "t": "2020-10-17T18:40Z"
+   "x": 443191,
+   "y": 4464177,
+   "t": "2020-10-17T18:01Z"
   }
  ],
- "starts_from": "Police gun range below the burn's southern tip (investigators); time is the satellite's first sight of it.",
+ "starts_from": "The agencies' own record of where and when it was reported (WFIGS). The first version was 1.4 km east and 40 minutes later.",
  "growth": {
   "goes": "goes17",
   "hours": 40

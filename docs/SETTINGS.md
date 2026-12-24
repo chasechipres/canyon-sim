@@ -8,10 +8,10 @@ Every number in the fire that can be changed. Written by `npm run settings` from
 
 | Setting | What it does | Normal | Range | Basis |
 | --- | --- | --- | --- | --- |
-| `spreadRate` | Spread speed | 0.8x | 0.1 to 3 | Set on real fires. Set on three Utah fires. 1 is Rothermel's own rate, and fire analysts change it to match a fire they can see (Rothermel and Rinehart 1983) |
-| `shrubRate` | Spread speed in brush | 1x | 0.1 to 3 | Published. As above, for the shrub fuel models only |
-| `grassRate` | Spread speed in grass | 1x | 0.1 to 3 | Published. As above, for the grass and grass-shrub fuel models only |
-| `timberRate` | Spread speed under trees | 1x | 0.1 to 3 | Published. As above, for the timber and slash fuel models only |
+| `spreadRate` | Spread speed | 1x | 0.1 to 3 | Published. 1 is Rothermel's own rate; fire analysts change it to match a fire they can see (Rothermel and Rinehart 1983) |
+| `shrubRate` | Spread speed in brush | 0.4x | 0.1 to 3 | Set on real fires. Set on 14 Utah and Idaho fires: Rothermel's rate is too fast for oak and sagebrush there. Shrub fuel models only |
+| `grassRate` | Spread speed in grass | 1.75x | 0.1 to 5 | Set on real fires. Set on the same 14 fires: grass burned faster than Rothermel's rate. Grass and grass-shrub fuel models only |
+| `timberRate` | Spread speed under trees | 1x | 0.1 to 3 | Published. 1 is Rothermel's own rate. Timber and slash fuel models only |
 | `goesOutAfter` | A cell that lights nothing goes out after, h | 6 | 0.5 to 48 | Estimate. This project |
 | `leafMoisture` | Conifer needle moisture, % | 100 | 60 to 200 | Published. 100% is the usual assumption (Scott and Reinhardt 2001) |
 
@@ -31,13 +31,13 @@ Every number in the fire that can be changed. Written by `npm run settings` from
 | --- | --- | --- | --- | --- |
 | `deadOffset` | Add to dead fuel moisture, points | 0 | -10 to 20 | Estimate. 0 uses what the weather gives |
 | `herbMoisture` | Green grass moisture (0: from the weather), % | 0 | 0 to 300 | Published. Time of year in northern Utah when 0, or sooner in a dry spell (Growing Season Index, Jolly and others 2005) |
-| `shrubMoisture` | Live shrub moisture (0: from the weather), % | 0 | 0 to 300 | Published. Time of year when 0, from oak and sagebrush cut near Lehi, Utah (Fire 2020, 3, 6) |
+| `shrubMoisture` | Live shrub moisture (0: from the weather), % | 0 | 0 to 300 | Published. Time of year when 0, from 9,016 samples of oak and sagebrush (Globe-LFMC 2.0) |
 
 ## Embers
 
 | Setting | What it does | Normal | Range | Basis |
 | --- | --- | --- | --- | --- |
-| `emberRate` | Embers thrown | 0.3x | 0 to 10 | Set on real fires. Set on three Utah fires, which it hardly changes; 0 turns them off |
+| `emberRate` | Embers thrown | 0.3x | 0 to 10 | Set on real fires. Set on real Utah fires, which it changes little; 0 turns them off |
 | `emberDistance` | How far they fly | 1x | 0.1 to 5 | Estimate. This project; the pattern follows Sardoy and others 2008 |
 | `emberCatch` | Share that start a fire where fuel is dry enough | 0.25 | 0 to 1 | Estimate. This project, on top of Schroeder's 1969 chance |
 
