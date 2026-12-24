@@ -1,6 +1,7 @@
 // Opens the built demo in a real browser, on a computer's screen and a phone's, and checks that the fire lights itself and
 // spreads, that nothing on the page complains, that nothing is fetched from anywhere else, and how much it downloads.
 // Run by .github/workflows/pages.yml before anything is published. To run it yourself: `npm run demo`, then this.
+// BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import * as playwright from "playwright-core";
@@ -58,10 +59,12 @@ async function visit(name, screen) {
   return wrong.map((w) => `${name}: ${w}`);
 }
 
-const wrong = [
-  ...await visit("computer", { viewport: { width: 1280, height: 760 } }),
-  ...await visit("phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }),
-];
+const SCREENS = {
+  computer: { viewport: { width: 1280, height: 760 } },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+};
+const wrong = [];
+for (const name of (process.env.SCREENS ?? "computer,phone").split(",")) wrong.push(...await visit(name, SCREENS[name]));
 await browser.close();
 server.close();
 if (wrong.length) console.error([...new Set(wrong)].join("\n"));

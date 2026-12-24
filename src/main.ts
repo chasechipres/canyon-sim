@@ -62,7 +62,10 @@ async function main() {
   const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
   session.spec = { ...session.spec, plan: app.plan, tags: app.tags };
-  if (DEMO) app.conditions = evening;
+  if (DEMO) {
+    app.conditions = evening;
+    document.body.dataset.demo = "yes"; // fewer buttons on a phone, see style.css
+  }
   const shared = DEMO ? demo(app, view) : null;
 
   // ---------------------------------------------------------------- page

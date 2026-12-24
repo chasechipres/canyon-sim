@@ -69,11 +69,11 @@ npm run demo                                         # needs python3 with pillow
 
 - `scripts/demo_map.py` cuts that map down: coarse ground and photos for the whole 12 km, the finest only where the fire
   burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
-- The site is about 60 MB. A visit downloads about 22 MB on a computer and 18 MB on a phone, and the first view is up
-  after about 1 MB.
+- The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
+  view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
 - `src/app/demo.ts` has the fire, the weather and the camera. To change where it burns, change `ONLY` in
   `scripts/demo_map.py` too.
-- The **pages** workflow builds it, checks it in a real browser and puts it on GitHub Pages with every push to `main`,
+- The **pages** workflow builds it, checks it in Chrome and in Safari's engine, and puts it on GitHub Pages with every push to `main`,
   once Pages is turned on (Settings > Pages > Source: GitHub Actions). Pages is free only for public repositories.
 
 ## The view
