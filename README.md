@@ -37,6 +37,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run calibrate` | Compare protection with real fires |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
+| `npm run demo`, `npm run demo:check` | Build [the demo](#the-demo) and check it in a real browser |
 
 ## Using the app
 
@@ -54,6 +55,26 @@ npm run dev        # then open http://127.0.0.1:5173
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
 them.
+
+## The demo
+
+One fire on a red flag evening, for sharing with a link. It lights itself, burns until sunset, and works on a phone or a
+computer. It's the same app and the same simulation, so you can tap to start other fires, change the weather or add
+protection. Tags and live weather are left out, so it asks nothing of any other site.
+
+```bash
+npm run map -- --list data/demo-map.json --replace   # the 12 km map around the canyon; replaces the one in public/data/
+npm run demo                                         # needs python3 with pillow 11.3 or newer; the site is in dist-demo/
+```
+
+- `scripts/demo_map.py` cuts that map down: coarse ground and photos for the whole 12 km, the finest only where the fire
+  burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
+- The site is about 50 MB. A visit downloads about 22 MB on a computer and 15 MB on a phone, and the first view is up
+  after about 1 MB.
+- `src/app/demo.ts` has the fire, the weather and the camera. To change where it burns, change `ONLY` in
+  `scripts/demo_map.py` too.
+- The **pages** workflow builds it, checks it in a real browser and puts it on GitHub Pages with every push to `main`,
+  once Pages is turned on (Settings > Pages > Source: GitHub Actions). Pages is free only for public repositories.
 
 ## The view
 

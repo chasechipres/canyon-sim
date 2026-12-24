@@ -1,0 +1,77 @@
+name: pages
+
+# Builds the demo (one fire on a small part of the map), checks it in a real browser and publishes it to GitHub Pages on
+# pushes to main. Pull requests that touch it only build and check it. Publishing waits until Pages is turned on
+# (Settings > Pages > Source: GitHub Actions); until then the deploy job is skipped. Pages is free for public
+# repositories; a private one needs a paid plan.
+on:
+  pull_request:
+    paths: [src/**, index.html, vite.config.ts, scripts/demo_*, data/demo-map.json, .github/workflows/pages.yml]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - run: pip install "pillow>=11.3"
+      - run: npm run map -- --list data/demo-map.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run demo
+      - run: node --test tests/demo.test.ts
+      - run: npm run demo:check
+      - name: Check no map tags went into the site
+        run: "! find dist-demo -name '*.tags.json' | grep ."
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist-demo
+      - name: Is Pages turned on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --jq .build_type 2>/dev/null | grep -qx workflow; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Pages isn't set to GitHub Actions yet, so nothing is published."
+          fi
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -67,7 +67,11 @@ export class Forest {
     this.side = meta.trees.file_m;
     this.far = this.uniforms.uFar.value = light ? 2600 : 5200;
     this.light = light;
-    for (let y = 0; y * this.side < meta.whole[3] - meta.whole[1]; y++) for (let x = 0; x * this.side < meta.whole[2] - meta.whole[0]; x++) this.squares.push({ x, y, state: "new", retry: 0, stands: [] });
+    for (let y = 0; y * this.side < meta.whole[3] - meta.whole[1]; y++) for (let x = 0; x * this.side < meta.whole[2] - meta.whole[0]; x++) {
+      const box = meta.only?.trees, west = meta.whole[0] + x * this.side, north = meta.whole[3] - y * this.side;
+      if (box && (west < box[0] || north - this.side < box[1] || west + this.side > box[2] || north > box[3])) continue; // a cut-down map
+      this.squares.push({ x, y, state: "new", retry: 0, stands: [] });
+    }
     this.look = this.plain = plainLook(renderer, this.dress, light);
     this.standNear();
   }
