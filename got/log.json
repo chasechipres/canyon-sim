@@ -1,27 +1,45 @@
 [
 [
-"Anderson Junction",
-"no outline"
+"anderson-junction-2020",
+"LF2016",
+8000,
+785,
+0,
+1
 ],
 [
-"Chinese Peak",
-"no outline"
+"chinese-peak-2020",
+"LF2016",
+10000,
+1546,
+0,
+1
 ],
 [
 "Promontory",
-"no outline"
+"no outline",
+[]
 ],
 [
-"ANTELOPE",
-"no outline"
+"antelope-2020",
+"LF2016",
+14000,
+1890,
+0,
+1
 ],
 [
 "Messix Canyon",
-"no outline"
+"no outline",
+[]
 ],
 [
-"Miner Creek",
-"no outline"
+"miner-creek-2020",
+"LF2016",
+8000,
+405,
+267,
+1
 ],
 [
 "sundown-2020",
@@ -33,59 +51,113 @@
 ],
 [
 "Black Pine",
-"no outline"
+"outline 3785 of 3784 acres, start 640 m outside"
 ],
 [
-"Pine",
-"no outline"
+"pine-2020",
+"LF2016",
+10000,
+866,
+23,
+1
 ],
 [
-"Veyo Road",
-"no outline"
+"veyo-road-2020",
+"LF2016",
+12000,
+2264,
+288,
+1
 ],
 [
-"CURL",
-"no outline"
+"curl-2021",
+"LF2016",
+8000,
+330,
+0,
+2
 ],
 [
 "Cold Creek",
 "9358 m long"
 ],
 [
-"Lusk",
-"no outline"
+"lusk-2021",
+"LF2016",
+10000,
+1603,
+0,
+1
 ],
 [
-"Howell",
-"no outline"
+"howell-2021",
+"LF2016",
+8000,
+301,
+0,
+1
 ],
 [
-"Michaud Creek",
-"no outline"
+"michaud-creek-2022",
+"LF2016",
+8000,
+343,
+38,
+1
 ],
 [
-"Dry Creek",
-"no outline"
+"dry-creek-2022",
+"LF2016",
+8000,
+627,
+0,
+1
 ],
 [
-"FLAT",
-"no outline"
+"flat-2022",
+"LF2016",
+10000,
+890,
+0,
+1
 ],
 [
-"SHEEP",
-"no outline"
+"sheep-2022",
+"LF2016",
+8000,
+506,
+0,
+1
 ],
 [
-"Sagehen",
-"no outline"
+"sagehen-2022",
+"LF2016",
+12000,
+1275,
+39,
+1
 ],
 [
-"Heath Springs",
-"no outline"
+"heath-springs-2022",
+"LF2016",
+8000,
+373,
+0,
+1
 ],
 [
-"WESTBONN",
-"no outline"
+"westbonn-2023",
+"LF2022",
+"FBFM40",
+"HTTP Error 404: Not Found: https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2022/LF2022_FBFM40_CONUS/ImageServer/exportImage?bbox=570400%2C4810800%2C581000"
+],
+[
+"westbonn-2023",
+"LF2016",
+10000,
+701,
+0,
+1
 ],
 [
 "willow-springs-2024",
@@ -96,35 +168,59 @@
 1
 ],
 [
-"Cornucopia",
-"no outline"
+"cornucopia-2025",
+"LF2024",
+12000,
+3511,
+0,
+1
 ],
 [
-"Summit",
-"no outline"
+"summit-2025",
+"LF2024",
+8000,
+616,
+0,
+1
 ],
 [
-"Cow Creek",
-"no outline"
+"cow-creek-2025",
+"LF2024",
+8000,
+507,
+0,
+1
 ],
 [
-"HOMER",
-"no outline"
+"homer-2025",
+"LF2024",
+8000,
+366,
+0,
+1
 ],
 [
-"Summit",
-"no outline"
+"summit-2025",
+"LF2024",
+10000,
+827,
+0,
+1
 ],
 [
-"RATTLE",
-"no outline"
+"rattle-2025",
+"LF2024",
+8000,
+443,
+0,
+1
 ],
 [
-"SUCCOR",
-"no outline"
-],
-[
-"arrivals",
-3041
+"succor-2025",
+"LF2024",
+8000,
+390,
+0,
+3
 ]
 ]
