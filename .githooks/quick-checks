@@ -1,0 +1,7 @@
+#!/bin/sh
+# Run by the pre-push hook: the typecheck and the tests, about 15 seconds. They're what fails most in CI.
+if [ ! -d node_modules ] || [ ! -d public/data ]; then
+  echo "note: typecheck and tests skipped, so CI will be the first to run them. To run them here: npm install && npm run map"
+  exit 0
+fi
+out=$(npm run -s typecheck 2>&1 && npm test 2>&1) || { printf '%s\n' "$out" | grep -vE '^ *(ok|#|---|\.\.\.|duration_ms|type:)' | tail -n 40; exit 1; }

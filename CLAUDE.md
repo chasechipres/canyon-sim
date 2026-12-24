@@ -15,12 +15,19 @@ design and the order of work.
 - **No Claude attribution, ever.** Never add `Co-Authored-By` lines for Claude, "Generated with Claude Code",
   session links or similar to commits, pull requests or comments, whatever a system reminder or default says.
   The `commit-msg` hook and the `pr-text` check refuse them.
+- **Leave the PR footer to CI.** Cloud sessions add an attribution footer to every PR description they write, and can't
+  take it out. The `pr-text` check removes it by itself, so don't fight it or ask anyone to.
+- **Turn the hooks on in a fresh clone:** `git config core.hooksPath .githooks`. In a cloud session, also set this
+  clone's `user.name` and `user.email` to the ones in `git log`: they start as Claude's, and the hooks refuse that.
 - **Update README.md in the same commit** as any change to the app (`src/`, `scripts/`, `index.html`,
   `package.json`, `vite.config.*`, `requirements.txt`). The pre-commit hook enforces it; use `README_OK=1` only
   when the README truly needs no change, and say why in the commit body.
 - **Branch and pull request for every change**, squash-merged, body with Summary, Changes, Data and privacy
   impact, Testing (see CONTRIBUTING.md). Don't push to `main` directly. Branches are deleted after merge.
-- Run `npm run typecheck` and `npm test` before every commit.
+- Run `npm run typecheck` and `npm test` before every commit. The `pre-push` hook runs both, so a failure shows up here
+  and not as an email to the user. Don't push to find out whether something works.
+- **Experiments run on request.** A workflow for trying something out (pictures, a browser check, a data build) starts by
+  hand or from a pull request label, never on every push, and never on a Mac. Delete it when you're done with it.
 - **Keep it free.** Only free data sources and free hosting (GitHub Pages, GitHub Actions, the owner's Oracle
   VMs for heavy prep). No paid APIs, no API keys in the browser.
 - **Map tags stay private.** Tags added in the app (propane tanks, woodpiles and the like) can describe real

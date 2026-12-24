@@ -56,7 +56,8 @@ def measure_roofs(S: Surface, P: Photo, buildings: list[dict]) -> dict[int, dict
             # Outlines nearby were traced from the same photo, so this one is off by about as much.
             d = np.hypot(moves[:, 0] - ring[:, 0].mean(), moves[:, 1] - ring[:, 1].mean())
             near = np.argsort(d)[:9]
-            if len(near) == 9 and d[near[-1]] < 3000:
+            # Outlines traced from the 2024 photo itself (data/traced.json) are within a metre already.
+            if len(near) == 9 and d[near[-1]] < 3000 and b.get("source") != "photo":
                 ring = ring + np.median(moves[near, 2:], 0)
             b["ring"] = [[round(float(x), 1), round(float(y), 1)] for x, y in ring]
             b["floor"] = round(_ground_under(S, ring), 1)
