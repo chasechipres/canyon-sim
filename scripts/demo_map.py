@@ -5,13 +5,12 @@
 
 Coarse ground and photos cover the whole 12 km. The finest are kept only where the demo's fire burns, and trees only as far
 as the view shows them. src/map/files.ts takes the packs apart again, and has the same rule for what goes in which.
-Photos become WebP, which more places can open than AVIF."""
+Photos become WebP and the rest JSON, which every host serves as they are."""
+import base64
 import gzip
-import io
 import json
 import pathlib
 import shutil
-import struct
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -32,14 +31,9 @@ def kept(meta, what, x, y, side):
 
 
 def pack(name, files):
-    """What's in it as JSON after its own length, then the files one after another."""
-    index, body = {}, b""
-    for f in sorted(files):
-        b = files[f]
-        index[f] = [len(body), len(b)]
-        body += b
-    head = json.dumps(index, separators=(",", ":")).encode()
-    (OUT / f"{name}.bin").write_bytes(struct.pack("<I", len(head)) + head + body)
+    """The files by name, each in base64."""
+    text = {f: base64.b64encode(files[f]).decode() for f in sorted(files)}
+    (OUT / f"{name}.json").write_text(json.dumps(text, separators=(",", ":")))
 
 
 def sheet(job):
@@ -59,7 +53,9 @@ def main():
         sys.exit("The demo is cut from the 12 km map. Get it with: npm run map -- --list data/demo-map.json --replace")
     shutil.rmtree(ROOT / ".demo", ignore_errors=True)
     OUT.mkdir(parents=True)
-    shutil.copytree(ROOT / "public/models", ROOT / ".demo/models")
+    models = ROOT / "public/models"
+    shutil.copytree(models, ROOT / ".demo/models", ignore=shutil.ignore_patterns("*.glb"))
+    pack("../models/shapes", {f.name: f.read_bytes() for f in models.glob("*.glb")})
 
     ground, photo, trees = {}, {}, {}
     for f in (SRC / "ground").iterdir():

@@ -1,5 +1,5 @@
 // Where the map's files come from. Normally each is a file of its own. The demo (scripts/demo_map.py) carries a small part
-// of the map in a few dozen files instead of thousands: 16 tiles of data to a pack, 16 photos to a sheet.
+// of the map in a few dozen files instead of thousands: up to 16 tiles of data to a pack, 16 photos to a sheet.
 declare const __DEMO__: boolean;
 /** True in the demo build only (vite.config.ts). */
 export const DEMO = typeof __DEMO__ !== "undefined" && __DEMO__;
@@ -14,33 +14,33 @@ export function packOf(file: string): string | null {
   return kind;
 }
 
-/** A pack is a list of what's in it, as JSON after its own length, then the files one after another. */
-export function unpackList(b: ArrayBuffer): { list: Record<string, [number, number]>; from: number } {
-  const long = new DataView(b).getUint32(0, true);
-  return { list: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, long))), from: 4 + long };
-}
-
-const packs = new Map<string, Promise<ArrayBuffer>>();
-function pack(url: string): Promise<ArrayBuffer> {
-  let p = packs.get(url);
+const loads = new Map<string, Promise<Response>>();
+/** Fetch once, and hand out copies. */
+async function once(url: string): Promise<Response> {
+  let p = loads.get(url);
   if (!p) {
     p = fetch(url).then((r) => {
       if (!r.ok) throw new Error(`${url.split("/").pop()} didn't load (${r.status})`);
-      return r.arrayBuffer();
+      return r;
     });
-    p.catch(() => packs.delete(url)); // so it can be tried again
-    packs.set(url, p);
+    p.catch(() => loads.delete(url)); // so it can be tried again
+    loads.set(url, p);
   }
-  return p;
+  return (await p).clone();
 }
 
-/** Fetch one of the map's files by its usual address, wherever it's kept. */
+/** A pack is JSON: the files in it by name, each in base64. Plain text goes everywhere, and hosts squeeze it on the way. */
+export type Pack = Record<string, string>;
+export const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+/** Fetch one of the map's files, or a Blender model, by its usual address, wherever it's kept. */
 export async function mapFetch(url: string): Promise<Response> {
-  const at = url.lastIndexOf("/data/") + 6, file = url.slice(at), name = DEMO ? packOf(file) : null;
+  const [, site, folder, file] = (DEMO && url.match(/^(.*\/)(data|models)\/([^?]+)$/)) || [];
+  const name = folder === "data" ? packOf(file) : file?.endsWith(".glb") ? "shapes" : null;
   if (!name) return fetch(url);
-  const b = await pack(`${url.slice(0, at)}${name}.bin`), { list, from } = unpackList(b), where = list[file];
-  if (!where) return new Response(null, { status: 404 });
-  const body = new Response(new Uint8Array(b, from + where[0], where[1])).body!;
+  const got = ((await (await once(`${site}${folder}/${name}.json`)).json()) as Pack)[file];
+  if (got === undefined) return new Response(null, { status: 404 });
+  const body = new Response(fromBase64(got)).body!;
   return new Response(file.endsWith(".json") ? body.pipeThrough(new DecompressionStream("gzip")) : body);
 }
 
@@ -51,7 +51,7 @@ export async function photoTile(dir: string, file: string, px: number): Promise<
   const [, x, y] = file.split("/")[1].split(".")[0].split("-").map(Number), url = `${dir}${packOf(file)}.webp`;
   let s = sheets.get(url);
   sheets.delete(url); // and back in at the end: the one used longest ago goes first
-  s ??= pack(url).then((b) => createImageBitmap(new Blob([b], { type: "image/webp" })));
+  s ??= once(url).then(async (r) => createImageBitmap(await r.blob()));
   s.catch(() => sheets.delete(url));
   sheets.set(url, s);
   if (sheets.size > 3) sheets.delete(sheets.keys().next().value!);
