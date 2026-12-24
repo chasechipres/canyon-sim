@@ -149,8 +149,9 @@ export class TerrainWind {
    * @param speed wind over open level ground, m/s
    * @param toward direction it blows toward, radians, 0 = east, counter-clockwise
    * @param solar sunshine on flat ground, W/m^2, for slope breezes. Leave out to skip them.
+   * @param breezes how strong those are: 1 is normal
    */
-  at(j: number, speed: number, toward: number, solar?: number, out: [number, number] = [0, 0]): [number, number] {
+  at(j: number, speed: number, toward: number, solar?: number, out: [number, number] = [0, 0], breezes = 1): [number, number] {
     const ex = Math.cos(toward), ey = Math.sin(toward);
     let u = ex + this.xx[j] * ex + this.xy[j] * ey;
     let v = ey + this.xy[j] * ex + this.yy[j] * ey;
@@ -167,7 +168,7 @@ export class TerrainWind {
       // up and 2 to 5 mph down on steep slopes, are the usual fire weather guidance; a strong wind drowns them out.
       const g = Math.hypot(this.gx[j], this.gy[j]);
       if (g > 0.02) {
-        const breeze = ((solar > 40 ? 2.5 * Math.min(1, solar / 800) : -1.6) * Math.min(1, g / 0.4)) / (1 + (speed / 5) ** 2);
+        const breeze = (breezes * (solar > 40 ? 2.5 * Math.min(1, solar / 800) : -1.6) * Math.min(1, g / 0.4)) / (1 + (speed / 5) ** 2);
         u += (breeze * this.gx[j]) / g;
         v += (breeze * this.gy[j]) / g;
       }

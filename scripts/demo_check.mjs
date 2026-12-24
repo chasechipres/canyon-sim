@@ -50,7 +50,8 @@ async function visit(name, screen) {
   });
   await page.waitForTimeout(500);
   const now = await page.evaluate(() => ({ acres: window.canyon.session.stats.burnedHa * 2.47105, tally: document.querySelector(".tally").textContent, detail: window.canyon.view.detail }));
-  if (!(now.acres > 100)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
+  // About 66 acres is normal at the spread speeds set on real fires. Well under that, something has stopped it.
+  if (!(now.acres > 40)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });

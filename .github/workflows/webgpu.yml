@@ -1,0 +1,75 @@
+name: webgpu
+
+# Checks the smoke and flames in a real Chrome, on a branch whose name ends in webgpu-smoke. GitHub's Linux machines have
+# no graphics card, so there it checks that the app falls back to the simple smoke. The Mac has a real one but is often
+# hard to get: it runs only when a commit message says [mac], and gets everything ready-made to be quick.
+on:
+  push:
+    branches: ["**/webgpu-smoke"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webgpu
+  cancel-in-progress: true
+
+jobs:
+  without:
+    name: without WebGPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run build
+      - name: Open the app
+        env:
+          SOFTWARE: 1
+          NEEDED: needed.txt
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/webgpu-check.mjs
+      - name: Pack the app with only the parts of the map that were looked at
+        if: contains(github.event.head_commit.message, '[mac]')
+        run: |
+          mkdir -p slim/node_modules
+          tar -C dist --exclude=./data -cf - . | tar -C slim -xf -
+          tar -C dist -cf - -T needed.txt | tar -C slim -xf -
+          cp -r node_modules/playwright-core slim/node_modules/
+          cp scripts/webgpu-check.mjs slim/
+          tar -czf slim.tgz slim && ls -l slim.tgz
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[mac]')
+        with:
+          name: slim
+          path: slim.tgz
+          retention-days: 1
+          compression-level: 0
+  with:
+    name: with WebGPU
+    needs: without
+    if: contains(github.event.head_commit.message, '[mac]')
+    runs-on: macos-26
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: slim
+      - name: Open the app
+        env:
+          PREVIEW: 1
+        run: |
+          tar -xzf slim.tgz
+          cd slim
+          python3 -c "import http.server as h; h.SimpleHTTPRequestHandler.extensions_map['.avif'] = 'image/avif'; h.ThreadingHTTPServer(('127.0.0.1', 4173), h.SimpleHTTPRequestHandler).serve_forever()" > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node webgpu-check.mjs

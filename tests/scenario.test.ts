@@ -49,7 +49,7 @@ test("protecting every home saves homes in a red flag fire on the real map", () 
   const run = (pl?: typeof plan) => {
     const f = rig.fire({ seed: 3, start: Date.parse(p.date), weather: () => p.weather }, pl);
     f.ignite(210, m.n - 60);
-    f.advance(90 * 60);
+    f.advance(120 * 60);
     return f.stats();
   };
   const none = run(), full = run(plan);

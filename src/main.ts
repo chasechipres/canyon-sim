@@ -1,11 +1,13 @@
 import "./style.css";
 import { demo, evening } from "./app/demo.ts";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
+import { filmSwitch } from "./app/filmSwitch.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
 import { TOOLS, protectPanel } from "./app/protectPanel.ts";
 import { Session } from "./app/session.ts";
+import { settingsPanel } from "./app/settingsPanel.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
 import { timeline } from "./app/timeline.ts";
@@ -61,7 +63,7 @@ async function main() {
   const begin = DEMO ? evening : presetConditions(PRESETS[1].id);
   const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
-  session.spec = { ...session.spec, plan: app.plan, tags: app.tags };
+  session.spec = { ...session.spec, plan: app.plan, tags: app.simTags, settings: app.numbers };
   if (DEMO) {
     app.conditions = evening;
     document.body.dataset.demo = "yes"; // fewer buttons on a phone, see style.css
@@ -69,17 +71,16 @@ async function main() {
   const shared = DEMO ? demo(app, view) : null;
 
   // ---------------------------------------------------------------- page
-  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app) };
+  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
   type Tab = keyof typeof panels;
-  session.spec.tags = app.simTags; // only the ones in the fire window
   let tab: Tab = "Fire", open = !DEMO || innerWidth > 720;
   const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
   const body = h("div", { className: "body" });
   const show = (t: Tab) => {
     open = t === tab ? !open || innerWidth > 720 : true; // on a phone, tapping the open tab folds the sheet
     tab = t;
-    const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag" };
-    if (t !== "Weather") app.tool = natural[t];
+    const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag", Settings: app.tool };
+    if (t !== "Weather" && t !== "Settings") app.tool = natural[t];
     app.changed();
   };
   for (const t of Object.keys(panels) as Tab[]) if (!DEMO || t !== "Tags") tabs.append(h("button", { role: "tab", id: `tab-${t}`, onclick: () => show(t) }, t));
@@ -107,9 +108,10 @@ async function main() {
     void view.setDetail(on);
   });
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
+  const film = filmSwitch(view);
   const top = h("div", { className: "top" }, shared?.tally, windChip, h("div", { className: "row" }, shared?.button,
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
-    detail,
+    detail, film.button,
     toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
     look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")), key);
   const card = h("div", { className: "card", hidden: true });
@@ -259,8 +261,10 @@ async function main() {
   view.onTrouble = (m) => app.notice(m);
   if (shared) await shared.begin();
   await view.sharpen();
+  if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
+  await film.begin();
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }
