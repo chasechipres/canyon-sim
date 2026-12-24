@@ -3,8 +3,10 @@
 import type { Meta } from "./decode.ts";
 import type { Window } from "./window.ts";
 import { TAG_KINDS, cellAt, emptyPlan, type MapInfo, type Plan, type Tag, type TagKind } from "./scenario.ts";
+import { readSettings, type Settings } from "../sim/settings.ts";
 
 const TAGS = "canyon-sim.tags.v1"; // the first version's name, so its tags still load
+const SETTINGS = "canyon-sim.settings.v1";
 const PLAN = "canyon-sim.plan.v3", OLD_PLAN = "canyon-sim.plan.v2";
 
 const read = (key: string): unknown => {
@@ -108,3 +110,6 @@ export function loadPlan(map: PlanMap): Plan {
   }
 }
 export const savePlan = (p: Plan, map: PlanMap) => write(PLAN, planToJson(p, map));
+
+export const loadSettings = (): Partial<Settings> => readSettings(read(SETTINGS));
+export const saveSettings = (s: Partial<Settings>) => write(SETTINGS, s);

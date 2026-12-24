@@ -80,7 +80,7 @@ test("fire runs uphill, and one long step equals many short ones", () => {
   const go = (parts: number) => {
     const f = make(calm, { land });
     f.ignite(60, 60);
-    for (let k = 0; k < parts; k++) f.advance(1200 / parts);
+    for (let k = 0; k < parts; k++) f.advance(1800 / parts);
     return f;
   };
   const a = go(1), b = go(40);
@@ -178,7 +178,7 @@ test("fire across the only road cuts off the homes behind it, until it burns pas
   const access = new Access([road([[0, y], [1050, y]])], homes, n, cell);
   const fuel = all(145);
   for (let c = 0; c < n; c++) fuel[60 * n + c] = 91;
-  const f = make({ ...calm, solar: 700 }, { fuel, structures: homes, access });
+  const f = make({ ...calm, windSpeed: 2, windGust: 3, solar: 700 }, { fuel, structures: homes, access });
   f.ignite(60, 64);
   let cut = 0;
   for (let k = 0; k < 60; k++) {
