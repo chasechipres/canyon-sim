@@ -1,20 +1,20 @@
-// Opens the demo (`npm run demo`) in Chrome on a Mac with a real graphics card, and takes pictures of the new smoke and the
-// simple one, with the film look and without, at the same moment. Then counts pictures a second, and tries a phone's screen.
-// `node scripts/smoke_film_check.mjs` looks; with a picture's name it prints that picture as notes.
+// Opens the demo (`npm run demo`) in Chrome on a Mac with a real graphics card and makes sheets of pictures of the smoke at
+// dusk: the simple one and the new one, with the film look and without, and a few ways to light it.
+// `node scripts/smoke_film_check.mjs` looks; with a sheet's name it prints that sheet as notes.
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 
 const note = (level, text, title = "") => console.log(`::${level}${title && ` title=${title}`}::${String(text).replaceAll("\n", " | ").slice(0, 3800)}`);
 if (process.argv[2]) {
   const name = process.argv[2];
   if (!existsSync(`${name}.png`)) process.exit(0);
   let data;
-  for (const [side, q] of [[960, 55], [860, 50], [760, 45], [660, 40], [560, 35], [480, 30]]) {
+  for (const [side, q] of [[1500, 60], [1400, 55], [1300, 50], [1200, 45], [1100, 40], [1000, 35], [900, 30]]) {
     execFileSync("sips", ["-Z", side, "-s", "format", "jpeg", "-s", "formatOptions", q, `${name}.png`, "--out", `${name}.jpg`], { stdio: "ignore" });
-    if ((data = readFileSync(`${name}.jpg`).toString("base64")).length < 25200) break;
+    if ((data = readFileSync(`${name}.jpg`).toString("base64")).length < 72000) break;
   }
-  data.match(/.{1,3600}/g).forEach((part, k) => note("notice", part, `${name} ${k}`));
+  data.match(/.{1,3600}/g).forEach((part, k) => note(k < 10 ? "notice" : "warning", part, `${name} ${k}`));
   process.exit(0);
 }
 
@@ -28,45 +28,49 @@ const { chromium } = await import("playwright-core");
 const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist"] });
 const said = {}, trouble = [];
 
-async function visit(name, options, minutes) {
-  const page = await (await browser.newContext(options)).newPage();
-  page.on("console", (m) => /error|warning/.test(m.type()) && !/404/.test(m.text()) && trouble.push(`${name}: ${m.text().slice(0, 250)}`));
-  page.on("pageerror", (e) => trouble.push(`${name} crashed: ${e.message.slice(0, 250)}`));
+const page = await (await browser.newContext({ viewport: { width: 720, height: 450 } })).newPage();
+page.on("console", (m) => /error|warning/.test(m.type()) && !/404|not this one/.test(m.text()) && trouble.push(m.text().slice(0, 250)));
+page.on("pageerror", (e) => trouble.push(`crashed: ${e.message.slice(0, 250)}`));
+/** Run on to a moment, then hold it there: only the air keeps moving. */
+const until = (minutes) => page.evaluate(async (until) => {
+  const { session: s, view } = window.canyon;
+  view.controls.autoRotate = false;
+  s.speed = 600;
+  s.playing = true;
+  while (s.now < until) await new Promise((ok) => setTimeout(ok, 50));
+  s.playing = false;
+  delete document.body.dataset.sharp;
+}, minutes * 60);
+const shot = async (film, fuller, light) => {
+  await page.evaluate(async ([film, fuller, light]) => {
+    const { view } = window.canyon;
+    if (view.filmed !== film) await view.setFilm(film ? {} : null);
+    if (fuller) await view.fuller(true); else if (view.layer3d) view.simpler("not this one");
+    if (light) {
+      Object.assign(view.sky.onSmoke, light);
+      view.sky.smokeSun(view.plume.shade.uSun.value).multiplyScalar(0.3);
+    }
+    await new Promise((ok) => setTimeout(ok, 3500));
+  }, [film, fuller, light]);
+  return page.screenshot({ type: "jpeg", quality: 90, timeout: 60_000 });
+};
+const sheet = async (name, rows) => {
+  const made = [];
+  for (const [label, film, light] of rows) for (const fuller of [false, true]) made.push([`${label}, ${fuller ? "new" : "simple"}`, (await shot(film, fuller, light)).toString("base64")]);
+  const flat = await (await browser.newContext({ viewport: { width: 1440, height: 465 * rows.length } })).newPage();
+  await flat.setContent(`<body style="margin:0;display:grid;grid-template-columns:720px 720px;font:16px sans-serif">${made.map(([l, d]) => `<div style="position:relative;height:465px"><img src="data:image/jpeg;base64,${d}" width="720" height="450"><b style="position:absolute;left:8px;bottom:22px;color:#fff;background:#000a;padding:2px 6px">${l}</b></div>`).join("")}</body>`);
+  await flat.waitForTimeout(500);
+  await flat.screenshot({ path: `${name}.png` });
+};
+try {
   await page.goto("http://127.0.0.1:4176/");
   await page.waitForSelector("body[data-sharp]", { state: "attached", timeout: 90_000 });
-  // Run on to the same moment, then hold it there: only the air keeps moving.
-  await page.evaluate(async (until) => {
-    const { session: s, view } = window.canyon;
-    view.controls.autoRotate = false;
-    s.speed = 240;
-    while (s.now < until) await new Promise((ok) => setTimeout(ok, 50));
-    s.playing = false;
-    delete document.body.dataset.sharp; // no going softer by itself: every picture here is at full size
-  }, minutes * 60);
-  const look = async (id, film, fuller) => {
-    said[`${name} ${id}`] = await page.evaluate(async ([film, fuller]) => {
-      const { view } = window.canyon;
-      if (view.filmed !== film) await view.setFilm(film ? {} : null);
-      if (fuller) await view.fuller(true); else if (view.layer3d) view.simpler("not this one");
-      await new Promise((ok) => setTimeout(ok, 6000));
-      let n = 0;
-      const from = performance.now();
-      while (performance.now() - from < 4000) await new Promise((ok) => requestAnimationFrame(() => ok(n++)));
-      return `${(n / 4).toFixed(0)} a second, new smoke ${view.full ? "on" : `off ${view.whySimple}`}, film ${view.filmed ? "on" : "off"}`;
-    }, [film, fuller]);
-    await page.screenshot({ path: `${name}-${id}.png`, timeout: 60_000 });
-  };
-  await look("film-new", true, true);
-  await look("plain-new", false, true);
-  if (name === "computer") {
-    await look("film-simple", true, false);
-    await look("film-again", true, true);
-  }
-  await page.close();
-}
-try {
-  await visit("computer", { viewport: { width: 1280, height: 720 } }, 35);
-  await visit("phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 35);
+  await page.addStyleTag({ content: ".side, .top, .timeline, .hint, .card { visibility: hidden !important; }" });
+  await until(66);
+  await sheet("before", [["7:26 plain", false], ["7:26 film as it was", true, { share: 1, grey: 0 }], ["7:26 film 0.6", true, { share: 0.6, grey: 0.25 }]]);
+  await until(98);
+  await sheet("dusk", [["7:58 plain", false], ["7:58 film as it was", true, { share: 1, grey: 0 }], ["7:58 film 0.5", true, { share: 0.5, grey: 0.3 }], ["7:58 film 0.3", true, { share: 0.3, grey: 0.5 }]]);
+  said.done = await page.evaluate(() => [window.canyon.view.whySimple, JSON.stringify(window.canyon.view.sky.toSun)].join());
 } catch (e) {
   trouble.push(e.message.slice(0, 600));
 }

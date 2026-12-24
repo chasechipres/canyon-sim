@@ -20,6 +20,13 @@ export class Sky {
   readonly horizon = new THREE.Color();
   /** What stands in for the sun at night. */
   readonly moon = { color: new THREE.Color(0xc9d6f5), intensity: 0.35 };
+  /** How smoke gets the sun: a share of its strength, and how far its colour is evened out (0 to 1). */
+  readonly onSmoke = { share: 1, grey: 0 };
+  /** The sun's light as smoke gets it. */
+  smokeSun(out = new THREE.Color()): THREE.Color {
+    const { color: c, intensity } = this.sun, { share, grey } = this.onSmoke, even = 0.3 * c.r + 0.6 * c.g + 0.1 * c.b;
+    return out.setRGB(even, even, even).lerp(c, 1 - grey).multiplyScalar(intensity * share);
+  }
   readonly uniforms = {
     uTop: { value: new THREE.Color() }, uHorizon: { value: this.horizon }, uSun: { value: new THREE.Color() },
     uToSun: { value: this.toSun }, uNight: { value: 0 },

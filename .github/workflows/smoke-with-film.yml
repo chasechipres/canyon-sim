@@ -55,8 +55,5 @@ jobs:
           name: slim
       - run: tar -xzf slim.tgz
       - run: cd slim && node scripts/smoke_film_check.mjs
-      - run: cd slim && node scripts/smoke_film_check.mjs computer-film-new
-      - run: cd slim && node scripts/smoke_film_check.mjs computer-plain-new
-      - run: cd slim && node scripts/smoke_film_check.mjs computer-film-simple
-      - run: cd slim && node scripts/smoke_film_check.mjs phone-film-new
-      - run: cd slim && node scripts/smoke_film_check.mjs phone-plain-new
+      - run: cd slim && node scripts/smoke_film_check.mjs before
+      - run: cd slim && node scripts/smoke_film_check.mjs dusk
