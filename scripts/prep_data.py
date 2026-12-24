@@ -274,7 +274,7 @@ out tags geom;"""
     log(f"  {osm_count} buildings from OpenStreetMap, {len(buildings) - osm_count} more from Overture Maps, {len(roads)} roads, {len(streams)} streams")
     traced, scraps = traced_buildings(region, buildings)
     buildings = [b for k, b in enumerate(buildings) if k not in scraps] + traced
-    log(f"  {len(traced)} that no map has, traced from the photo")
+    log(f"  {len(traced)} more traced from the photo, dropped again where a map has the building")
     water = water_bodies(region)
     log(f"  {len(water)} lakes and ponds from USGS, {note_uses(region, buildings, to_utm)} buildings that aren't homes by FEMA's count")
     found = {"buildings": buildings, "roads": roads, "streams": streams, "water": water}
@@ -383,10 +383,28 @@ def cut_line(line: list, q: Square) -> list[list]:
     return [[[round(x, 1), round(y, 1)] for x, y in p.coords] for p in get_parts(inside) if p.geom_type == "LineString" and p.length > 0.3]
 
 
+def covers(a, b) -> bool:
+    return a.intersection(b).area > 0.2 * min(a.area, b.area)
+
+
+def drop_mapped(buildings: list[dict], found: dict[int, dict]) -> tuple[list[dict], dict[int, dict]]:
+    """The buildings and their measured roofs without the traced homes that a map has too. Only for buildings moved to their
+    roofs: before that, a mapped outline can lie over the home next door."""
+    from shapely import STRtree
+    from shapely.geometry import Polygon
+
+    shapes = [Polygon(b["ring"]).buffer(0) for b in buildings]
+    mapped = [k for k, b in enumerate(buildings) if b.get("source") != "photo"]
+    tree = STRtree([shapes[k] for k in mapped])
+    twice = {k for k, b in enumerate(buildings) if b.get("source") == "photo" and any(covers(shapes[k], shapes[mapped[i]]) for i in tree.query(shapes[k]))}
+    keep = [k for k in range(len(buildings)) if k not in twice]
+    return [buildings[k] for k in keep], {i: found[k] for i, k in enumerate(keep) if k in found}
+
+
 def traced_buildings(region: Region, known: list[dict]) -> tuple[list[dict], set[int]]:
     """Roofs in the 2024 photo that no map had yet: data/traced.json, outlines only (docs/GAPS.md says how they were found).
-    One is left out as soon as a map has a building there. The first few are whole homes where a map had a scrap of one;
-    the places of those scraps in `known` come back too, to be dropped."""
+    drop_mapped() leaves one out as soon as a map has a building there. The first few are whole homes where a map had a scrap
+    of one; the places of those scraps in `known` come back too, to be dropped."""
     from shapely import STRtree
     from shapely.geometry import Polygon
 
@@ -403,11 +421,10 @@ def traced_buildings(region: Region, known: list[dict]) -> tuple[list[dict], set
         x, y = shape.centroid.coords[0]
         if not (region.west <= x < region.east and region.south < y <= region.north):
             continue
-        under = [int(i) for i in tree.query(shape) if shape.intersection(shapes[i]).area > 0.2 * min(shape.area, shapes[i].area)]
-        if k < found["whole"] and all(shapes[i].area < 0.45 * shape.area for i in under):
-            scraps.update(under)
-        elif under:
-            continue
+        if k < found["whole"]:
+            under = [int(i) for i in tree.query(shape, "intersects")]
+            if all(shapes[i].area < 0.45 * shape.area for i in under):
+                scraps.update(under)
         # Numbered well clear of Overture's, and the same at every build.
         out.append({"id": -1_000_001 - k, "kind": "yes", "ring": ring, "area": round(shape.area, 1), "height": 4.5 if shape.area < 60 else 7.0, "source": "photo"})
     return out, scraps
@@ -492,8 +509,11 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
     reach = MARGIN * PX - 60
     mid = lambda b: np.mean(b["ring"], 0)
     close = [dict(b) for b in features["buildings"] if q.west - reach < mid(b)[0] < q.east + reach and q.south - reach < mid(b)[1] < q.north + reach]
-    mine = [q.holds(*mid(b)) for b in close]
-    found = lidar.measure_roofs(S, P, close)
+    # Which square has a building goes by where the maps put it, so that it's the same in every square.
+    for b in close:
+        b["mine"] = q.holds(*mid(b))
+    close, found = drop_mapped(close, lidar.measure_roofs(S, P, close))
+    mine = [b.pop("mine") for b in close]
     # The fire's grid, looked up at any place. Trees just past the map's edge take the nearest cell.
     pick = lambda layer: lambda x, y: layer[np.clip(((region.north - y) / region.cell).astype(int), 0, layer.shape[0] - 1), np.clip(((x - region.west) / region.cell).astype(int), 0, layer.shape[1] - 1)]
     trees, gone = lidar.find_trees(S, P, close, q, pick(lf["fall"]), pick(lf["grows"]))
