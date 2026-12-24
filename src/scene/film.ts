@@ -341,7 +341,7 @@ export class Film extends Pass {
       scene.add(sky.sun);
     }
     this.plume.leaveClear(on && this.parts.haze);
-    if (!on) Object.assign(sky.onSmoke, { share: 1, grey: 0 });
+    if (!on) Object.assign(sky.onSmoke, { grey: 0, share: 1 });
     sky.fog.density = on ? 0.00012 : FOG; // for the fuller smoke, which has haze of its own
     sky.dome.material = on && this.parts.sky ? this.skyPicture.dome : sky.plain;
     this.again();
@@ -355,9 +355,9 @@ export class Film extends Pass {
   setSun(elevation: number, azimuth: number, cloud: number) {
     this.day = THREE.MathUtils.smoothstep(elevation, 0.1, 0.6);
     // The sun is as strong at dusk as at noon, only deep red, and the exposure is up because the ground is dark. Smoke faces
-    // the sun, so without this it would shine like a lamp.
-    const high = THREE.MathUtils.smoothstep(elevation, 0.03, 0.3);
-    Object.assign(this.sky.onSmoke, { share: 0.3 + 0.7 * high, grey: 0.5 * (1 - high) });
+    // the sun, so without this it would shine like a lamp. By eye.
+    const high = elevation < -0.0175 ? 1 : THREE.MathUtils.smoothstep(elevation, 0.03, 0.3); // below that, the moon
+    Object.assign(this.sky.onSmoke, { grey: 0.6 * (1 - high), share: 0.3 + 0.7 * high });
     if (this.parts.sky) this.skyPicture.paint(this.sky, elevation, azimuth, cloud, this.fresh > 0);
     else this.skyPicture.copy(this.sky);
     this.again();
