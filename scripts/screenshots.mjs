@@ -12,7 +12,8 @@ let bad = 0;
 const watch = (page, who) => {
   page.setDefaultTimeout(150_000);
   page.on("console", (m) => {
-    if (m.type() === "error") bad++;
+    // The app looks for NOAA's newest weather run, and the browser notes each one that isn't there yet. That's expected.
+    if (m.type() === "error" && !/hrrrzarr/.test(m.location().url)) bad++;
     if (m.type() !== "debug") log.push(`[${who} ${m.type()}] ${m.text()}`);
   });
   page.on("pageerror", (e) => {
@@ -132,6 +133,15 @@ await step("fire close", async () => {
   await page.waitForTimeout(2500);
   await snap(page, "fire-close");
 });
+await step("firefighters", async () => {
+  await page.click("#tab-Fire");
+  await page.selectOption("#crews", "typical");
+  await burn(page, 90);
+  await page.waitForFunction(() => /Edge held by crews/.test(document.querySelector(".side").textContent));
+  log.push(`firefighters: ${await page.evaluate(() => { const s = window.canyon.session.stats; return `${Math.round(s.line)} m of line, ${Math.round(100 * s.contained)}% held`; })}`);
+  await snap(page, "firefighters");
+  await page.selectOption("#crews", "none");
+});
 await step("weather and wind", async () => {
   await home(page);
   await page.click("#tab-Weather");
@@ -143,9 +153,17 @@ await step("weather and wind", async () => {
 await step("live weather", async () => {
   await page.click("#live");
   await page.waitForFunction(() => window.canyon.app.conditions.label === "Right now");
+  log.push(`fine wind: ${await page.textContent("label:has(#fine-wind) small")}`);
   await page.waitForTimeout(2500);
   await snap(page, "live");
   await page.selectOption("#preset", "redflag");
+});
+await step("settings", async () => {
+  await page.click("#tab-Settings");
+  await page.evaluate(() => { const i = document.querySelector("#set-spreadRate"); i.value = "1.2"; i.dispatchEvent(new Event("change")); });
+  await page.waitForTimeout(1500);
+  await snap(page, "settings");
+  await page.click("#reset-settings");
 });
 await step("compare", async () => {
   await page.click("#tab-Protect");

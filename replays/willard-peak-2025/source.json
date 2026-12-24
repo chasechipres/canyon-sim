@@ -1,0 +1,36 @@
+{
+ "name": "Willard Peak Fire",
+ "where": "Foothills above North Ogden, Utah",
+ "official_acres": 577,
+ "use": "unseen",
+ "epsg": 32612,
+ "west": 417000,
+ "south": 4571000,
+ "size_m": 8000,
+ "before": "S2B_12TVL_20250812_0_L2A",
+ "after": "S2B_12TVL_20250819_0_L2A",
+ "within": [
+  420700,
+  4574300,
+  422800,
+  4576800
+ ],
+ "middle": [
+  421600,
+  4575600
+ ],
+ "ignitions": [
+  {
+   "x": 420955,
+   "y": 4575762,
+   "t": "2025-08-13T20:24Z"
+  }
+ ],
+ "starts_from": "The agencies' own record of where and when it was reported (WFIGS). The first version was 0.9 km south.",
+ "growth": {
+  "goes": "goes19",
+  "hours": 14
+ },
+ "landfire": "LF2024",
+ "found_acres": 200
+}

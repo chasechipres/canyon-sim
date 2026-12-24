@@ -36,6 +36,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run data:check` | Compare the map with its sources |
 | `npm run testfires` | Light test fires and look for impossible results |
 | `npm run calibrate` | Compare protection with real fires |
+| `npm run replay` | Run real past fires and score the result against what burned |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
 | `npm run demo`, `npm run demo:check` | Build [the demo](#the-demo) and check it in a real browser |
@@ -44,10 +45,17 @@ npm run dev        # then open http://127.0.0.1:5173
 
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
-- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
+  **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
+  engines, crews, bulldozers and aircraft, how soon, and how fast they work. The tab then shows the line they've built and
+  how much of the edge it holds.
+- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own. Live weather has a
+  different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off. It follows the
+  square being simulated: start a fire somewhere else on the map and it gets that place's wind.
 - **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
   fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
   the Fire tab shows it without. "Compare plans" tests every plan over many fires.
+- **Settings:** all 32 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
+  Changes are kept in your browser until you press "Back to normal".
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
 - A fire is simulated in a 12 km square around where it starts. Tap further away, with nothing burning, and the square
   moves there. Your plan and tags stay where you put them.
@@ -198,10 +206,19 @@ All in `src/sim/`, plain TypeScript with no browser needed.
   joined the way FARSITE does (Finney 1998). A stand can torch tree by tree or run through the crowns.
 - **Dead fuel moisture** (`moisture.ts`): moves toward what the air allows with 1, 10 and 100 hour lags. Slopes facing
   the sun dry faster, shade keeps fuel damp, rain soaks it.
-- **Live fuel moisture:** the Growing Season Index over the last 21 days, as the 2016 fire danger system does.
+- **Live fuel moisture:** follows the time of year, from 9,741 samples of oak, sagebrush and grass cut in Utah and southern
+  Idaho ([Globe-LFMC 2.0](https://doi.org/10.6084/m9.figshare.c.6980418), CC0). Winter grass is an estimate. Grass cures
+  sooner in a dry spell, by the Growing Season Index over the last 21 days.
+- **Set on real fires:** brush spreads 0.4 times Rothermel's rate, embers are at 0.3, and crews build line at 0.4 of the
+  published rates ([replays/README.md](replays/README.md)). Grass is at the published rate.
 
 Marked "estimate" in the code: how fast rain soaks fuel, how much sunshine is scattered light, and how much wetter
 large fuel starts when there's no weather history.
+
+**Every number that can be changed** is in `src/sim/settings.ts` with its normal value, range and source, and listed in
+[docs/SETTINGS.md](docs/SETTINGS.md) (`npm run settings` rewrites it). Leaving them alone gives the normal fire. Try one on
+a real past fire with `npm run replay -- --set shrubMoisture=100`. In the app they're
+on the Settings tab.
 
 **The fire** (`src/sim/fire.ts`) runs on 10 m cells:
 
@@ -209,6 +226,13 @@ large fuel starts when there's no weather history.
   speeds the fire up while it blows. Fire can't outrun the wind at flame height (Andrews, Cruz and Rothermel 2013). A road or cleared line one cell wide holds surface fire, but embers can cross it.
 - **Embers** land ahead in a lognormal pattern (Sardoy and others 2008) and can light spot fires and homes.
 - **Homes** catch from flames, embers and burning neighbours within 30 m, then light the ground around them.
+- **Firefighters** (`src/sim/response.ts`), when you send some: they start at the part of the edge that has burned longest and
+  build one unbroken line up both sides toward the front, as crews are taught to. How fast comes from the rates published for
+  engines ([NWCG](https://www.nwcg.gov/page/engines)), bulldozers ([NWCG](https://www.nwcg.gov/page/dozers)) and hand crews
+  ([Broyles 2011](https://www.fs.usda.gov/t-d/pubs//pdf/11511805.pdf)), by fuel and slope. They can't work beside flames
+  that are too strong: 4 ft for people on foot, 8 ft for engines, bulldozers and aircraft (Andrews and Rothermel 1982). "Typical" (6 engines, a bulldozer, an aircraft)
+  and "Big" (12 engines, 2 crews, 2 bulldozers, 8 aircraft) are the middle and the top tenth of what the first reports counted
+  on 84 real fires. Embers can still cross the line. What an aircraft adds is an estimate. It doesn't model burnouts, crews guarding homes, water supply or night shifts.
 - **Tanks** you've tagged vent burning gas or burst.
 - **Roads out** (`access.ts`): a road is closed while flames over 4 ft stand next to it. The simulation reports which
   homes have no way out. It doesn't model traffic, smoke, gates or police closures.
@@ -248,6 +272,13 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
 
+- `npm run replay` runs 42 real fires in Utah, Idaho and Nevada with their own ground, start, hourly weather and the crews
+  their own reports counted, and scores the result against what really burned (`--crews none` leaves the crews out). On nine
+  fires kept aside from tuning, the average miss in final size is 4.5 times with those crews and 11 times with nobody there. **So treat a size
+  as rough**, and one with no firefighters as far too big for a fire people would fight. Shape beat a plain circle on seven of
+  the nine with crews and eight without. See [replays/README.md](replays/README.md) for every score and
+  [docs/REALISM.md](docs/REALISM.md) for the data and what comes next.
+
 ## Wind and weather
 
 - **Wind over the terrain** (`src/sim/wind.ts`): the airflow is solved over the real ground, so wind speeds up on
@@ -260,6 +291,11 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
     as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.
   - National Weather Service: the nearest station's latest reading and any warnings in force.
+- **Wind that differs across the map** (`src/weather/hrrr.ts`): reads NOAA's 3 km weather model (HRRR), a new run every
+  hour and 18 hours ahead, straight from its public archive. Wind, gusts, temperature, humidity, sun, rain and snow at every
+  3 km point, about 6 MB. It asks for a 450 km square, so the map's place isn't sent. The fire can take a different wind in
+  each part of the map (`src/sim/windField.ts`) and then bends each one around the terrain. If it can't be had, the
+  fire uses one wind for the whole map and the Weather tab says so. Try it on a real fire with `npm run replay -- --winds model`.
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 

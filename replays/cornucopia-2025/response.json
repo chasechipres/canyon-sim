@@ -1,0 +1,6 @@
+{"from": "The agencies' incident status reports (SIT-209)", "reports": [
+  {"h": 5.7, "acres": 550, "contained": 0, "engines": 12, "crews": 1, "dozers": 2, "aircraft": 1, "people": 83},
+  {"h": 29.1, "acres": 3306, "contained": 50, "engines": 12, "crews": 2, "dozers": 2, "aircraft": 1, "people": 105},
+  {"h": 51.4, "acres": 3514, "contained": 90, "engines": 12, "crews": 2, "dozers": 2, "aircraft": 1, "people": 104},
+  {"h": 75.4, "acres": 3514, "contained": 100, "engines": 1, "crews": 1, "dozers": 0, "aircraft": 0, "people": 25}
+]}
