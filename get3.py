@@ -32,15 +32,17 @@ def one(w):
     inc = arc("WFIGS_Incident_Locations", where=where.replace("{f}", "IrwinID"), outSR=w["epsg"], outFields="FireDiscoveryDateTime,ContainmentDateTime,ControlDateTime,InitialResponseDateTime,InitialResponseAcres,DiscoveryAcres,IncidentSize,FireStrategyFullSuppPercent")["features"]
     if not inc: return w["name"], "no record"
     p = (inc[0]["geometry"]["x"], inc[0]["geometry"]["y"])
-    for svc, f, ac, mm in (("WFIGS_Interagency_Perimeters", "attr_IrwinID", "poly_GISAcres", "poly_MapMethod"), ("InterAgencyFirePerimeterHistory_All_Years_View", "IRWINID", "GIS_ACRES", "MAP_METHOD")):
+    R = 1500 + 2 * math.sqrt(w["acres"] * 4046.86); near = dict(geometry=f"{w['x'] - R},{w['y'] - R},{w['x'] + R},{w['y'] + R}", geometryType="esriGeometryEnvelope", inSR=w["epsg"], outSR=w["epsg"])
+    seen = []
+    for svc, name, ac, mm, year in (("WFIGS_Interagency_Perimeters", "poly_IncidentName", "poly_GISAcres", "poly_MapMethod", f"attr_FireDiscoveryDateTime >= TIMESTAMP '{w['year']}-01-01 00:00:00' AND attr_FireDiscoveryDateTime < TIMESTAMP '{w['year'] + 1}-01-01 00:00:00'"), ("InterAgencyFirePerimeterHistory_All_Years_View", "INCIDENT", "GIS_ACRES", "MAP_METHOD", f"FIRE_YEAR_INT = {w['year']}")):
         try:
-            for g in arc(svc, where=where.replace("{f}", f), outSR=w["epsg"], outFields=f"{ac},{mm}")["features"]:
-                rs = (g.get("geometry") or {}).get("rings")
-                if rs:
-                    s = sum(area(r) for r in rs); a = abs(s) / 4046.86
-                    if best is None or a > best[0]: best = (a, rs, g["attributes"].get(mm), svc)
+            for g in arc(svc, where=year, outFields=f"{name},{ac},{mm}", **near)["features"]:
+                rs = (g.get("geometry") or {}).get("rings"); nm = (g["attributes"].get(name) or "").strip().lower()
+                if not rs: continue
+                a = abs(sum(area(r) for r in rs)) / 4046.86; seen.append([nm, round(a)])
+                if (nm == w["name"].lower() or .8 < a / w["acres"] < 1.25) and (best is None or abs(math.log(a / w["acres"])) < abs(math.log(best[0] / w["acres"]))): best = (a, rs, g["attributes"].get(mm), svc)
         except Exception as e: log.append([w["name"], svc, str(e)[:200]])
-    if not best: return w["name"], "no outline"
+    if not best: return w["name"], "no outline", seen
     a, rs, mm, svc = best; d = 0 if inside(p, rs) else dist(p, rs); parts = sum(area(r) < 0 for r in rs)
     if d > 300 or not .5 < a / w["acres"] < 2: return w["name"], f"outline {a:.0f} of {w['acres']:.0f} acres, start {d:.0f} m outside"
     xs, ys = [q[0] for r in rs for q in r], [q[1] for r in rs for q in r]; L = max(max(xs) - min(xs), max(ys) - min(ys))
@@ -63,13 +65,4 @@ def one(w):
     return id, got, size, round(a), round(d), parts
 with ThreadPoolExecutor(4) as x:
     for r in x.map(lambda w: (lambda: one(w))(), json.load(open("want.json"))): log.append(r); print(r, flush=True)
-# How long after the report the first crew was on scene, wherever it's on record.
-rows = []
-try:
-    while True:
-        f = arc("WFIGS_Incident_Locations", where="InitialResponseDateTime IS NOT NULL AND IncidentTypeCategory = 'WF'", geometry="-117,37,-108.5,44.5", geometryType="esriGeometryEnvelope", inSR=4326, returnGeometry="false", outFields="FireDiscoveryDateTime,InitialResponseDateTime,IncidentSize,DiscoveryAcres", orderByFields="OBJECTID", resultOffset=len(rows), resultRecordCount=2000)["features"]
-        rows += [list(q["attributes"].values()) for q in f]
-        if len(f) < 1000 or len(rows) > 40000: break
-except Exception as e: log.append(["arrivals", str(e)[:200]])
-save("arrivals", rows); log.append(["arrivals", len(rows)])
 (OUT / "log.json").write_text(json.dumps(log, indent=0)); print(log[-3:])
