@@ -1,4 +1,5 @@
 // The coloured layers laid on the ground: your plan, the fuel map, and marks on homes.
+import { DEMO } from "../map/files.ts";
 import { loadGrids } from "../map/load.ts";
 import { fuelModel } from "../sim/fuelModels.ts";
 import type { Box } from "../sim/messages.ts";
@@ -68,7 +69,8 @@ export function markHomes(app: App) {
     const hard = app.usePlan && app.plan.hardened.has(k), edge = app.usePlan && app.plan.clearEdge.has(k);
     if (hard) marks.set([70, 130, 190, 170], 4 * k);
     else if (edge) marks.set([140, 190, 130, 130], 4 * k);
-    if (f && s.kind === "home" && f.cutOffAt[k] <= now && f.structLit[k] > now) marks.set([196, 92, 214, 230], 4 * k);
+    // The demo counts these but leaves them their own colours: nothing there explains the purple.
+    if (!DEMO && f && s.kind === "home" && f.cutOffAt[k] <= now && f.structLit[k] > now) marks.set([196, 92, 214, 230], 4 * k);
   });
   app.view.buildings.setMarks(marks);
 }

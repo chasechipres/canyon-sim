@@ -2,6 +2,7 @@
 // the map is up. Everything here is a guess at what grows and stands on what was measured.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mapFetch } from "../map/files.ts";
 import type { SHAPES } from "./treeModels.ts";
 
 export type TreeKind = (typeof SHAPES)[number];
@@ -29,7 +30,7 @@ export interface Models {
 }
 
 const get = async (file: string) => {
-  const r = await fetch(new URL(`${import.meta.env.BASE_URL}models/${file}`, location.href));
+  const r = await mapFetch(new URL(`${import.meta.env.BASE_URL}models/${file}`, location.href).href);
   if (!r.ok) throw new Error(`${file} didn't load (${r.status})`);
   return r;
 };

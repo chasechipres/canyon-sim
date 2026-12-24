@@ -2,6 +2,7 @@
 // says which release and what each file must hash to. Everyone with access to the repository can get it.
 //   npm run map                          download it into public/data/ if it isn't there already
 //   npm run map -- --replace             the same, even if it means deleting a map you built there
+//   npm run map -- --list FILE           another list than data/map.json, like the demo's, data/demo-map.json
 //   npm run map -- --pack DIR NAME       make release files from a finished map in DIR, and write data/map.json
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -10,7 +11,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 process.chdir(new URL("..", import.meta.url).pathname);
-const LIST = "data/map.json", TO = "public/data", MARK = `${TO}/.release`;
+const listAt = process.argv.indexOf("--list"), LIST = listAt > 0 ? process.argv[listAt + 1] : "data/map.json", TO = "public/data", MARK = `${TO}/.release`;
 const mb = (n) => `${Math.round(n / 1e6)} MB`;
 const hash = async (file) => {
   const h = createHash("sha256");

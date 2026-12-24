@@ -1,5 +1,6 @@
 // Unpacks the big map files away from the page, so the view stays smooth while detail arrives.
 import { decodeElevation } from "./decode.ts";
+import { mapFetch } from "./files.ts";
 import { decodeGround, decodeTrees, tileNormals, unzip, type TileGround, type TileTrees } from "./tiles.ts";
 
 /** Ground ready to draw: heights in metres above sea level, and the lit slope at every corner. */
@@ -10,7 +11,7 @@ export interface Ground extends TileGround {
 export type LoadJob = { what: "ground"; url: string; side: number } | { what: "trees"; url: string; base: number } | { what: "around"; url: string; side: number; base: number; step: number };
 
 const get = async (url: string) => {
-  const r = await fetch(url);
+  const r = await mapFetch(url);
   if (!r.ok) throw new Error(`${url.split("/").pop()} didn't load (${r.status})`);
   return new Uint8Array(await r.arrayBuffer());
 };

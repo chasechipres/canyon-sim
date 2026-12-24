@@ -22,6 +22,8 @@ export interface Meta {
   roofs: { measured: number; fitted?: number; of: number };
   around: { size_m: number; center: [number, number]; px: number; base_m: number; step_m: number };
   sources: Record<string, { name: string; fetched: string }>;
+  /** Only in a cut-down map: the west, south, east and north edge of what it has of a tile level, or of the trees. */
+  only?: Record<string, [number, number, number, number]>;
 }
 
 export interface Building {

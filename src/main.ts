@@ -1,4 +1,5 @@
 import "./style.css";
+import { demo, evening } from "./app/demo.ts";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
@@ -9,6 +10,7 @@ import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
 import { timeline } from "./app/timeline.ts";
 import { cloudOf, weatherPanel } from "./app/weatherPanel.ts";
+import { DEMO } from "./map/files.ts";
 import { dataUrl, loadFirst } from "./map/load.ts";
 import { TAG_KINDS } from "./map/scenario.ts";
 import { inWindow } from "./map/window.ts";
@@ -17,6 +19,20 @@ import { compass } from "./sim/weather.ts";
 import { NEVER, litAt } from "./sim/messages.ts";
 import { weatherAt } from "./weather/feeds.ts";
 import { PRESETS } from "./weather/presets.ts";
+
+/** Some browsers and embedded pages refuse storage. */
+const recall = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const keep = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch { /* it's only a preference */ }
+};
 
 async function main() {
   const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
@@ -42,16 +58,21 @@ async function main() {
     say.textContent = `Couldn't load the ground: ${(e as Error).message}. Check your connection and reload the page.`;
     return;
   }
-  const begin = presetConditions(PRESETS[1].id);
+  const begin = DEMO ? evening : presetConditions(PRESETS[1].id);
   const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
   session.spec = { ...session.spec, plan: app.plan, tags: app.tags };
+  if (DEMO) {
+    app.conditions = evening;
+    document.body.dataset.demo = "yes"; // fewer buttons on a phone, see style.css
+  }
+  const shared = DEMO ? demo(app, view) : null;
 
   // ---------------------------------------------------------------- page
   const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app) };
   type Tab = keyof typeof panels;
   session.spec.tags = app.simTags; // only the ones in the fire window
-  let tab: Tab = "Fire", open = true;
+  let tab: Tab = "Fire", open = !DEMO || innerWidth > 720;
   const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
   const body = h("div", { className: "body" });
   const show = (t: Tab) => {
@@ -61,12 +82,13 @@ async function main() {
     if (t !== "Weather") app.tool = natural[t];
     app.changed();
   };
-  for (const t of Object.keys(panels) as Tab[]) tabs.append(h("button", { role: "tab", id: `tab-${t}`, onclick: () => show(t) }, t));
+  for (const t of Object.keys(panels) as Tab[]) if (!DEMO || t !== "Tags") tabs.append(h("button", { role: "tab", id: `tab-${t}`, onclick: () => show(t) }, t));
   for (const [t, p] of Object.entries(panels)) {
     p.el.setAttribute("role", "tabpanel");
     p.el.setAttribute("aria-labelledby", `tab-${t}`);
     body.append(p.el);
   }
+  if (shared) panels.Fire.el.append(shared.about);
   const side = h("aside", { className: "side" }, h("header", {}, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Wildfire simulator")), tabs, body);
   const bar = timeline(app);
   const hint = h("div", { className: "hint", role: "status", hidden: true });
@@ -77,15 +99,15 @@ async function main() {
   let windOn = false;
   const look = toggle("look", "What's here?", () => app.tool === "look", (on) => app.setTool(on ? "look" : "fire"));
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
-  const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? localStorage.getItem(LOOK);
+  const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
   const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
   const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || (light && (nav.deviceMemory ?? 8) <= 2));
   const detail = toggle("detail", "Detail", () => view.detail, (on) => {
-    localStorage.setItem(LOOK, on ? "fine" : "simple");
+    keep(LOOK, on ? "fine" : "simple");
     void view.setDetail(on);
   });
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
-  const top = h("div", { className: "top" }, windChip, h("div", { className: "row" },
+  const top = h("div", { className: "top" }, shared?.tally, windChip, h("div", { className: "row" }, shared?.button,
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
     detail,
     toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
@@ -162,6 +184,7 @@ async function main() {
       arrow.style.transform = `rotate(${app.wind.weather.windFromDeg + 180 - (facing * 180) / Math.PI}deg)`;
     }
     panels[tab].tick();
+    shared?.tick(dt);
     bar.tick();
   };
 
@@ -234,6 +257,7 @@ async function main() {
   };
 
   view.onTrouble = (m) => app.notice(m);
+  if (shared) await shared.begin();
   await view.sharpen();
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look

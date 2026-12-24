@@ -3,6 +3,7 @@ import type { Weather } from "../sim/weather.ts";
 import { clearSky, compass, sunPosition } from "../sim/weather.ts";
 import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, type Hour } from "../weather/feeds.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
+import { DEMO } from "../map/files.ts";
 import { middle } from "../map/window.ts";
 import { canyonTime, clock, dayOf, degF, fill, h, mph } from "./dom.ts";
 import { hourConditions, presetConditions, type App } from "./state.ts";
@@ -87,7 +88,8 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
   ];
   own.append(...sliders.map((s) => s.row));
 
-  const el = h("section", {}, now, alerts, station, status,
+  // The demo has no live or past weather: it asks nothing of anyone.
+  const el = DEMO ? h("section", {}, now, h("h3", {}, "Ready-made"), ready, own) : h("section", {}, now, alerts, station, status,
     h("h3", {}, "Live"), h("div", { className: "row" }, h("button", { id: "live", onclick: () => live(Number(ahead.value)) }, "Get live weather"), ahead),
     h("h3", {}, "A past day"), h("div", { className: "row" }, day, hour, h("button", { id: "past", onclick: past }, "Load")),
     h("p", { className: "small" }, ...PAST_DAYS.map((p) => h("button", { className: "link", onclick: () => { day.value = p.day; past(); } }, p.label))),
