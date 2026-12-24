@@ -276,7 +276,7 @@ export class View {
 
   private resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.light ? 1.5 : 2) * this.sharp);
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.sharp);
     this.renderer.setSize(w, h);
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);

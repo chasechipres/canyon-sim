@@ -43,9 +43,10 @@ def measure_roofs(S: Surface, P: Photo, buildings: list[dict]) -> dict[int, dict
     """Measures every building it's given, moves its outline to its roof, and returns the roofs by place in the list."""
     found, moves = {}, []
     for k, b in enumerate(buildings):
-        got = roofs.measure(S, b)
+        got = roofs.measure(S, b) or roofs.simple(S, b)
         if got:
             found[k] = got
+        if got and "simple" not in got:
             moves.append((*np.mean(b["ring"], 0), *got["move"]))
     moves = np.array(moves).reshape(-1, 4)
     listed = {}
@@ -74,7 +75,7 @@ def measure_roofs(S: Surface, P: Photo, buildings: list[dict]) -> dict[int, dict
             c = v[ring_i].mean(0)
             faces.append({"c": [int(i) for i in ring_i], "h": [int(round((z - floor) * 100)) for z in h], "rgb": _roof_colour(P, *c)})
         b["rgb"] = faces[0]["rgb"]
-        listed[k] = {"xy": [int(round(q * 100)) for p in v for q in p], "faces": faces, "off": round(g["off_mean"], 3), "moved": round(math.hypot(*g["move"]), 2)}
+        listed[k] = {"xy": [int(round(q * 100)) for p in v for q in p], "faces": faces, "off": round(g["off_mean"], 3), "moved": round(math.hypot(*g["move"]), 2), **({"simple": 1} if "simple" in g else {})}
     return listed
 
 

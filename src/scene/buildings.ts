@@ -278,25 +278,41 @@ vec3 wall = pickOne < 0.35 ? mix(vec3(0.24, 0.13, 0.07), vec3(0.36, 0.22, 0.12),
 vec3 trim = pickOne < 0.35 ? wall * 0.7 : mix(vec3(0.6, 0.58, 0.54), vec3(0.12, 0.1, 0.09), step(0.45, dice(3.0)));
 vec3 paint = isRoof ? vRoofColour : isWall ? wall : trim;
 if (isWall) {
-  float close = 1.0 - smoothstep(60.0, 220.0, seen);
-  float board = fract(vWall.y / (pickOne < 0.35 ? 0.32 : 0.2));
+  float close = 1.0 - smoothstep(60.0, 220.0, seen), up = vWall.y, along = vWall.x, wide = vWall.z;
+  float board = fract(up / (pickOne < 0.35 ? 0.32 : 0.2));
   if (pickOne < 0.75) paint *= 1.0 - close * 0.45 * smoothstep(0.72, 1.0, board);
-  if (vWall.y < 0.5) paint = mix(paint, vec3(0.3, 0.29, 0.27), 0.8); // foundation
-  // Windows fit whole between the ends of the wall and under the eave.
-  float count = floor((vWall.z - 0.8) / 2.7), floors = floor((vWall.w - 0.3) / 2.7);
-  if (count >= 1.0 && vWall.y > 0.0) {
-    float gap = vWall.z / count, cell = floor(vWall.x / gap), level = floor(vWall.y / 2.7);
-    vec2 at = vec2((fract(vWall.x / gap) - 0.5) * gap, vWall.y - level * 2.7 - 1.55);
-    vec2 size = vec2(0.45 + 0.35 * dice(9.0 + cell), 0.62);
-    bool here = level < floors && dice(cell * 3.1 + level * 7.7 + floor(vWall.z * 10.0)) > 0.22;
-    vec2 off = abs(at) - size, soft = max(fwidth(vWall.xy), vec2(0.02));
-    float frame = here ? (1.0 - smoothstep(0.1, 0.1 + soft.x, off.x)) * (1.0 - smoothstep(0.1, 0.1 + soft.y, off.y)) : 0.0;
-    glass = here ? (1.0 - smoothstep(0.0, soft.x, off.x)) * (1.0 - smoothstep(0.0, soft.y, off.y)) : 0.0;
-    float bar = 1.0 - smoothstep(0.03, 0.03 + soft.x, abs(at.x));
+  vec2 soft = max(fwidth(vWall.xy), vec2(0.015));
+  // Some homes have stone to waist height, all have a foundation, and corner boards.
+  float stones = fract(sin(dot(floor(vec2(along / 0.42 + 0.5 * mod(floor(up / 0.24), 2.0), up / 0.24)), vec2(12.99, 78.23))) * 43758.5);
+  if (dice(4.0) < 0.4 && up < 1.5) paint = mix(vec3(0.3, 0.26, 0.21), vec3(0.42, 0.38, 0.32), stones);
+  if (up < 0.45) paint = mix(paint, vec3(0.3, 0.29, 0.27), 0.8);
+  if (wide > 2.0 && min(along, wide - along) < 0.12) paint = mix(paint, trim, 0.8);
+  // Openings fit whole between the ends of the wall and under the eave: a wide garage door on one long wall, else a row
+  // of windows, with a door or a glass door here and there on the ground floor.
+  float floors = max(1.0, floor((vWall.w - 0.25) / 2.75)), level = floor(up / 2.75), base = level * 2.75, wallDice = dice(floor(wide * 7.0));
+  float garage = level < 0.5 && wide > 6.5 && wallDice < 0.3 ? 5.4 : 0.0, from = garage > 0.0 ? garage + 0.9 : 0.0;
+  float count = wide - from > 1.7 && vWall.w > 2.3 ? max(1.0, floor((wide - from - 0.4) / 2.5)) : 0.0;
+  if (up > 0.0 && garage > 0.0 && along > 0.6 && along < 0.6 + garage) {
+    vec2 at = vec2(along - 0.6 - garage * 0.5, up - 1.3), size = vec2(garage * 0.5 - 0.15, 1.1), off = abs(at) - size;
+    float door = (1.0 - smoothstep(0.0, soft.x, off.x)) * (1.0 - smoothstep(0.0, soft.y, off.y)), edge = (1.0 - smoothstep(0.12, 0.12 + soft.x, off.x)) * (1.0 - smoothstep(0.12, 0.12 + soft.y, off.y));
+    float panel = close * smoothstep(0.9, 1.0, fract((up - 0.2) / 0.55));
+    paint = mix(mix(paint, trim, edge), mix(vec3(0.42, 0.4, 0.37), wall * 0.8, step(0.5, dice(6.0))) * (1.0 - 0.4 * panel), door);
+  } else if (up > 0.0 && count > 0.0 && level < floors && along > from) {
+    float gap = (wide - from) / count, cell = floor((along - from) / gap), r = dice(9.0 + cell * 3.1 + level * 7.7 + floor(wide * 10.0));
+    bool ground0 = level < 0.5, entry = ground0 && r < 0.13, patio = !entry && r < (ground0 ? 0.36 : 0.1);
+    vec2 size = entry ? vec2(0.5, 1.05) : patio ? vec2(min(1.05, gap * 0.36), 1.03) : r < 0.7 ? vec2(min(0.85, gap * 0.34), 0.62) : vec2(0.45, 0.62);
+    vec2 at = vec2((fract((along - from) / gap) - 0.5) * gap, up - base - (entry || patio ? 1.35 : 1.6)), off = abs(at) - size;
+    float here = r < 0.93 ? 1.0 : 0.0;
+    float frame = here * (1.0 - smoothstep(0.1, 0.1 + soft.x, off.x)) * (1.0 - smoothstep(0.1, 0.1 + soft.y, off.y));
+    float hole = here * (1.0 - smoothstep(0.0, soft.x, off.x)) * (1.0 - smoothstep(0.0, soft.y, off.y));
+    float bar = entry ? 0.0 : 1.0 - smoothstep(0.03, 0.03 + soft.x, abs(at.x));
     paint = mix(paint, trim, frame);
-    glass *= 1.0 - bar;
-    paint = mix(paint, vec3(0.035, 0.045, 0.055), glass);
+    paint = mix(paint, entry ? mix(vec3(0.16, 0.07, 0.05), vec3(0.08, 0.12, 0.15), dice(5.0)) : trim, hole);
+    glass = entry ? 0.0 : hole * (1.0 - bar);
+    // Glass is dark, with the sky in its upper part.
+    paint = mix(paint, mix(vec3(0.03, 0.04, 0.05), vec3(0.16, 0.21, 0.27), smoothstep(-0.4, 1.0, at.y / size.y + 0.4 * (r - 0.5))), glass);
   }
+  paint *= 1.0 - 0.45 * smoothstep(0.9, 0.0, vWall.w - up); // shade under the eaves
 }
 if (isRoof) {
   float close = 1.0 - smoothstep(50.0, 260.0, seen);

@@ -1,6 +1,6 @@
 // The tree shapes: conifer, oak and aspen, two of each, built from cards of leaves on a trunk. Every tree on the map is
-// one of these, stretched to the height and crown the lidar measured. How the leaves are arranged is made up; which
-// broadleaf is an oak and which an aspen or maple is guessed from height.
+// one of these, stretched to the height and crown the lidar measured. How the leaves are arranged is made up. The map says
+// which are evergreens, aspens, maples and oaks (scripts/lidar.py); maples use the oak's shape, taller.
 import * as THREE from "three";
 
 export const SHAPES = ["conifer", "conifer", "oak", "oak", "aspen", "aspen"] as const;
@@ -111,7 +111,7 @@ function trunk(o: Cards, top: number, wide: number) {
 
 function conifer(seed: number, rich: boolean): Cards {
   const o: Cards = { pos: [], normal: [], uv: [], tone: [] }, r = dice(seed), H = PROPORTION.conifer, tiers = rich ? 15 : 9;
-  trunk(o, H * 0.96, 0.09);
+  trunk(o, H * 0.82, 0.08);
   for (let t = 0; t < tiers; t++) {
     const f = t / tiers, y = H * (0.07 + 0.88 * f), R = (1 - f) ** 0.8 * (0.86 + 0.24 * r()) + 0.07, n = Math.round((rich ? 7 : 5) - 2.5 * f), turn = r() * 6.283;
     for (let k = 0; k < n; k++) {
@@ -127,36 +127,41 @@ function conifer(seed: number, rich: boolean): Cards {
       }
     }
   }
-  for (const a of [0, 1.57]) {
-    const s = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.13);
-    card(o, new THREE.Vector3(0, H * 0.93, 0), new THREE.Vector3(0, H * 0.075, 0), s, () => new THREE.Vector3(0, 1, 0), TWIG, () => 1);
+  // The tip: upright twigs, wide enough to cover the end of the trunk.
+  for (const a of [0, 1.05, 2.1]) {
+    const s = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.2);
+    card(o, new THREE.Vector3(0, H * 0.89, 0), new THREE.Vector3(0, H * 0.11, 0), s, (p) => new THREE.Vector3(p.x, 0.5, p.z).normalize(), TWIG, () => 0.95);
   }
   return o;
 }
 
 function broadleaf(seed: number, tall: number, from: number, rich: boolean): Cards {
-  const o: Cards = { pos: [], normal: [], uv: [], tone: [] }, r = dice(seed), clumps = rich ? (tall > 2.5 ? 26 : 22) : 13, each = rich ? 6 : 4;
-  trunk(o, tall * 0.75, 0.07 + 0.02 * r());
+  const o: Cards = { pos: [], normal: [], uv: [], tone: [] }, r = dice(seed), sprays = rich ? (tall > 2.5 ? 170 : 150) : 54;
+  trunk(o, tall * 0.72, 0.06 + 0.02 * r());
   const mid = tall * (from + 1) / 2, half = (tall * (1 - from)) / 2;
-  // A crown is a dozen or so clumps of leaves with shade between them, not an egg.
-  for (let k = 0; k < clumps; k++) {
-    const v = Math.max(-0.95, Math.min(1, 1 - (2 * (k + 0.5)) / clumps + 0.12 * (r() - 0.5))), a = k * 2.39996 + 0.9 * r(), ring = Math.sqrt(1 - v * v);
-    const reach = 0.5 + 0.28 * r(), big = (0.3 + 0.17 * r()) * (1 - 0.2 * Math.max(0, v)), tone = 0.72 + 0.5 * r();
-    const heart = new THREE.Vector3(Math.cos(a) * ring * reach, mid + v * (half - big * 0.75), Math.sin(a) * ring * reach);
-    for (let q = 0; q < each; q++) {
-      const w = 1 - (2 * (q + 0.5)) / each, b = q * 2.39996 + 6 * r(), wide = Math.sqrt(1 - w * w), dir = new THREE.Vector3(Math.cos(b) * wide, w, Math.sin(b) * wide);
-      const at = heart.clone().addScaledVector(dir, big * 0.62), size = big * (rich ? 0.8 : 1) * (0.8 + 0.4 * r());
-      const face = dir.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.3, r() - 0.5).multiplyScalar(0.9)).normalize();
-      const s = new THREE.Vector3().crossVectors(face, new THREE.Vector3(0.1, 1, 0.2)).normalize(), t = new THREE.Vector3().crossVectors(face, s);
-      const spin = r() * 6.283, s2 = s.clone().multiplyScalar(Math.cos(spin)).addScaledVector(t, Math.sin(spin)), t2 = t.clone().multiplyScalar(Math.cos(spin)).addScaledVector(s, -Math.sin(spin));
-      // Lit partly as a clump, partly as a whole crown.
-      const normal = (p: V) => p.clone().sub(heart).multiplyScalar(1 / big).add(new THREE.Vector3(p.x, (p.y - mid) / half, p.z).multiplyScalar(0.7)).add(new THREE.Vector3(0, 0.25, 0)).normalize();
-      const shade = (p: V) => {
-        const out = Math.hypot(p.x, p.z, ((p.y - mid) / half) * 0.9), up = (p.y - heart.y) / big;
-        return tone * Math.max(0.12, Math.min(1.1, 0.15 + 0.55 * out + 0.28 * up));
-      };
-      card(o, at, s2.multiplyScalar(size), t2.multiplyScalar(size), normal, LEAF, shade);
-    }
+  // A few big limbs, each its own size and reach, make the outline uneven; sprays of leaves fill the space around them
+  // without gathering into balls.
+  const limbs = Array.from({ length: 9 }, (_, k) => {
+    const v = 0.92 - (1.75 * (k + 0.5)) / 9 + 0.16 * (r() - 0.5), a = k * 2.39996 + 0.8 * r(), ring = Math.sqrt(Math.max(0, 1 - v * v));
+    return { at: new THREE.Vector3(Math.cos(a) * ring * 0.6, v, Math.sin(a) * ring * 0.6), reach: 0.42 + 0.2 * r(), tone: 0.86 + 0.24 * r() };
+  });
+  for (let k = 0; k < sprays; k++) {
+    const l = limbs[k % limbs.length], b = 6.283 * r(), w = 2 * r() - 1, ring = Math.sqrt(1 - w * w), out = l.reach * (0.45 + 0.55 * Math.sqrt(r()));
+    const p = l.at.clone().add(new THREE.Vector3(Math.cos(b) * ring, w * 0.85, Math.sin(b) * ring).multiplyScalar(out)); // in a unit ball
+    const far = Math.hypot(p.x, p.y, p.z);
+    if (far > 0.97) p.multiplyScalar(0.97 / far);
+    const size = (rich ? 0.19 : 0.31) * (0.8 + 0.5 * r()), at = new THREE.Vector3(p.x, mid + p.y * (half - size * 0.6), p.z);
+    const face = p.clone().add(new THREE.Vector3(r() - 0.5, 0.35 + 0.5 * r(), r() - 0.5).multiplyScalar(0.9)).normalize();
+    const s = new THREE.Vector3().crossVectors(face, new THREE.Vector3(0.1, 1, 0.2)).normalize(), t = new THREE.Vector3().crossVectors(face, s), spin = 6.283 * r();
+    const s2 = s.clone().multiplyScalar(Math.cos(spin)).addScaledVector(t, Math.sin(spin)), t2 = t.clone().multiplyScalar(Math.cos(spin)).addScaledVector(s, -Math.sin(spin));
+    // Lit mostly as one crown, a little by limb; darker inside and underneath.
+    const inLimb = p.clone().sub(l.at).multiplyScalar(0.5 / l.reach);
+    const normal = (q: V) => new THREE.Vector3(q.x, ((q.y - mid) / half) * 0.9 + 0.3, q.z).add(inLimb).normalize();
+    const tone = l.tone * (0.85 + 0.3 * r()), shade = (q: V) => {
+      const y = (q.y - mid) / half, deep = Math.hypot(q.x, q.z, y * 0.9);
+      return tone * Math.max(0.16, Math.min(1.1, 0.16 + 0.66 * deep * deep + 0.24 * y + 0.12));
+    };
+    card(o, at, s2.multiplyScalar(size), t2.multiplyScalar(size), normal, LEAF, shade);
   }
   return o;
 }

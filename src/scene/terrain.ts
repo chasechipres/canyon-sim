@@ -81,8 +81,8 @@ export class Terrain {
     this.fire = fire;
     this.segments = light ? 64 : 128;
     // A tile splits when the camera is closer than this many of its sides: about one photo pixel per screen pixel.
-    this.reach = light ? 0.9 : 1.6;
-    this.most = light ? 70 : 180;
+    this.reach = light ? 1.3 : 1.6;
+    this.most = light ? 95 : 180;
     const g = fire.n;
     this.overlay = new THREE.DataTexture(new Uint8Array(4 * g * g), g, g, THREE.RGBAFormat);
     this.overlay.magFilter = THREE.LinearFilter;
