@@ -121,5 +121,5 @@ details .slide { margin-bottom: 8px; }
   .top button, .chip { font-size: 13px; padding: 6px 9px; }
   .hint { top: calc(166px + env(safe-area-inset-top)); left: 8px; right: 8px; transform: none; max-width: none; }
 }
-@media (max-width: 720px) { [data-demo] :is(#wind, #detail, #fuel, #look, .chip:not(.tally)) { display: none; } }
+@media (max-width: 720px) { [data-demo] :is(#wind, #detail, #fuel, #look, #film, .chip:not(.tally)) { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
