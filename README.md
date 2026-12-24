@@ -58,15 +58,16 @@ them.
 ## The view
 
 - The ground is the lidar surface with the 2024 aerial photo on it, set in the 36 km of hills around it.
-- All 1,580,556 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+- All 1,580,552 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
-- 1,678 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+- 1,636 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 204 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
-  about 1.0 MB, and a fire can start after about 4.5 MB. The whole map is 159 MB, but nobody loads it all.
+  about 1.0 MB, and a fire can start after about 4.6 MB. The whole map is 142 MB, but nobody loads it all.
   `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less. `?quality=low` or `?quality=high` picks one.
 
@@ -75,8 +76,8 @@ them.
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
-| Homes | Outline, and for 1,678 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 512 roofs |
-| Trees | Place, height and spacing | Species (from shape and infrared), leaves and branches; crown width comes from spacing |
+| Homes | Outline, and for 1,840 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 350 roofs |
+| Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
 
@@ -108,24 +109,30 @@ next.
 
 A 12 km square from Tollgate Canyon to Lewis Peak and I-80, prepared by `scripts/prep_data.py` into `public/data/`.
 It's made of 3 km squares
-that are built, loaded and simulated separately, so it can grow. Every source is free, public and needs no key. Dates and terms are in [docs/PLAN.md](docs/PLAN.md).
+that are built, loaded and simulated separately, so it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source
+checked, with its licence, date and coverage, and why it was used or not.
 
 | Layer | Source | Detail |
 | --- | --- | --- |
 | Ground, roofs, trees, plant cover | Utah Geospatial Resource Center 2020 lidar | 0.5 m |
 | Aerial photo with infrared | USDA NAIP, 9 July 2024 | 0.6 m |
+| Which trees are evergreens | Sentinel-2 in late October | 10 m |
+| Where aspen, maple and oak grow | LANDFIRE 2025 | 30 m |
+| Lakes, ponds and wide rivers | USGS 3D Hydrography Program | outlines, at the lidar's height |
+| What buildings are for | USA Structures (FEMA, Oak Ridge) | one word each |
 | Fuel, canopy base height, canopy bulk density | LANDFIRE 2025 | 30 m, sharpened to 10 m |
 | Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
 | Hills around the map (36 km square) | USGS elevation, NAIP | view only |
 
 - **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. Roofs under
   trees, very small ones and those built since 2020 can't be measured.
-- **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. A tree is called a conifer if it's pointed
-  and dark in infrared: 3% are, which fits the mostly aspen and oak seen in the photo, but expect mistakes. Trees that
+- **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
+  still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
+  where aspen and maple grow; the rest are oak. The limits are an estimate, checked against a November photo. Trees that
   were bare in 2024 and lone masts are left out. Growth since 2020 isn't in it.
 - **Fuel** starts from LANDFIRE, which gives one value per 30 m and marks whole house lots as unburnable. The lidar's
   plant cover puts back clearings, thickets and the brush around homes (`sharpen_fuel` in `scripts/prep_data.py`).
-  Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept beside it.
+  Lakes, ponds and the Weber River are water, which doesn't burn. Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept beside it.
 
 To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
 
@@ -139,7 +146,7 @@ A square takes two to three minutes. Downloads are kept in `.cache/`, up to abou
 
 **Where the map is kept** (`scripts/map.mjs`): on a release of this repository, in four files, with their fingerprints in
 `data/map.json`. `npm run map -- --pack public/data NAME` makes the files for a new one. The **data** workflow builds and
-packs a map on GitHub's machines when started by hand.
+packs a map on GitHub's machines, nine at once, when started by hand or when a pull request gets the `map` label.
 
 ## How the fire behaves
 

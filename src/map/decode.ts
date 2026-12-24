@@ -19,7 +19,7 @@ export interface Meta {
   ground: { levels: number; root_m: number; corners: number };
   photo: { px: number; taken: string };
   trees: { count: number; file_m: number; parts: number };
-  roofs: { measured: number; of: number };
+  roofs: { measured: number; fitted?: number; of: number };
   around: { size_m: number; center: [number, number]; px: number; base_m: number; step_m: number };
   sources: Record<string, { name: string; fetched: string }>;
 }
@@ -49,6 +49,8 @@ export interface Roof {
   faces: { c: number[]; h: number[]; rgb: number[] }[];
   /** Mean distance between the faces and the lidar, m. */
   off: number;
+  /** Set when the faces couldn't be traced and a plain shape was fitted to the lidar instead. */
+  simple?: 1;
 }
 
 export interface Road {
