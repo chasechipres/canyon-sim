@@ -1,0 +1,62 @@
+name: smoke-with-film
+
+# Pictures of the new smoke together with the film look, on a Mac with a real graphics card. Only on its own branch.
+on:
+  push:
+    branches: [demo/smoke-with-film]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-with-film
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - run: pip install "pillow>=11.3"
+      - run: npm run map -- --list data/demo-map.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run demo
+      - name: Pack it for the Mac
+        run: |
+          mkdir -p slim/node_modules slim/scripts
+          cp -r dist-demo slim/
+          cp -r node_modules/playwright-core slim/node_modules/
+          cp scripts/smoke_film_check.mjs slim/scripts/
+          tar -czf slim.tgz slim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slim
+          path: slim.tgz
+          retention-days: 1
+          compression-level: 0
+  mac:
+    name: with a graphics card
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: slim
+      - run: tar -xzf slim.tgz
+      - run: cd slim && node scripts/smoke_film_check.mjs
+      - run: cd slim && node scripts/smoke_film_check.mjs computer-film-new
+      - run: cd slim && node scripts/smoke_film_check.mjs computer-plain-new
+      - run: cd slim && node scripts/smoke_film_check.mjs computer-film-simple
+      - run: cd slim && node scripts/smoke_film_check.mjs phone-film-new
+      - run: cd slim && node scripts/smoke_film_check.mjs phone-plain-new
