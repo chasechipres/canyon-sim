@@ -1,0 +1,378 @@
+// The whole picture: canyon, sky, trees, homes and fire. Knows nothing about tools or panels.
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
+import { flameLength } from "../sim/crown.ts";
+import type { Frame, WindField } from "../sim/messages.ts";
+import { NEVER } from "../sim/messages.ts";
+import { sunPosition, type Weather } from "../sim/weather.ts";
+import { Brush } from "./brush.ts";
+import { Buildings } from "./buildings.ts";
+import { Cover } from "./cover.ts";
+import { FireMap, makeSeason } from "./fireGlsl.ts";
+import { groundDetail } from "./groundDetail.ts";
+import type { Models, Pictures } from "./models.ts";
+import { Sky } from "./sky.ts";
+import { Breeze, Plume, WindLines, type Flame } from "./smoke.ts";
+import { createSurroundings } from "./surroundings.ts";
+import { Terrain } from "./terrain.ts";
+import { Forest } from "./trees.ts";
+
+export class View {
+  readonly terrain: Terrain;
+  readonly buildings: Buildings;
+  readonly controls: OrbitControls;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly canvas: HTMLCanvasElement;
+  readonly markers = new THREE.Group();
+  /** Simple shapes and small shadows, for phones and slow computers. */
+  readonly light: boolean;
+  /** Every frame, with seconds since the last. */
+  onFrame: (dt: number) => void = () => {};
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly composer: EffectComposer | null;
+  private readonly fire: FireMap;
+  private readonly sky: Sky;
+  private readonly plume: Plume;
+  private readonly breeze: Breeze;
+  private readonly wind: WindLines;
+  private readonly forest: Forest;
+  private readonly brush: Brush;
+  private readonly cover: Cover;
+  private readonly season = makeSeason();
+  private frame: Frame | null = null;
+  private flames: Flame[] = [];
+  private flamesAt = -1;
+  private now = 0;
+  private pace = 0;
+  private warm = false;
+  private readonly meta: FirstLook["meta"];
+  private flight: { from: THREE.Vector3; to: THREE.Vector3; aimFrom: THREE.Vector3; aimTo: THREE.Vector3; t: number } | null = null;
+  /** Share of full sharpness, lowered while frames are slow. */
+  private sharp = 1;
+  private slow = 0;
+  private readonly home: { at: THREE.Vector3; aim: THREE.Vector3 };
+
+  constructor(host: HTMLElement, first: FirstLook, light: boolean) {
+    this.light = light;
+    this.meta = first.meta;
+    const { size_m: S, grid } = first.meta;
+    this.renderer = new THREE.WebGLRenderer({ antialias: light, powerPreference: "high-performance" });
+    const r = this.renderer;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 1.0;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    this.canvas = r.domElement;
+    host.appendChild(this.canvas);
+
+    this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
+    this.controls = new OrbitControls(this.camera, this.canvas);
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 25, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true });
+
+    this.fire = new FireMap(grid.px, S);
+    this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
+    const roofs = (q: string) => loadRoofs(q).catch(() => {
+      this.onTrouble("Some roof shapes didn't load. Showing simpler ones.");
+      return [];
+    });
+    this.buildings = new Buildings(first.meta, async (q) => {
+      const [{ buildings, water, roads }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
+      return { buildings, roads, water: water ?? [], roofs: shapes };
+    }, this.terrain, this.fire.uniforms, light ? 4500 : 9000, light);
+    this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), this.fire, this.season, this.terrain.uniforms, light);
+    this.brush = new Brush(this.terrain, this.fire, this.season, light);
+    this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
+    this.brush.road = (x, z) => this.cover.road(x, z);
+    this.sky = new Sky(light ? 2048 : 4096);
+    this.brush.onGrown = () => (this.sky.sun.shadow.needsUpdate = true);
+    this.buildings.onBuilt = this.forest.onGrown = () => {
+      this.sky.sun.shadow.needsUpdate = true;
+      this.cover.again();
+    };
+    this.terrain.onSharper = () => {
+      this.sky.sun.shadow.needsUpdate = true;
+      this.brush.again();
+      this.buildings.again();
+    };
+    this.scene.fog = this.sky.fog;
+    this.plume = new Plume(light);
+    this.breeze = new Breeze(S);
+    this.wind = new WindLines(light ? 700 : 1800);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.wind.lines, this.plume.group, this.markers);
+
+    if (light) this.composer = null;
+    else {
+      this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.55, 1.0));
+      this.composer.addPass(new OutputPass());
+    }
+
+    this.setWindow(first);
+
+    // Start above the homes of Tollgate Canyon, looking up it.
+    const aim = new THREE.Vector3(first.meta.focus[0] - S / 2, 0, S / 2 - first.meta.focus[1]);
+    this.home = { aim, at: new THREE.Vector3(aim.x - 1550, 1600, aim.z + 2900) };
+    this.camera.position.copy(this.home.at);
+    this.controls.target.copy(aim);
+    this.setTime(new Date(), 0);
+    this.resize();
+    addEventListener("resize", () => this.resize());
+    const clock = new THREE.Timer();
+    this.loop = () => {
+      clock.update();
+      this.draw(Math.min(0.06, clock.getDelta()));
+    };
+  }
+  /** Fetch the first ground, then start drawing. */
+  async begin(): Promise<void> {
+    await this.terrain.begin(this.home.aim.x, this.home.aim.z);
+    this.home.aim.y = this.terrain.heightAt(this.home.aim.x, this.home.aim.z);
+    this.home.at.y += this.home.aim.y;
+    this.flyTo(this.home.at, this.home.aim, true);
+    this.renderer.setAnimationLoop(this.loop);
+  }
+  private readonly loop: () => void;
+  /** Stop drawing over and over, for taking pictures on a machine with no graphics card. */
+  hold(on: boolean) {
+    this.renderer.setAnimationLoop(on ? null : this.loop);
+  }
+  /** Draw one picture now. */
+  still() {
+    this.draw(0.03);
+  }
+  /** Fetch everything the view from here needs, without drawing. */
+  async arrive(): Promise<void> {
+    for (let k = 0; k < 600; k++) {
+      this.camera.lookAt(this.controls.target);
+      this.terrain.update(this.camera);
+      this.forest.update(this.camera.position);
+      this.buildings.update(this.camera.position);
+      if (this.terrain.settled && this.forest.settled && this.buildings.settled) return;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    throw new Error("the view never finished loading");
+  }
+
+  /** Something didn't load, in words for the person looking. */
+  onTrouble: (what: string) => void = () => {};
+  /** Fetch the hills around the map. */
+  async sharpen(): Promise<void> {
+    try {
+      const a = await loadAround(this.meta), { size_m: S, around } = this.meta;
+      const mid = { x: around.center[0] - S / 2, z: S / 2 - around.center[1] };
+      this.scene.add(createSurroundings(a.ground, a.photo, around.size_m, a.size, mid, this.terrain.edge, this.terrain.zero, this.terrain.uniforms.uSnow, this.season, this.light ? 255 : 383));
+    } catch (e) {
+      console.warn(`the hills around didn't load: ${(e as Error).message}`);
+      this.onTrouble("The hills around the map didn't load.");
+    }
+  }
+
+  private models: Promise<Models> | null = null;
+  private detailed = false;
+  /** Detailed plants, homes and ground were turned on or off, by hand or because drawing was too slow. */
+  onDetail: (on: boolean) => void = () => {};
+  get detail(): boolean {
+    return this.detailed;
+  }
+  /** Show the Blender models in place of the simple shapes, fetching them the first time, or go back. */
+  async setDetail(on: boolean, from?: Pictures): Promise<void> {
+    if (on === this.detailed) return;
+    this.detailed = on;
+    if (on) try {
+      const models = await (this.models ??= import("./models.ts").then((m) => m.loadModels(this.light, from ?? m.fromSite)));
+      if (this.detailed) this.wear(models); // unless it was turned off again meanwhile
+    } catch (e) {
+      console.warn(`the detailed models didn't load: ${(e as Error).message}`);
+      this.models = null;
+      this.detailed = false;
+      this.onTrouble("The detailed trees and homes didn't load. Showing simpler ones.");
+    } else this.wear(null);
+    this.onDetail(this.detailed);
+  }
+  private wear(models: Models | null) {
+    this.forest.detail(models);
+    this.brush.detail(models?.brush ?? null);
+    this.terrain.detail(models && groundDetail(models.ground, this.cover, this.light));
+    this.buildings.detail(models, this.sky.uniforms);
+    this.sky.sun.shadow.needsUpdate = true;
+  }
+
+  /** Middle of the fire window in the world. */
+  private readonly mid = { x: 0, z: 0 };
+  /** The fire window moved: nothing burns there yet. */
+  setWindow(at: FirstLook) {
+    Object.assign(this.mid, { x: at.window.x, z: -at.window.y });
+    this.frame = null;
+    this.flames = [];
+    this.flamesAt = -1;
+    this.plume.clear();
+    this.fire.move(this.mid.x, this.mid.z);
+    this.breeze.move(this.mid.x, this.mid.z);
+    this.buildings.setWindow(at.features.buildings, at.slots, at.window);
+  }
+
+  setTime(date: Date, cloud: number) {
+    const { elevation, azimuth } = sunPosition(date, this.meta.center.lat, this.meta.center.lon);
+    this.sky.set(elevation, azimuth, cloud);
+    // Grass is green in May and June; oak and maple turn from mid September and are bare from late October to May.
+    const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400e3, rise = THREE.MathUtils.smoothstep;
+    this.season.uSpring.value = rise(day, 105, 135) * (1 - rise(day, 165, 188));
+    this.season.uFall.value = rise(day, 252, 275) * (1 - rise(day, 292, 305));
+    this.season.uBare.value = Math.max(1 - rise(day, 118, 142), rise(day, 290, 308));
+    this.plume.shade.uSun.value.copy(this.sky.sun.color).multiplyScalar(0.25 + 0.28 * this.sky.sun.intensity);
+    this.plume.shade.uAir.value.copy(this.sky.fill.color).multiplyScalar(0.12 + 0.5 * this.sky.fill.intensity);
+  }
+  setWeather(w: Weather) {
+    this.terrain.uniforms.uSnow.value = Math.min(1, w.snowDepth / 0.12);
+    this.terrain.uniforms.uWet.value = Math.min(1, w.rain);
+  }
+
+  setFrame(f: Frame) {
+    this.frame = f;
+    this.fire.set(f);
+    this.buildings.setBurning(f.structLit);
+    this.flamesAt = -1;
+  }
+  setWind(w: WindField) {
+    this.breeze.set(w.m, w.field, w.speed, w.toward);
+  }
+  set windShown(on: boolean) {
+    this.wind.show(on, this.breeze, this.terrain);
+  }
+
+  /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
+  setMoment(t: number, pace: number) {
+    const jumped = t < this.now || t > this.now + 900;
+    this.now = this.fire.uniforms.uNow.value = t;
+    this.pace = pace;
+    if (jumped) this.warm = true;
+    if (!this.frame || (this.flamesAt >= 0 && Math.abs(t - this.flamesAt) < 20)) return;
+    this.flamesAt = t;
+    const { lit, look, box } = this.frame, cell = this.meta.grid.cell_m, S = this.meta.size_m;
+    this.flames = [];
+    for (let i = 0; i < lit.length; i++) {
+      if (lit[i] > t || t - lit[i] > look[4 * i + 1] * 8) continue;
+      const x = this.mid.x + (box.c + (i % box.w) + 0.5) * cell - S / 2, z = this.mid.z + (box.r + ((i / box.w) | 0) + 0.5) * cell - S / 2;
+      const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
+      this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
+    }
+    this.frame.structLit.forEach((at, k) => {
+      if (at >= NEVER || t < at + 200 || t > at + 4200 || k >= this.buildings.count) return; // tagged sheds have no model
+      const c = this.buildings.center(k);
+      for (let q = 0; q < 3; q++) this.flames.push({ x: c[0], z: c[1], y: this.terrain.heightAt(c[0], c[1]) + 4, tall: 9 });
+    });
+  }
+
+  /** After a jump in time, run the smoke for a while unseen so the sky already has its plume. */
+  fillSky() {
+    this.warm = false;
+    this.plume.clear();
+    for (let k = 0; k < 90; k++) this.plume.update(0.12, this.flames, this.breeze, this.terrain, 1);
+  }
+
+  burst(x: number, z: number) {
+    this.plume.burst(x, this.terrain.heightAt(x, z), z);
+  }
+
+  /** The spot on the ground under a point on the screen. */
+  pick(px: number, py: number): THREE.Vector3 | null {
+    const b = this.canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((px - b.left) / b.width) * 2 - 1, 1 - ((py - b.top) / b.height) * 2), this.camera);
+    return this.terrain.hit(ray.ray);
+  }
+  /** Where a world point is on the screen, or null if behind the camera. */
+  project(p: THREE.Vector3): [number, number] | null {
+    const v = p.clone().project(this.camera), b = this.canvas.getBoundingClientRect();
+    return v.z > 1 ? null : [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
+  }
+
+  flyHome() {
+    this.flyTo(this.home.at, this.home.aim);
+  }
+  /** Look at a spot from a given distance, keeping the current direction. */
+  lookAt(x: number, z: number, distance: number) {
+    const aim = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
+    const back = this.camera.position.clone().sub(this.controls.target).setY(0).normalize().multiplyScalar(distance * 0.8);
+    this.flyTo(aim.clone().add(back).setY(aim.y + distance * 0.55), aim);
+  }
+  flyTo(at: THREE.Vector3, aim: THREE.Vector3, now = false) {
+    if (now) {
+      this.camera.position.copy(at);
+      this.controls.target.copy(aim);
+      this.flight = null;
+      return;
+    }
+    this.flight = { from: this.camera.position.clone(), to: at.clone(), aimFrom: this.controls.target.clone(), aimTo: aim.clone(), t: 0 };
+  }
+  stopFlight() {
+    this.flight = null;
+  }
+
+  private resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.sharp);
+    this.renderer.setSize(w, h);
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setSize(w, h);
+    this.camera.aspect = w / h;
+    // Tall phone screens would otherwise see a thin slice.
+    this.camera.fov = w < h ? 55 : 40;
+    this.camera.updateProjectionMatrix();
+    this.plume.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
+  }
+
+  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second,
+   * and in the end the simple shapes instead of the detailed ones. */
+  private pacing(dt: number) {
+    this.slow = dt > 0.04 ? this.slow + dt : Math.max(0, this.slow - 2 * dt);
+    if (this.slow < 1.2) return;
+    this.slow = 0;
+    if (this.sharp <= 0.5) {
+      // As soft as it goes and still slow: back to the simple shapes.
+      if (this.detailed) {
+        this.sharp = 1;
+        this.resize();
+        void this.setDetail(false);
+        this.onTrouble("Switched to simpler trees and homes to keep things smooth.");
+      }
+      return;
+    }
+    this.sharp = Math.max(0.5, this.sharp - 0.17);
+    this.resize();
+  }
+
+  private draw(dt: number) {
+    if (document.body.dataset.sharp && !document.hidden) this.pacing(dt);
+    this.onFrame(dt);
+    this.fire.uniforms.uTime.value += dt;
+    if (this.flight) {
+      const f = this.flight;
+      f.t = Math.min(1, f.t + dt / 1.4);
+      const e = f.t * f.t * (3 - 2 * f.t);
+      this.camera.position.lerpVectors(f.from, f.to, e);
+      this.controls.target.lerpVectors(f.aimFrom, f.aimTo, e);
+      if (f.t >= 1) this.flight = null;
+    }
+    this.controls.update();
+    const p = this.camera.position;
+    if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 4);
+    this.terrain.update(this.camera);
+    this.forest.update(p);
+    this.buildings.update(p);
+    if (this.detailed) this.cover.update(p);
+    this.brush.update(p);
+    this.sky.follow(p, this.controls.target);
+    if (this.warm) this.fillSky();
+    this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), this.flames, this.breeze, this.terrain, this.pace);
+    this.wind.update(dt, this.breeze, this.terrain);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
+  }
+}

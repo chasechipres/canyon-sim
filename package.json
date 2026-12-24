@@ -1,0 +1,38 @@
+{
+  "name": "canyon-sim",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Tollgate Canyon in 3D from real lidar and photos, with a wildfire spread simulation in the browser",
+  "scripts": {
+    "prepare": "node scripts/install-hooks.mjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/*.test.ts\"",
+    "map": "node scripts/map.mjs",
+    "demo": "python3 scripts/demo_map.py && DEMO=1 vite build",
+    "demo:check": "node scripts/demo_check.mjs",
+    "data": "python3 scripts/prep_data.py",
+    "data:check": "python3 scripts/check_map.py",
+    "calibrate": "node scripts/calibrate.ts",
+    "testfires": "node scripts/testfires.ts",
+    "screenshots": "node scripts/screenshots.mjs",
+    "budget": "node scripts/budget.mjs"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "fast-png": "^8.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

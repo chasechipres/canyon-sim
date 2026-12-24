@@ -1,0 +1,26 @@
+{
+  "repo": "chasechipres/canyon-sim",
+  "release": "map-51147110695",
+  "parts": [
+    {
+      "file": "ground.tar",
+      "bytes": 219781120,
+      "sha256": "1d8e68eb3c29f15c600db0785e321384ac995408271a624e3e9c71aaf18eeb9e"
+    },
+    {
+      "file": "photo.tar",
+      "bytes": 158392320,
+      "sha256": "70c41cda210df1251a2abe1f806e27e60c581ad11a7ceca76bf1a16f8c99559c"
+    },
+    {
+      "file": "trees.tar",
+      "bytes": 49858560,
+      "sha256": "32b40fe1b8932bf7377d2e8e0d0db09e57b8e5e4af5854dba673362e2f749bbc"
+    },
+    {
+      "file": "base.tar",
+      "bytes": 28928000,
+      "sha256": "e101564d7c214030a78a5ef39ce3d3cb7cbdb94f9889f8352af73dfbcf7c2df5"
+    }
+  ]
+}
