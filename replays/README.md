@@ -69,7 +69,20 @@ The seven unseen fires from the second round, kept out of tuning this time too, 
 | Fire | Real | Shape, no crews | Shape, crews on record | A plain circle | In the end, no crews | In the end, crews on record |
 | --- | --- | --- | --- | --- | --- | --- |
 | Broad Canyon 2020 | 633 acres | **0.83** | **0.83** | 0.48 | 9x + | 8.9x |
+| Gun Range 2019 | 319 acres | **0.78** | no count | 0.38 | 21x |  |
+| South Rim 2019 | 355 acres | **0.65** | no count | 0.36 | 25x |  |
+| Samaria 2020 | 376 acres | **0.51** | **0.51** | 0.23 | 27x | 7x |
+| Goshen Canyon 2026 | 421 acres | **0.48** | no count | 0.22 |  + |  |
 | Buckboard 2025 | 1,706 acres | **0.50** | **0.37** | 0.20 | 2.7x | 0.39x |
+| Big Springs 2020 | 2,932 acres | **0.48** | 0.00 | 0.10 | 4x | under 0.01x |
+
+- With nobody there, the shape beats a circle on all 7, as it did with the second round's speeds.
+- With crews, Big Springs is caught before it burns an acre. In life it took 2,932. That's the same fault as Dry Creek.
+
+**On the app's own map:** the 2021 Parleys fire, from its two real starts, with the plants from before it burned
+(`npm run replay -- --on-map --winds model --fire parleys-canyon-2021`), ends at 843 acres with its crews and 4,058 with
+nobody there. The real one was 543. Its shape scores 0.46, a circle 0.27: here it runs too far east along I-80 and not far
+enough south, uphill.
 
 **Second round, 22 Dec 2026: 23 fires, with the agencies' own start points and outlines**
 
@@ -152,8 +165,8 @@ model.
    Season Index had brush dormant in a hot August, when oak is in full leaf.
 3. **Brush burns 0.4 times Rothermel's rate and grass at its own rate; crews build line at 0.4 of the published rates.** Set
    together on the 25 tuning fires with their crews on record: 12 mixes, one run each. The rule was fixed first: the smallest
-   average miss in size (when the satellite saw it done, and at the first report), and among mixes within a tenth of the best,
-   the better shape. Two were about level and the published grass rate won. Grass had been sped up to 1.75 in the second round, which was
+   average miss in size (when the satellite saw it done, and at the first report), and between near ties the better shape.
+   The best few were within a tenth of each other, so grass stayed at the published rate. Grass had been sped up to 1.75 in the second round, which was
    partly making up for having no crews. Embers stay at 0.3.
 4. **Firefighters** come when and as strong as the fire's own reports say. The first arrive when the record says, or 15 minutes
    after the report, the middle of 162 fires. They build up to the first count, over 5 hours at most.
