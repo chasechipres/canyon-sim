@@ -1,5 +1,6 @@
 // Opens the built demo in a real browser, on a computer's screen and a phone's, and checks that the fire lights itself and
-// spreads, that nothing on the page complains, that nothing is fetched from anywhere else, and how much it downloads.
+// spreads, that fingers move the canyon on the phone's, that nothing on the page complains, that nothing is fetched from
+// anywhere else, and how much it downloads.
 // Run by .github/workflows/pages.yml before anything is published. To run it yourself: `npm run demo`, then this.
 // BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
 import { createServer } from "node:http";
@@ -19,6 +20,111 @@ const server = createServer((q, r) => {
 const url = "http://127.0.0.1:4175/canyon-sim/";
 const engine = process.env.BROWSER ?? "chromium";
 const browser = await playwright[engine].launch(engine === "chromium" ? { channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } : {});
+
+/** Move around with one and two fingers, and check that the ground went along and the page stayed put. Chrome gets real
+ * touches. Safari's engine has no way to send two at once from outside, so there the page gets made-up ones, bar the taps. */
+async function fingers(page) {
+  const wrong = [], cdp = engine === "chromium" ? await page.context().newCDPSession(page) : null;
+  const frame = () => page.evaluate(() => {
+    const { view } = window.canyon;
+    view.touch.update(0.016); // what drawing does, without the slow part
+    view.controls.update();
+    view.camera.updateMatrixWorld();
+  });
+  let last = [];
+  const send = async (points) => {
+    if (cdp) await cdp.send("Input.dispatchTouchEvent", { type: !points.length ? "touchEnd" : points.length > last.length ? "touchStart" : "touchMove", touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    else await page.evaluate(([now, before]) => {
+      for (let id = 0; id < Math.max(now.length, before.length); id++) {
+        const [clientX, clientY] = now[id] ?? before[id], type = !now[id] ? "pointerup" : before[id] ? "pointermove" : "pointerdown";
+        window.canyon.view.canvas.dispatchEvent(new PointerEvent(type, { pointerId: 100 + id, pointerType: "touch", isPrimary: id === 0, clientX, clientY, bubbles: true, cancelable: true }));
+      }
+    }, [points, last]);
+    last = points;
+    await frame();
+  };
+  /** Fingers down, along, held a moment and up. */
+  const swipe = async (from, to) => {
+    await send(from);
+    for (let k = 1; k <= 8; k++) await send(from.map(([x, y], n) => [x + ((to[n][0] - x) * k) / 8, y + ((to[n][1] - y) * k) / 8]));
+    await page.waitForTimeout(150);
+    await frame();
+  };
+  const now = () => page.evaluate(() => {
+    const { view, session } = window.canyon, p = view.camera.position, d = view.controls.target.clone().sub(p), v = visualViewport;
+    return { up: p.y - view.terrain.heightAt(p.x, p.z), yaw: Math.atan2(d.x, -d.z), pitch: Math.atan2(-d.y, Math.hypot(d.x, d.z)), starts: session.spec.starts.length, page: [v.scale, v.pageLeft, v.pageTop, scrollX, scrollY].join() };
+  });
+  /** How far the camera is from the ground at a spot on the screen, keeping hold of that ground. */
+  const mark = (x, y) => page.evaluate(([x, y]) => (window.mark = window.canyon.view.pick(x, y)).distanceTo(window.canyon.view.camera.position), [x, y]);
+  const seen = () => page.evaluate(() => [...window.canyon.view.project(window.mark), window.mark.distanceTo(window.canyon.view.camera.position)]);
+  const check = (ok, what) => ok || wrong.push(`fingers: ${what}`);
+  const begin = await now();
+
+  await send([[200, 450]]);
+  await send([[200, 462]]); // past the wobble of a tap
+  await mark(200, 462);
+  await swipe([[200, 462]], [[120, 640]]);
+  let [x, y, far] = await seen();
+  check(Math.hypot(x - 120, y - 640) < 2, `one finger ended at 120, 640 and its ground at ${x.toFixed()}, ${y.toFixed()}`);
+  await send([]);
+  const moved = await now();
+  check(Math.abs(moved.yaw - begin.yaw) < 0.001 && Math.abs(moved.pitch - begin.pitch) < 0.001, "one finger turned the view");
+
+  await send([[160, 500], [240, 500]]);
+  await send([[148, 500], [252, 500]]);
+  far = await mark(200, 500);
+  await swipe([[148, 500], [252, 500]], [[96, 500], [304, 500]]);
+  const [px, py, closer] = await seen();
+  check(Math.hypot(px - 200, py - 500) < 2 && Math.abs(closer / far - 0.5) < 0.05, `a pinch to twice the width went from ${far.toFixed()} m to ${closer.toFixed()} m, at ${px.toFixed()}, ${py.toFixed()}`);
+  await send([]);
+
+  const turn = (a) => [[200 - 90 * Math.cos(a), 500 - 90 * Math.sin(a)], [200 + 90 * Math.cos(a), 500 + 90 * Math.sin(a)]], before = await now();
+  for (let k = 0; k <= 10; k++) await send(turn(k / 10));
+  const after = await now();
+  check(Math.abs(before.yaw - after.yaw - 1) < 0.2, `a turn of 1 radian turned the view by ${(before.yaw - after.yaw).toFixed(2)}`);
+  await page.waitForTimeout(150);
+  await frame();
+  await send([]);
+
+  await swipe([[150, 600], [250, 600]], [[150, 480], [250, 480]]);
+  await send([]);
+  const flat = await now();
+  check(flat.pitch < after.pitch - 0.2 && flat.up > 3.9, `two fingers up tilted from ${after.pitch.toFixed(2)} to ${flat.pitch.toFixed(2)}, ${flat.up.toFixed()} m up`);
+  await swipe([[150, 400], [250, 400]], [[150, 640], [250, 640]]);
+  await send([]);
+
+  // Taps: two are a zoom, one lights a fire.
+  const starts = (await now()).starts, tap = async () => {
+    await page.touchscreen.tap(200, 520);
+    await frame();
+  };
+  far = await mark(200, 520);
+  await page.evaluate(() => { for (const t of ["pointerdown", "pointerup"]) canyon.view.canvas.dispatchEvent(new PointerEvent(t, { pointerId: 50, pointerType: "touch", isPrimary: true, clientX: 200, clientY: 520, bubbles: true })); });
+  await tap();
+  for (let k = 0; k < 30; k++) await frame();
+  await page.waitForTimeout(500);
+  await frame();
+  check((await now()).starts === starts && (await seen())[2] < far * 0.6, "a double tap didn't zoom, or lit a fire");
+  await tap();
+  await page.waitForTimeout(500);
+  await frame();
+  await page.waitForTimeout(500);
+  check((await now()).starts === starts + 1, "a tap didn't light a fire");
+
+  // Fingers on the buttons mustn't zoom the page: there'd be no way to zoom it back.
+  if (cdp) {
+    const { y: top } = await page.locator(".tabs").boundingBox();
+    await send([[180, top + 20], [210, top + 20]]);
+    for (let k = 1; k <= 8; k++) await send([[180 - 15 * k, top + 20], [210 + 15 * k, top + 20]]);
+    await send([]);
+  }
+  await page.locator("#home").tap();
+  const end = await now();
+  check(end.page === "1,0,0,0,0", `the page itself moved or zoomed: ${end.page}`);
+  await page.waitForTimeout(1000);
+  console.log(`${engine}: fingers move, zoom, turn and tilt the canyon${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
 
 /** Everything that went wrong, and the numbers. */
 async function visit(name, screen) {
@@ -54,6 +160,7 @@ async function visit(name, screen) {
   if (!(now.acres > 40)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
+  if (screen.hasTouch) wrong.push(...await fingers(page));
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
   await page.close();
   console.log(`${engine}, ${name}: fire after ${lit.toFixed(0)} s, ${mb.toFixed(1)} MB in ${sizes.size} files; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);
