@@ -25,6 +25,8 @@ const browser = await playwright[engine].launch(engine === "chromium" ? { channe
  * touches. Safari's engine has no way to send two at once from outside, so there the page gets made-up ones, bar the taps. */
 async function fingers(page) {
   const wrong = [], cdp = engine === "chromium" ? await page.context().newCDPSession(page) : null;
+  // A made-up finger can't be captured, and OrbitControls asks for that.
+  if (!cdp) await page.evaluate(() => { const c = window.canyon.view.canvas; c.setPointerCapture = c.releasePointerCapture = () => {}; });
   const frame = () => page.evaluate(() => {
     const { view } = window.canyon;
     view.touch.update(0.016); // what drawing does, without the slow part
@@ -99,7 +101,8 @@ async function fingers(page) {
     await frame();
   };
   far = await mark(200, 520);
-  await page.evaluate(() => { for (const t of ["pointerdown", "pointerup"]) canyon.view.canvas.dispatchEvent(new PointerEvent(t, { pointerId: 50, pointerType: "touch", isPrimary: true, clientX: 200, clientY: 520, bubbles: true })); });
+  await send([[200, 520]]);
+  await send([]);
   await tap();
   for (let k = 0; k < 30; k++) await frame();
   await page.waitForTimeout(500);
