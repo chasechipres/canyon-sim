@@ -25,7 +25,7 @@ const { chromium } = await import("playwright-core");
 const browser = await chromium.launch({ channel: "chrome", args: ["--ignore-gpu-blocklist", ...(soft ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--disable-gpu-watchdog"] : [])] });
 const said = {}, trouble = [];
 
-const page = await (await browser.newContext({ viewport: soft ? { width: 480, height: 300 } : { width: 720, height: 450 } })).newPage();
+const page = await (await browser.newContext({ viewport: soft ? { width: 480, height: 300 } : { width: 1120, height: 700 } })).newPage();
 page.on("console", (m) => /error|warning/.test(m.type()) && !/404|not this one/.test(m.text()) && trouble.push(m.text().slice(0, 250)));
 page.on("pageerror", (e) => trouble.push(`crashed: ${e.message.slice(0, 250)}`));
 /** Run on to a moment, then hold it there: only the air keeps moving. */
@@ -51,6 +51,7 @@ const until = (minutes) => page.evaluate(async ([until, soft]) => {
 const shot = async (film, fuller, light) => {
   await page.evaluate(async ([film, fuller, light, soft]) => {
     const { view } = window.canyon;
+    if (!soft && view.light) throw new Error("this is the phone version");
     if (view.filmed !== film) await view.setFilm(film ? {} : null);
     else if (film) view.setTime(...view.hour);
     if (fuller) await view.fuller(true); else if (view.layer3d) view.simpler("not this one");
@@ -76,7 +77,7 @@ const sheet = async (name, rows) => {
   }
 };
 try {
-  await page.goto(`http://127.0.0.1:4176/${soft ? "?look=plain" : ""}`);
+  await page.goto(`http://127.0.0.1:4176/${soft ? "?look=plain" : "?quality=high"}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached", timeout: 400_000 });
   page.setDefaultTimeout(400_000);
   await page.addStyleTag({ content: ".side, .top, .timeline, .hint, .card { visibility: hidden !important; }" });
