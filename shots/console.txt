@@ -1,0 +1,11 @@
+canyon: 29 s
+fire: 22 s
+firefighters: 180 m of line, 17% held
+firefighters: 37 s
+weather and wind: 26 s
+[desktop error] Failed to load resource: the server responded with a status of 404 (Not Found)
+fine wind: From NOAA's 12:00 PM run, good until 6:00 AM. One wind for the whole map after that.
+live weather: 18 s
+settings: 19 s
+phone: 37 s
+No problems
