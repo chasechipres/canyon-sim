@@ -13,9 +13,12 @@ import { sunPosition, type Weather } from "../sim/weather.ts";
 import { Brush } from "./brush.ts";
 import { Buildings } from "./buildings.ts";
 import { Cover } from "./cover.ts";
+import type { Film, FilmParts } from "./film.ts";
 import { FireMap, makeSeason } from "./fireGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
+import type { Ride } from "./ride.ts";
+import type { Roadside } from "./roadside.ts";
 import { Sky } from "./sky.ts";
 import { Breeze, Plume, WindLines, type Flame } from "./smoke.ts";
 import { createSurroundings } from "./surroundings.ts";
@@ -29,6 +32,10 @@ export class View {
   readonly camera: THREE.PerspectiveCamera;
   readonly canvas: HTMLCanvasElement;
   readonly markers = new THREE.Group();
+  /** How close to the ground the camera may come, m. */
+  eyeUp = 4;
+  /** Where haze is thickest, m above the map's lowest point. */
+  floor = 200;
   /** Simple shapes and small shadows, for phones and slow computers. */
   readonly light: boolean;
   /** Every frame, with seconds since the last. */
@@ -90,13 +97,14 @@ export class View {
     this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
     this.brush.road = (x, z) => this.cover.road(x, z);
     this.sky = new Sky(light ? 2048 : 4096);
-    this.brush.onGrown = () => (this.sky.sun.shadow.needsUpdate = true);
+    this.brush.onGrown = () => this.reshade();
     this.buildings.onBuilt = this.forest.onGrown = () => {
-      this.sky.sun.shadow.needsUpdate = true;
+      this.reshade();
       this.cover.again();
     };
     this.terrain.onSharper = () => {
-      this.sky.sun.shadow.needsUpdate = true;
+      this.roadside?.again();
+      this.reshade();
       this.brush.again();
       this.buildings.again();
     };
@@ -174,6 +182,11 @@ export class View {
     }
   }
 
+  /** Something new stands in the sun. */
+  private reshade() {
+    this.sky.sun.shadow.needsUpdate = true;
+    if (this.filming) this.film!.again();
+  }
   private models: Promise<Models> | null = null;
   private detailed = false;
   /** Detailed plants, homes and ground were turned on or off, by hand or because drawing was too slow. */
@@ -201,7 +214,7 @@ export class View {
     this.brush.detail(models?.brush ?? null);
     this.terrain.detail(models && groundDetail(models.ground, this.cover, this.light));
     this.buildings.detail(models, this.sky.uniforms);
-    this.sky.sun.shadow.needsUpdate = true;
+    this.reshade();
   }
 
   /** Middle of the fire window in the world. */
@@ -218,9 +231,44 @@ export class View {
     this.buildings.setWindow(at.features.buildings, at.slots, at.window);
   }
 
+  /** The film look (film.ts), a test: null is the plain look. It needs the same power as full quality. */
+  private film: Film | null = null;
+  private filming = false;
+  private roadside: Roadside | null = null;
+  private hour: [Date, number] = [new Date(), 0];
+  /** A ride along a road, which then has the camera. */
+  private riding: Ride | null = null;
+  get ride(): Ride | null {
+    return this.riding;
+  }
+  set ride(r: Ride | null) {
+    this.riding = r;
+    this.resize();
+  }
+  async setFilm(parts: Partial<FilmParts> | null): Promise<void> {
+    if (parts) {
+      const [{ ALL_PARTS, Film }, { Roadside }] = await Promise.all([import("./film.ts"), import("./roadside.ts")]);
+      this.film ??= new Film(this.renderer, this.scene, this.camera, this.sky);
+      this.film.parts = { ...ALL_PARTS, ...parts };
+      if (this.film.parts.roadside && !this.roadside && this.models) {
+        this.roadside = new Roadside(this.terrain, () => this.buildings.roads());
+        this.roadside.ground = (await this.models).ground;
+        this.roadside.onGrown = () => this.film!.again(0);
+        this.scene.add(this.roadside.group);
+      }
+    }
+    this.filming = !!parts;
+    if (this.roadside) this.roadside.group.visible = this.filming && this.film!.parts.roadside;
+    this.film?.wear(this.filming);
+    this.camera.near = this.filming ? 0.6 : 3; // grass right beside the camera
+    this.resize();
+    this.setTime(...this.hour);
+  }
   setTime(date: Date, cloud: number) {
+    this.hour = [date, cloud];
     const { elevation, azimuth } = sunPosition(date, this.meta.center.lat, this.meta.center.lon);
     this.sky.set(elevation, azimuth, cloud);
+    if (this.filming) this.film!.setSun(cloud);
     // Grass is green in May and June; oak and maple turn from mid September and are bare from late October to May.
     const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400e3, rise = THREE.MathUtils.smoothstep;
     this.season.uSpring.value = rise(day, 105, 135) * (1 - rise(day, 165, 188));
@@ -321,9 +369,10 @@ export class View {
     this.renderer.setSize(w, h);
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
+    if (this.filming) this.film!.size(...(this.renderer.getDrawingBufferSize(new THREE.Vector2()).toArray() as [number, number]));
     this.camera.aspect = w / h;
     // Tall phone screens would otherwise see a thin slice.
-    this.camera.fov = w < h ? 55 : 40;
+    this.camera.fov = w < h ? 55 : this.ride ? 52 : 40;
     this.camera.updateProjectionMatrix();
     this.plume.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
@@ -360,19 +409,22 @@ export class View {
       this.controls.target.lerpVectors(f.aimFrom, f.aimTo, e);
       if (f.t >= 1) this.flight = null;
     }
-    this.controls.update();
+    if (this.ride) this.ride.move(this.camera, this.controls.target, dt);
+    else this.controls.update();
     const p = this.camera.position;
-    if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + 4);
+    if (!this.ride && this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
     this.terrain.update(this.camera);
     this.forest.update(p);
     this.buildings.update(p);
     if (this.detailed) this.cover.update(p);
     this.brush.update(p);
-    this.sky.follow(p, this.controls.target);
+    if (this.filming && this.film!.parts.roadside && this.detailed) this.roadside?.update(p, dt);
+    if (!this.filming) this.sky.follow(p, this.controls.target);
     if (this.warm) this.fillSky();
     this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), this.flames, this.breeze, this.terrain, this.pace);
     this.wind.update(dt, this.breeze, this.terrain);
-    if (this.composer) this.composer.render(dt);
+    if (this.filming) this.film!.render(dt, this.floor);
+    else if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }
 }

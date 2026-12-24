@@ -1,0 +1,69 @@
+name: film
+
+# One timing of the film look on a real graphics card. Only for this test branch, and only when a commit message says
+# [mac]: a Mac's minutes count ten times. Taken out again once the numbers are in.
+on:
+  push:
+    branches: ["look/one-road"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: film
+  cancel-in-progress: true
+
+jobs:
+  ready:
+    if: contains(github.event.head_commit.message, '[mac]') || contains(github.event.head_commit.message, '[check]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: |
+          git fetch -q --depth 1 origin remake/16-parleys
+          git show FETCH_HEAD:data/map.json > data/map.json
+          npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run build
+      - env:
+          SOFTWARE: 1
+          NEEDED: needed.txt
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/film-check.mjs
+      - run: |
+          mkdir -p slim/node_modules
+          tar -C dist --exclude=./data -cf - . | tar -C slim -xf -
+          tar -C dist -cf - -T needed.txt | tar -C slim -xf -
+          cp -r node_modules/playwright-core slim/node_modules/
+          cp scripts/film-check.mjs slim/
+          tar -czf slim.tgz slim && ls -l slim.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slim
+          path: slim.tgz
+          retention-days: 1
+          compression-level: 0
+  time:
+    needs: ready
+    if: contains(github.event.head_commit.message, '[mac]')
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: slim
+      - run: |
+          tar -xzf slim.tgz
+          cd slim
+          python3 -c "import http.server as h; h.SimpleHTTPRequestHandler.extensions_map['.avif'] = 'image/avif'; h.ThreadingHTTPServer(('127.0.0.1', 4173), h.SimpleHTTPRequestHandler).serve_forever()" > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node film-check.mjs

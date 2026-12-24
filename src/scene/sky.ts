@@ -11,6 +11,8 @@ const mix = (stops: [number, number][], deg: number) => {
 
 export class Sky {
   readonly dome: THREE.Mesh;
+  /** The dome's own look, for going back to after another. */
+  readonly plain: THREE.Material;
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly fill = new THREE.HemisphereLight(0xffffff, 0x554a3c, 1);
   readonly fog = new THREE.FogExp2(0xffffff, 0.00004);
@@ -43,6 +45,7 @@ export class Sky {
           }`,
       }),
     );
+    this.plain = this.dome.material as THREE.Material;
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
     const s = this.sun.shadow;

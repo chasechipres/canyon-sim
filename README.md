@@ -37,6 +37,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run calibrate` | Compare protection with real fires |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
+| `node scripts/film-check.mjs` | Time the film look against the plain one in a real browser |
 
 ## Using the app
 
@@ -78,6 +79,21 @@ them.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
+
+### The film look, a test
+
+Off unless asked for: add `?look=film` to the address, or `?look=film&road=Tollgate Canyon Road` for a ride along a road on
+a summer evening. It changes light and air, in `src/scene/film.ts`, and works over the whole map:
+
+- **Sky** (`filmSky.ts`): sunlight scattered by air, dust and ozone for that hour, with clouds. It's painted once an hour changes,
+  and gives the sun, the shade and far hills their colours. The clouds are for show: they don't follow the weather yet.
+- **Shadows** in three rings, from grass at your feet to whole hills, and leaves that no longer turn white against a low sun.
+- **Haze** that thickens in the canyon and lights up where the sun reaches it, shade in corners, exposure and colours like
+  a camera's, and motion blur.
+- **Close to a road** (`roadside.ts`): an evened-out surface with wheel tracks, and tall dry grass along the edges. The road's
+  line, width and colour are the map's; the rest is a guess.
+
+It doesn't know about smoke and flames yet: haze is laid over them by what's behind them. Phones keep the plain look.
 
 ### Measured, and guessed
 

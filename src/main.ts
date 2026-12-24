@@ -27,7 +27,7 @@ async function main() {
     say.textContent = `Couldn't load the map: ${(e as Error).message}. Check your connection and reload the page.`;
     return;
   }
-  const asked = new URLSearchParams(location.search).get("quality");
+  const ask = new URLSearchParams(location.search), asked = ask.get("quality");
   const light = asked === "low" || (asked !== "high" && (Math.min(innerWidth, innerHeight) < 700 || (navigator.hardwareConcurrency ?? 8) <= 2));
   let view: View;
   try {
@@ -76,7 +76,7 @@ async function main() {
   let windOn = false;
   const look = toggle("look", "What's here?", () => app.tool === "look", (on) => app.setTool(on ? "look" : "fire"));
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
-  const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? localStorage.getItem(LOOK);
+  const LOOK = "canyon.detail", wants = ask.get("detail") ?? localStorage.getItem(LOOK);
   const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
   const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || (light && (nav.deviceMemory ?? 8) <= 2));
   const detail = toggle("detail", "Detail", () => view.detail, (on) => {
@@ -232,10 +232,21 @@ async function main() {
     card.style.top = `${Math.max(8, Math.min(innerHeight - H - 8, py - H / 2))}px`;
   };
 
+  // A test of a film-like look (scene/film.ts): ?look=film, and with &road=NAME a ride along that road.
+  const film = async (road: string | null) => {
+    await view.setFilm({});
+    const S = first.meta.size_m, pieces = first.features.roads.filter((r) => road && r.name?.toLowerCase() === road.toLowerCase());
+    if (!pieces.length) return;
+    const { Ride, joinRoad } = await import("./scene/ride.ts"), line = joinRoad(pieces.map((r) => r.line), [S, 0]);
+    view.ride = new Ride(view.terrain, line.map(([x, y]): [number, number] => [x + first.window.x - S / 2, S / 2 - y - first.window.y]));
+    view.setTime(new Date("2026-08-21T01:12:00Z"), 0); // a summer evening, until the weather is changed
+    document.getElementById("ui")!.hidden = true;
+  };
   view.onTrouble = (m) => app.notice(m);
   await view.sharpen();
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
+  if (ask.get("look") === "film" && !light) await film(ask.get("road"));
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }
