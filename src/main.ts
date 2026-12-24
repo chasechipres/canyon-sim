@@ -261,6 +261,7 @@ async function main() {
   view.onTrouble = (m) => app.notice(m);
   if (shared) await shared.begin();
   await view.sharpen();
+  if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();
