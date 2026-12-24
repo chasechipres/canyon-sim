@@ -419,7 +419,7 @@ export class View {
     if (this.detailed) this.cover.update(p);
     this.brush.update(p);
     if (this.filming && this.film!.parts.roadside && this.detailed) this.roadside?.update(p, dt);
-    if (!this.filming) this.sky.follow(p, this.controls.target);
+    if (!this.filming || !this.film!.parts.shadows) this.sky.follow(p, this.controls.target);
     if (this.warm) this.fillSky();
     this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), this.flames, this.breeze, this.terrain, this.pace);
     this.wind.update(dt, this.breeze, this.terrain);

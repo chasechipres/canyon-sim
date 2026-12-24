@@ -112,7 +112,7 @@ void main() {
     c = mix(c, got + c * open, far * smoothstep(0.02, 0.07, el));
   }
   // One bounce through the air leaves the horizon away from the sun greener than it looks. Warm it.
-  c = mix(c, dot(c, vec3(0.25, 0.6, 0.15)) * vec3(1.06, 1.0, 0.93), 0.45 * (1.0 - smoothstep(0.0, 0.25, el)));
+  c = mix(c, dot(c, vec3(0.25, 0.6, 0.15)) * vec3(1.10, 0.975, 0.96), 0.7 * (1.0 - smoothstep(0.0, 0.25, el)));
   gl_FragColor = vec4(c, 1.0);
 }`;
 

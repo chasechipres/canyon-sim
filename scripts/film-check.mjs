@@ -1,6 +1,6 @@
 // Opens the built app in a real Chrome and compares the plain look with the film look (src/scene/film.ts) on Tollgate
 // Canyon Road and over the whole canyon: how long a picture takes in each, what each part costs, and how even a ride is.
-// To run it yourself: `npm run build && npm run preview`, then `node scripts/film-check.mjs`. SOFTWARE=1 is for a machine
+// To run it: `npm run build && npm run preview`, then `node scripts/film-check.mjs`. SOFTWARE=1 is for a machine
 // with no graphics card, where it only checks that everything draws; NEEDED=file lists the map files that were used.
 // Writes pictures/film-*.jpg and pictures/film.json. Times wait for the graphics card to finish each picture.
 import { mkdirSync, writeFileSync } from "node:fs";

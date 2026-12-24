@@ -93,6 +93,9 @@ a summer evening. It changes light and air, in `src/scene/film.ts`, and works ov
 - **Close to a road** (`roadside.ts`): an evened-out surface with wheel tracks, and tall dry grass along the edges. The road's
   line, width and colour are the map's; the rest is a guess.
 
+On GitHub's Mac at 1600 by 900 it took 44 ms a picture along the road against 41 for the plain look, and 58 against 53 over
+the whole canyon (`scripts/film-check.mjs`, 24 December 2026). No real computer has been timed yet.
+
 It doesn't know about smoke and flames yet: haze is laid over them by what's behind them. Phones keep the plain look.
 
 ### Measured, and guessed
