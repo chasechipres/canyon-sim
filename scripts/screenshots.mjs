@@ -49,6 +49,11 @@ const VIEWS = {
   "view-i80": [8300, 7600, 420, 10700, 8900, 0],
   "view-another-home": [11043, 5847, 16, 11021, 5877, 3],
   "view-whole-map": [950, -800, 1600, 2500, 2100, 0],
+  "view-summit-park": [-6700, -200, 350, -7900, -1700, 0],
+  "view-parleys-fire": [-10500, -100, 450, -10500, -2700, 0], // where the 2021 fire burned
+  "view-lambs-canyon": [-10000, -2400, 450, -11000, -4600, 0],
+  "view-reservoir": [-12000, 900, 300, -13200, 2300, 0],
+  "view-all": [-1500, -13000, 11000, -1500, 2500, 0],
 };
 /** Light a fire at a place on the map, in the same metres. */
 const light = (page, e, n) => page.evaluate(async ([e, n]) => {

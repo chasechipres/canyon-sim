@@ -17,7 +17,7 @@ jobs:
   pictures:
     if: github.event.label.name == 'pictures'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
