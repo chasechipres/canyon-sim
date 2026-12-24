@@ -187,7 +187,8 @@ New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs
 
 ![Four places added in the southwest and east](docs/screenshots/new-ground.webp)
 
-`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
+`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there,
+or `webgpu` to check the simple smoke in Chrome.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
 
@@ -345,7 +346,8 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
 - `npm install` turns on the git hooks in `.githooks/`: no Claude attribution in commit messages, no secrets or
-  map tags committed, and README.md updated with every change to the app. See [CONTRIBUTING.md](CONTRIBUTING.md).
+  map tags committed, README.md updated with every change to the app, and the typecheck and tests before every push. See
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 - [CLAUDE.md](CLAUDE.md) has the same rules for Claude Code, plus how it should test, report progress and treat
   other agents.
 
