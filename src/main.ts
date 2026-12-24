@@ -1,6 +1,7 @@
 import "./style.css";
 import { demo, evening } from "./app/demo.ts";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
+import { filmSwitch } from "./app/filmSwitch.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
@@ -107,9 +108,10 @@ async function main() {
     void view.setDetail(on);
   });
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
+  const film = filmSwitch(view);
   const top = h("div", { className: "top" }, shared?.tally, windChip, h("div", { className: "row" }, shared?.button,
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
-    detail,
+    detail, film.button,
     toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
     look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")), key);
   const card = h("div", { className: "card", hidden: true });
@@ -261,6 +263,7 @@ async function main() {
   await view.sharpen();
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
+  await film.begin();
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }
