@@ -58,7 +58,7 @@ jobs:
     name: with WebGPU
     needs: without
     if: contains(github.event.head_commit.message, '[mac]')
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 6
     steps:
       - uses: actions/download-artifact@v4
