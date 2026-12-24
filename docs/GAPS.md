@@ -1,10 +1,10 @@
 # What the 2020 lidar misses, and what fills it
 
-Checked on 22 and 24 December 2026, against the map on release `map-51147110695`. [SOURCES.md](SOURCES.md) lists every source.
+Checked on 22 and 24 December 2026, against the map on release `map-51147110695`, the last one without the homes below. [SOURCES.md](SOURCES.md) lists every source.
 
 | Gap | How big here | What fills it | Licence | What stays a guess |
 | --- | --- | --- | --- | --- |
-| Homes no building source has | 261 roofs in the July 2024 photo | `data/traced.json`: outlines traced from that photo (NAIP) and checked by eye | Public domain | Roof shape and height, except for the 52 that already stood in 2020, which the lidar can measure |
+| Homes no building source has | 262 roofs in the July 2024 photo | `data/traced.json`: outlines traced from that photo (NAIP) and checked by eye | Public domain | Roof shape and height, except for the 53 that already stood in 2020, which the lidar can measure |
 | Heights of homes built since 2020 | 1,528 of 10,249 buildings before the new ones | The heights Overture Maps carries (Microsoft, read off aerial pictures), corrected with the homes the lidar did measure: `scripts/guesses.py` | ODbL | Roof shape, and the height to about 1 m |
 | Homes built since July 2024 | Not counted | Address points (National Address Database) and Sentinel-2 show that a block has filled in. At 10 m, no outline | Public domain; free with credit to Copernicus | All of it, so they aren't drawn |
 | Trees and tall brush gone since 2020 | 70 ha of 21,675 ha, about a third of it in the 2021 Parleys Canyon burn. Only 12 ha since the photo | Sentinel-2, summer against summer | Free with credit to Copernicus | Growth since 2020 |
@@ -20,7 +20,7 @@ with 290 of 12,232 parcels dated 2019 or later, and floor area is nearly always 
    included. In parts of the map it never saw, 90% of what it marked as roof was roof, and it found 91% of the mapped roofs.
 2. It searched the whole photo. Every likely roof with no mapped building, about 880 of them, was looked at, and courts, car parks,
    ponds, bunkers, rocks and foundations were thrown out. A few homes in a row that came out as one shape were cut apart by eye.
-3. 266 outlines were kept; 5 of them are left out of the build because they mostly cover a building already there. 11 are whole
+3. 266 outlines were kept; 4 of them are left out of the build because they cover a building already there. 11 are whole
    homes where a map had only a scrap, which they replace.
 
 Most of the 266 were clear at 0.6 m, but a big shed can pass for a home, so some aren't homes. Outlines are good to a metre or two.
