@@ -4,7 +4,9 @@ import type { Window } from "../map/window.ts";
 import type { Hour } from "../weather/feeds.ts";
 import type { PlanResult } from "./compare.ts";
 import type { Fire, FireEvent, Stats } from "./fire.ts";
+import type { Settings } from "./settings.ts";
 import type { Weather } from "./weather.ts";
+import type { HourlyWinds } from "./windField.ts";
 
 export interface RunSpec {
   seed: number;
@@ -13,6 +15,10 @@ export interface RunSpec {
   /** One unchanging weather, or hour by hour. */
   weather: Weather | Hour[];
   before: Hour[];
+  /** A wind for each part of the map, for the hours it covers. */
+  winds?: HourlyWinds;
+  /** The fire's own numbers that differ from normal. */
+  settings?: Partial<Settings>;
   embers: boolean;
   starts: { t: number; col: number; row: number }[];
   plan: Plan;

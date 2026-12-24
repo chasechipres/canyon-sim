@@ -1,0 +1,45 @@
+{
+ "name": "Traverse Fire",
+ "where": "Traverse Mountain above Lehi, Utah",
+ "official_acres": 450,
+ "use": "tune",
+ "epsg": 32612,
+ "west": 423000,
+ "south": 4474000,
+ "size_m": 8000,
+ "before": "S2B_12TVK_20200626_1_L2A",
+ "after": "S2B_12TVK_20200706_1_L2A",
+ "within": [
+  426000,
+  4477000,
+  428500,
+  4479300
+ ],
+ "ignitions": [
+  {
+   "x": 427201,
+   "y": 4477171,
+   "t": "2020-06-28T05:34Z"
+  }
+ ],
+ "starts_from": "The agencies' own record of where and when it was reported (WFIGS). It matches the hillside above Vialetto Way, Lehi, in the news. The first version guessed the north end, 1.8 km away.",
+ "growth": {
+  "points": [
+   {
+    "t": "2020-06-28T05:30Z",
+    "share": 0
+   },
+   {
+    "t": "2020-06-28T07:30Z",
+    "share": 0.4
+   },
+   {
+    "t": "2020-06-28T10:30Z",
+    "share": 1
+   }
+  ]
+ },
+ "growth_from": "News: 150 to 200 acres about 1:30 AM. The end time is a guess: no satellite detections.",
+ "landfire": "LF2016",
+ "found_acres": 0.1
+}

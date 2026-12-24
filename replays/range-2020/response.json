@@ -1,0 +1,17 @@
+{"from": "The agencies' incident status reports (SIT-209)", "reports": [
+  {"h": 9.0, "acres": 1437, "contained": 0, "engines": 15, "crews": 2, "dozers": 1, "aircraft": 11, "people": 104},
+  {"h": 29.0, "acres": 1437, "contained": 0, "engines": 14, "crews": 6, "dozers": 1, "aircraft": 13, "people": 196},
+  {"h": 53.0, "acres": 3450, "contained": 10, "engines": 22, "crews": 5, "dozers": 1, "aircraft": 13, "people": 242},
+  {"h": 77.0, "acres": 3450, "contained": 33, "engines": 21, "crews": 7, "dozers": 1, "aircraft": 13, "people": 268},
+  {"h": 77.0, "acres": 3450, "contained": 32, "engines": 21, "crews": 7, "dozers": 1, "aircraft": 13, "people": 268},
+  {"h": 101.0, "acres": 3496, "contained": 57, "engines": 21, "crews": 9, "dozers": 1, "aircraft": 13, "people": 283},
+  {"h": 125.5, "acres": 3496, "contained": 63, "engines": 19, "crews": 6, "dozers": 1, "aircraft": 3, "people": 204},
+  {"h": 150.2, "acres": 3496, "contained": 88, "engines": 5, "crews": 4, "dozers": 1, "aircraft": 1, "people": 105},
+  {"h": 173.0, "acres": 3496, "contained": 93, "engines": 5, "crews": 4, "dozers": 1, "aircraft": 1, "people": 105},
+  {"h": 177.0, "acres": 3496, "contained": 100, "engines": 5, "crews": 4, "dozers": 1, "aircraft": 1, "people": 105},
+  {"h": 197.2, "acres": 3496, "contained": 100, "engines": 4, "crews": 1, "dozers": 0, "aircraft": 1, "people": 32},
+  {"h": 291.7, "acres": 3496, "contained": 100, "engines": 0, "crews": 0, "dozers": 0, "aircraft": 0, "people": 1},
+  {"h": 462.5, "acres": 3496, "contained": 100, "engines": 0, "crews": 0, "dozers": 0, "aircraft": 0, "people": 1},
+  {"h": 627.5, "acres": 3496, "contained": 100, "engines": 0, "crews": 0, "dozers": 0, "aircraft": 0, "people": 1},
+  {"h": 629.2, "acres": 3496, "contained": 100, "engines": 0, "crews": 0, "dozers": 0, "aircraft": 0, "people": 1}
+]}

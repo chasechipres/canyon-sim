@@ -49,7 +49,7 @@ export class Session {
   }
   /** Simulate somewhere else on the map, with no fire yet. */
   move(window: Window, c: Pick<RunSpec, "plan" | "tags">) {
-    this.spec = { ...this.spec, ...c, starts: [] };
+    this.spec = { ...this.spec, ...c, winds: undefined, starts: [] };
     this.now = 0;
     this.playing = this.ready = false;
     this.coming = null;
