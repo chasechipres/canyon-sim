@@ -1,0 +1,263 @@
+[
+{
+"name": "Anderson Junction",
+"irwin": "64BAA892-F6D1-47AD-96FC-81B11D032BAE",
+"year": 2020,
+"epsg": 32612,
+"x": 296399,
+"y": 4127510,
+"acres": 785.0
+},
+{
+"name": "Chinese Peak",
+"irwin": "7871B4E0-312D-4D10-B3FB-85C4934FA4D8",
+"year": 2020,
+"epsg": 32612,
+"x": 385573,
+"y": 4744327,
+"acres": 1545.7
+},
+{
+"name": "Promontory",
+"irwin": "E006E78B-CC34-4AE3-BA17-564BCBF14846",
+"year": 2020,
+"epsg": 32612,
+"x": 376446,
+"y": 4567700,
+"acres": 500.0
+},
+{
+"name": "ANTELOPE",
+"irwin": "8305F64A-FFF1-4C89-A239-EACED11E2653",
+"year": 2020,
+"epsg": 32611,
+"x": 564016,
+"y": 4733168,
+"acres": 1890.0
+},
+{
+"name": "Messix Canyon",
+"irwin": "C0B5B2A9-1583-4489-92B0-5ACE601CB32B",
+"year": 2020,
+"epsg": 32612,
+"x": 379413,
+"y": 4591357,
+"acres": 889.0
+},
+{
+"name": "Miner Creek",
+"irwin": "DCA0A887-8B70-4642-AFF7-93D841B697D5",
+"year": 2020,
+"epsg": 32612,
+"x": 423292,
+"y": 4779378,
+"acres": 405.6
+},
+{
+"name": "Sundown",
+"irwin": "C7D29B7E-D1C7-42FD-A756-E45A3809B1FB",
+"year": 2020,
+"epsg": 32612,
+"x": 368541,
+"y": 4621282,
+"acres": 670.0
+},
+{
+"name": "Black Pine",
+"irwin": "11F0BA63-4118-495C-BFE8-1C0554477EFD",
+"year": 2020,
+"epsg": 32612,
+"x": 345780,
+"y": 4662381,
+"acres": 3783.8
+},
+{
+"name": "Pine",
+"irwin": "50B36740-CDC2-43BA-AB1A-0A092D1F868D",
+"year": 2020,
+"epsg": 32611,
+"x": 571464,
+"y": 4493399,
+"acres": 865.52
+},
+{
+"name": "Veyo Road",
+"irwin": "6DF7C2F4-2246-4F81-BF7C-C5431EF0B6C0",
+"year": 2020,
+"epsg": 32612,
+"x": 261291,
+"y": 4134675,
+"acres": 2263.0
+},
+{
+"name": "CURL",
+"irwin": "44DD929C-6506-40B0-85BF-BAE9E5315D0D",
+"year": 2021,
+"epsg": 32611,
+"x": 638643,
+"y": 4811408,
+"acres": 330.0
+},
+{
+"name": "Cold Creek",
+"irwin": "E9D23D84-C04E-446C-BFC0-62F67153DD0B",
+"year": 2021,
+"epsg": 32612,
+"x": 348931,
+"y": 4727501,
+"acres": 3841.6
+},
+{
+"name": "Lusk",
+"irwin": "EFE026E4-ACEF-4E4E-B2E0-BFCEEE7875BA",
+"year": 2021,
+"epsg": 32612,
+"x": 377127,
+"y": 4711452,
+"acres": 1620.0
+},
+{
+"name": "Howell",
+"irwin": "111E216C-1A1D-4504-B136-95E9817E4B43",
+"year": 2021,
+"epsg": 32612,
+"x": 290557,
+"y": 4690484,
+"acres": 300.5
+},
+{
+"name": "Michaud Creek",
+"irwin": "FEA3EB5A-B4CF-44A9-AF86-EDD354E84221",
+"year": 2022,
+"epsg": 32612,
+"x": 374370,
+"y": 4742307,
+"acres": 326.0
+},
+{
+"name": "Dry Creek",
+"irwin": "9781FE75-4DDF-43BC-AE22-500C05FF53BF",
+"year": 2022,
+"epsg": 32611,
+"x": 742487,
+"y": 4801643,
+"acres": 626.4
+},
+{
+"name": "FLAT",
+"irwin": "FF8394DE-A494-42AE-BBEB-8A68E4A70F8E",
+"year": 2022,
+"epsg": 32611,
+"x": 543274,
+"y": 4882448,
+"acres": 890.3
+},
+{
+"name": "SHEEP",
+"irwin": "099FC645-E9CA-4786-BA30-4E5BADA8926D",
+"year": 2022,
+"epsg": 32611,
+"x": 549977,
+"y": 4906215,
+"acres": 506.5
+},
+{
+"name": "Sagehen",
+"irwin": "609B0EA6-C29D-4BDA-A1AC-5515152D64A2",
+"year": 2022,
+"epsg": 32612,
+"x": 424515,
+"y": 4767842,
+"acres": 1275.0
+},
+{
+"name": "Heath Springs",
+"irwin": "EC5D28BB-AA2D-461C-829B-6E4ACB16AF27",
+"year": 2022,
+"epsg": 32612,
+"x": 399905,
+"y": 4681903,
+"acres": 373.0
+},
+{
+"name": "WESTBONN",
+"irwin": "FBA7F74B-E2CE-4A80-852B-236CB5706F5D",
+"year": 2023,
+"epsg": 32611,
+"x": 574693,
+"y": 4818101,
+"acres": 701.2
+},
+{
+"name": "Willow Springs",
+"irwin": "81796078-BF5F-4ADC-8C05-69B168D7A627",
+"year": 2024,
+"epsg": 32612,
+"x": 380383,
+"y": 4584335,
+"acres": 389.0
+},
+{
+"name": "Cornucopia",
+"irwin": "F2C2410F-1E33-4558-B5A7-ED85097A8BB7",
+"year": 2025,
+"epsg": 32611,
+"x": 560251,
+"y": 4597291,
+"acres": 3514.0
+},
+{
+"name": "Summit",
+"irwin": "B389A2F0-EB03-4283-ABFF-02D6CC7E1AE7",
+"year": 2025,
+"epsg": 32611,
+"x": 684114,
+"y": 4581529,
+"acres": 612.0
+},
+{
+"name": "Cow Creek",
+"irwin": "717CADA0-744D-4C25-B1FD-46604D13CDD3",
+"year": 2025,
+"epsg": 32611,
+"x": 706657,
+"y": 4639249,
+"acres": 506.0
+},
+{
+"name": "HOMER",
+"irwin": "CFDA9D9D-418B-4AE8-8A79-303B77526C84",
+"year": 2025,
+"epsg": 32611,
+"x": 546376,
+"y": 4843864,
+"acres": 366.0
+},
+{
+"name": "Summit",
+"irwin": "A016CEC8-1E18-46C8-8463-2264BD5928B5",
+"year": 2025,
+"epsg": 32612,
+"x": 266225,
+"y": 4674000,
+"acres": 826.27
+},
+{
+"name": "RATTLE",
+"irwin": "156B51B0-36C5-455C-BA4A-F7C6F2F442E1",
+"year": 2025,
+"epsg": 32611,
+"x": 599398,
+"y": 4758679,
+"acres": 443.0
+},
+{
+"name": "SUCCOR",
+"irwin": "F47E429D-B0B7-4D11-8C4C-5A5716F01A45",
+"year": 2025,
+"epsg": 32611,
+"x": 504606,
+"y": 4783719,
+"acres": 390.4
+}
+]

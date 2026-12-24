@@ -1,0 +1,19 @@
+name: fire-data
+# Throwaway: downloads free public fire data and commits it to this branch. Delete the branch afterwards.
+on:
+  push:
+    branches: [tmp/fire-data-2]
+    paths: [get3.py]
+permissions:
+  contents: write
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 get3.py
+      - run: |
+          git add got
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --no-verify -m "Fire data"
+          git push
