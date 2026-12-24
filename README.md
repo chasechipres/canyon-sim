@@ -47,14 +47,13 @@ npm run dev        # then open http://127.0.0.1:5173
 
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
-- **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own.
-- **Film look:** a button at the top right for the light, clouds and haze of a film. See [below](#the-film-look).
   **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
   engines, crews, bulldozers and aircraft, how soon, and how fast they work. The tab then shows the line they've built and
   how much of the edge it holds.
 - **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own. Live weather has a
   different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off. It follows the
   square being simulated: start a fire somewhere else on the map and it gets that place's wind.
+- **Film look:** a button at the top right for the light, clouds and haze of a film. See [below](#the-film-look).
 - **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
   fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
   the Fire tab shows it without. "Compare plans" tests every plan over many fires.
