@@ -59,15 +59,16 @@ them.
 
 - The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
   are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden road is filled in from the road. It's set in the 36 km of hills around it.
-- All 1,580,566 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+- All 1,580,552 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
-- 1,678 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+- 1,636 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 204 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
-  about 1.0 MB, and a fire can start after about 4.5 MB. The whole map is 159 MB, but nobody loads it all.
+  about 1.0 MB, and a fire can start after about 4.6 MB. The whole map is 142 MB, but nobody loads it all.
   `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
@@ -77,7 +78,7 @@ them.
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
-| Homes | Outline, and for 1,677 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 513 roofs |
+| Homes | Outline, and for 1,840 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 350 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
