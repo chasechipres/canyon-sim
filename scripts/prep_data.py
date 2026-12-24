@@ -45,6 +45,7 @@ from PIL import Image, ImageDraw
 from pyproj import Transformer
 
 import fall
+import guesses
 import lidar
 import photo
 import tiles
@@ -271,6 +272,9 @@ out tags geom;"""
     osm_count = len(buildings)
     buildings += overture_buildings(region, buildings, to_utm, (s, w, n_, e))
     log(f"  {osm_count} buildings from OpenStreetMap, {len(buildings) - osm_count} more from Overture Maps, {len(roads)} roads, {len(streams)} streams")
+    traced, scraps = traced_buildings(region, buildings)
+    buildings = [b for k, b in enumerate(buildings) if k not in scraps] + traced
+    log(f"  {len(traced)} that no map has, traced from the photo")
     water = water_bodies(region)
     log(f"  {len(water)} lakes and ponds from USGS, {note_uses(region, buildings, to_utm)} buildings that aren't homes by FEMA's count")
     found = {"buildings": buildings, "roads": roads, "streams": streams, "water": water}
@@ -377,6 +381,36 @@ def cut_line(line: list, q: Square) -> list[list]:
         return []
     inside = LineString(line).intersection(box(q.west, q.south, q.east, q.north))
     return [[[round(x, 1), round(y, 1)] for x, y in p.coords] for p in get_parts(inside) if p.geom_type == "LineString" and p.length > 0.3]
+
+
+def traced_buildings(region: Region, known: list[dict]) -> tuple[list[dict], set[int]]:
+    """Roofs in the 2024 photo that no map had yet: data/traced.json, outlines only (docs/GAPS.md says how they were found).
+    One is left out as soon as a map has a building there. The first few are whole homes where a map had a scrap of one;
+    the places of those scraps in `known` come back too, to be dropped."""
+    from shapely import STRtree
+    from shapely.geometry import Polygon
+
+    listed = ROOT / "data" / "traced.json"
+    if not listed.exists():
+        return [], set()
+    found = json.loads(listed.read_text())
+    if tuple(found["corner_utm"]) != tuple(region.corner):
+        return [], set()
+    shapes = [Polygon(b["ring"]).buffer(0) for b in known]
+    tree, out, scraps = STRtree(shapes), [], set()
+    for k, ring in enumerate(found["rings"]):
+        shape = Polygon(ring)
+        x, y = shape.centroid.coords[0]
+        if not (region.west <= x < region.east and region.south < y <= region.north):
+            continue
+        under = [int(i) for i in tree.query(shape) if shape.intersection(shapes[i]).area > 0.2 * min(shape.area, shapes[i].area)]
+        if k < found["whole"] and all(shapes[i].area < 0.45 * shape.area for i in under):
+            scraps.update(under)
+        elif under:
+            continue
+        # Numbered well clear of Overture's, and the same at every build.
+        out.append({"id": -1_000_001 - k, "kind": "yes", "ring": ring, "area": round(shape.area, 1), "height": 4.5 if shape.area < 60 else 7.0, "source": "photo"})
+    return out, scraps
 
 
 def overture_release() -> str:
@@ -546,6 +580,7 @@ def main() -> None:
         log(f"  {q.name}: {d['trees']} trees, {len(d['off'])} of {d['buildings']} roofs, {time.time() - t:.0f} s")
     if want:
         return
+    log(guesses.improve(out, features["buildings"]))
     meta: dict = {}
     tiles.top(region, out, WORK)
     prep_around(region, out, meta)

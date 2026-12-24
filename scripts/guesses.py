@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Better heights for the homes the 2020 lidar couldn't measure, most of them built since.
+"""Better heights for the homes the 2020 lidar couldn't measure, most of them built since (used by prep_data.py).
 
 The map's outlines come with heights that Microsoft's software read off aerial pictures (through Overture Maps). They
 follow the real ones, but they aren't the top of the roof: over the homes here that the lidar did measure, they are about
@@ -78,54 +78,75 @@ class Heights:
         return np.clip(self.plain(mapped, area, wide) + middle * count / (count + TRUST), LOWEST, HIGHEST)
 
 
+class Homes:
+    """Every building of a finished map that's worth learning from or guessing at."""
+
+    def __init__(self, out: Path, mapped_buildings: list[dict]):
+        mapped = {b["id"]: mapped_height(b) for b in mapped_buildings}
+        self.files = sorted(Path(out, "squares").glob("*.json"))
+        self.squares = {f.stem: json.loads(f.read_text()) for f in self.files}
+        rows, self.where = [], []
+        for name, s in self.squares.items():
+            fitted = {r["b"] for r in json.loads(Path(out, "roofs", f"{name}.json").read_text()) if r.get("simple")}
+            for k, b in enumerate(s["buildings"]):
+                if b["area"] <= SMALLEST or k in fitted:  # a plain shape fitted under trees is no model to learn from
+                    continue
+                self.where.append((name, k))
+                rows.append((*np.mean(b["ring"], 0), mapped.get(b["id"], 0.0), b["area"], sides(b["ring"]), b.get("ridge", math.nan)))
+        a = np.array(rows, float)
+        self.place, self.mapped, self.area, self.wide, self.ridge = a[:, :2], a[:, 2], a[:, 3], a[:, 4], a[:, 5]
+        self.seen = np.isfinite(self.ridge)
+
+    def of(self, use: np.ndarray) -> tuple:
+        return self.place[use], self.mapped[use], self.area[use], self.wide[use]
+
+    def told(self, learn: np.ndarray, use: np.ndarray) -> np.ndarray:
+        return Heights(*self.of(learn), self.ridge[learn])(*self.of(use))
+
+
+def improve(out: Path, mapped_buildings: list[dict]) -> str:
+    """Set the height of every guess on a finished map. Doing it again changes nothing."""
+    h = Homes(out, mapped_buildings)
+    guess = np.flatnonzero(~h.seen)
+    if not len(guess) or h.seen.sum() < 100:
+        return "guessed heights left as they were: too few measured homes to learn from"
+    moved = 0
+    for i, v in zip(guess, h.told(h.seen, ~h.seen)):
+        b = h.squares[h.where[i][0]]["buildings"][h.where[i][1]]
+        moved += abs(b["height"] - v) > 2
+        b["height"] = round(float(v), 1)
+    for f in h.files:
+        f.write_text(json.dumps(h.squares[f.stem], separators=(",", ":")))
+    return f"{len(guess)} guessed heights set, {moved} of them by more than 2 m"
+
+
+def check(out: Path, mapped_buildings: list[dict]) -> None:
+    h = Homes(out, mapped_buildings)
+    names = np.array([w[0] for w in h.where])
+    order = sorted(set(names))
+    part = np.array([order.index(n) % 6 for n in names])
+    for title, groups in (("left-out squares", part), ("with measured homes nearby", np.arange(len(names)) % 6)):
+        told = np.full(len(names), np.nan)
+        for p in range(6):
+            told[(groups == p) & h.seen] = h.told(h.seen & (groups != p), h.seen & (groups == p))
+        off = np.abs(told - h.ridge)[h.seen]
+        print(f"{title}: {np.median(off):.2f} m off in the middle, {np.percentile(off, 90):.1f} m at worst for 9 in 10, {(off < 2).mean():.0%} within 2 m")
+    raw = np.where(h.mapped > 0, h.mapped, np.where(h.area < 60, 4.5, 7.0))
+    off = np.abs(raw - h.ridge)[h.seen]
+    print(f"mapped heights as they are: {np.median(off):.2f} m off in the middle, {(off < 2).mean():.0%} within 2 m, over {h.seen.sum()} homes")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--features", required=True)
-    ap.add_argument("--out", default="public/data")
+    ap.add_argument("--out", type=Path, default=Path("public/data"))
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
-
-    mapped = {b["id"]: mapped_height(b) for b in json.loads(Path(args.features).read_text())["buildings"]}
-    files = sorted(Path(args.out, "squares").glob("*.json"))
-    squares = {f.stem: json.loads(f.read_text()) for f in files}
-    every = []  # square, place in its list, measured?, x, y, mapped height, area, short side, ridge
-    for name, s in squares.items():
-        fitted = {r["b"] for r in json.loads(Path(args.out, "roofs", f"{name}.json").read_text()) if r.get("simple")}
-        for k, b in enumerate(s["buildings"]):
-            if b["area"] <= SMALLEST or k in fitted:  # a plain shape fitted under trees is no model to learn from
-                continue
-            every.append((name, k, "ridge" in b, *np.mean(b["ring"], 0), mapped.get(b["id"], 0.0), b["area"], sides(b["ring"]), b.get("ridge", math.nan)))
-    names, places = np.array([e[0] for e in every]), [e[1] for e in every]
-    a = np.array([e[2:] for e in every], float)
-    seen = a[:, 0] == 1
-    cols = lambda use: (a[use, 1:3], a[use, 3], a[use, 4], a[use, 5])
-
+    mapped = json.loads(Path(args.features).read_text())["buildings"]
     if args.check:
-        order = sorted(set(names))
-        part = np.array([order.index(n) % 6 for n in names])
-        for title, far in (("left-out squares", True), ("with measured homes nearby", False)):
-            told = np.full(len(a), np.nan)
-            for p in range(6):
-                # Nearby: leave out every sixth home instead, so its neighbours still count.
-                out = (part == p) if far else (np.arange(len(a)) % 6 == p)
-                told[out & seen] = Heights(*cols(seen & ~out), a[seen & ~out, 6])(*cols(seen & out))
-            off = np.abs(told - a[:, 6])[seen]
-            print(f"{title}: {np.median(off):.2f} m off in the middle, {np.percentile(off, 90):.1f} m at worst for 9 in 10, {(off < 2).mean():.0%} within 2 m")
-        raw = np.where(a[:, 3] > 0, a[:, 3], np.where(a[:, 4] < 60, 4.5, 7.0))
-        off = np.abs(raw - a[:, 6])[seen]
-        print(f"mapped heights as they are: {np.median(off):.2f} m off in the middle, {(off < 2).mean():.0%} within 2 m, over {seen.sum()} homes")
-        return
-
-    guess = ~seen
-    told = Heights(*cols(seen), a[seen, 6])(*cols(guess))
-    moved = 0
-    for i, h in zip(np.flatnonzero(guess), told):
-        b = squares[names[i]]["buildings"][places[i]]
-        moved += abs(b["height"] - h) > 2
-        b["height"] = round(float(h), 1)
-    for f in files:
-        f.write_text(json.dumps(squares[f.stem], separators=(",", ":")))
-    print(f"{guess.sum()} guessed heights set, {moved} of them by more than 2 m")
+        check(args.out, mapped)
+    else:
+        print(improve(args.out, mapped))
 
 
 if __name__ == "__main__":

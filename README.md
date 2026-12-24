@@ -167,7 +167,9 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
   than the lidar beside it, which is what used to make odd spikes. Where trees or clutter hide the faces, the best of a
   few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
   `scripts/guesses.py` sets their heights from what the measured homes around them show, about 1 m off on homes it was tried
-  on. It isn't part of `npm run data` yet. [docs/GAPS.md](docs/GAPS.md) says what else the lidar misses and what can fill it.
+  on. Homes no map has yet come from `data/traced.json`, outlines traced from the 2024 photo and checked by eye.
+  Both start with the next map build: the map on the current release doesn't have them. [docs/GAPS.md](docs/GAPS.md) says what
+  else the lidar misses.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
   where aspen and maple grow; the rest are oak. The limits are an estimate, checked against a November photo. Trees that

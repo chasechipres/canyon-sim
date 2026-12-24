@@ -12,8 +12,8 @@ const tag = (kind: Tag["kind"], x: number, y: number): Tag => ({ id: kind, kind,
 test("the map becomes homes, roads and fuel", () => {
   const s = compose(base, emptyPlan(m.n ** 2), []);
   const homes = s.structures.filter((b) => b.kind === "home").length;
-  assert.ok(homes > 1500 && homes < 2190, `${homes} homes`);
-  assert.equal(s.structures.length, 2190);
+  assert.ok(homes > 1500 && homes < s.structures.length, `${homes} homes`);
+  assert.ok(s.structures.length > 2100 && s.structures.length === base.structures.length);
   base.roads.forEach((r, i) => r && assert.equal(s.fuel[i], 91));
 });
 
@@ -24,7 +24,7 @@ test("tags change the scene and nothing else changes the map underneath", () => 
   assert.deepEqual(s.hazards.map((h) => h.kind), ["propane"]);
   assert.equal(at(2000, 2000), 98);
   assert.equal(at(1500, 1500), 203);
-  assert.equal(s.structures.length, 2191);
+  assert.equal(s.structures.length, base.structures.length + 1);
   assert.deepEqual(base.grids.fuel, before);
 });
 
