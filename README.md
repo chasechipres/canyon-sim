@@ -62,7 +62,11 @@ them.
   are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden
   road is filled in from the road. It's set in the 48 km of hills around it.
 - All 5,934,113 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
-  off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
+  off it's a lit picture of that shape; they burn with the fire. Sagebrush, shrubs and grass appear close to the ground.
+- **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
+  fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
+  guess laid on what was measured; the photo still sets the ground's colour. The Detail button, or `?detail=simple`,
+  shows simpler shapes instead, and slow devices drop to those by themselves.
 - 8,166 of 10,249 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
   Another 555 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
@@ -74,13 +78,16 @@ them.
   `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
+- **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
+  the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
+  one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
 
 ### Measured, and guessed
 
 | | Measured | A guess |
 | --- | --- | --- |
-| Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
-| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 1,528 roofs |
+| Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Everything finer than the 0.6 m photo: grass, stones, gravel, fallen leaves |
+| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,528 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |

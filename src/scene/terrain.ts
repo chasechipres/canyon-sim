@@ -206,10 +206,17 @@ export class Terrain {
     Object.assign(t, { ground: g, low, high });
   }
 
+  private finish: ((s: THREE.WebGLProgramParametersWithUniforms) => void) | null = null;
+  /** Lay more over every tile's shader, or take it off again. */
+  detail(finish: typeof this.finish) {
+    this.finish = finish;
+    for (const t of this.alive) (t.mesh!.material as THREE.Material).needsUpdate = true;
+  }
+
   private material(photo: THREE.Texture, slope: THREE.Texture, px: number): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     mat.userData = { photo, slope };
-    mat.customProgramCacheKey = () => "ground";
+    mat.customProgramCacheKey = () => (this.finish ? "ground close up" : "ground");
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: px }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
@@ -261,6 +268,7 @@ float flick = fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2));
 totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * flick);
 float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));
 totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
+      this.finish?.(s);
     };
     return mat;
   }
