@@ -7,7 +7,7 @@ const demo = process.env.DEMO === "1";
 export default defineConfig({
   base: demo ? "./" : (process.env.BASE_PATH ?? "/"),
   publicDir: demo ? ".demo" : "public",
-  define: { __DEMO__: JSON.stringify(demo) },
+  define: { __DEMO__: JSON.stringify(demo), __SMOKE_TEST__: JSON.stringify(process.env.SMOKE_TEST === "1") },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 1500, outDir: demo ? "dist-demo" : "dist" },
 });

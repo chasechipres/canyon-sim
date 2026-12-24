@@ -8,6 +8,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); overscroll-behavior: none; }
 #view { position: fixed; inset: 0; }
 #view canvas { display: block; touch-action: none; }
+#view canvas.smoke { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); transition: opacity 0.7s; padding: 24px; }
 #loading p { margin: 4px 0; }
 #loading.done { opacity: 0; pointer-events: none; }
@@ -90,6 +91,13 @@ details .slide { margin-bottom: 8px; }
 .top button[aria-pressed="true"] { background: var(--text); }
 .chip { padding: 7px 12px; font-size: 14px; }
 .chip:empty { display: none; }
+/* Only on the page for trying the new smoke. */
+.smoke-test { display: grid; gap: 6px; max-width: 250px; }
+.smoke-test b { display: block; font-weight: 600; }
+.smoke-test .on { color: var(--sage); }
+.smoke-test .off { color: var(--ember); }
+.smoke-test small { display: block; font-variant-numeric: tabular-nums; }
+.smoke-test button { min-height: 40px; width: 100%; }
 .tally { font-weight: 600; font-variant-numeric: tabular-nums; }
 .about p { font-size: 14px; }
 .about p + p { margin-top: 8px; font-size: 12.5px; }
@@ -121,5 +129,5 @@ details .slide { margin-bottom: 8px; }
   .top button, .chip { font-size: 13px; padding: 6px 9px; }
   .hint { top: calc(166px + env(safe-area-inset-top)); left: 8px; right: 8px; transform: none; max-width: none; }
 }
-@media (max-width: 720px) { [data-demo] :is(#wind, #detail, #fuel, #look, .chip:not(.tally)) { display: none; } }
+@media (max-width: 720px) { [data-demo] :is(#wind, #detail, #fuel, #look, .chip:not(.tally, .smoke-test)) { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -1,5 +1,6 @@
 import "./style.css";
 import { demo, evening } from "./app/demo.ts";
+import { SMOKE_TEST, smokeTest } from "./app/smokeTest.ts";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
@@ -66,7 +67,7 @@ async function main() {
     app.conditions = evening;
     document.body.dataset.demo = "yes"; // fewer buttons on a phone, see style.css
   }
-  const shared = DEMO ? demo(app, view) : null;
+  const shared = DEMO ? demo(app, view) : null, test = SMOKE_TEST ? smokeTest(view) : null;
 
   // ---------------------------------------------------------------- page
   const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app) };
@@ -107,7 +108,7 @@ async function main() {
     void view.setDetail(on);
   });
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
-  const top = h("div", { className: "top" }, shared?.tally, windChip, h("div", { className: "row" }, shared?.button,
+  const top = h("div", { className: "top" }, shared?.tally, test?.panel, windChip, h("div", { className: "row" }, shared?.button,
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
     detail,
     toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
@@ -185,6 +186,7 @@ async function main() {
     }
     panels[tab].tick();
     shared?.tick(dt);
+    test?.tick();
     bar.tick();
   };
 
@@ -259,6 +261,7 @@ async function main() {
   view.onTrouble = (m) => app.notice(m);
   if (shared) await shared.begin();
   await view.sharpen();
+  if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   document.body.dataset.sharp = "yes";

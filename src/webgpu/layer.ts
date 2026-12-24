@@ -1,0 +1,168 @@
+// The fuller smoke and flames as a layer over the app's own picture: a second canvas on top, drawn with WebGPU while
+// something burns. The view loads this only where the browser has WebGPU, and goes back to its simple smoke without it.
+import type { Building } from "../map/decode.ts";
+import type { Frame, WindField } from "../sim/messages.ts";
+import { Land, type Stage } from "./land.ts";
+import { QUALITY, Smoke3D } from "./smoke3d.ts";
+import { Source } from "./source.ts";
+
+/** Seconds of air per second of watching, playing and paused: slow enough to follow by eye. */
+const PACE = { playing: 24, paused: 5 };
+/** Seconds of air per step, and the longer ones that fill the sky after a jump in time. */
+const STEP = 2, STRIDE = 4;
+/** Seconds of air a jump runs unseen, at most, and how many strides a frame. */
+const CATCH_UP = 340, STRIDES = 4;
+/** Fire seconds between checks that the box still suits the fire. */
+const LOOK_AGAIN = 60;
+/** Smoke goes on rising from the embers this long after the last flame, fire seconds. */
+const EMBERS = 3600;
+/** The softest the smoke may be drawn, as a share of full size. */
+const SOFTEST = 0.27;
+
+export async function startLayer(stage: Stage, phone: boolean, gone: (why: string) => void): Promise<Layer | null> {
+  const card = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+  if (!card || card.info?.isFallbackAdapter) return null; // drawn by the processor, it would be far too slow
+  const device = await card.requestDevice(), format = navigator.gpu.getPreferredCanvasFormat();
+  const smoke = await Smoke3D.make(device, QUALITY[phone ? "phone" : "computer"], format);
+  const canvas = document.createElement("canvas"), screen = canvas.getContext("webgpu");
+  if (!screen) return null;
+  screen.configure({ device, format, alphaMode: "opaque" });
+  const layer = new Layer(stage, smoke, device, canvas, screen);
+  let bad = 0;
+  device.addEventListener("uncapturederror", (e) => {
+    console.warn(`smoke: ${e.error.message}`);
+    if (!bad++) gone(e.error.message);
+  });
+  void device.lost.then((l) => l.reason === "destroyed" || gone(l.message));
+  return layer;
+}
+
+export class Layer {
+  private readonly land: Land;
+  private wind: WindField | null = null;
+  private frame: Frame | null = null;
+  private source: Source | null = null;
+  private list: Building[] = [];
+  private lookedAt = NaN;
+  private lastFlame = NaN;
+  private covered = false;
+  private catchUp = 0;
+  private owed = 0;
+  private flicker = 0;
+  private blown = true;
+  private regroundIn = 0;
+
+  constructor(private readonly stage: Stage, private readonly smoke: Smoke3D, private readonly device: GPUDevice, private readonly canvas: HTMLCanvasElement, private readonly screen: GPUCanvasContext) {
+    this.land = new Land(stage);
+    canvas.className = "smoke";
+    canvas.hidden = true;
+    stage.renderer.domElement.after(canvas);
+  }
+
+  /** The fire window moved: these are its buildings, and nothing burns there yet. */
+  setWindow(list: Building[]) {
+    this.list = list;
+    this.frame = this.source = null;
+    this.lastFlame = NaN;
+    this.covered = false;
+  }
+  setFrame(f: Frame) {
+    this.frame = f;
+  }
+  setWind(w: WindField) {
+    this.wind = w;
+    this.blown = false;
+  }
+  /** Finer ground arrived: stand the flames on it soon. */
+  sharper() {
+    this.regroundIn ||= 1.5;
+  }
+
+  private home(k: number) {
+    const b = this.list[k], { terrain, buildings } = this.stage;
+    if (!b || k >= buildings.count) return null; // tagged sheds have no model
+    const [x, z] = buildings.center(k);
+    return { x, z, roof: Math.max(2, b.floor - terrain.zero + (b.ridge ?? b.height) - terrain.heightAt(x, z)), wide: Math.sqrt(b.area) / 2 };
+  }
+
+  /** Whether there's smoke to draw at this moment of the fire. If not, the view draws the land by itself. */
+  wants(now: number): boolean {
+    const { frame: f, wind: w } = this;
+    if (!f || !w) return this.show(false);
+    if (!this.source || this.source.run !== f.run || (now > this.source.t - 30 && f.t > this.source.t)) {
+      const { breeze } = this.stage;
+      if (this.source?.run !== f.run) this.lastFlame = NaN; // another fire, or the same one under another plan
+      this.source = new Source(f, { x: breeze.x, z: breeze.z, size: breeze.size, cell: this.stage.cell }, (k) => this.home(k));
+      if (this.covered) this.smoke.feed(this.source);
+      this.lookedAt = NaN;
+    }
+    const jumped = this.covered && (now < this.smoke.at - 1 || now > this.smoke.at + 900);
+    if (jumped) this.lastFlame = NaN;
+    if (jumped || !(Math.abs(now - this.lookedAt) < LOOK_AGAIN)) {
+      this.lookedAt = now;
+      const e = this.source.extent(now);
+      if (e) {
+        this.lastFlame = now;
+        if (jumped || !this.covered || !this.smoke.suits(e)) {
+          if (jumped) this.covered = false;
+          this.smoke.cover(e, this.land.place(w), this.covered);
+          this.blown = true;
+          if (!this.covered) {
+            this.smoke.start(this.source, now);
+            this.catchUp = Math.min(CATCH_UP, now - this.source.began);
+            this.owed = 0;
+            this.covered = true;
+          }
+        }
+      }
+    }
+    return this.show(this.covered && now - this.lastFlame < EMBERS);
+  }
+  /** Show or hide the canvas. */
+  show(on: boolean): boolean {
+    if (this.canvas.hidden === on) this.canvas.hidden = !on;
+    return on;
+  }
+
+  /** Draw the land and the smoke. Only after wants() said yes. */
+  draw(dt: number, now: number, playing: boolean) {
+    const { stage, land, smoke } = this, from = stage.renderer.domElement, { width, height } = from, light = land.light();
+    if (this.canvas.width !== width || this.canvas.height !== height) Object.assign(this.canvas, { width, height });
+    const to = smoke.pictures(width, height), copy = (texture: GPUTexture) => this.device.queue.copyExternalImageToTexture({ source: from }, { texture }, [width, height]);
+    land.picture(dt, () => copy(to.colour));
+    copy(to.depth);
+
+    if (!this.blown) {
+      smoke.blow(land.place(this.wind!));
+      this.blown = true;
+    }
+    if (this.regroundIn > 0 && (this.regroundIn -= dt) <= 0) smoke.reground();
+    if (this.catchUp > 0) for (let k = 0; k < STRIDES && this.catchUp > 0; k++, this.catchUp -= STRIDE) smoke.step(STRIDE, now, light);
+    else {
+      this.owed += dt * (playing ? PACE.playing : PACE.paused);
+      if (this.owed >= STEP) {
+        smoke.step(STEP, now, light);
+        this.owed = Math.min(STEP, this.owed - STEP); // a slow machine's smoke drifts slower, not in jerks
+      }
+      smoke.since = this.owed;
+    }
+    this.flicker += dt;
+    smoke.draw(this.screen.getCurrentTexture().createView(), light, land.eye(), this.flicker);
+  }
+
+  /** Share of full size the smoke is drawn at. */
+  get scale(): number {
+    return this.smoke.scale;
+  }
+  /** Draw it softer, for a slow machine. False if it's as soft as it goes. */
+  ease(): boolean {
+    if (this.smoke.scale <= SOFTEST) return false;
+    this.smoke.scale = Math.max(SOFTEST, this.smoke.scale * 0.8);
+    return true;
+  }
+  end() {
+    this.canvas.remove();
+    this.land.end();
+    this.smoke.end();
+  }
+}

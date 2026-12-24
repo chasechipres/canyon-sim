@@ -1,0 +1,71 @@
+name: smoke-page
+
+# Checks the page for trying the new smoke: that it works without a graphics card (Chrome, and the engine iPhones use), then
+# in Safari and Chrome on a Mac with a real one. Only on its own branch; the Mac uses free minutes ten times as fast.
+on:
+  push:
+    branches: [demo/smoke-page]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-page
+  cancel-in-progress: true
+
+jobs:
+  without:
+    name: without a graphics card
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - run: pip install "pillow>=11.3"
+      - run: npm run map -- --list data/demo-map.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run typecheck
+      - run: npm run demo
+        env:
+          SMOKE_TEST: 1
+      - name: Pack it for the Mac
+        run: |
+          mkdir -p slim/node_modules slim/scripts
+          cp -r dist-demo slim/
+          cp -r node_modules/playwright-core slim/node_modules/
+          cp scripts/smoke_page_check.mjs slim/scripts/
+          tar -czf slim.tgz slim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slim
+          path: slim.tgz
+          retention-days: 1
+          compression-level: 0
+      - run: SCREENS=phone npm run demo:check 2>&1 | tee check.txt; echo "::notice::$(tail -3 check.txt | tr '\n' ' ')"; exit ${PIPESTATUS[0]}
+        shell: bash
+      - name: Safari's engine
+        shell: bash
+        run: |
+          npx playwright-core install --with-deps webkit > /dev/null
+          BROWSER=webkit SCREENS=phone npm run demo:check 2>&1 | tee check.txt; code=${PIPESTATUS[0]}; echo "::notice::$(tail -3 check.txt | tr '\n' ' ')"; exit $code
+  mac:
+    name: with a graphics card
+    needs: without
+    runs-on: macos-26
+    timeout-minutes: 7
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: slim
+      - run: |
+          tar -xzf slim.tgz
+          sudo safaridriver --enable
+          cd slim && node scripts/smoke_page_check.mjs
