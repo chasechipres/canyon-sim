@@ -100,8 +100,8 @@ npm run demo                                         # needs python3 with pillow
   fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
   guess laid on what was measured; the photo still sets the ground's colour. The Detail button, or `?detail=simple`,
   shows simpler shapes instead, and slow devices drop to those by themselves.
-- 8,166 of 10,249 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
-  Another 555 have a plain shape fitted to the lidar.
+- 8,206 of 10,499 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 560 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - **Fuller smoke:** browsers with WebGPU (Safari 26, iOS 26, recent Chrome, Edge and Firefox) get smoke that moves as air
@@ -154,7 +154,7 @@ phone has been timed yet:
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Everything finer than the 0.6 m photo: grass, stones, gravel, fallen leaves |
-| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,528 roofs |
+| Homes | Outline, and for 8,766 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,733 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -175,7 +175,7 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
   Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
   its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
   some of the same lidar, so the marks are the more independent check.
-- Of 10,249 buildings, 8,166 roofs are measured, 555 are plain shapes fitted to the lidar and 1,528 are guesses.
+- Of 10,499 buildings, 8,206 roofs are measured, 560 are plain shapes fitted to the lidar and 1,733 are guesses.
 - Mapped outlines sat about 2.6 m from the real roofs, so they were moved to fit.
 - Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
 
@@ -212,6 +212,10 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
 - **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. No corner may stand higher
   than the lidar beside it, which is what used to make odd spikes. Where trees or clutter hide the faces, the best of a
   few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
+  `scripts/guesses.py` sets their heights from what the measured homes around them show, about 1 m off on homes it was tried
+  on. Homes no map has yet come from `data/traced.json`, outlines traced from the 2024 photo and checked by eye.
+  262 of those are on the map. The demo page has an older, smaller map without them. [docs/GAPS.md](docs/GAPS.md) says what else
+  the lidar misses.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
   where aspen and maple grow; the rest are oak. The limits are an estimate, checked against a November photo. Trees that
