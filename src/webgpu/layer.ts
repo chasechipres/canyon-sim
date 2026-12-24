@@ -19,13 +19,14 @@ const EMBERS = 3600;
 /** The softest the smoke may be drawn, as a share of full size. */
 const SOFTEST = 0.27;
 
-export async function startLayer(stage: Stage, phone: boolean, gone: (why: string) => void): Promise<Layer | null> {
-  const card = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
-  if (!card || card.info?.isFallbackAdapter) return null; // drawn by the processor, it would be far too slow
+export async function startLayer(stage: Stage, phone: boolean, gone: (why: string) => void): Promise<Layer> {
+  const card = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" }) ?? await navigator.gpu.requestAdapter();
+  if (!card) throw new Error("the browser found no graphics card it can use");
+  if (card.info?.isFallbackAdapter) throw new Error("there is no graphics card, only a slow stand-in");
   const device = await card.requestDevice(), format = navigator.gpu.getPreferredCanvasFormat();
   const smoke = await Smoke3D.make(device, QUALITY[phone ? "phone" : "computer"], format);
   const canvas = document.createElement("canvas"), screen = canvas.getContext("webgpu");
-  if (!screen) return null;
+  if (!screen) throw new Error("the browser gave no place to draw it");
   screen.configure({ device, format, alphaMode: "opaque" });
   const layer = new Layer(stage, smoke, device, canvas, screen);
   let bad = 0;

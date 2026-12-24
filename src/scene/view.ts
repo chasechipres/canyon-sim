@@ -220,10 +220,10 @@ export class View {
     try {
       const { startLayer } = await import("../webgpu/layer.ts");
       this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, (why) => this.simpler(why));
-      this.whySimple = this.layer ? "" : "the graphics here can't run it";
-      this.layer?.setWindow(this.at.features.buildings);
-      if (this.frame) this.layer?.setFrame(this.frame);
-      if (this.lastWind) this.layer?.setWind(this.lastWind);
+      this.whySimple = "";
+      this.layer.setWindow(this.at.features.buildings);
+      if (this.frame) this.layer.setFrame(this.frame);
+      if (this.lastWind) this.layer.setWind(this.lastWind);
     } catch (e) {
       this.simpler((e as Error).message);
     }
