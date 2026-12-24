@@ -53,6 +53,8 @@ export class Terrain {
   /** The biggest tiles, enough to cover the map. */
   private readonly roots: Tile[] = [];
   private readonly rootSide: number;
+  private readonly only: Meta["only"];
+  private readonly corner: [number, number];
   /** Finest tiles across. */
   private readonly across: number;
   private readonly down: number;
@@ -76,6 +78,8 @@ export class Terrain {
     this.edge = { west: west - S / 2, north: S / 2 - north, east: east - S / 2, south: S / 2 - south };
     this.rootSide = meta.ground.root_m;
     this.levels = meta.ground.levels;
+    this.only = meta.only;
+    this.corner = [west, north];
     this.zero = meta.elev.min_m;
     this.load = load;
     this.fire = fire;
@@ -133,6 +137,12 @@ export class Terrain {
   }
   private kids(t: Tile): Tile[] {
     return (t.kids ??= [0, 1, 2, 3].map((k) => this.tile(t.level + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1), t)).filter((k) => k.left < this.edge.east - 1 && k.top < this.edge.south - 1));
+  }
+
+  /** Whether the map goes finer than this tile here. It does everywhere, but for a cut-down map. */
+  private finer(t: Tile): boolean {
+    const box = this.only?.[t.level + 1], west = this.corner[0] + t.x * t.side, north = this.corner[1] - t.y * t.side;
+    return t.level + 1 < this.levels && (!box || (west >= box[0] && north - t.side >= box[1] && west + t.side <= box[2] && north <= box[3]));
   }
 
   /** Whether the map has ground at world x, z, at least `margin` metres from its edge. */
@@ -206,10 +216,17 @@ export class Terrain {
     Object.assign(t, { ground: g, low, high });
   }
 
+  private finish: ((s: THREE.WebGLProgramParametersWithUniforms) => void) | null = null;
+  /** Lay more over every tile's shader, or take it off again. */
+  detail(finish: typeof this.finish) {
+    this.finish = finish;
+    for (const t of this.alive) (t.mesh!.material as THREE.Material).needsUpdate = true;
+  }
+
   private material(photo: THREE.Texture, slope: THREE.Texture, px: number): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     mat.userData = { photo, slope };
-    mat.customProgramCacheKey = () => "ground";
+    mat.customProgramCacheKey = () => (this.finish ? "ground close up" : "ground");
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: px }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
@@ -261,6 +278,7 @@ float flick = fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2));
 totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * flick);
 float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));
 totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
+      this.finish?.(s);
     };
     return mat;
   }
@@ -301,7 +319,7 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
     const visit = (t: Tile) => {
       t.used = this.frame;
       const d = this.distance(t, camera.position);
-      if (t.level + 1 < this.levels && d < this.reach * t.side) {
+      if (this.finer(t) && d < this.reach * t.side) {
         const kids = this.kids(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {

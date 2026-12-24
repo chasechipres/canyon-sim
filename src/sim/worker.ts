@@ -1,6 +1,7 @@
 // Runs fires away from the page. A run is described completely by its RunSpec, so any change (a new fire start, a
 // new plan) simply runs it again from the beginning: same seed, same weather, same luck.
 import type { Meta } from "../map/decode.ts";
+import { mapFetch } from "../map/files.ts";
 import { decodeFire, unzip } from "../map/tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, type SquareFile, type Window } from "../map/window.ts";
 import { weatherAt, type Hour } from "../weather/feeds.ts";
@@ -23,7 +24,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   const load = async (dir: string) => {
     const window = place;
     const get = async (f: string) => {
-      const r = await fetch(dir + f);
+      const r = await mapFetch(dir + f);
       if (!r.ok) throw new Error(`${f} didn't load (${r.status})`);
       return r;
     };

@@ -12,7 +12,10 @@ import { NEVER } from "../sim/messages.ts";
 import { sunPosition, type Weather } from "../sim/weather.ts";
 import { Brush } from "./brush.ts";
 import { Buildings } from "./buildings.ts";
+import { Cover } from "./cover.ts";
 import { FireMap, makeSeason } from "./fireGlsl.ts";
+import { groundDetail } from "./groundDetail.ts";
+import type { Models, Pictures } from "./models.ts";
 import { Sky } from "./sky.ts";
 import { Breeze, Plume, WindLines, type Flame } from "./smoke.ts";
 import { createSurroundings } from "./surroundings.ts";
@@ -41,6 +44,7 @@ export class View {
   private readonly wind: WindLines;
   private readonly forest: Forest;
   private readonly brush: Brush;
+  private readonly cover: Cover;
   private readonly season = makeSeason();
   private frame: Frame | null = null;
   private flames: Flame[] = [];
@@ -84,16 +88,23 @@ export class View {
       return [];
     });
     this.buildings = new Buildings(first.meta, async (q) => {
-      const [{ buildings, water }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
-      return { buildings, water: water ?? [], roofs: shapes };
-    }, this.terrain, this.fire.uniforms, light ? 4500 : 9000);
+      const [{ buildings, water, roads }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
+      return { buildings, roads, water: water ?? [], roofs: shapes };
+    }, this.terrain, this.fire.uniforms, light ? 4500 : 9000, light);
     this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), this.fire, this.season, this.terrain.uniforms, light);
     this.brush = new Brush(this.terrain, this.fire, this.season, light);
+    this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
+    this.brush.road = (x, z) => this.cover.road(x, z);
     this.sky = new Sky(light ? 2048 : 4096);
-    this.buildings.onBuilt = this.forest.onGrown = () => (this.sky.sun.shadow.needsUpdate = true);
+    this.brush.onGrown = () => (this.sky.sun.shadow.needsUpdate = true);
+    this.buildings.onBuilt = this.forest.onGrown = () => {
+      this.sky.sun.shadow.needsUpdate = true;
+      this.cover.again();
+    };
     this.terrain.onSharper = () => {
       this.sky.sun.shadow.needsUpdate = true;
       this.brush.again();
+      this.buildings.again();
       this.layer?.sharper();
     };
     this.scene.fog = this.sky.fog;
@@ -168,6 +179,36 @@ export class View {
       console.warn(`the hills around didn't load: ${(e as Error).message}`);
       this.onTrouble("The hills around the map didn't load.");
     }
+  }
+
+  private models: Promise<Models> | null = null;
+  private detailed = false;
+  /** Detailed plants, homes and ground were turned on or off, by hand or because drawing was too slow. */
+  onDetail: (on: boolean) => void = () => {};
+  get detail(): boolean {
+    return this.detailed;
+  }
+  /** Show the Blender models in place of the simple shapes, fetching them the first time, or go back. */
+  async setDetail(on: boolean, from?: Pictures): Promise<void> {
+    if (on === this.detailed) return;
+    this.detailed = on;
+    if (on) try {
+      const models = await (this.models ??= import("./models.ts").then((m) => m.loadModels(this.light, from ?? m.fromSite)));
+      if (this.detailed) this.wear(models); // unless it was turned off again meanwhile
+    } catch (e) {
+      console.warn(`the detailed models didn't load: ${(e as Error).message}`);
+      this.models = null;
+      this.detailed = false;
+      this.onTrouble("The detailed trees and homes didn't load. Showing simpler ones.");
+    } else this.wear(null);
+    this.onDetail(this.detailed);
+  }
+  private wear(models: Models | null) {
+    this.forest.detail(models);
+    this.brush.detail(models?.brush ?? null);
+    this.terrain.detail(models && groundDetail(models.ground, this.cover, this.light));
+    this.buildings.detail(models, this.sky.uniforms);
+    this.sky.sun.shadow.needsUpdate = true;
   }
 
   /** Swap the simple smoke and flames for fuller ones, drawn with WebGPU. Changes nothing where that isn't there.
@@ -346,7 +387,8 @@ export class View {
   }
 
   /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. The fuller
-   * smoke gets softer first, and gives way to the simple one before the land gets blurry. */
+   * smoke gets softer first, and gives way to the simple one before the land gets blurry. In the end the simple shapes take
+   * the place of the detailed ones. */
   private pacing(dt: number) {
     this.slow = dt > 0.04 ? this.slow + dt : Math.max(0, this.slow - 2 * dt);
     if (this.slow < 1.2) return;
@@ -357,7 +399,16 @@ export class View {
       this.simpler("the new one was too slow here");
       return this.resize();
     }
-    if (this.sharp <= 0.5) return;
+    if (this.sharp <= 0.5) {
+      // As soft as it goes and still slow: back to the simple shapes.
+      if (this.detailed) {
+        this.sharp = 1;
+        this.resize();
+        void this.setDetail(false);
+        this.onTrouble("Switched to simpler trees and homes to keep things smooth.");
+      }
+      return;
+    }
     this.sharp = Math.max(0.5, this.sharp - 0.17);
     this.resize();
   }
@@ -380,6 +431,7 @@ export class View {
     this.terrain.update(this.camera);
     this.forest.update(p);
     this.buildings.update(p);
+    if (this.detailed) this.cover.update(p);
     this.brush.update(p);
     this.sky.follow(p, this.controls.target);
     const full = this.layer?.wants(this.now) ?? false;

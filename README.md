@@ -38,6 +38,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run calibrate` | Compare protection with real fires |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
+| `npm run demo`, `npm run demo:check` | Build [the demo](#the-demo) and check it in a real browser |
 | `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
 
 ## Using the app
@@ -57,13 +58,37 @@ npm run dev        # then open http://127.0.0.1:5173
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
 them.
 
+## The demo
+
+One fire on a red flag evening, for sharing with a link. It lights itself, burns until sunset, and works on a phone or a
+computer. It's the same app and the same simulation, so you can tap to start other fires, change the weather or add
+protection. Tags and live weather are left out, so it asks nothing of any other site.
+
+```bash
+npm run map -- --list data/demo-map.json --replace   # the 12 km map around the canyon; replaces the one in public/data/
+npm run demo                                         # needs python3 with pillow 11.3 or newer; the site is in dist-demo/
+```
+
+- `scripts/demo_map.py` cuts that map down: coarse ground and photos for the whole 12 km, the finest only where the fire
+  burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
+- The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
+  view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
+- `src/app/demo.ts` has the fire, the weather and the camera. To change where it burns, change `ONLY` in
+  `scripts/demo_map.py` too.
+- The **pages** workflow builds it, checks it in Chrome and in Safari's engine, and puts it on GitHub Pages with every push to `main`,
+  once Pages is turned on (Settings > Pages > Source: GitHub Actions). Pages is free only for public repositories.
+
 ## The view
 
 - The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
   are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden
   road is filled in from the road. It's set in the 48 km of hills around it.
 - All 5,934,113 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
-  off it's a lit picture of that shape; they burn with the fire. Sagebrush and grass appear close to the ground.
+  off it's a lit picture of that shape; they burn with the fire. Sagebrush, shrubs and grass appear close to the ground.
+- **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
+  fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
+  guess laid on what was measured; the photo still sets the ground's colour. The Detail button, or `?detail=simple`,
+  shows simpler shapes instead, and slow devices drop to those by themselves.
 - 8,166 of 10,249 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
   Another 555 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
@@ -82,13 +107,16 @@ them.
   `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
+- **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
+  the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
+  one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
 
 ### Measured, and guessed
 
 | | Measured | A guess |
 | --- | --- | --- |
-| Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Grain finer than the 0.6 m photo |
-| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors and overhangs; the other 1,528 roofs |
+| Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Everything finer than the 0.6 m photo: grass, stones, gravel, fallen leaves |
+| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,528 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -248,6 +276,8 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
 - `npm install` turns on the git hooks in `.githooks/`: no Claude attribution in commit messages, no secrets or
   map tags committed, and README.md updated with every change to the app. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- [CLAUDE.md](CLAUDE.md) has the same rules for Claude Code, plus how it should test, report progress and treat
+  other agents.
 
 ## What's next
 

@@ -1,5 +1,6 @@
 // Fetches the map in the browser, a tile at a time.
 import type { Features, Meta, Roof } from "./decode.ts";
+import { DEMO, mapFetch, photoTile } from "./files.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
 import { decodeFire, unzip, type FireSquare, type TileTrees } from "./tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, windowAt, type Slot, type SquareFile, type Window } from "./window.ts";
@@ -28,7 +29,7 @@ function unpack<T>(job: LoadJob): Promise<T> {
 }
 
 async function json<T>(file: string): Promise<T> {
-  const r = await fetch(dataUrl(file));
+  const r = await mapFetch(dataUrl(file));
   if (!r.ok) throw new Error(`${file} didn't load (${r.status})`);
   return r.json();
 }
@@ -73,7 +74,7 @@ export async function loadGrids(meta: Meta, window: Window) {
   return joinGrids(meta, await Promise.all(squaresIn(meta, window).map((q) => fireSquare(meta, q))));
 }
 async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
-  const r = await fetch(dataUrl(`fire/${name}.bin`));
+  const r = await mapFetch(dataUrl(`fire/${name}.bin`));
   if (!r.ok) throw new Error(`fire/${name}.bin didn't load (${r.status})`);
   return decodeFire(await unzip(await r.arrayBuffer()), meta.elev.base_m, meta.elev.step_m);
 }
@@ -82,7 +83,7 @@ async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
 export async function loadTile(meta: Meta, level: number, x: number, y: number): Promise<{ ground: Ground; photo: ImageBitmap }> {
   const [ground, photo] = await Promise.all([
     unpack<Ground>({ what: "ground", url: dataUrl(`ground/${level}-${x}-${y}.bin`), side: meta.ground.root_m / 2 ** level }),
-    picture(`photo/${level}-${x}-${y}.avif`),
+    DEMO ? photoTile(dataUrl(""), `photo/${level}-${x}-${y}.webp`, meta.photo.px) : picture(`photo/${level}-${x}-${y}.avif`),
   ]);
   return { ground, photo };
 }
@@ -93,7 +94,7 @@ export async function loadAround(meta: Meta): Promise<{ ground: Ground; photo: I
   const a = meta.around, size = (a.size_m * (a.px - 3)) / a.px;
   const [ground, photo] = await Promise.all([
     unpack<Ground>({ what: "around", url: dataUrl("around-dem.png"), side: size, base: a.base_m, step: a.step_m }),
-    picture("around-photo.avif"),
+    picture(DEMO ? "around-photo.webp" : "around-photo.avif"),
   ]);
   return { ground, photo, size };
 }

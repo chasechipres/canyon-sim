@@ -91,6 +91,9 @@ details .slide { margin-bottom: 8px; }
 .top button[aria-pressed="true"] { background: var(--text); }
 .chip { padding: 7px 12px; font-size: 14px; }
 .chip:empty { display: none; }
+.tally { font-weight: 600; font-variant-numeric: tabular-nums; }
+.about p { font-size: 14px; }
+.about p + p { margin-top: 8px; font-size: 12.5px; }
 .key { display: grid; gap: 3px; padding: 9px 12px; font-size: 13px; }
 .key i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; margin-right: 8px; vertical-align: -2px; }
 .hint { position: fixed; top: 16px; left: calc(50% + 100px); transform: translateX(-50%); padding: 8px 14px; font-size: 14px; max-width: min(420px, calc(100vw - 760px)); pointer-events: none; text-align: center; }
@@ -119,4 +122,5 @@ details .slide { margin-bottom: 8px; }
   .top button, .chip { font-size: 13px; padding: 6px 9px; }
   .hint { top: calc(166px + env(safe-area-inset-top)); left: 8px; right: 8px; transform: none; max-width: none; }
 }
+@media (max-width: 720px) { [data-demo] :is(#wind, #detail, #fuel, #look, .chip:not(.tally)) { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

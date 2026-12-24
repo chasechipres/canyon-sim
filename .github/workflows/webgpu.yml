@@ -1,8 +1,8 @@
 name: webgpu
 
 # Checks the smoke and flames in a real Chrome, on a branch whose name ends in webgpu-smoke. GitHub's Linux machines have
-# no graphics card, so there it checks that the app falls back to the simple smoke. The Mac has a real one but uses up free
-# minutes ten times as fast: it runs only when a commit message says [mac], and gets everything ready-made to be quick.
+# no graphics card, so there it checks that the app falls back to the simple smoke. The Mac has a real one but is often
+# hard to get: it runs only when a commit message says [mac], and gets everything ready-made to be quick.
 on:
   push:
     branches: ["**/webgpu-smoke"]

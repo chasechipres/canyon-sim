@@ -1,15 +1,21 @@
 // Buildings. Where the lidar could measure a roof, every face is drawn at its real height and slope, in its colour in
 // the photo; where trees hide parts of it, a plain shape fitted to what shows. The rest get their mapped outline and a plain ridged roof, which is a guess. Walls, windows, doors and
-// overhangs are always a guess: nothing free shows them. The graphics card gets when each one caught, so they burn and
+// overhangs are always a guess: nothing free shows them. Drawn on at first, then built from Blender parts (houses.ts). The graphics card gets when each one caught, so they burn and
 // collapse in step with the moment being shown.
 import * as THREE from "three";
-import type { Building, Meta, Roof } from "../map/decode.ts";
+import type { Building, Meta, Road, Roof } from "../map/decode.ts";
 import type { Pond, Slot, Window } from "../map/window.ts";
+import type { RoadLine } from "./cover.ts";
+import type { Shell as Walls } from "./houseLayout.ts";
+import { Houses, tidy, type Dressed } from "./houses.ts";
+import type { Models } from "./models.ts";
 import { NEVER } from "../sim/messages.ts";
 import type { Terrain } from "./terrain.ts";
 import { ponds } from "./water.ts";
 
 type P = [number, number];
+/** Kinds of road that are always paved. Lanes and driveways here can be either. */
+const PAVED = /^(motorway|trunk|primary|secondary|tertiary)/;
 /** How far eaves reach past the walls, m: estimate. */
 const OVERHANG = 0.5;
 
@@ -85,7 +91,9 @@ interface Shell {
   wall: number[];
 }
 
-function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, half: number, zero: number) {
+/** Adds a building's walls and roof, and says where they are for the windows and doors to be fitted to. */
+function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, half: number, zero: number): Walls {
+  const shell: Walls = { base: b.floor - zero, walls: [], eaves: [], roof: [], area: b.area };
   const base = b.floor - zero, list = faces(b, roof);
   const put = (x: number, y: number, up: number, part: number, rgb: number[], w: number[]) => {
     o.pos.push(x - half, base + up, half - y);
@@ -103,7 +111,10 @@ function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, h
     const tri = THREE.ShapeUtils.triangulateShape(f.ring.map((p) => new THREE.Vector2(...p)), []);
     for (const t of tri) {
       const [p, q, r] = t.map((i) => f.ring[i]), flip = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0;
-      for (const i of flip ? [t[0], t[2], t[1]] : t) put(f.ring[i][0], f.ring[i][1], f.h[i], 1, f.rgb, [0, 0, 0, 0]);
+      for (const i of flip ? [t[0], t[2], t[1]] : t) {
+        put(f.ring[i][0], f.ring[i][1], f.h[i], 1, f.rgb, [0, 0, 0, 0]);
+        shell.roof.push(f.ring[i][0] - half, base + f.h[i], half - f.ring[i][1]);
+      }
     }
     f.ring.forEach((a, i) => {
       const j = (i + 1) % f.ring.length, c = f.ring[j], back = edges.get(`${key(c)};${key(a)}`);
@@ -130,11 +141,18 @@ function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, h
     const t = 0.24, d = way(e), prev = before.get(key(e.a)), next = after.get(key(e.c));
     // The roof's edge board, the soffit under it, and the wall.
     quad(e.a, e.c, e.ha - t, e.hc - t, e.ha, e.hc, 2, [0, 0, 0]);
+    const line = (a: P, c: P) => { const length = Math.hypot(c[0] - a[0], c[1] - a[1]); return { x: a[0] - half, z: half - a[1], dx: (c[0] - a[0]) / length, dz: (a[1] - c[1]) / length, length }; };
+    if (Math.abs(e.ha - e.hc) < 0.12) shell.eaves.push({ ...line(e.a, e.c), y: base + (e.ha + e.hc) / 2 });
     const wa = corner(e.a, prev ? way(prev) : d, d), wc = corner(e.c, d, next ? way(next) : d);
     const soffit: [P, number][] = [[e.a, e.ha - t], [wa, e.ha - t], [wc, e.hc - t], [e.a, e.ha - t], [wc, e.hc - t], [e.c, e.hc - t]];
     for (const [p, y] of soffit) put(p[0], p[1], y, 2, [0, 0, 0], [0, 0, 0, 0]);
-    if ((wc[0] - wa[0]) * d[0] + (wc[1] - wa[1]) * d[1] > 0.02) quad(wa, wc, -4, -4, Math.max(0.3, e.ha - t), Math.max(0.3, e.hc - t), 0, [0, 0, 0]);
+    if ((wc[0] - wa[0]) * d[0] + (wc[1] - wa[1]) * d[1] > 0.02) {
+      const ta = Math.max(0.3, e.ha - t), tc = Math.max(0.3, e.hc - t), w = line(wa, wc);
+      quad(wa, wc, -4, -4, ta, tc, 0, [0, 0, 0]);
+      shell.walls.push({ ...w, tops: [[0, base + ta], [w.length, base + tc]] });
+    }
   }
+  return shell;
 }
 
 /** The buildings of one square of the map. Drawn when the camera comes near. */
@@ -152,9 +170,14 @@ interface Block {
   marks: THREE.DataTexture | null;
   /** The roofs the lidar gave, whole or as a plain shape. */
   roofs: Map<number, Roof>;
+  list: Building[];
+  shells: Walls[];
+  roads: RoadLine[];
+  /** What it's dressed in, once the Blender parts have loaded. */
+  dressed: Dressed | null;
 }
 
-type Loader = (square: string) => Promise<{ buildings: Building[]; roofs: Roof[]; water: Pond[] }>;
+type Loader = (square: string) => Promise<{ buildings: Building[]; roofs: Roof[]; water: Pond[]; roads: Road[] }>;
 type Clock = { uNow: { value: number }; uTime: { value: number } };
 
 export class Buildings {
@@ -169,6 +192,8 @@ export class Buildings {
   private readonly clock: Clock;
   /** How near the camera has to be for a square to be drawn, m. */
   private readonly reach: number;
+  private readonly light: boolean;
+  private houses: Houses | null = null;
   private busy = 0;
   private missing = 0;
   // The buildings in the fire window, in the simulation's order.
@@ -179,7 +204,8 @@ export class Buildings {
   private burning: Float32Array = new Float32Array(0);
   private tint: Uint8Array = new Uint8Array(0);
 
-  constructor(meta: Meta, load: Loader, terrain: Terrain, clock: Clock, reach: number) {
+  constructor(meta: Meta, load: Loader, terrain: Terrain, clock: Clock, reach: number, light: boolean) {
+    this.light = light;
     this.load = load;
     this.terrain = terrain;
     this.clock = clock;
@@ -188,7 +214,7 @@ export class Buildings {
     this.side = meta.square_m;
     const [west, south, east, north] = meta.whole;
     for (let y = 0; y * this.side < north - south; y++) for (let x = 0; x * this.side < east - west; x++) {
-      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, when: null, marks: null, roofs: new Map() });
+      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, when: null, marks: null, roofs: new Map(), list: [], shells: [], roads: [], dressed: null });
     }
   }
 
@@ -209,12 +235,14 @@ export class Buildings {
     q.state = "loading";
     this.busy++;
     try {
-      const { buildings, roofs, water } = await this.load(q.name), n = Math.max(1, buildings.length);
+      const { buildings, roofs, water, roads } = await this.load(q.name), n = Math.max(1, buildings.length);
       q.count = buildings.length;
       q.when = new THREE.DataTexture(new Float32Array(n).fill(NEVER), n, 1, THREE.RedFormat, THREE.FloatType);
       q.marks = new THREE.DataTexture(new Uint8Array(4 * n), n, 1, THREE.RGBAFormat);
       const o: Shell = { pos: [], id: [], colour: [], wall: [] }, by = (q.roofs = new Map(roofs.map((r) => [r.b, r])));
-      buildings.forEach((b, k) => addBuilding(o, k, b, by.get(k), this.half, this.terrain.zero));
+      q.list = buildings;
+      q.roads = roads.map((r) => ({ line: r.line.map(([x, y]): [number, number] => [x - this.half, this.half - y]), width: r.width, paved: PAVED.test(r.kind) }));
+      q.shells = buildings.map((b, k) => addBuilding(o, k, b, by.get(k), this.half, this.terrain.zero));
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(o.pos, 3));
       geo.setAttribute("aId", new THREE.Float32BufferAttribute(o.id, 2));
@@ -227,6 +255,7 @@ export class Buildings {
       q.water = water.length ? ponds(water, this.half, this.terrain.zero, this.clock.uTime) : null;
       if (q.water) this.group.add(q.water);
       q.state = "ready";
+      this.dress(q);
       this.show(q);
       this.onBuilt();
     } catch {
@@ -336,13 +365,67 @@ if (vAge > 0.0) {
     return mat;
   }
 
+  /** Swap drawn-on windows and doors for Blender's parts and surfaces, or back. `sky` is what the windows reflect. */
+  detail(models: Models | null, sky: Record<string, { value: unknown }>) {
+    if (this.houses) {
+      this.group.remove(this.houses.group);
+      for (const q of this.blocks) if (q.dressed) {
+        this.houses.remove(q.dressed);
+        q.dressed = null;
+      }
+    }
+    this.houses = models && new Houses(models.house, { ...sky, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow }, (x, z) => this.terrain.heightAt(x, z), (x, z) => this.nearestRoad(x, z), this.light);
+    if (this.houses) {
+      this.houses.onBuilt = () => this.onBuilt();
+      this.group.add(this.houses.group);
+    }
+    for (const q of this.blocks) if (q.mesh) {
+      (q.mesh.material as THREE.Material).dispose();
+      q.mesh.material = this.material(q.when!, q.marks!);
+      this.dress(q);
+    }
+    this.onBuilt();
+  }
+  /** What's drawn of the detailed homes, for scripts. */
+  get drawn() {
+    return this.houses?.drawn ?? null;
+  }
+  private dress(q: Block) {
+    if (!this.houses || !q.mesh || !q.list.length) return;
+    const middle = q.list.map((b): [number, number] => {
+      const a = longAxis(b.ring);
+      return [a.cx - this.half, this.half - a.cy];
+    });
+    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(tidy), middle, when: q.when!, marks: q.marks! });
+    this.houses.surface(q.mesh.material as THREE.Material, q.dressed);
+  }
+  /** Every road in the squares that have loaded. */
+  *roads(): Iterable<RoadLine> {
+    for (const q of this.blocks) yield* q.roads;
+  }
+  /** Finer ground arrived: doors and decks may stand differently. */
+  again() {
+    this.houses?.again();
+  }
+  /** The nearest bit of road within 90 m, which front doors and garages face. */
+  private nearestRoad(x: number, z: number): [number, number] | null {
+    let best: [number, number] | null = null, d = 90;
+    for (const q of this.blocks) if (x > q.left - 90 && x < q.left + this.side + 90 && z > q.top - 90 && z < q.top + this.side + 90) for (const { line } of q.roads) for (const r of line) {
+      const e = Math.hypot(r[0] - x, r[1] - z);
+      if (e < d) [d, best] = [e, r];
+    }
+    return best;
+  }
+
   /** Fetch squares as the camera nears them, and let go of the ones left behind. */
   update(p: THREE.Vector3) {
     const away = (q: Block) => Math.hypot(Math.max(q.left - p.x, 0, p.x - q.left - this.side), Math.max(q.top - p.z, 0, p.z - q.top - this.side));
     const want = this.blocks.filter((q) => q.state === "new" && performance.now() > q.retry && away(q) < this.reach).sort((a, b) => away(a) - away(b));
     this.missing = want.length;
     for (const q of want.slice(0, Math.max(0, 2 - this.busy))) void this.ask(q);
+    this.houses?.update(p);
     for (const q of this.blocks) if (q.state === "ready" && away(q) > this.reach * 1.5) {
+      if (q.dressed) this.houses!.remove(q.dressed);
       this.group.remove(q.mesh!);
       q.mesh!.geometry.dispose();
       (q.mesh!.material as THREE.Material).dispose();
@@ -353,7 +436,7 @@ if (vAge > 0.0) {
         q.water.geometry.dispose();
         (q.water.material as THREE.Material).dispose();
       }
-      Object.assign(q, { mesh: null, water: null, when: null, marks: null, state: "new" });
+      Object.assign(q, { mesh: null, water: null, when: null, marks: null, state: "new", list: [], shells: [], roads: [], dressed: null });
     }
   }
   get settled(): boolean {
@@ -377,12 +460,14 @@ if (vAge > 0.0) {
   setBurning(at: Float32Array) {
     this.burning = at;
     this.blocks.forEach((q) => this.show(q));
+    this.houses?.burn();
   }
 
   /** Tint buildings: [r, g, b, strength] per building in the window, 0..255. */
   setMarks(rgba: Uint8Array) {
     this.tint = rgba;
     this.blocks.forEach((q) => this.show(q));
+    this.houses?.burn();
   }
 
   /** How a building's roof is known, in a few words. */

@@ -16,7 +16,7 @@ export class Sky {
   readonly fog = new THREE.FogExp2(0xffffff, 0.00004);
   readonly toSun = new THREE.Vector3(0, 1, 0);
   readonly horizon = new THREE.Color();
-  private readonly uniforms = {
+  readonly uniforms = {
     uTop: { value: new THREE.Color() }, uHorizon: { value: this.horizon }, uSun: { value: new THREE.Color() },
     uToSun: { value: this.toSun }, uNight: { value: 0 },
   };
