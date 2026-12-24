@@ -2,7 +2,8 @@
 
 Tollgate Canyon, near Park City, Utah, in 3D from real public map data, with a wildfire simulation that runs in your
 browser. The map is one piece, 27 by 18 km: north to Lewis Peak, east to I-80, and southwest to Summit Park, Lambs Canyon
-and the ground the 2021 Parleys Canyon Fire burned. Tap to start a fire, feed it real weather, and see which ways of protecting homes work best.
+and the ground the 2021 Parleys Canyon Fire burned. Tap to start a fire, feed it real weather, and see which ways of
+protecting homes work best.
 
 ![A fire an hour after it started in the canyon on a red flag afternoon](docs/screenshots/fire.webp)
 
@@ -58,14 +59,16 @@ them.
 ## The view
 
 - The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
-  are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden road is filled in from the road. It's set in the 48 km of hills around it.
-- Every tree stands where the lidar found it, at its measured height. Near you each is a full shape; further off it's a
-  lit picture of that shape; they burn with the fire. Sagebrush, shrubs and grass appear close to the ground.
+  are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden
+  road is filled in from the road. It's set in the 48 km of hills around it.
+- All 5,934,113 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+  off it's a lit picture of that shape; they burn with the fire. Sagebrush, shrubs and grass appear close to the ground.
 - **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
   fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
   guess laid on what was measured; the photo still sets the ground's colour. The Detail button, or `?detail=simple`,
   shows simpler shapes instead, and slow devices drop to those by themselves.
-- 1,678 of 2,190 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+- 8,166 of 10,249 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 555 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
@@ -84,7 +87,7 @@ them.
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Everything finer than the 0.6 m photo: grass, stones, gravel, fallen leaves |
-| Homes | Outline, and for 1,677 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 513 roofs |
+| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,528 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -94,20 +97,28 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
 
 | Check | Typical difference | Nine in ten within |
 | --- | --- | --- |
-| Drawn ground and the lidar | 3 cm | 12 cm |
-| Drawn ground and USGS elevation | 18 cm | 48 cm |
-| Roof faces and the lidar | 7 cm | 26 cm |
+| Drawn ground and the lidar | 4 cm | 12 cm |
+| Drawn ground and USGS elevation | 21 cm | 56 cm |
+| Roof faces and the lidar | 7 cm | 30 cm |
 | Tree heights and the lidar | 4 cm | 7 cm |
-| Photo and roof edges, sideways | 1.0 m | 4.2 m |
+| Photo and roof edges, sideways | 1.4 m | 4.9 m |
 
-- Two government survey marks inside the map agree with the ground to 0.2 m, and 0.5 m on top of Lewis Peak. USGS
-  elevation may share some of the same lidar, so the marks are the more independent check.
-- Mapped outlines sat about 3 m from the real roofs, so they were moved to fit.
+- The lidar and photo rows come from 8 of the 54 squares, spread over the map.
+- Of eight government survey marks on the map, four agree with the ground to 0.2 m, and one to 0.5 m on top of Lewis
+  Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
+  its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
+  some of the same lidar, so the marks are the more independent check.
+- Of 10,249 buildings, 8,166 roofs are measured, 555 are plain shapes fitted to the lidar and 1,528 are guesses.
+- Mapped outlines sat about 2.6 m from the real roofs, so they were moved to fit.
 - Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
 
-The same views on the first map and on this one:
+The same views on the 12 km map before this one (left) and now (right):
 
-![Five views before and after the bigger, sharper map](docs/screenshots/before-after.webp)
+![Four views and a phone, before and after](docs/screenshots/before-after.webp)
+
+New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs Canyon and the end of Rockport Reservoir:
+
+![Four places added in the southwest and east](docs/screenshots/new-ground.webp)
 
 `npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
@@ -115,10 +126,9 @@ next.
 
 ## The map
 
-27 by 18 km, from Lewis Peak and I-80 southwest to where the 2021 Parleys Canyon Fire burned, prepared by `scripts/prep_data.py` into `public/data/`.
-It's made of 3 km squares
-that are built, loaded and simulated separately, so it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source
-checked, with its licence, date and coverage, and why it was used or not.
+27 by 18 km, from Lewis Peak and I-80 southwest to where the 2021 Parleys Canyon Fire burned, prepared by
+`scripts/prep_data.py` into `public/data/`. It's made of 3 km squares that are built, loaded and simulated separately, so
+it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source checked, with its licence, date and coverage, and why it was used or not.
 
 | Layer | Source | Detail |
 | --- | --- | --- |
@@ -141,7 +151,7 @@ checked, with its licence, date and coverage, and why it was used or not.
   were bare in 2024 and lone masts are left out. Growth since 2020 isn't in it.
 - **Fuel** starts from LANDFIRE, which gives one value per 30 m and marks whole house lots as unburnable. The lidar's
   plant cover puts back clearings, thickets and the brush around homes (`sharpen_fuel` in `scripts/prep_data.py`).
-  Lakes, ponds and the Weber River are water, which doesn't burn. Those rules are this project's estimate and change 30% of cells; LANDFIRE's own value is kept beside it.
+  Lakes, ponds and the Weber River are water, which doesn't burn. Those rules are this project's estimate and change 28% of cells; LANDFIRE's own value is kept beside it.
 
 To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
 
@@ -209,10 +219,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 14% / 13% | 17% |
-  | Hardening | 29% / 27% | |
-  | Defensible space | 70% / 59% | |
-  | Hardening and defensible space | 77% / 71% | up to 52% |
+  | First 1.5 m cleared | 16% / 15% | 17% |
+  | Hardening | 27% / 27% | |
+  | Defensible space | 59% / 62% | |
+  | Hardening and defensible space | 76% / 74% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
