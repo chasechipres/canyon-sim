@@ -74,7 +74,7 @@ test("most roofs were measured, and the numbers make sense", () => {
     }
     assert.ok(b.every((h) => h.floor > map.meta.elev.min_m - 20 && h.floor < map.meta.elev.max_m && h.rgb.length === 3));
   }
-  assert.equal(measured, map.meta.roofs.measured);
+  assert.equal(measured, map.meta.roofs.measured + (map.meta.roofs.fitted ?? 0));
   assert.equal(all, map.meta.roofs.of);
   assert.ok(measured / all > 0.7);
   assert.ok(squares.length > 1 && map.features.buildings.length === map.slots.length);
@@ -126,17 +126,24 @@ test("lakes and ponds are water in the fire's fuel, at the height of the ground 
     const area = Math.abs(w.ring.reduce((s, a, k) => { const b = w.ring[(k + 1) % w.ring.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
     if (area < 1500) continue; // smaller than a few cells
     const xs = w.ring.map((p) => p[0] - map.window.x), ys = w.ring.map((p) => p[1] - map.window.y);
-    let water = 0;
+    /** Another pond can lie inside a winding river's bounding box, so check the outline itself. */
+    const inside = (x: number, y: number) => w.ring.reduce((odd, [ax, ay], k) => {
+      const [bx, by] = w.ring[(k + 1) % w.ring.length];
+      return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !odd : odd;
+    }, false);
+    let water = 0, dry = 0;
     const heights = w.heights ?? [w.level], low = Math.min(...heights), high = Math.max(...heights);
     assert.ok(!w.heights || w.heights.length === w.ring.length, `${w.id}: a height for every point`);
     for (let c = Math.floor(Math.min(...xs) / 10); c <= Math.max(...xs) / 10; c++) for (let r = Math.floor(Math.min(...ys) / 10); r <= Math.max(...ys) / 10; r++) {
       const i = (n - 1 - r) * n + c;
-      if (map.grids.fuel[i] === 98) {
+      if (map.grids.fuel[i] === 98 && inside((c + 0.5) * 10 + map.window.x, (r + 0.5) * 10 + map.window.y)) {
         water++;
-        assert.ok(map.elev[i] > low - 12 && map.elev[i] < high + 12, `${w.id} is at ${low} to ${high} m, the ground at ${map.elev[i]} m`);
+        if (map.elev[i] < low - 3 || map.elev[i] > high + 3) dry++;
       }
     }
     assert.ok(water * 100 > 0.6 * area, `${w.id}: ${water * 100} m2 of water for a ${Math.round(area)} m2 pond`);
+    // Steep shores share a cell with the water, which only matters for small ponds.
+    if (area > 10000) assert.ok(dry < 0.02 * water, `${w.id} is at ${low} to ${high} m, but ${dry} of its ${water} cells aren't`);
     checked++;
   }
   assert.ok(checked > 3);
