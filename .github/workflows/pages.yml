@@ -43,7 +43,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: npm run demo
       - run: node --test tests/demo.test.ts
-      - run: npm run demo:check
+      - run: mkdir -p shots && PICTURES=shots npm run demo:check
+      - name: Safari's engine
+        if: always()
+        run: npx playwright-core install --with-deps webkit > /dev/null 2>&1; mkdir -p shots2; BROWSER=webkit PICTURES=shots2 npm run demo:check
+      - name: Pictures
+        if: always()
+        run: for f in shots/*.jpg shots2/*.jpg; do echo "BEGIN $f"; base64 -w 4000 $f; echo "END $f"; done
       - name: Check no map tags went into the site
         run: "! find dist-demo -name '*.tags.json' | grep ."
       - uses: actions/upload-pages-artifact@v3
