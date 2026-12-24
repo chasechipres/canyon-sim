@@ -68,6 +68,7 @@ OVERPASS = "https://overpass-api.de/api/interpreter"
 # OpenStreetMap hasn't mapped yet. Read straight from Overture's public bucket with DuckDB.
 OVERTURE_BUCKET = "https://overturemaps-us-west-2.s3.amazonaws.com"
 
+RIVER_FALL = 2.5  # water whose surface differs by more than this many metres inside one square is a river (estimate)
 BASE_M, ELEV_STEP_M = 1500, 0.05  # heights are kept as steps above a level under the lowest ground
 LIDAR_KEEP = 460  # lidar files kept on disk at once, about 8 MB each
 
@@ -339,6 +340,34 @@ def cut_ring(ring: list, q: Square) -> list[list]:
     return [[[round(x, 1), round(y, 1)] for x, y in p.exterior.coords[:-1]] for p in get_parts(inside) if p.geom_type == "Polygon" and p.area > 20]
 
 
+def river_banks(S: Surface, ring: list) -> dict:
+    """A river falls along its way, so it gets a height at every point of its banks: the lowest ground within 5 m."""
+    from scipy.ndimage import median_filter
+    from shapely import segmentize
+    from shapely.geometry import Polygon
+
+    points = [[round(x, 1), round(y, 1)] for x, y in segmentize(Polygon(ring), 15).exterior.coords[:-1]]
+    heights = []
+    for x, y in points:
+        r, c = S.row(y), S.col(x)
+        heights.append(float(np.nanmin(S.ground(r - 10, r + 11, c - 10, c + 11))))
+    # Bridges, steep banks and boulders leave bumps; water has none.
+    heights = median_filter(heights, 9, mode="wrap")
+    return {"ring": points, "heights": np.round(heights, 1).tolist()}
+
+
+def road_mask(S: Surface, roads: list[dict]) -> np.ndarray:
+    """Where the roads are on the square's lidar grid, margin included."""
+    whole = S.n + 2 * MARGIN
+    im = Image.new("L", (whole, whole), 0)
+    draw = ImageDraw.Draw(im)
+    for road in roads:
+        line = [((x - S.west) / PX + MARGIN, (S.north - y) / PX + MARGIN) for x, y in road["line"]]
+        if max(p[0] for p in line) > 0 and min(p[0] for p in line) < whole and max(p[1] for p in line) > 0 and min(p[1] for p in line) < whole:
+            draw.line(line, fill=1, width=max(4, round(road["width"] / PX)), joint="curve")
+    return np.asarray(im, bool)
+
+
 def cut_line(line: list, q: Square) -> list[list]:
     """The parts of a line inside a square, cut exactly at its edges so the pieces still join across them."""
     from shapely import box, get_parts
@@ -449,7 +478,10 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
             ImageDraw.Draw(wet).polygon([((x - q.west) / (4 * PX), (q.north - y) / (4 * PX)) for x, y in ring], fill=1)
             seen = S.ground(0, S.n, 0, S.n)[2::4, 2::4][np.asarray(wet, bool)]
             if len(seen):
-                ponds.append({"id": w["id"], "name": w["name"], "ring": ring, "level": round(float(np.percentile(seen, 30)), 1)})
+                pond = {"id": w["id"], "name": w["name"], "ring": ring, "level": round(float(np.percentile(seen, 30)), 1)}
+                if np.subtract(*np.percentile(seen, (95, 5))) > RIVER_FALL:
+                    pond.update(river_banks(S, ring))
+                ponds.append(pond)
     body, low, high = tiles.fire_square(S, region.cell, BASE_M, ELEV_STEP_M, [fuel, veg[..., 0], veg[..., 1], part["cbh"], part["cbd"], part["fuel"]])
     (out / "fire" / f"{q.name}.bin").write_bytes(body)
     place = {k: i for i, k in enumerate(k for k in range(len(close)) if mine[k])}
@@ -461,7 +493,7 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
     (out / "squares" / f"{q.name}.json").write_text(json.dumps(own, separators=(",", ":")))
     _, fine = tiles.ground_tiles(S, close, q, region, out / "ground", WORK)
     whole = S.n + 2 * MARGIN
-    tiles.photo_tiles(P, q, out / "photo", WORK, S, lidar.footprints(close, S, -MARGIN, -MARGIN, whole, 0.3))
+    tiles.photo_tiles(P, q, out / "photo", WORK, S, lidar.footprints(close, S, -MARGIN, -MARGIN, whole, 0.3), road_mask(S, features["roads"]))
     codes, counts = np.unique(fuel, return_counts=True)
     return {
         "low": low, "high": high, "buildings": len(place), "ponds": len(ponds), "roads": len(own["roads"]), "streams": len(own["streams"]), "empty": S.empty, "photo_gaps": P.gaps,

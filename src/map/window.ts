@@ -22,7 +22,10 @@ export interface Pond {
   id: string;
   name: string;
   ring: [number, number][];
+  /** Height of the water, m above sea level. */
   level: number;
+  /** A river falls along its way: the water's height at each point of its outline instead. */
+  heights?: number[];
 }
 /** Which square a building is in, and its place in that square's list. */
 export interface Slot {

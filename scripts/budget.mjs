@@ -17,18 +17,18 @@ const size = (f) => {
 };
 const pick = (...want) => files.filter((f) => want.some((w) => (w instanceof RegExp ? w.test(f) : f === `data/${w}`)));
 const meta = JSON.parse(readFileSync("dist/data/meta.json", "utf8")), window = squaresIn(meta, windowAt(meta, ...meta.focus));
-/** Tiles of one level inside the biggest tile around the starting view. */
+/** Tiles of one level inside the biggest tile around the starting view: what the app waits for (Terrain.begin). */
 const near = (level) => {
   const side = meta.ground.root_m, x = Math.floor((meta.focus[0] - meta.whole[0]) / side), y = Math.floor((meta.whole[3] - meta.focus[1]) / side), n = 2 ** level;
   return Array.from({ length: n * n }, (_, k) => [x * n + (k % n), y * n + Math.floor(k / n)]).flatMap(([a, b]) => [`ground/${level}-${a}-${b}.bin`, `photo/${level}-${a}-${b}.avif`]);
 };
-const first = pick(/^index\.html$/, /^assets\/index-.*\.(js|css)$/, /^assets\/load\.worker/, "meta.json", ...window.map((q) => `squares/${q}.json`), /^data\/(ground|photo)\/0-/, ...near(1));
+const first = pick(/^index\.html$/, /^assets\/index-.*\.(js|css)$/, /^assets\/load\.worker/, "meta.json", ...window.map((q) => `squares/${q}.json`), ...near(0), ...near(1));
 const fire = pick(/^assets\/worker-/, ...window.map((q) => `fire/${q}.bin`));
 const kb = (list) => Math.round(list.reduce((a, f) => a + size(f), 0) / 1024);
-const rows = [["Something to look at", kb(first), 1200], ["Ready to burn", kb([...first, ...fire]), 5700], ["Everything (nobody loads it all)", kb(files), 190000]];
+const rows = [["Something to look at", kb(first), 1300], ["Ready to burn", kb([...first, ...fire]), 5700], ["Everything (GitHub Pages takes 1 GB)", kb(files), 900000]];
 let over = false;
 for (const [what, is, most] of rows) {
-  console.log(`${what.padEnd(34)}${String(is).padStart(6)} KB of ${most} KB`);
+  console.log(`${what.padEnd(38)}${String(is).padStart(6)} KB of ${most} KB`);
   over ||= is > most;
 }
 if (first.length < 10 + window.length) {

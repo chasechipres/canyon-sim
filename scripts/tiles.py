@@ -104,15 +104,18 @@ def picture(im: Image.Image, to: Path, level: int) -> int:
     return to.stat().st_size
 
 
-def bare_ground(a: np.ndarray, S: Surface, roofs: np.ndarray, x: float, y: float, step: float) -> np.ndarray:
+def bare_ground(photo: np.ndarray, S: Surface, roofs: np.ndarray, roads: np.ndarray, x: float, y: float, step: float) -> np.ndarray:
     """The photo without what the app draws standing up: trees, their shadows, and roofs, which lean a few metres off
-    their place in it. They're painted over with the colour of open ground nearby. a is bands x rows x columns from the
-    corner x, y; roofs marks buildings on the square's lidar grid, margin included."""
+    their place in it. They're painted over with the colour of open ground nearby. photo is red, green, blue and infrared
+    x rows x columns from the corner x, y; roofs and roads mark buildings and roads on the square's lidar
+    grid, margin included. Hidden road is filled in from road, and the rest from the rest."""
+    a, infrared = photo[:3], photo[3]
     n = a.shape[1]
     r = np.clip(((S.north - y + (np.arange(n) + 0.5) * step) / PX).astype(int), -S_MARGIN, S.n + S_MARGIN - 1)
     c = np.clip(((x - S.west + (np.arange(n) + 0.5) * step) / PX).astype(int), -S_MARGIN, S.n + S_MARGIN - 1)
     up = S.above(r[0], r[-1] + 1, c[0], c[-1] + 1)[np.ix_(r - r[0], c - c[0])]
     home = roofs[np.ix_(r + S_MARGIN, c + S_MARGIN)]
+    paved = roads[np.ix_(r + S_MARGIN, c + S_MARGIN)]
     tall = up > 1.6
     # Things lean and crowns have grown since the lidar, so reach a little past them.
     cover = nd.binary_dilation(tall & ~home, iterations=3) | nd.binary_dilation(home, iterations=5)
@@ -126,16 +129,28 @@ def bare_ground(a: np.ndarray, S: Surface, roofs: np.ndarray, x: float, y: float
     usual = np.stack([np.median(b[~cover]) if (~cover).any() else np.median(b) for b in a])[:, None, None]
     near, m = around(61, open_)
     near = np.where(m > 0.02, near, usual)
-    shade = (light < 0.76 * near.sum(0)) & nd.binary_dilation(tall, iterations=16)
+    # Lawns are dark to the eye too, but bright in infrared, which shadows aren't, and smooth, which tree crowns aren't.
+    glow = nd.uniform_filter(infrared * open_, 61, mode="nearest") / np.maximum(m, 0.02)
+    mean = nd.uniform_filter(light, 5)
+    rough = np.sqrt(np.maximum(0, nd.uniform_filter(light**2, 5) - mean**2)) / np.maximum(mean, 1)
+    lawn = nd.binary_dilation(nd.binary_opening((infrared > 0.85 * glow) & (rough < 0.09), iterations=3), iterations=4) & (infrared > 0.85 * glow)
+    shade = (light < 0.76 * near.sum(0)) & ~lawn & nd.binary_dilation(tall, iterations=16)
     w = open_ * ~nd.binary_dilation(shade, iterations=1)
-    out = np.zeros_like(a)
-    left = np.ones(a.shape[1:], np.float32)
-    for px in (9, 25, 71, 141):  # the nearest open ground that's enough to go by
-        got, m = around(px, w)
-        take = left * np.clip(m / 0.12, 0, 1)
-        out += got * take
-        left -= take
-    out += usual * left
+
+    def fill(w: np.ndarray, sizes: tuple, enough: float, last: np.ndarray) -> np.ndarray:
+        out = np.zeros_like(a)
+        left = np.ones(a.shape[1:], np.float32)
+        for px in sizes:  # the nearest open ground that's enough to go by
+            got, m = around(px, w)
+            take = left * np.clip(m / enough, 0, 1)
+            out += got * take
+            left -= take
+        return out + last * left
+
+    # Mapped roads can be a few metres off, so what's beside one doesn't count as either.
+    out = fill(w * ~nd.binary_dilation(paved, iterations=4), (9, 25, 71, 141), 0.12, usual)
+    if paved.any():
+        out = np.where(paved, fill(w * nd.binary_erosion(paved, iterations=1), (15, 41, 91), 0.03, out), out)
     # Where the trees are thick the floor is leaf litter in shade.
     thick = nd.uniform_filter((tall & ~home).astype(np.float32), 21)
     speckle = nd.gaussian_filter(np.random.default_rng(int(abs(x) + 7 * abs(y))).normal(size=light.shape), 0.8) * 0.13
@@ -144,7 +159,7 @@ def bare_ground(a: np.ndarray, S: Surface, roofs: np.ndarray, x: float, y: float
     return a * (1 - soft) + out * soft
 
 
-def photo_tiles(P, q: Square, folder: Path, work: Path, S: Surface, roofs: np.ndarray) -> int:
+def photo_tiles(P, q: Square, folder: Path, work: Path, S: Surface, roofs: np.ndarray, roads: np.ndarray) -> int:
     """Levels 2 to 5 of one square. The two finest show bare ground, since trees and homes stand on them in 3D; from
     further off the photo's own trees do the work."""
     total = 0
@@ -158,8 +173,8 @@ def photo_tiles(P, q: Square, folder: Path, work: Path, S: Surface, roofs: np.nd
         if level == LEVELS - 1:
             step = side / PHOTO
             wx, wy, wide = q.west + x * side - pad * step, q.north - y * side + pad * step, side + 2 * pad * step
-            a = P.patch(wx, wy, wide, wide, step, order=3)[:3]
-            both = [Image.fromarray(np.clip(np.round(v[:, pad:-pad, pad:-pad].transpose(1, 2, 0)), 0, 255).astype(np.uint8)) for v in (a, bare_ground(a, S, roofs, wx, wy, step))]
+            a = P.patch(wx, wy, wide, wide, step, order=3)
+            both = [Image.fromarray(np.clip(np.round(v[:, pad:-pad, pad:-pad].transpose(1, 2, 0)), 0, 255).astype(np.uint8)) for v in (a[:3], bare_ground(a, S, roofs, roads, wx, wy, step))]
         else:
             both = [Image.new("RGB", (2 * PHOTO, 2 * PHOTO)) for _ in range(2)]
             for j in range(2):

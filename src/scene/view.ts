@@ -170,12 +170,16 @@ export class View {
     }
   }
 
-  /** Swap the simple smoke and flames for fuller ones, drawn with WebGPU. Changes nothing where that isn't there. */
-  async fuller(): Promise<void> {
-    if (!navigator.gpu) return;
+  /** Swap the simple smoke and flames for fuller ones, drawn with WebGPU. Changes nothing where that isn't there.
+   * `insist` keeps them however slow it gets. */
+  async fuller(insist = false): Promise<void> {
+    if (this.layer) return;
+    this.insist = insist;
+    if (!navigator.gpu) return void (this.whySimple = "this browser has no WebGPU");
     try {
       const { startLayer } = await import("../webgpu/layer.ts");
       this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, (why) => this.simpler(why));
+      this.whySimple = this.layer ? "" : "the graphics here can't run it";
       this.layer?.setWindow(this.at.features.buildings);
       if (this.frame) this.layer?.setFrame(this.frame);
       if (this.lastWind) this.layer?.setWind(this.lastWind);
@@ -187,12 +191,24 @@ export class View {
     const { renderer, scene, camera, composer, sky, terrain, breeze, buildings } = this;
     return { renderer, scene, camera, composer, sky, terrain, breeze, buildings };
   }
+  private insist = false;
+  /** Why the simple smoke is used, or nothing when the fuller one is ready. */
+  whySimple = "it's still loading";
+  /** How sharp the picture and the smoke are drawn now, as shares of full size. */
+  get sharpness(): { picture: number; smoke: number } {
+    return { picture: this.sharp, smoke: this.layer?.scale ?? 0 };
+  }
   /** Back to the simple smoke. */
-  private simpler(why: string) {
+  simpler(why: string) {
+    this.whySimple = why;
     console.warn(`showing the simple smoke: ${why}`);
     this.layer?.end();
     this.layer = null;
     this.warm = true;
+  }
+  /** Whether the fuller smoke is ready, burning or not. */
+  get layer3d(): boolean {
+    return !!this.layer;
   }
   /** Whether the fuller smoke is on screen. */
   get full(): boolean {
@@ -336,9 +352,9 @@ export class View {
     if (this.slow < 1.2) return;
     this.slow = 0;
     if (this.drawnFull && this.layer?.ease()) return;
-    if (this.drawnFull && this.sharp < 0.8) {
+    if (this.drawnFull && !this.insist && this.sharp < 0.8) {
       this.sharp = 1;
-      this.simpler("this device is too slow for the fuller one");
+      this.simpler("the new one was too slow here");
       return this.resize();
     }
     if (this.sharp <= 0.5) return;

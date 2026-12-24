@@ -150,6 +150,10 @@ export class Layer {
     smoke.draw(this.screen.getCurrentTexture().createView(), light, land.eye(), this.flicker);
   }
 
+  /** Share of full size the smoke is drawn at. */
+  get scale(): number {
+    return this.smoke.scale;
+  }
   /** Draw it softer, for a slow machine. False if it's as soft as it goes. */
   ease(): boolean {
     if (this.smoke.scale <= SOFTEST) return false;

@@ -42,7 +42,7 @@ So one thing on the wish list has **no free source here: what walls are made of*
 
 ## Where the finished map is kept
 
-The map is about 600 MB. Limits are from each service's own pages on 2026-12-22.
+The map is 456 MB. Limits are from each service's own pages on 2026-12-22.
 
 | Place | Free limit | Fits? |
 | --- | --- | --- |

@@ -82,3 +82,12 @@ jobs:
           gh release edit "$NAME" --draft=false
       - uses: actions/upload-artifact@v4
         with: { name: map-list, path: data/map.json, retention-days: 7 }
+      - uses: actions/upload-artifact@v4 # each square's record, to join some of the squares into a smaller map
+        with:
+          name: map-squares
+          include-hidden-files: true
+          retention-days: 7
+          path: |
+            .cache/work/*/square-*.json
+            .cache/work/*/ground-*.npy
+            .cache/work/*/photo-*.png
