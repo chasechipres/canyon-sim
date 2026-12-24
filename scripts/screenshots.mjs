@@ -189,6 +189,25 @@ await step("tags", async () => {
 });
 await page.close();
 
+// The replay of a real fire, from its button to its last hour and back.
+const past = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+watch(past, "replay");
+await step("replay", async () => {
+  await open(past, "low");
+  await past.click("#replay-parleys-canyon-2021");
+  await past.waitForFunction(() => window.canyon.app.past && window.canyon.session.ready && window.canyon.session.spec.starts.length === 2);
+  await burn(past, 300);
+  await past.waitForFunction(() => /Of the real burn, also burned here/.test(document.querySelector(".past").textContent));
+  log.push(`replay after 5 h: ${await past.evaluate(() => document.querySelector(".past dl").innerText.replaceAll("\n", " "))}`);
+  if (await past.evaluate(() => document.querySelector("#crews").value) !== "record") throw new Error("the crews on record didn't come");
+  await snap(past, "replay");
+  await past.uncheck("#real-edge");
+  if (await past.evaluate(() => window.canyon.view.edgeShown)) throw new Error("the real edge didn't go away");
+  await past.click("#replay-leave");
+  await past.waitForFunction(() => !window.canyon.app.past && window.canyon.session.ready && !window.canyon.session.spec.starts.length);
+});
+await past.close();
+
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 watch(phone, "phone");
 await step("phone", async () => {

@@ -50,6 +50,8 @@ npm run dev        # then open http://127.0.0.1:5173
   **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
   engines, crews, bulldozers and aircraft, how soon, and how fast they work. The tab then shows the line they've built and
   how much of the edge it holds.
+- **Replay a real fire:** the Fire tab can replay the 2021 Parleys Canyon Fire. A blue line shows where the real one ended, and
+  the tab compares the two as the clock runs. See [below](#replaying-the-parleys-canyon-fire).
 - **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own. Live weather has a
   different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off. It follows the
   square being simulated: start a fire somewhere else on the map and it gets that place's wind.
@@ -67,6 +69,26 @@ npm run dev        # then open http://127.0.0.1:5173
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
 them.
+
+## Replaying the Parleys Canyon Fire
+
+On 14 August 2021 two fires about a mile apart beside I-80 grew into one that burned 541 acres above Parleys Canyon. "Replay the 2021
+Parleys Canyon Fire" on the Fire tab, or `?replay=parleys-canyon-2021` in the address, lights both again, in that day's
+weather and wind, on the plants from before it, against the engines, crews, bulldozers and aircraft its own reports counted.
+
+![The simulated fire in black and orange beside the real one's edge in blue](docs/screenshots/parleys-replay.webp)
+
+- **It doesn't match.** With those crews it burns about 843 acres, and about 270 of the real 543 are among them. It runs too far
+  east along I-80, toward the homes at Summit Park, and not far enough up the slope. It loses 13 homes there, on ground the
+  real fire never reached. With nobody fighting it, it's at about 2,900 acres
+  after a day and still growing.
+- Under **Firefighters** you can send nobody, or others, and see what changes. Different luck, weather and settings work too.
+- The real edge comes from satellite pictures before and after (`burned` in the fire's file), smoothed a little. Patches under
+  5,000 m² are left out of the line but counted in the numbers.
+- The picture shows today's ground: the 2024 photo and the trees the lidar saw in 2020. Only the fire runs on the older plants.
+- It reads the same files as `npm run replay -- --on-map`, about 1.4 MB, fetched when you ask for it (`src/map/pastFire.ts`,
+  `src/map/loadPast.ts`). A test checks that the app's fire comes out like the script's.
+- [The demo](#the-demo) doesn't have it: its small map stops short of Parleys Canyon.
 
 ## The demo
 

@@ -4,6 +4,8 @@ import { decode } from "fast-png";
 
 export interface Meta {
   region: string;
+  /** The region's corner, UTM m: where the map's metres count from. */
+  corner_utm?: [number, number];
   /** Side of the window a fire runs in, m. */
   size_m: number;
   /** The whole map's west, south, east and north edge, in metres from the region's corner. */

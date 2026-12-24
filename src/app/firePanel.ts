@@ -2,6 +2,7 @@
 import { acreText, acres, clock, feet, fill, h, mph } from "./dom.ts";
 import { RESPONSES } from "../sim/response.ts";
 import { SETTINGS, type Settings } from "../sim/settings.ts";
+import { replayBox } from "./replay.ts";
 import type { App } from "./state.ts";
 
 export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
@@ -12,17 +13,26 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
   const planRow = h("label", { className: "check" }, planBox, h("span", {}, "With my protection plan", h("small", {}, "Turn off to see the same fire without it")));
   const embers = h("input", { type: "checkbox", id: "embers", checked: true, onchange: () => s.change({ embers: embers.checked }) });
   const set = (k: keyof Settings) => app.numbers[k] ?? SETTINGS[k].value, KEYS = Object.keys(RESPONSES[0].sends) as (keyof (typeof RESPONSES)[0]["sends"])[];
+  const onRecord = h("option", { value: "record" }, "The ones that came");
   const crews = h("select", { id: "crews", ariaLabel: "Firefighters", onchange: () => {
     const next = { ...app.numbers }, r = RESPONSES.find((x) => x.id === crews.value);
+    if (crews.value === "record") return app.setRecord(true);
     if (!r) return;
+    app.record = false;
     for (const k of KEYS) {
       if (r.sends[k] === SETTINGS[k].value) delete next[k];
       else next[k] = r.sends[k];
     }
     app.setNumbers(next);
-  } }, ...RESPONSES.map((r) => h("option", { value: r.id }, r.label)), h("option", { value: "own", disabled: true }, "Your own"));
+  } }, ...RESPONSES.map((r) => h("option", { value: r.id }, r.label)), h("option", { value: "own", disabled: true }, "Your own"), onRecord);
   const crewsSay = h("small", {});
   const syncCrews = () => {
+    onRecord.hidden = onRecord.disabled = !app.past;
+    if (app.past && app.record) {
+      crews.value = "record";
+      crewsSay.textContent = "The engines, crews, bulldozers and aircraft the fire's own reports counted, hour by hour. Pick another to see what they changed.";
+      return;
+    }
     crews.value = RESPONSES.find((r) => KEYS.every((k) => r.sends[k] === set(k)))?.id ?? "own";
     const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 || one === "aircraft" ? "" : "s"}`] : []);
     const who = [...some(set("engines"), "engine"), ...some(set("handCrews"), "hand crew"), ...some(set("dozers"), "bulldozer"), ...some(set("aircraft"), "aircraft")];
@@ -34,12 +44,14 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
     h("button", { id: "luck", onclick: () => { s.change({ seed: s.spec.seed + 1 }); app.notice("Same fire start, different gusts and embers"); } }, "Different luck"),
     h("button", { id: "clear", onclick: () => { s.clear(); app.setTool("fire"); } }, "Put it out"));
   const warning = h("p", { className: "warn", hidden: true });
-  const el = h("section", {}, intro, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), h("label", { className: "pick" }, h("span", {}, "Firefighters", crewsSay), crews), actions, log);
+  const replays = replayBox(app);
+  const el = h("section", {}, intro, replays.el, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), h("label", { className: "pick" }, h("span", {}, "Firefighters", crewsSay), crews), actions, log);
 
   let shownEvents = -1, shownAt = -1;
   return {
     el,
     tick() {
+      replays.tick();
       const st = s.stats, on = s.spec.starts.length > 0 && st !== null;
       intro.hidden = on;
       for (const x of [big, more, actions, log]) x.hidden = !on;

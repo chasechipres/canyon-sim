@@ -50,6 +50,10 @@ section { padding: 14px 16px 18px; display: grid; gap: 12px; }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .check { display: flex; gap: 10px; }
+.replays, .past { display: grid; gap: 10px; }
+.replay { width: 100%; text-align: left; }
+.past { background: #6fd8ff14; border: 1px solid #6fd8ff3a; border-radius: 9px; padding: 11px 12px; }
+.past .edge { display: inline-block; width: 20px; height: 3px; border-radius: 2px; background: #6fd8ff; vertical-align: 4px; margin-right: 8px; }
 .pick { display: flex; gap: 10px; justify-content: space-between; align-items: start; }
 .warn, .alert { background: #f08a4526; border-radius: 7px; padding: 8px 10px; font-size: 14px; }
 .private { background: #a9c49a22; border-radius: 7px; padding: 8px 10px; font-size: 14px; }

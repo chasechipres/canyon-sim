@@ -2,13 +2,16 @@
 // new plan) simply runs it again from the beginning: same seed, same weather, same luck.
 import type { Meta } from "../map/decode.ts";
 import { mapFetch } from "../map/files.ts";
+import type { PastFire } from "../map/pastFire.ts";
 import { decodeFire, unzip } from "../map/tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, type SquareFile, type Window } from "../map/window.ts";
 import { weatherAt, type Hour } from "../weather/feeds.ts";
 import { compare } from "./compare.ts";
 import type { Fire, Stats } from "./fire.ts";
 import { NEVER, type FromSim, type RunSpec, type ToSim } from "./messages.ts";
+import { forceOnRecord } from "./response.ts";
 import { Rig } from "./rig.ts";
+import { settle } from "./settings.ts";
 import type { Weather } from "./weather.ts";
 import { windsOver } from "./windField.ts";
 
@@ -24,7 +27,13 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
 
   const windsOf = (s: RunSpec) => s.winds && windsOver(s.winds.times, s.winds.fields, s.start);
 
-  const load = async (dir: string) => {
+  const forceOf = ({ crews, settings }: RunSpec) => {
+    if (!crews) return undefined;
+    const all = settle(settings), force = forceOnRecord(crews.reports, crews.firstMinutes ?? all.firstCrews, all.allCrews);
+    return force ? (t: number) => force(t - crews.from) : undefined;
+  };
+
+  const load = async (dir: string, past?: PastFire) => {
     const window = place;
     const get = async (f: string) => {
       const r = await mapFetch(dir + f);
@@ -36,7 +45,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
       Promise.all(names.map(async (q) => (await (await get(`squares/${q}.json`)).json()) as SquareFile)),
       Promise.all(names.map(async (q) => decodeFire(await unzip(await (await get(`fire/${q}.bin`)).arrayBuffer()), meta.elev.base_m, meta.elev.step_m))),
     ]);
-    rig = new Rig({ meta, features: joinFeatures(window, names, files).features, ...joinGrids(meta, squares) });
+    rig = new Rig({ meta, features: joinFeatures(window, names, files).features, ...joinGrids(meta, squares) }, past && { fire: past, window });
     post({ type: "ready" });
   };
 
@@ -46,7 +55,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     until = 0;
     startsDone = eventsSent = 0;
     windSent = "";
-    fire = rig!.fire({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers, settings: s.settings, winds: windsOf(s) }, s.plan, s.tags);
+    fire = rig!.fire({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers, settings: s.settings, winds: windsOf(s), force: forceOf(s) }, s.plan, s.tags);
     light();
     stats = [fire.stats()];
     send();
@@ -109,7 +118,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   const runCompare = (m: Extract<ToSim, { type: "compare" }>) => {
     const mine = ++job;
     const starts = m.spec.starts.map((s): [number, number] => [s.col, s.row]);
-    const steps = compare(rig!, { starts, start: m.spec.start, weather: weatherOf(m.spec), before: m.spec.before, settings: m.spec.settings, winds: windsOf(m.spec), hours: m.hours, runs: m.runs, plans: m.plans, tags: m.spec.tags });
+    const steps = compare(rig!, { starts, start: m.spec.start, weather: weatherOf(m.spec), before: m.spec.before, settings: m.spec.settings, winds: windsOf(m.spec), force: forceOf(m.spec), hours: m.hours, runs: m.runs, plans: m.plans, tags: m.spec.tags });
     const next = () => {
       if (mine !== job) return;
       const s = steps.next();
@@ -124,7 +133,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     const m = e.data;
     try {
       switch (m.type) {
-        case "load": fire = null; place = m.window; await load(m.dir); break;
+        case "load": fire = null; place = m.window; await load(m.dir, m.past); break;
         case "run": begin(m.run, m.spec); break;
         case "until": until = Math.max(until, m.t); go(); break;
         case "inspect": if (fire) post({ type: "inspect", ask: m.ask, spot: fire.inspect(m.col, m.row) }); break;

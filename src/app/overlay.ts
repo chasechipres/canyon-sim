@@ -1,6 +1,7 @@
 // The coloured layers laid on the ground: your plan, the fuel map, and marks on homes.
 import { DEMO } from "../map/files.ts";
 import { loadGrids } from "../map/load.ts";
+import { plantsBefore } from "../map/pastFire.ts";
 import { fuelModel } from "../sim/fuelModels.ts";
 import type { Box } from "../sim/messages.ts";
 import { LAND_COLORS, type App } from "./state.ts";
@@ -27,9 +28,9 @@ export async function needFuel(app: App): Promise<void> {
   fuelOf = window;
   fuel = null;
   try {
-    const got = (await loadGrids(meta, window)).grids.fuel;
+    const { grids } = await loadGrids(meta, window), { past, land } = app;
     if (fuelOf !== window) return;
-    fuel = got;
+    fuel = (past ? plantsBefore(past, window, land.info, grids, land.roads) : grids).fuel;
     drawGround(app);
   } catch {
     if (fuelOf === window) fuelOf = null;
