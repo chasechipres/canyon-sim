@@ -1,5 +1,7 @@
 // The Fire tab: what's burning, what it has cost, and the same fire with and without your plan.
 import { acreText, acres, clock, feet, fill, h, mph } from "./dom.ts";
+import { RESPONSES } from "../sim/response.ts";
+import { SETTINGS, type Settings } from "../sim/settings.ts";
 import type { App } from "./state.ts";
 
 export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
@@ -9,11 +11,30 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
   const planBox = h("input", { type: "checkbox", id: "use-plan", onchange: () => { app.usePlan = planBox.checked; app.runPlan(); } });
   const planRow = h("label", { className: "check" }, planBox, h("span", {}, "With my protection plan", h("small", {}, "Turn off to see the same fire without it")));
   const embers = h("input", { type: "checkbox", id: "embers", checked: true, onchange: () => s.change({ embers: embers.checked }) });
+  const set = (k: keyof Settings) => app.numbers[k] ?? SETTINGS[k].value, KEYS = Object.keys(RESPONSES[0].sends) as (keyof (typeof RESPONSES)[0]["sends"])[];
+  const crews = h("select", { id: "crews", ariaLabel: "Firefighters", onchange: () => {
+    const next = { ...app.numbers }, r = RESPONSES.find((x) => x.id === crews.value);
+    if (!r) return;
+    for (const k of KEYS) {
+      if (r.sends[k] === SETTINGS[k].value) delete next[k];
+      else next[k] = r.sends[k];
+    }
+    app.setNumbers(next);
+  } }, ...RESPONSES.map((r) => h("option", { value: r.id }, r.label)), h("option", { value: "own", disabled: true }, "Your own"));
+  const crewsSay = h("small", {});
+  const syncCrews = () => {
+    crews.value = RESPONSES.find((r) => KEYS.every((k) => r.sends[k] === set(k)))?.id ?? "own";
+    const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 || one === "aircraft" ? "" : "s"}`] : []);
+    const who = [...some(set("engines"), "engine"), ...some(set("handCrews"), "hand crew"), ...some(set("dozers"), "bulldozer"), ...some(set("aircraft"), "aircraft")];
+    crewsSay.textContent = who.length ? `${who.join(", ")}. First ones after ${set("firstCrews")} minutes. Change any of it in Settings.` : "Nobody comes. The fire burns until it runs out or the weather turns.";
+  };
+  app.on(syncCrews);
+  syncCrews();
   const actions = h("div", { className: "row" },
     h("button", { id: "luck", onclick: () => { s.change({ seed: s.spec.seed + 1 }); app.notice("Same fire start, different gusts and embers"); } }, "Different luck"),
     h("button", { id: "clear", onclick: () => { s.clear(); app.setTool("fire"); } }, "Put it out"));
   const warning = h("p", { className: "warn", hidden: true });
-  const el = h("section", {}, intro, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), actions, log);
+  const el = h("section", {}, intro, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), h("label", { className: "pick" }, h("span", {}, "Firefighters", crewsSay), crews), actions, log);
 
   let shownEvents = -1, shownAt = -1;
   return {
@@ -33,7 +54,7 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
           h("div", { className: st.homesLost ? "bad" : "" }, h("b", {}, String(st.homesLost)), ` of ${st.homes} homes lost`),
           h("div", { className: st.homesCutOff ? "cut" : "" }, h("b", {}, String(st.homesCutOff)), " with no road out"));
         const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
-        fill(more, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()));
+        fill(more, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()), ...(st.line ? [...fact("Fire line built", st.line < 800 ? feet(st.line) : `${(st.line / 1609.34).toFixed(1)} miles`), ...fact("Edge held by crews", `${Math.round(100 * st.contained)}%`)] : []));
         warning.hidden = !st.leftMap;
         warning.textContent = "The fire has reached the edge of the area being simulated. The real one would be bigger.";
       }

@@ -1,0 +1,20 @@
+{"from": "The agencies' incident status reports (SIT-209)", "reports": [
+  {"h": 5.9, "acres": 2100, "contained": 0, "engines": 16, "crews": 2, "dozers": 0, "aircraft": 7, "people": 107},
+  {"h": 25.4, "acres": 3776, "contained": 10, "engines": 7, "crews": 4, "dozers": 1, "aircraft": 9, "people": 164},
+  {"h": 50.2, "acres": 4094, "contained": 19, "engines": 8, "crews": 6, "dozers": 2, "aircraft": 9, "people": 244},
+  {"h": 74.4, "acres": 4185, "contained": 28, "engines": 12, "crews": 12, "dozers": 0, "aircraft": 9, "people": 405},
+  {"h": 99.4, "acres": 4185, "contained": 28, "engines": 14, "crews": 12, "dozers": 0, "aircraft": 11, "people": 471},
+  {"h": 123.4, "acres": 4185, "contained": 35, "engines": 16, "crews": 12, "dozers": 0, "aircraft": 10, "people": 494},
+  {"h": 146.4, "acres": 4185, "contained": 51, "engines": 15, "crews": 11, "dozers": 0, "aircraft": 7, "people": 478},
+  {"h": 147.9, "acres": 4185, "contained": 51, "engines": 15, "crews": 11, "dozers": 0, "aircraft": 7, "people": 476},
+  {"h": 172.2, "acres": 4185, "contained": 82, "engines": 11, "crews": 9, "dozers": 0, "aircraft": 6, "people": 431},
+  {"h": 196.4, "acres": 4185, "contained": 92, "engines": 10, "crews": 8, "dozers": 0, "aircraft": 4, "people": 373},
+  {"h": 219.2, "acres": 4185, "contained": 93, "engines": 8, "crews": 7, "dozers": 0, "aircraft": 2, "people": 324},
+  {"h": 243.7, "acres": 4114, "contained": 93, "engines": 7, "crews": 2, "dozers": 0, "aircraft": 2, "people": 191},
+  {"h": 266.4, "acres": 4114, "contained": 93, "engines": 4, "crews": 1, "dozers": 0, "aircraft": 2, "people": 58},
+  {"h": 290.4, "acres": 4114, "contained": 95, "engines": 2, "crews": 1, "dozers": 0, "aircraft": 1, "people": 53},
+  {"h": 314.4, "acres": 4114, "contained": 96, "engines": 2, "crews": 0, "dozers": 0, "aircraft": 1, "people": 31},
+  {"h": 338.4, "acres": 4114, "contained": 98, "engines": 2, "crews": 0, "dozers": 0, "aircraft": 1, "people": 21},
+  {"h": 362.4, "acres": 4114, "contained": 98, "engines": 2, "crews": 0, "dozers": 0, "aircraft": 1, "people": 21},
+  {"h": 385.9, "acres": 4114, "contained": 100, "engines": 1, "crews": 0, "dozers": 0, "aircraft": 0, "people": 5}
+]}

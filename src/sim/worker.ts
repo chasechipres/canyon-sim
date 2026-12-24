@@ -10,6 +10,7 @@ import type { Fire, Stats } from "./fire.ts";
 import { NEVER, type FromSim, type RunSpec, type ToSim } from "./messages.ts";
 import { Rig } from "./rig.ts";
 import type { Weather } from "./weather.ts";
+import { windsOver } from "./windField.ts";
 
 if (typeof document === "undefined" && typeof self !== "undefined" && "postMessage" in self) {
   const post = (m: FromSim, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
@@ -20,6 +21,8 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   let place: Window = { x: 0, y: 0 };
 
   const weatherOf = (s: RunSpec) => (Array.isArray(s.weather) ? (t: number) => weatherAt(s.weather as Hour[], new Date(s.start + t * 1000)) : () => s.weather as Weather);
+
+  const windsOf = (s: RunSpec) => s.winds && windsOver(s.winds.times, s.winds.fields, s.start);
 
   const load = async (dir: string) => {
     const window = place;
@@ -43,7 +46,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     until = 0;
     startsDone = eventsSent = 0;
     windSent = "";
-    fire = rig!.fire({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers }, s.plan, s.tags);
+    fire = rig!.fire({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers, settings: s.settings, winds: windsOf(s) }, s.plan, s.tags);
     light();
     stats = [fire.stats()];
     send();
@@ -76,11 +79,11 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     eventsSent = f.events.length;
     stats = [];
     // The drawn wind follows the steady wind, not every gust: gusts come and go faster than anyone can read arrows.
-    const w = f.weather, key = `${w.windSpeed.toFixed(1)} ${Math.round(w.windFromDeg / 5)} ${Math.round(w.solar / 200)}`;
+    const w = f.weather, key = `${w.windSpeed.toFixed(1)} ${Math.round(w.windFromDeg / 5)} ${Math.round(w.solar / 200)} ${spec!.winds ? Math.floor(f.t / 1800) : ""}`;
     if (key !== windSent) {
       windSent = key;
       const { speed, toward } = f.windNow();
-      const field = f.land.wind.field(speed, toward, w.solar);
+      const field = f.windMap();
       post({ type: "wind", run, t: f.t, weather: w, speed, toward, m: f.land.wind.m, field }, [field.buffer] as Transferable[]);
     }
   };
@@ -106,7 +109,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   const runCompare = (m: Extract<ToSim, { type: "compare" }>) => {
     const mine = ++job;
     const starts = m.spec.starts.map((s): [number, number] => [s.col, s.row]);
-    const steps = compare(rig!, { starts, start: m.spec.start, weather: weatherOf(m.spec), before: m.spec.before, hours: m.hours, runs: m.runs, plans: m.plans, tags: m.spec.tags });
+    const steps = compare(rig!, { starts, start: m.spec.start, weather: weatherOf(m.spec), before: m.spec.before, settings: m.spec.settings, winds: windsOf(m.spec), hours: m.hours, runs: m.runs, plans: m.plans, tags: m.spec.tags });
     const next = () => {
       if (mine !== job) return;
       const s = steps.next();

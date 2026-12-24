@@ -141,6 +141,23 @@ export function liveMoisture(days: { minC: number; vpd: number; daylight: number
   return { herb: 30 + 220 * greened, woody: 60 + 140 * greened };
 }
 
+// What live plants hold through a northern Utah year, %, on the first of the month and between: the middle of 9,016 samples
+// of Gambel oak and sagebrush, and 725 of grass, cut in Utah north of 39 N and southern Idaho from 1995 to 2022
+// (Globe-LFMC 2.0, CC0, doi.org/10.6084/m9.figshare.c.6980418). Oak and sagebrush count the same while oak has leaves.
+// Grass wasn't cut in winter, and on 1 April last year's dead grass still carries the fire, so those months are estimates.
+const SHRUB_YEAR = [100, 96, 109, 150, 190, 176, 128, 101, 91, 90, 88, 93, 100];
+const GRASS_YEAR = [30, 30, 30, 40, 176, 142, 66, 40, 30, 30, 30, 30, 30];
+
+/**
+ * Live moisture for the time of year. The Growing Season Index alone turns brush dormant in a hot, dry August, when oak is
+ * in full leaf, and green again in a mild October, when it's dropping its leaves.
+ */
+export function seasonalMoisture(date: Date): { herb: number; woody: number } {
+  const m = date.getUTCMonth(), days = Date.UTC(date.getUTCFullYear(), m + 1, 0) / 86400e3 - Date.UTC(date.getUTCFullYear(), m, 1) / 86400e3 + 1;
+  const a = (date.getUTCDate() - 1) / days, at = (y: number[]) => y[m] * (1 - a) + y[m + 1] * a;
+  return { herb: at(GRASS_YEAR), woody: at(SHRUB_YEAR) };
+}
+
 /** Vapour pressure deficit, Pa (Tetens 1930). */
 export function vapourDeficit(tempC: number, rh: number): number {
   return 610.8 * Math.exp((17.27 * tempC) / (tempC + 237.3)) * (1 - Math.min(100, rh) / 100);
