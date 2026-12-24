@@ -141,15 +141,6 @@ export function windsOn(p: PastFire, w: Window, m: MapInfo): HourlyWinds {
   return modelWinds(p.winds, m.n, (c, r) => at(c, r).map((v) => v / p.px) as [number, number]);
 }
 
-/** Share of the real fire's heat given off by t seconds after it was reported. */
-export function shareAt(p: PastFire, t: number): number {
-  const k = p.growth.findIndex((g) => g.t > t);
-  if (k < 0) return 1;
-  if (k === 0) return 0;
-  const a = p.growth[k - 1], b = p.growth[k];
-  return a.share + ((t - a.t) / (b.t - a.t)) * (b.share - a.share);
-}
-
 /** The edge of a burn as closed lines, in the map's metres, rounded off a little. Patches and holes under `least` cells are
  * left out: they're specks in the satellite picture. */
 export function edges(p: PastFire, least = 50): [number, number][][] {

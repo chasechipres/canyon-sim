@@ -1,11 +1,11 @@
 // The replay in the app: the same fire the scoring script runs, laid on the app's own map.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { burnedOn, edges, plantsBefore, shareAt, windsOn } from "../src/map/pastFire.ts";
+import { burnedOn, edges, plantsBefore, windsOn } from "../src/map/pastFire.ts";
 import { readMap } from "../src/map/readFiles.ts";
 import { cellAt } from "../src/map/scenario.ts";
 import { inWindow, windowAt } from "../src/map/window.ts";
-import { PAST_FIRES, replaysOn } from "../src/app/replay.ts";
+import { PAST_FIRES, replaysOn, shareAt } from "../src/app/replay.ts";
 import { fuelModel } from "../src/sim/fuelModels.ts";
 import { forceOnRecord } from "../src/sim/response.ts";
 import { Rig } from "../src/sim/rig.ts";

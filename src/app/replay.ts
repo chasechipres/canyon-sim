@@ -1,7 +1,7 @@
 // The Fire tab's replay of a real past fire: the way in, and how the simulated fire compares with the real one so far.
 import type { Meta } from "../map/decode.ts";
 import { DEMO } from "../map/files.ts";
-import { burnedOn, shareAt } from "../map/pastFire.ts";
+import type { PastFire } from "../map/pastFire.ts";
 import { acreText, dayOf, fill, h, plural } from "./dom.ts";
 import type { App } from "./state.ts";
 
@@ -14,6 +14,9 @@ export type PastPick = (typeof PAST_FIRES)[number];
 export const replaysOn = (m: Meta): PastPick[] =>
   DEMO ? [] : PAST_FIRES.filter(({ where: [x, y] }) => x > m.whole[0] && y > m.whole[1] && x < m.whole[2] && y < m.whole[3]);
 
+/** Share of the real fire's heat given off by t seconds after it was reported, at the satellite's last look. */
+export const shareAt = (p: Pick<PastFire, "growth">, t: number) => p.growth.reduce((a, g) => (g.t <= t ? g.share : a), 0);
+
 export function replayBox(app: App): { el: HTMLElement; tick: () => void } {
   const s = app.session, offers = replaysOn(app.first.meta);
   const pick = h("div", {}, ...offers.map((f) => h("button", { className: "replay", id: `replay-${f.id}`, onclick: () => void app.openReplay(f) }, `Replay the ${f.name}`)));
@@ -25,7 +28,7 @@ export function replayBox(app: App): { el: HTMLElement; tick: () => void } {
     h("div", { className: "row" }, h("button", { id: "replay-again", onclick: () => app.startReplay() }, "Start again"), h("button", { id: "replay-leave", onclick: () => void app.leaveReplay() }, "Leave the replay")));
   const el = h("div", { className: "replays" }, pick, box);
   const mine = box.querySelector("[role=note]")!, SAYS = mine.textContent;
-  let real: Uint8Array | null = null, realOf: object | null = null, shown = "";
+  let titled: object | null = null, shown = "";
   return {
     el,
     tick() {
@@ -35,9 +38,9 @@ export function replayBox(app: App): { el: HTMLElement; tick: () => void } {
       el.hidden = pick.hidden && box.hidden;
       if (!past) return;
       const { info } = app.land;
-      if (realOf !== past) {
-        real = burnedOn(past, app.first.window, info);
-        realOf = past;
+      const { real } = app.here!;
+      if (titled !== past) {
+        titled = past;
         line.checked = app.view.edgeShown;
         title.textContent = `${past.name}, ${dayOf(past.start)}`;
       }
@@ -47,11 +50,11 @@ export function replayBox(app: App): { el: HTMLElement; tick: () => void } {
       const changed = Object.keys(app.numbers).length;
       mine.textContent = changed ? `${SAYS} It uses the ${plural(changed, "number")} you changed in Settings.` : SAYS;
       let size = 0, both = 0, sim = 0;
-      for (const v of real!) size += v;
+      for (const v of real) size += v;
       if (f && s.spec.starts.length) for (let k = 0; k < f.lit.length; k++) {
         if (f.lit[k] > s.now) continue;
         sim++;
-        both += real![(f.box.r + ((k / f.box.w) | 0)) * info.n + f.box.c + (k % f.box.w)];
+        both += real[(f.box.r + ((k / f.box.w) | 0)) * info.n + f.box.c + (k % f.box.w)];
       }
       const ha = (cells: number) => (cells * info.cell ** 2) / 1e4, fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
       fill(facts, ...fact("The real fire, in the end", acreText(ha(size))), ...fact("This one so far", sim ? acreText(ha(sim)) : "none yet"),

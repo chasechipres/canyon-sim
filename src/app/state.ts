@@ -1,6 +1,7 @@
 // What the app knows, and the changes the panels can make. Panels listen for "change" and redraw themselves.
 import type { FirstLook } from "../map/load.ts";
-import { edges, windsOn, type PastFire } from "../map/pastFire.ts";
+import type { PastHere } from "../map/loadPast.ts";
+import type { PastFire } from "../map/pastFire.ts";
 import { loadPlan, loadSettings, loadTags, savePlan, saveSettings, saveTags, type PlanMap } from "../map/storage.ts";
 import { AS_IS, CLEARED, MOWED, THINNED, baseStructures, cellAt, defend, emptyPlan, paint, roadCells, type Base, type Plan, type Tag, type TagKind } from "../map/scenario.ts";
 import type { View } from "../scene/view.ts";
@@ -51,6 +52,7 @@ export class App {
   wind: WindField | null = null;
   /** The real fire being replayed. */
   past: PastFire | null = null;
+  here: PastHere | null = null;
   private pick: PastPick | null = null;
   /** In a replay: whether the crews that really came come, or the ones in the settings. */
   record = true;
@@ -117,13 +119,13 @@ export class App {
     this.moving = true;
     this.notice(`Getting the ${pick.name} ready…`);
     try {
-      const { meta } = this.first, { loadPast } = await import("../map/loadPast.ts"), past = await loadPast(pick.id, meta), window = windowAt(meta, past.starts[0].x, past.starts[0].y);
+      const { meta } = this.first, { loadPast, placed } = await import("../map/loadPast.ts"), past = await loadPast(pick.id, meta), window = windowAt(meta, past.starts[0].x, past.starts[0].y);
       this.first = await loadWindow(meta, window);
       this.settle();
       this.was = { conditions: this.conditions, usePlan: this.usePlan };
-      Object.assign(this, { past, pick, record: true, usePlan: false }); // as it happened, without anyone's plan
+      Object.assign(this, { past, here: placed(past, window, this.land.info), pick, record: true, usePlan: false }); // as it happened, without anyone's plan
       this.view.setWindow(this.first);
-      await this.view.setEdge(edges(past).map((ring) => ring.map(([e, n]) => this.world(e, n))));
+      await this.view.setEdge(this.here!.edge.map((ring) => ring.map(([e, n]) => this.world(e, n))));
       this.startReplay(true);
       this.flyToReplay();
       this.notice("The blue line is where the real fire ended");
@@ -136,7 +138,7 @@ export class App {
   /** Light the real fire again from the beginning, in its own weather. */
   startReplay(fresh = false) {
     const p = this.past!, start = p.start - this.pick!.early * 60e3, w = this.first.window, { info } = this.land;
-    this.conditions = hourConditions(p.name, start, p.hours, windsOn(p, w, info));
+    this.conditions = hourConditions(p.name, start, p.hours, this.here!.winds);
     const { weather, before, winds } = this.conditions, starts = p.starts.map((s) => {
       const [col, row] = cellAt(info, s.x - w.x, s.y - w.y);
       return { t: s.t, col, row };
@@ -199,7 +201,7 @@ export class App {
   /** The replay is over: today's weather and plan again. */
   private forget() {
     if (!this.past) return;
-    this.past = this.pick = null;
+    this.past = this.here = this.pick = null;
     void this.view.setEdge([]);
     if (this.was) {
       this.conditions = { ...this.was.conditions, winds: undefined };

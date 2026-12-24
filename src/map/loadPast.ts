@@ -1,9 +1,20 @@
 // Fetches a real past fire for the page to replay: the very files the scoring script reads, about 1.4 MB, only when asked for.
 import type { Meta } from "./decode.ts";
 import { mapFetch } from "./files.ts";
-import { pastFire, type ModelWinds, type PastFire, type PastFiles, type Replay } from "./pastFire.ts";
+import { burnedOn, edges, pastFire, windsOn, type ModelWinds, type PastFire, type PastFiles, type Replay } from "./pastFire.ts";
+import type { MapInfo } from "./scenario.ts";
 import { unzip } from "./tiles.ts";
+import type { Window } from "./window.ts";
+import type { HourlyWinds } from "../sim/windField.ts";
 import type { Report } from "../sim/response.ts";
+
+/** What the page needs of it in a fire window: that day's winds, what really burned, and its edge in the map's metres. */
+export interface PastHere {
+  winds: HourlyWinds;
+  real: Uint8Array;
+  edge: [number, number][][];
+}
+export const placed = (p: PastFire, w: Window, m: MapInfo): PastHere => ({ winds: windsOn(p, w, m), real: burnedOn(p, w, m), edge: edges(p) });
 
 const FILES: Record<string, Record<"fire" | "ground" | "weather" | "winds" | "response" | "source", string>> = {
   "parleys-canyon-2021": {
