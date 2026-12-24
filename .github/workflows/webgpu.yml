@@ -38,6 +38,11 @@ jobs:
           npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           node scripts/webgpu-check.mjs
+      - name: Draw the fuller smoke with the processor
+        env:
+          SOFTWARE: 2
+          PREVIEW: 1
+        run: node scripts/webgpu-check.mjs
       - name: Pack the app with only the parts of the map that were looked at
         if: contains(github.event.head_commit.message, '[mac]')
         run: |

@@ -170,12 +170,13 @@ export class View {
     }
   }
 
-  /** Swap the simple smoke and flames for fuller ones, drawn with WebGPU. Changes nothing where that isn't there. */
-  async fuller(): Promise<void> {
+  /** Swap the simple smoke and flames for fuller ones, drawn with WebGPU. Changes nothing where that isn't
+   * there. `insist` keeps it even where the processor has to draw it, for checking. */
+  async fuller(insist = false): Promise<void> {
     if (!navigator.gpu) return;
     try {
       const { startLayer } = await import("../webgpu/layer.ts");
-      this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, (why) => this.simpler(why));
+      this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, insist, (why) => this.simpler(why));
       this.layer?.setWindow(this.at.features.buildings);
       if (this.frame) this.layer?.setFrame(this.frame);
       if (this.lastWind) this.layer?.setWind(this.lastWind);

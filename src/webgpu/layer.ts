@@ -19,9 +19,9 @@ const EMBERS = 3600;
 /** The softest the smoke may be drawn, as a share of full size. */
 const SOFTEST = 0.27;
 
-export async function startLayer(stage: Stage, phone: boolean, gone: (why: string) => void): Promise<Layer | null> {
+export async function startLayer(stage: Stage, phone: boolean, insist: boolean, gone: (why: string) => void): Promise<Layer | null> {
   const card = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
-  if (!card || card.info?.isFallbackAdapter) return null; // drawn by the processor, it would be far too slow
+  if (!card || (card.info?.isFallbackAdapter && !insist)) return null; // drawn by the processor, it would be far too slow
   const device = await card.requestDevice(), format = navigator.gpu.getPreferredCanvasFormat();
   const smoke = await Smoke3D.make(device, QUALITY[phone ? "phone" : "computer"], format);
   const canvas = document.createElement("canvas"), screen = canvas.getContext("webgpu");
