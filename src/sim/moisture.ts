@@ -141,12 +141,12 @@ export function liveMoisture(days: { minC: number; vpd: number; daylight: number
   return { herb: 30 + 220 * greened, woody: 60 + 140 * greened };
 }
 
-// What live plants hold through a northern Utah year, %, on the first of the month and between. Hand-cut Gambel oak and
-// sagebrush near Lehi run 150 to 220 in spring and 60 to 100 from August to October (Fire 2020, 3, 6,
-// doi.org/10.3390/fire3010006); 60 is dormant. The months between are drawn through those by eye (estimate). Grass is
-// green in late spring and cured by mid August, and stays cured until the next spring.
-const SHRUB_YEAR = [60, 60, 60, 60, 150, 190, 135, 95, 80, 72, 60, 60, 60];
-const GRASS_YEAR = [30, 30, 30, 40, 150, 160, 85, 40, 30, 30, 30, 30, 30];
+// What live plants hold through a northern Utah year, %, on the first of the month and between: the middle of 9,016 samples
+// of Gambel oak and sagebrush, and 725 of grass, cut in Utah north of 39 N and southern Idaho from 1995 to 2022
+// (Globe-LFMC 2.0, CC0, doi.org/10.6084/m9.figshare.c.6980418). Oak and sagebrush count the same while oak has leaves.
+// Grass wasn't cut in winter, and on 1 April last year's dead grass still carries the fire, so those months are estimates.
+const SHRUB_YEAR = [100, 96, 109, 150, 190, 176, 128, 101, 91, 90, 88, 93, 100];
+const GRASS_YEAR = [30, 30, 30, 40, 176, 142, 66, 40, 30, 30, 30, 30, 30];
 
 /**
  * Live moisture for the time of year. The Growing Season Index alone turns brush dormant in a hot, dry August, when oak is

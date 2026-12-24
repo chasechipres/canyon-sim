@@ -5,69 +5,95 @@ day's hourly weather, and compares what burns with what really burned.
 
 ## Scores
 
-Every fire on its own ground (LANDFIRE from before it burned), with its own start and hourly weather. Scores from before the
-fire model was changed are kept for good.
+**Second round, 22 Dec 2026: 22 fires, with the agencies' own start points and outlines**
 
-**Before: nothing tuned, one wind for the whole map (22 Dec 2026)**
+Never used to tune, run once with the final numbers:
 
-| Fire | Use | Real | Simulated | Overlap | Overlap at the real size | A plain circle would get |
-| --- | --- | --- | --- | --- | --- | --- |
-| Parleys Canyon 2021 | tune | 543 acres | 1,946 (3.6x) | 0.43 | 0.52 | 0.26 |
-| Traverse 2020 | tune | 400 | 2,606 (6.5x) | 0.26 | 0.28 | 0.14 |
-| Range 2020 | tune | 3,140 | 13,742 (4.4x), left the map | 0.36 | 0.73 | 0.39 |
-| Fire Canyon 2020 | unseen | 1,303 | 5,150 (4.0x), left the map | 0.12 | 0.06 | 0.15 |
-| Willard Peak 2025 | unseen | 439 | 3,572 (8.1x), left the map | 0.19 | 0.32 | 0.41 |
-| Jacob City 2022 | unseen | 3,045 | 42,949 (14.1x), left the map | 0.13 | 0.12 | 0.15 |
+| Fire | Real | Overlap at the real size | A plain circle would get | Size when the real one was done |
+| --- | --- | --- | --- | --- |
+| Gun Range 2019 | 319 acres | **0.78** | 0.38 | 1.2x |
+| Broad Canyon 2020 | 633 acres | **0.78** | 0.48 | not timed |
+| South Rim 2019 | 355 acres | **0.66** | 0.36 | 2.5x |
+| Samaria 2020 | 376 acres | **0.53** | 0.23 | 13x, left the map |
+| Big Springs 2020 | 2,932 acres | **0.49** | 0.10 | 0.03x |
+| Buckboard 2025 | 1,706 acres | **0.45** | 0.20 | not timed |
+| Goshen Canyon 2026 | 421 acres | **0.42** | 0.22 | 7.5x, left the map |
+| **All 7** | | **0.59**, wins 7 | 0.28 | |
 
-**After: tuned on the three tuning fires, a wind for every 3 km (22 Dec 2026)**
+Used to tune:
 
-| Fire | Use | Real | Simulated | Overlap | Overlap at the real size | A plain circle would get |
-| --- | --- | --- | --- | --- | --- | --- |
-| Parleys Canyon 2021 | tune | 543 acres | 1,043 (1.9x) | 0.47 | 0.49 | 0.26 |
-| Traverse 2020 | tune | 400 | 818 (2.0x) | 0.20 | 0.24 | 0.14 |
-| Range 2020 | tune | 3,140 | 10,693 (3.4x), left the map | 0.44 | 0.68 | 0.39 |
-| Fire Canyon 2020 | **unseen** | 1,303 | 1,232 (0.95x) | 0.11 | 0.11 | 0.15 |
-| Willard Peak 2025 | **unseen** | 439 | 808 (1.8x) | 0.28 | 0.28 | 0.41 |
-| Jacob City 2022 | **unseen** | 3,045 | 31,760 (10.4x), left the map | 0.15 | 0.34 | 0.15 |
+| Fire | Real | Overlap at the real size | A plain circle would get | Size when the real one was done |
+| --- | --- | --- | --- | --- |
+| Buckley Draw 2025 | 456 acres | **0.81** | 0.47 | 1.2x |
+| Traverse 2020 | 400 acres | **0.74** | 0.69 | 1.2x |
+| Willard Peak 2025 | 439 acres | **0.65** | 0.45 | 3.3x |
+| Range 2020 | 3,140 acres | **0.64** | 0.34 | 3x, left the map |
+| South Timpie Springs 2019 | 1,330 acres | **0.63** | 0.25 | 0.69x |
+| Parleys Canyon 2021 | 543 acres | **0.54** | 0.28 | 0.85x |
+| Treasureton 2019 | 365 acres | **0.53** | 0.23 | 0.29x |
+| Buckhorn 2025 | 354 acres | **0.51** | 0.48 | 1.6x |
+| Little Pass 2021 | 2,194 acres | **0.46** | 0.37 | 0.99x |
+| Poverty Point 2020 | 312 acres | **0.45** | 0.35 | 1.1x |
+| Rocky Ridge 2020 | 355 acres | **0.43** | 0.21 | not timed |
+| Little Mountain 2026 | 404 acres | **0.39** | 0.37 | 0.36x |
+| Leamington 2019 | 3,700 acres | **0.26** | 0.19 | 3.4x, left the map |
+| Sublett 2022 | 344 acres | 0.22 | 0.24 | not timed |
+| Fire Canyon 2020 | 1,303 acres | 0.14 | 0.15 | 2.8x |
+| **All 15** | | **0.49**, wins 13 | 0.34 | |
 
-- **Real** is what the satellite shows burned. Agencies' figures can be larger: 1,670 acres at Fire Canyon, 4,105 at Jacob City.
-- **Overlap** runs from 0 (none) to 1 (perfect): twice the area common to both, divided by the two areas added up.
-- **At the real size** compares shapes only: the simulation is stopped when it has burned as much as the real fire did, or
-  at the end if it never does.
+- **Overlap** runs from 0 (none) to 1 (perfect): twice the area common to both, divided by the two areas added up. The
+  simulation is stopped when it has burned as much as the real fire did, so this compares shape and not speed.
 - **A plain circle** is the same number of cells nearest the start. A simulation that doesn't beat it adds nothing.
-- Each score is the middle of five runs (three for the two biggest) with different gusts and embers.
+- **Size** is the simulated area over the real one at the time the satellite saw 95% of the heat given off. Four fires it saw
+  too late or too seldom aren't timed.
+- Each score is the middle of three to five runs with different gusts and embers.
 
 **What that says**
 
-- **Size is much closer.** On the unseen fires, Fire Canyon went from 4.0 times too big to 0.95, and Willard Peak from 8.1 to
-  1.8. Jacob City is still 10 times too big: it was fought for 27 hours in open grass and brush, and nothing here fights fires.
-- **Shape is still poor.** On the unseen fires a plain circle does as well or better, except at Jacob City's real size. At
-  Willard Peak and Fire Canyon the simulated fire runs more to the east than the real one did, so the wind in those canyons is
-  the first thing to look at.
-- **Tuning isn't free.** At Traverse, a tuning fire, the overlap fell from 0.26 to 0.20 as its size came right.
-- **So trust it for roughly how big and how fast, not for exactly where.**
-- The unseen fires were run once with the final numbers. They've been seen now, so the next change needs new ones.
+- **The shape now beats a plain circle on every unseen fire.** Most of that came from starting in the right place. The first
+  round guessed the starts from news and the shape of the burn, and four of the six were 0.6 to 1.8 km out.
+- **Size isn't reliable yet.** The five timed unseen fires came out from 0.03 to 13 times the real size.
+- **The new speeds helped the tuning fires, not the unseen ones.** With the first round's numbers (spread speed 0.8 for
+  everything) the unseen fires scored 0.58 for shape, about the same, and their sizes were if anything closer. Don't read the
+  speeds as settled.
+- **Some of the size is timing.** A report can come long after a fire starts, clouds hide it from the satellite, and crews
+  stop it early. The simulation has no firefighters.
+
+**First round, 22 Dec 2026: six fires, with guessed starts**
+
+Kept as they were scored, before and after the first tuning. Four of these starts were wrong, so they say little about the
+model.
+
+| Fire | Real | Untouched: simulated, overlap | After tuning: simulated, overlap | A plain circle |
+| --- | --- | --- | --- | --- |
+| Parleys Canyon 2021, tune | 543 acres | 1,946, 0.43 | 1,043, 0.47 | 0.26 |
+| Traverse 2020, tune | 400 | 2,606, 0.26 | 818, 0.20 | 0.14 |
+| Range 2020, tune | 3,140 | 13,742, 0.36 | 10,693, 0.44 | 0.39 |
+| Fire Canyon 2020, unseen | 1,303 | 5,150, 0.12 | 1,232, 0.11 | 0.15 |
+| Willard Peak 2025, unseen | 439 | 3,572, 0.19 | 808, 0.28 | 0.41 |
+| Jacob City 2022, unseen | 3,045 | 42,949, 0.13 | 31,760, 0.15 | 0.15 |
 
 ## What was changed, and why
 
-1. **Live plants follow the time of year.** The Growing Season Index turned brush dormant in a hot August, when oak is in
-   full leaf, and green in October, when it's dropping its leaves. Now brush follows samples cut near Lehi
-   ([Fire 2020, 3, 6](https://doi.org/10.3390/fire3010006)). Before this no single spread speed suited all three tuning
-   fires: Parleys and Traverse wanted about half, Range wanted all of it.
-2. **Two numbers set on the tuning fires:** spread speed 0.8 and embers thrown 0.3. The rule was fixed first: of ten pairs,
-   take the one whose size is closest to the real one when half the heat had been given off, over the three fires. The embers
-   mattered less than the speed.
-3. **A wind for every 3 km** from the weather model. The same wind corrected by weather stations (`--winds measured`) was
-   tried and did no better on the tuning fires, and at Range it blew the fire the wrong way.
+1. **Starts and outlines come from the agencies' own records** (WFIGS). The start is moved to the nearest ground that really
+   burned, 0 to 191 m away.
+2. **Live plants follow the time of year**, from 9,741 samples cut in Utah and southern Idaho (Globe-LFMC 2.0). The Growing
+   Season Index had brush dormant in a hot August, when oak is in full leaf.
+3. **Grass burns 1.75 times Rothermel's rate and brush 0.4 times**, set on the tuning fires. The rule was fixed first: the
+   smallest average miss in size, and between near ties the better shape. Embers stay at 0.3.
+4. **A wind for every 3 km** from the weather model. Winds corrected by weather stations were tried twice, NOAA's own
+   (`--winds measured`) and a blend with nearby highway, airport and fire stations. Neither made the tuning fires clearly
+   better (0.50 and 0.53 for shape against 0.52), so the simpler one stays.
 
 ## Rules
 
-- **Tune on some, test on others.** `use` in each `source.json` says which. It was set before any of them but Parleys was
-  scored. To tune: Parleys Canyon 2021, Range 2020, Traverse 2020. Never used to tune: Willard Peak 2025, Fire Canyon 2020,
-  Jacob City 2022.
-- **Real fires were fought, and the simulation has no firefighters.** So the score is taken at the end of the first big run,
-  when 95% of the heat had been given off, and the size halfway through that heat is reported too. Some of any extra area is
-  still down to crews, aircraft and roads.
+- **Tune on some, test on others.** `use` in each `source.json` says which. The new fires were picked by rule before any was
+  scored: 300 to 4,000 acres, contained within 3 days, the reported start within 160 m of the outline's edge, an average
+  slope of at least 20%. In order of date, every other one is for tuning. Two (Lakeshore 2022, Big Springs 2025) were left
+  out because the satellite never saw them.
+- **Every fire here has now been seen**, so the next change needs new ones. The six from the first round count as tuning
+  fires now.
+- **Real fires were fought, and the simulation has no firefighters.** So size is taken at the end of the first big run.
 - **Bad scores stay in the table.**
 
 ## Where the data comes from
@@ -77,12 +103,13 @@ All free and public, no keys. A folder is built from its `source.json` by `scrip
 
 | What | Source | How sure |
 | --- | --- | --- |
-| What burned | Copernicus Sentinel-2 pictures before and after, 10 m | Good: 543 acres at Parleys, officially 541 |
+| What burned | The agencies' outlines (WFIGS), mostly flown or walked with a GPS. First six fires: Copernicus Sentinel-2 pictures before and after, 10 m | Good, though an outline can hold ground that didn't burn |
 | When it burned | NOAA GOES weather satellite, a look every 5 minutes. Heat given off stands in for area burned | Fair |
-| Where and when it started | News reports and the shape of the burn (`starts_from` in `source.json`) | Within a few hundred metres |
+| Where and when it started | The agencies' records (WFIGS); Parleys and Fire Canyon from news and the shape of the burn (`starts_from` in `source.json`) | Within a street or so. The time is when it was reported |
+| Live plants | Globe-LFMC 2.0, hand-cut samples (CC0) | Good for the time of year, not for one dry or wet year |
 | Weather | NOAA HRRR, 3 km and hourly, for 22 days before and through the fire | A model fed by weather stations, not a reading on the spot |
 | Ground | USGS elevation, 10 m; at Parleys, Utah's 2020 lidar | Good |
-| Fuel | LANDFIRE from before the fire, 30 m: LF2016 for the fires of 2020 to 2022, LF2024 for 2025 | Fair. LF2016 can't show what grew or burned after 2016 |
+| Fuel | LANDFIRE from before the fire, 30 m: LF2016 for the fires of 2019 to 2022, LF2024 for 2025, LF2025 for 2026 | Fair. LF2016 can't show what grew or burned after 2016 |
 | Winds, corrected | NOAA URMA, 2.5 km and hourly, blended with weather stations | Closest to readings, but only as good as the nearest station |
 
 `fire.json` gives the square in metres (UTM zone 12N, EPSG:32612), the starts and the layers in `ground.bin.gz`, one after

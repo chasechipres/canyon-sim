@@ -21,12 +21,12 @@
  ],
  "ignitions": [
   {
-   "x": 421200,
-   "y": 4574900,
-   "t": "2025-08-13T20:30Z"
+   "x": 420955,
+   "y": 4575762,
+   "t": "2025-08-13T20:24Z"
   }
  ],
- "starts_from": "News: about 2:30 PM, a vehicle in the foothills. The exact spot isn't published, so this is a guess at the foot of the burn.",
+ "starts_from": "The agencies' own record of where and when it was reported (WFIGS). The first version was 0.9 km south.",
  "growth": {
   "goes": "goes19",
   "hours": 14

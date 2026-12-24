@@ -90,6 +90,20 @@ class Square:
 # --- what burned ---------------------------------------------------------------------------------------------
 
 
+def outlined(sq: Square, rings: list, holes: list) -> np.ndarray:
+    """Ground inside the agencies' own outline."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("L", (sq.n, sq.n), 0)
+    d = ImageDraw.Draw(img)
+    at = lambda ring: [((x - sq.west) / sq.cell - 0.5, (sq.box[3] - y) / sq.cell - 0.5) for x, y in ring]
+    for ring in rings:
+        d.polygon(at(ring), fill=1)
+    for ring in holes:
+        d.polygon(at(ring), fill=0)
+    return np.asarray(img) > 0
+
+
 def burn_index(sq: Square, scene: str) -> np.ndarray:
     _, tile, day, *_ = scene.split("_")
     base = f"{S2}/{int(tile[:2])}/{tile[2]}/{tile[3:]}/{day[:4]}/{int(day[4:6])}/{scene}"
@@ -357,13 +371,26 @@ def main() -> None:
         print("weather: hours missing", sum(v is None for v in w["temperature_2m"]), "rain before", round(sum(w["precipitation"][: 22 * 24]), 1), "mm", flush=True)
     if a.only == "weather":
         return
-    real = burned(sq, src["before"], src["after"], src)
+    real = outlined(sq, src["outline"], src.get("holes", [])) if "outline" in src else burned(sq, src["before"], src["after"], src)
     print("burned acres", round(real.sum() * sq.cell**2 / 4046.86), "official", src["official_acres"], flush=True)
     elev = elevation(sq)
     lf = {k: sq.read(f"{a.landfire}/{a.id}/{k}.tif", Resampling.nearest).astype(int) for k in LAYERS}
     fuel = lf["FBFM40"]
     fuel[(fuel < 91) | (fuel > 204)] = 99
     cut_roads(sq, fuel)
+    # A reported start is only good to a street or so. Light the nearest ground that really burned and that the fire could
+    # leave: at least 5 ha of fuel in one piece, not a strip between two roads.
+    able = np.zeros_like(real)
+    for patch in patches(real & (fuel > 100), 1):
+        if len(patch) * sq.cell**2 >= 5e4:
+            able[tuple(np.array(patch).T)] = True
+    rr, cc = np.nonzero(able)
+    for s in starts:
+        k = np.argmin(np.hypot(rr - s["row"], cc - s["col"]))
+        s["moved_m"] = round(float(np.hypot(rr[k] - s["row"], cc[k] - s["col"]) * sq.cell))
+        s["row"], s["col"] = int(rr[k]), int(cc[k])
+        s["up_m"] = round(float(elev[rr[k], cc[k]]))
+    print("start moved", [s["moved_m"] for s in starts], "m", flush=True)
     u8 = lambda v: np.clip(np.round(v), 0, 255).astype("u1")
     # LANDFIRE stores height and base height in m x 10 and density in kg/m3 x 100.
     layers = [("elev_dm", "u16", np.round(elev * 10).astype("<u2")), ("fuel", "u8", u8(fuel)), ("tall_cover_pct", "u8", u8(lf["CC"])),

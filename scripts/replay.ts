@@ -2,7 +2,7 @@
 //   npm run replay                          every fire in replays/
 //   npm run replay -- --fire parleys-canyon-2021 --runs 10
 //   npm run replay -- --winds model        with a wind for every 3 km instead of one for the whole map
-//   npm run replay -- --winds measured     the same, corrected by weather stations
+//   npm run replay -- --winds measured     NOAA's own correction by weather stations (URMA)
 //   npm run replay -- --set shrubMoisture=100 --set windScale=0.8     with some of the fire's numbers changed
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -73,32 +73,38 @@ export function replay(id: string, runs: number, settings: Partial<Settings>, wi
     land, fuel: g.fuel as Uint8Array, tallCover: g.tall_cover_pct as Uint8Array, tallHeight: Float32Array.from(g.tall_height_dm, (v) => v / 10),
     canopyBase: Float32Array.from(g.canopy_base_dm, (v) => v / 10), canopyDensity: Float32Array.from(g.canopy_density_x100, (v) => v / 100),
     structures: [], hazards: [], start, weather: (t) => weatherAt(hours, new Date(start + t * 1000)), before: hours.filter((h) => h.time.getTime() < start),
-    winds: winds === "one" ? undefined : readWinds(id, n, start, winds === "model" ? "winds" : "winds-measured"),
+    winds: winds === "one" ? undefined : readWinds(id, n, start, winds === "model" ? "winds" : `winds-${winds}`),
   };
   // The look nearest to half the heat given off.
   const middle = fire.growth.reduce((a, b) => (Math.abs(b.share - 0.5) < Math.abs(a.share - 0.5) ? b : a));
   const half = (Date.parse(middle.t) - start) / 1000, end = stopAtMiddle ? half : when(0.95);
   const rows: (Match & { reach: number; bearing: number; same: number | null; sameOverlap: number; half: number; left: boolean; spots: number })[] = [];
-  const count = new Uint16Array(n * n);
+  const count = new Uint16Array(n * n), add = (state: Uint8Array) => state.forEach((v, i) => v && count[i]++);
   for (let seed = 1; seed <= runs; seed++) {
     const f = new Fire({ ...ground, seed, settings });
     const waiting = [...fire.ignitions].sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
     let same: number | null = null, sameMatch: Match | null = null, atHalf = 0;
-    for (let t = 0; t <= end + 1e-6; t += 300) {
+    let last: Omit<(typeof rows)[0], "same" | "sameOverlap" | "half"> | null = null;
+    // Past the end the fire runs on only to see its shape at the real size, however slow it was.
+    for (let t = 0; t <= end + 1e-6 || (!stopAtMiddle && same === null && t <= end + 12 * 3600); t += 300) {
       while (waiting.length && (Date.parse(waiting[0].t) - start) / 1000 <= t) {
         const s = waiting.shift()!;
         if (f.ignite(s.col, s.row) < 0) throw new Error(`${id}: nothing burns at a start point`);
       }
-      f.advance(Math.min(300, Math.max(0, end - f.t)));
+      f.advance(t <= end ? Math.min(300, Math.max(0, end - f.t)) : 300);
       const size = f.stats().burnedHa * 1e4 / cell ** 2;
       if (f.t <= half) atHalf = size;
+      if (!last && f.t >= end - 1e-6) {
+        last = { ...match(f.state, real), ...run(f.state, n, fire.ignitions), left: f.stats().leftMap, spots: f.stats().spotFires };
+      }
       if (same === null && size >= realCells) {
         same = f.t;
         sameMatch = match(f.state, real);
+        add(f.state);
       }
     }
-    for (let i = 0; i < count.length; i++) if (f.state[i]) count[i]++;
-    rows.push({ ...match(f.state, real), ...run(f.state, n, fire.ignitions), same, sameOverlap: sameMatch?.overlap ?? match(f.state, real).overlap, half: atHalf / (middle.share * realCells), left: f.stats().leftMap, spots: f.stats().spotFires });
+    if (same === null) add(f.state); // as big as it got
+    rows.push({ ...last!, same, sameOverlap: sameMatch?.overlap ?? match(f.state, real).overlap, half: atHalf / (Math.max(0.05, middle.share) * realCells) });
   }
   const mid = (k: (r: (typeof rows)[0]) => number) => quantile(rows.map(k), 0.5);
   const truth = run(real, n, fire.ignitions);

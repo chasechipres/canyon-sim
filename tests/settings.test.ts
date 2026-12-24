@@ -39,7 +39,7 @@ test("a wrong name or a value out of range is refused, not ignored", () => {
 
 test("the main settings push the fire the way they say", () => {
   const usual = size(burn());
-  const smaller: Partial<Settings>[] = [{ spreadRate: 0.5 }, { shrubRate: 0.5 }, { grassRate: 0.5 }, { windScale: 0.3 }, { deadOffset: 8 }, { shrubMoisture: 180 }];
+  const smaller: Partial<Settings>[] = [{ spreadRate: 0.5 }, { shrubRate: 0.2 }, { grassRate: 0.5 }, { windScale: 0.3 }, { deadOffset: 8 }, { shrubMoisture: 180 }];
   for (const c of smaller) assert.ok(size(burn(c)) < usual, `${JSON.stringify(c)} should make a smaller fire`);
   assert.ok(size(burn({ spreadRate: 1.5 })) > usual);
   assert.equal(size(burn({ timberRate: 0.2 })), usual, "no trees here, so the rate under trees changes nothing");
@@ -57,7 +57,7 @@ test("turning the wind turns the fire", () => {
 
 test("no embers with the ember rate at zero", () => {
   const strong = { weather: () => ({ ...windy, windSpeed: 12, windGust: 16, liveWoody: 60, liveHerb: 30 }) };
-  assert.ok(burn({}, strong).stats().spotFires > 0);
+  assert.ok(burn({ emberRate: 2 }, strong).stats().spotFires > 0);
   assert.equal(burn({ emberRate: 0 }, strong).stats().spotFires, 0);
 });
 

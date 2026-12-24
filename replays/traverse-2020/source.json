@@ -17,12 +17,12 @@
  ],
  "ignitions": [
   {
-   "x": 427100,
-   "y": 4479000,
-   "t": "2020-06-28T05:30Z"
+   "x": 427201,
+   "y": 4477171,
+   "t": "2020-06-28T05:34Z"
   }
  ],
- "starts_from": "News: about 11:30 PM, fireworks, wind from the north. Placed at the burn's narrow northern tip.",
+ "starts_from": "The agencies' own record of where and when it was reported (WFIGS). It matches the hillside above Vialetto Way, Lehi, in the news. The first version guessed the north end, 1.8 km away.",
  "growth": {
   "points": [
    {
