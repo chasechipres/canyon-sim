@@ -90,20 +90,28 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
 
 | Check | Typical difference | Nine in ten within |
 | --- | --- | --- |
-| Drawn ground and the lidar | 3 cm | 12 cm |
-| Drawn ground and USGS elevation | 18 cm | 48 cm |
-| Roof faces and the lidar | 7 cm | 26 cm |
+| Drawn ground and the lidar | 4 cm | 12 cm |
+| Drawn ground and USGS elevation | 21 cm | 56 cm |
+| Roof faces and the lidar | 7 cm | 30 cm |
 | Tree heights and the lidar | 4 cm | 7 cm |
-| Photo and roof edges, sideways | 1.0 m | 4.2 m |
+| Photo and roof edges, sideways | 1.4 m | 4.9 m |
 
-- Two government survey marks inside the map agree with the ground to 0.2 m, and 0.5 m on top of Lewis Peak. USGS
-  elevation may share some of the same lidar, so the marks are the more independent check.
-- Mapped outlines sat about 3 m from the real roofs, so they were moved to fit.
+- The lidar and photo rows come from 8 of the 54 squares, spread over the map.
+- Of eight government survey marks on the map, four agree with the ground to 0.2 m, and one to 0.5 m on top of Lewis
+  Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
+  its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
+  some of the same lidar, so the marks are the more independent check.
+- Of 10,249 buildings, 8,166 roofs are measured, 555 are plain shapes fitted to the lidar and 1,528 are guesses.
+- Mapped outlines sat about 2.6 m from the real roofs, so they were moved to fit.
 - Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
 
-The same views on the first map and on this one:
+The same views on the 12 km map before this one (left) and now (right):
 
-![Five views before and after the bigger, sharper map](docs/screenshots/before-after.webp)
+![Four views and a phone, before and after](docs/screenshots/before-after.webp)
+
+New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs Canyon and the end of Rockport Reservoir:
+
+![Four places added in the southwest and east](docs/screenshots/new-ground.webp)
 
 `npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
@@ -204,10 +212,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 14% / 13% | 17% |
-  | Hardening | 29% / 27% | |
-  | Defensible space | 70% / 59% | |
-  | Hardening and defensible space | 77% / 71% | up to 52% |
+  | First 1.5 m cleared | 16% / 15% | 17% |
+  | Hardening | 27% / 27% | |
+  | Defensible space | 59% / 62% | |
+  | Hardening and defensible space | 76% / 74% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
