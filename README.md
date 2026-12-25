@@ -149,13 +149,12 @@ npm run demo                                         # the small demo, in dist-d
   that watches the first hour downloads about 25 MB on a computer or a phone, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
 - **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts a 12 km map down: coarse ground and
-  photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into about a hundred
+  photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
   squeezes JSON.
 - **The demo with the whole map** (`npm run map && npm run demo:whole`) leaves nothing out, the Parleys Canyon Fire included. It packs
-  the map the same way, into some 840 files and 500 MB. A visit downloads
-  about 33 MB where the host squeezes JSON, against 25 on the live site, because each pack brings neighbours along. It's to find
-  out where that many files can go; the live site doesn't use it.
+  the map the same way, into some 440 files and 530 MB, for places that take hundreds of files but not 10,000. A visit downloads
+  more than on the live site, because each pack brings neighbours along. The live site doesn't use it.
 - Homes with no road out are counted in all of them but not painted purple.
 - `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
   touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started

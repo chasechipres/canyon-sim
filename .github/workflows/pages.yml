@@ -41,7 +41,7 @@ jobs:
       - run: node --test tests/demo.test.ts
       - run: npm run demo:check
 
-  # The same with the whole map, for places that take some 800 files but not 10,000. Not published from here either.
+  # The same with the whole map, for places that take hundreds of files but not 10,000. Not published from here either.
   whole:
     runs-on: ubuntu-latest
     timeout-minutes: 40

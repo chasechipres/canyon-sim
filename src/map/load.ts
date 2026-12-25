@@ -1,6 +1,6 @@
 // Fetches the map in the browser, a tile at a time.
 import type { Features, Meta, Roof } from "./decode.ts";
-import { PHOTO, mapFetch, photoTile, picture } from "./files.ts";
+import { PACKED, PHOTO, mapFetch, picture } from "./files.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
 import { decodeFire, unzip, type FireSquare, type TileTrees } from "./tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, windowAt, type Slot, type SquareFile, type Window } from "./window.ts";
@@ -76,9 +76,10 @@ async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
 
 /** Tiles count from the map's north-west corner, x eastward and y southward. */
 export async function loadTile(meta: Meta, level: number, x: number, y: number): Promise<{ ground: Ground; photo: ImageBitmap }> {
+  const from = dataUrl(`photo/${level}-${x}-${y}.${PHOTO}`);
   const [ground, photo] = await Promise.all([
     unpack<Ground>({ what: "ground", url: dataUrl(`ground/${level}-${x}-${y}.bin`), side: meta.ground.root_m / 2 ** level }),
-    photoTile(dataUrl(""), `photo/${level}-${x}-${y}.${PHOTO}`, meta.photo.px),
+    PACKED ? unpack<ImageBitmap>({ what: "photo", url: from }) : picture(from), // from the same pack as the ground
   ]);
   return { ground, photo };
 }
