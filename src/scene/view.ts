@@ -9,6 +9,7 @@ import { photoTexture, repaint, unpack } from "./picture.ts";
 import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { infoOf } from "../map/window.ts";
 import { flameLength } from "../sim/crown.ts";
+import { FLAMES, after } from "../sim/frame.ts";
 import type { Frame, WindField } from "../sim/messages.ts";
 import { NEVER } from "../sim/messages.ts";
 import { sunPosition, type Weather } from "../sim/weather.ts";
@@ -63,11 +64,11 @@ export class View {
   /** What the composer does for the plain look. None on phones, which draw straight to the screen. */
   private readonly plainPasses: Pass[];
   private readonly fire: FireMap;
-  private readonly sky: Sky;
+  readonly sky: Sky;
   private readonly plume: Plume;
   private readonly breeze: Breeze;
   private readonly wind: WindLines;
-  private readonly forest: Forest;
+  readonly forest: Forest;
   private readonly brush: Brush;
   private readonly cover: Cover;
   private readonly season = makeSeason();
@@ -349,9 +350,9 @@ export class View {
   }
 
   /** The film look (film.ts). Off, everything is as it was. */
-  private film: Film | null = null;
+  film: Film | null = null;
   private filming = false;
-  private roadside: Roadside | null = null;
+  roadside: Roadside | null = null;
   private hour: [Date, number] = [new Date(), 0];
   /** The film look was turned on or off, by hand or because drawing was too slow. */
   onFilm: (on: boolean) => void = () => {};
@@ -441,19 +442,23 @@ export class View {
     this.wind.show(on, this.breeze, this.terrain);
   }
 
+  private flamesSet = 0;
   /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
   setMoment(t: number, pace: number) {
     const jumped = t < this.now || t > this.now + 900;
     this.now = this.fire.uniforms.uNow.value = t;
     this.pace = pace;
     if (jumped) this.warm = true;
-    if (!this.frame || (this.flamesAt >= 0 && Math.abs(t - this.flamesAt) < 20)) return;
+    const clock = performance.now();
+    if (!this.frame || (this.flamesAt >= 0 && !jumped && (Math.abs(t - this.flamesAt) < 20 || clock - this.flamesSet < 100))) return;
     this.flamesAt = t;
-    const { lit, look, box } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
+    this.flamesSet = clock;
+    const { lit, look, n, order } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
     this.flames = [];
-    for (let i = 0; i < lit.length; i++) {
-      if (lit[i] > t || t - lit[i] > look[4 * i + 1] * 8) continue;
-      const x = this.where.x + (box.c + (i % box.w) + 0.5) * cell - wide / 2, z = this.where.z + (box.r + ((i / box.w) | 0) + 0.5) * cell - tall / 2;
+    for (let q = after(this.frame, t - FLAMES), all = after(this.frame, t); q < all; q++) {
+      const i = order[q];
+      if (t - lit[i] > look[4 * i + 1] * 8) continue;
+      const x = this.where.x + ((i % n) + 0.5) * cell - wide / 2, z = this.where.z + (((i / n) | 0) + 0.5) * cell - tall / 2;
       const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
       this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
     }
@@ -542,6 +547,11 @@ export class View {
     return !!this.flight;
   }
 
+  /** How much the lens takes in, top to bottom, in degrees. Tall phone screens would otherwise see a thin slice. In between, in
+   * between, so nothing jumps as a window is resized. */
+  get lensAngle(): number {
+    return THREE.MathUtils.clamp(55 - 25 * (innerWidth / innerHeight - 0.7), 40, 55);
+  }
   private resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.sharp);
@@ -549,8 +559,7 @@ export class View {
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
-    // Tall phone screens would otherwise see a thin slice. In between, in between, so nothing jumps as a window is resized.
-    this.camera.fov = THREE.MathUtils.clamp(55 - 25 * (w / h - 0.7), 40, 55);
+    this.camera.fov = this.lensAngle;
     this.camera.updateProjectionMatrix();
     this.plume.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
@@ -591,7 +600,7 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
-    if (this.detailed) this.cover.update(p);
+    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 60) this.cover.update(p); // nothing grows on roads
     this.brush.update(p);
     if (!this.wearing) return;
     const { roadside } = this;

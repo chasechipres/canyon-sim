@@ -73,6 +73,21 @@ interface Place {
   winds: (file: string, start: number) => FireInput["winds"];
 }
 
+/** How wide a road is in each cell, m, told from how many cells across it was drawn (cut_roads in prep_replay.py): one for a
+ * road or street, two for a highway, more for a freeway or a built-up block. */
+export function roadsIn(fuel: Uint8Array, n: number): Uint8Array {
+  return Uint8Array.from(fuel, (code, i) => {
+    if (code !== 91) return 0;
+    let across = 9;
+    for (const step of [1, n, n + 1, n - 1]) {
+      let k = 1;
+      for (const way of [step, -step]) for (let j = i + way; k < 9 && fuel[j] === 91; j += way) k++;
+      across = Math.min(across, k);
+    }
+    return across === 1 ? 7 : across === 2 ? 11 : 30;
+  });
+}
+
 function onItsOwnSquare(id: string, { fire, layer: g }: ReturnType<typeof readReplay>): Place {
   const { px: n, cell_m: cell } = fire.grid;
   return {
@@ -81,7 +96,7 @@ function onItsOwnSquare(id: string, { fire, layer: g }: ReturnType<typeof readRe
       land: new Land(Float32Array.from(g.elev_dm, (v) => v / 10), n, cell, fire.center.lat, fire.center.lon), fuel: g.fuel as Uint8Array,
       tallCover: g.tall_cover_pct as Uint8Array, tallHeight: Float32Array.from(g.tall_height_dm, (v) => v / 10),
       canopyBase: Float32Array.from(g.canopy_base_dm, (v) => v / 10), canopyDensity: Float32Array.from(g.canopy_density_x100, (v) => v / 100),
-      structures: [], hazards: [],
+      structures: [], hazards: [], gaps: roadsIn(g.fuel as Uint8Array, n),
     },
   };
 }
@@ -92,7 +107,7 @@ async function onTheMap(id: string, today: boolean, { fire }: ReturnType<typeof 
   const { readMap } = await import("../src/map/readFiles.ts"), { windowAt } = await import("../src/map/window.ts"), { Rig } = await import("../src/sim/rig.ts"), { cellAt, compose, emptyPlan } = await import("../src/map/scenario.ts");
   const past = readPast(id), window = windowAt(readMap().meta, past.starts[0].x, past.starts[0].y), rig = new Rig(readMap(window), today ? undefined : { fire: past, window }), { info } = rig.base;
   return {
-    n: info.n, cell: info.cell, real: burnedOn(past, window, info), ground: { ...compose(rig.base, emptyPlan(info.n * info.rows), []), land: rig.land },
+    n: info.n, cell: info.cell, real: burnedOn(past, window, info), ground: { ...compose(rig.base, emptyPlan(info.n * info.rows), []), gaps: rig.base.roads, land: rig.land },
     starts: past.starts.map((s, k) => {
       const [col, row] = cellAt(info, s.x - window.x, s.y - window.y);
       return { col, row, t: fire.ignitions[k].t };

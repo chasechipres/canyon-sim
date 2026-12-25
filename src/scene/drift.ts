@@ -108,16 +108,17 @@ export class Drift {
   }
 }
 
-/** The middle and reach of what has happened by now on a grid: cells of a box with the moment each was reached. Looks at a few
- * thousand of them at most. */
-export function reached(at: Float32Array, wide: number, now: number): { c: number; r: number; radius: number } | null {
-  const tall = at.length / Math.max(1, wide), step = Math.max(1, Math.ceil(Math.sqrt(at.length / 6000)));
+/** The middle and reach of the first `count` of some cells, on a grid so many across. Looks at a few thousand of them at most. */
+export function reached(cells: ArrayLike<number>, count: number, across: number): { c: number; r: number; radius: number } | null {
+  if (!count) return null;
+  const step = Math.ceil(count / 20000);
   let c0 = Infinity, c1 = -1, r0 = Infinity, r1 = -1;
-  for (let r = 0; r < tall; r += step) for (let c = 0; c < wide; c += step) if (at[r * wide + c] <= now) {
+  for (let k = 0; k < count; k += step) {
+    const c = cells[k] % across, r = (cells[k] / across) | 0;
     c0 = Math.min(c0, c);
     c1 = Math.max(c1, c);
     r0 = Math.min(r0, r);
     r1 = Math.max(r1, r);
   }
-  return c1 < 0 ? null : { c: (c0 + c1 + 1) / 2, r: (r0 + r1 + 1) / 2, radius: Math.hypot(c1 - c0 + step, r1 - r0 + step) / 2 };
+  return { c: (c0 + c1 + 1) / 2, r: (r0 + r1 + 1) / 2, radius: Math.hypot(c1 - c0 + 1, r1 - r0 + 1) / 2 };
 }

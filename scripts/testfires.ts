@@ -59,9 +59,10 @@ function check(f: Fire, id: number, before: Uint8Array | null) {
     burned++;
     if (f.fuel[i] >= 91 && f.fuel[i] <= 99) return bad(`fuel ${f.fuel[i]} burned (rock, water, road or lawn)`);
     if (!Number.isFinite(f.litAt[i]) || f.litAt[i] > f.t + 1e-3) return bad(`a cell lit at ${f.litAt[i]}`);
-    if (!Number.isFinite(f.intensity[i])) return bad(`flame strength ${f.intensity[i]}`);
     if (f.state[i] === BURNING && f.t - f.litAt[i] > 1900) return bad("a cell never burns out");
   }
+  const weird = f.intensity.subarray(0, burned).find((v) => !Number.isFinite(v));
+  if (weird !== undefined) bad(`flame strength ${weird}`);
   if (Math.abs(burned * 0.01 - s.burnedHa) > 0.02) bad(`burned area ${s.burnedHa} doesn't match the map, ${burned * 0.01}`);
   if (s.homesLost > s.homes || s.homesCutOff > s.homes) bad("more homes in trouble than there are");
 }

@@ -21,8 +21,8 @@ export interface Shell {
 
 /** @param views what the View menu holds
  *  @param beside quiet things to do while exploring, small buttons over the big one
- *  @param idle what happens once when a simulation is opened, and once when it's closed again */
-export function shell(first: FirstLook, view: View, views: HTMLElement[], beside: HTMLElement[], idle: { still(): void; back(): void }): Shell {
+ *  @param idle what happens in every picture while nothing is simulated, once when that ends, and once when it begins again */
+export function shell(first: FirstLook, view: View, views: HTMLElement[], beside: HTMLElement[], idle: { tick(dt: number): void; still(): void; back(): void }): Shell {
   // ---------------------------------------------------------------- the first screen
   const title = h("header", { className: "title" }, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Look around, then see what could happen here."));
   const choices = h("div", { className: "choices", id: "choices", hidden: true }, ...SIMULATIONS.map((s) => h("button", { id: `simulate-${s.id}`, onclick: () => void open(s.id) }, h("strong", {}, s.name), h("small", {}, s.about))));
@@ -214,7 +214,7 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
         note = "";
         drawHint();
       }
-      if (!running) return;
+      if (!running) return idle.tick(dt);
       running.tick(dt);
       shown?.tick?.();
       const text = running.started() ? running.headline() : "";

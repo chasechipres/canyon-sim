@@ -46,6 +46,9 @@ export class Layer {
   private list: Building[] = [];
   private at: Where | null = null;
   private lookedAt = NaN;
+  private lookedOn = 0;
+  /** The moment last shown. */
+  private last = NaN;
   private lastFlame = NaN;
   private covered = false;
   private catchUp = 0;
@@ -96,17 +99,22 @@ export class Layer {
   wants(now: number): boolean {
     const { frame: f, wind: w } = this;
     if (!f || !w) return this.show(false);
-    if (!this.source || this.source.run !== f.run || (now > this.source.t - 30 && f.t > this.source.t)) {
-      if (this.source?.run !== f.run) this.lastFlame = NaN; // another fire, or the same one under another plan
-      this.source = new Source(f, this.at!, (k) => this.home(k));
-      if (this.covered) this.smoke.feed(this.source);
-      this.lookedAt = NaN;
+    const was = this.source, same = was?.run === f.run && was.at === this.at;
+    if (!same || (now > was.t - 30 && f.t > was.t)) {
+      const until = was?.t ?? 0;
+      if (was?.run !== f.run) this.lastFlame = NaN; // another fire, or the same one under another plan
+      if (same) was.extend(f, (k) => this.home(k));
+      else this.source = new Source(f, this.at!, (k) => this.home(k));
+      if (this.covered) this.smoke.feed(this.source!);
+      if (!same || now > until) this.lookedAt = NaN;
     }
-    const jumped = this.covered && (now < this.smoke.at - 1 || now > this.smoke.at + 900);
+    const jumped = this.covered && (now < this.smoke.at - 1 || now > this.last + 900), clock = performance.now();
+    this.last = now;
     if (jumped) this.lastFlame = NaN;
-    if (jumped || !(Math.abs(now - this.lookedAt) < LOOK_AGAIN)) {
+    if (jumped || !(Math.abs(now - this.lookedAt) < LOOK_AGAIN || clock - this.lookedOn < 200)) {
       this.lookedAt = now;
-      const e = this.source.extent(now);
+      this.lookedOn = clock;
+      const source = this.source!, e = source.extent(now);
       if (e) {
         this.lastFlame = now;
         if (jumped || !this.covered || !this.smoke.suits(e)) {
@@ -114,8 +122,8 @@ export class Layer {
           this.smoke.cover(e, this.land.place(w), this.covered);
           this.blown = true;
           if (!this.covered) {
-            this.smoke.start(this.source, now);
-            this.catchUp = Math.min(CATCH_UP, now - this.source.began);
+            this.smoke.start(source, now);
+            this.catchUp = Math.min(CATCH_UP, now - source.began);
             this.owed = 0;
             this.covered = true;
           }

@@ -30,7 +30,7 @@ export interface Grip {
 const FLAT = 0.3, FLATTEST = 0.17;
 /** Lowest and highest the view tilts: a little up, for the hills over a canyon's floor, and straight down. */
 export const TILT: [number, number] = [-0.3, 1.55];
-export const NEAR = 30, FAR = 16000;
+export const NEAR = 12, FAR = 16000;
 const clamp = THREE.MathUtils.clamp, mix = THREE.MathUtils.lerp, rise = THREE.MathUtils.smoothstep, STRAIGHT = Math.PI / 2;
 
 export type Screen = { tall: number; wide: number; far?: number }; // half the view's height and width at one metre, and the furthest it goes back

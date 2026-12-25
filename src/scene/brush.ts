@@ -247,7 +247,7 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4,
         if (!this.terrain.photoAt(x, z, rgb, soft)) continue;
         const own = dice(i, j, 30 + k), light = rgb[0] + rgb[1] + rgb[2], around = soft[0] + soft[1] + soft[2], green = rgb[1] - rgb[2] - 0.08 * light;
         if (rgb[0] - rgb[2] < 14 && rgb[1] - rgb[2] < 14 && light > 210 || light > 560) continue; // road, roof, gravel or rock
-        if (fine && this.road(x, z) > 0.3) continue;
+        if (this.road(x, z) > 0.3) continue;
         let size, leafy = false;
         if (k === 0) {
           const chance = (around - light) / 110 + green / 90 - 0.06;

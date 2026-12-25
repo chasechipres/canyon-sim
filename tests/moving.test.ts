@@ -318,12 +318,13 @@ test("a fire stays whole in the picture as it grows, and the view never comes cl
 });
 
 test("what a fire has reached by now, not what it will", () => {
-  const w = 200, at = new Float32Array(w * 150).fill(1e9);
-  for (let r = 50; r < 100; r++) for (let c = 40; c < 160; c++) at[r * w + c] = c < 100 ? 100 : 5000;
-  const now = reached(at, w, 600)!, later = reached(at, w, 9000)!;
-  near(now.c, 70, 3);
-  near(now.r, 75, 3);
-  assert.ok(later.radius > now.radius && Math.abs(later.c - 100) < 4);
-  assert.equal(reached(at, w, 50), null);
-  assert.equal(reached(new Float32Array(0), 0, 50), null);
+  const w = 200, cells: number[] = [];
+  for (let c = 40; c < 160; c++) for (let r = 50; r < 100; r++) cells.push(r * w + c); // from west to east
+  const now = reached(cells, 60 * 50, w)!, later = reached(cells, cells.length, w)!;
+  near(now.c, 70, 1);
+  near(now.r, 75, 1);
+  assert.ok(later.radius > now.radius && Math.abs(later.c - 100) < 2);
+  assert.equal(reached(cells, 0, w), null);
+  const many = Int32Array.from({ length: 900 * 900 }, (_, k) => k); // a week's fire
+  near(reached(many, many.length, 900)!.radius, Math.hypot(900, 900) / 2, 25);
 });
