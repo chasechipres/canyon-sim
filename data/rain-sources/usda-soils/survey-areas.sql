@@ -1,0 +1,1 @@
+SELECT areasymbol, areaname, saverest, saversion FROM sacatalog WHERE areasymbol IN (SELECT DISTINCT l.areasymbol FROM legend l INNER JOIN mapunit m ON m.lkey = l.lkey WHERE m.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('polygon((-111.7038 40.70545,-111.38247 40.70545,-111.38247 40.86912,-111.7038 40.86912,-111.7038 40.70545))')))

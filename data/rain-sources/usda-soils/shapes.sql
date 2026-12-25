@@ -1,0 +1,1 @@
+SELECT p.mupolygonkey, p.mukey, p.musym, p.areasymbol, p.mupolygongeo.STAsText() AS wkt FROM mupolygon p WHERE p.mupolygonkey IN (SELECT * FROM SDA_Get_Mupolygonkey_from_intersection_with_WktWgs84('polygon((-111.7038 40.70545,-111.38247 40.70545,-111.38247 40.86912,-111.7038 40.86912,-111.7038 40.70545))')) ORDER BY p.mupolygonkey

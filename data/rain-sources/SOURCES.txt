@@ -1,0 +1,93 @@
+Rain and flood data for Tollgate Canyon, Utah
+=============================================
+Downloaded 2026-12-24 (evening, Mountain time; 2026-12-25 UTC) from US government services. No account or key was used.
+Every file is exactly as the service sent it. The .sql files are the questions sent to the soil service.
+
+Map area (data/region.json): 27 by 18 km, UTM zone 12N, 440691-467691 E, 4506298-4524298 N. Asked for as the box that holds
+it, longitude -111.7038 to -111.38247, latitude 40.70545 to 40.86912, so shapes run a little past the map.
+
+
+1. noaa-atlas14/  NOAA Atlas 14 Volume 1 Version 5 (Southwest)
+--------------------------------------------------------------
+Rain depth in inches, partial duration series, 5 minutes to 60 days, once in 1 to 1,000 years. Each file holds the estimates,
+then the upper and then the lower bound of the 90% confidence interval.
+
+  File          Latitude   Longitude    Elevation             Where
+  mouth.csv     40.77660   -111.46838   1910.9 m (6,269 ft)   where the canyon's stream meets Silver Creek, by I-80
+  middle.csv    40.79092   -111.49064   2149.4 m (7,052 ft)   halfway up the main stream line, which is 6.3 km long
+  highest.csv   40.81029   -111.51106   2530.9 m (8,303 ft)   the highest 10 m cell that drains to the mouth
+
+The points come from the repo's own map (release map-51677416730): water was followed downhill over its 10 m height grid. That
+gives a canyon of 7.16 km2. Elevations are 10 m cell averages from that grid. NOAA's files say "None" for elevation. The whole
+map's highest ground (2,836 m) is outside the canyon.
+
+Address: https://hdsc.nws.noaa.gov/cgi-bin/new/fe_text.csv?lat=LAT&lon=LON&data=depth&units=english&series=pds
+Terms:   https://www.weather.gov/disclaimer : information on National Weather Service pages is "in the public domain, unless
+         specifically noted otherwise, and may be used without charge for any lawful purpose" so long as you don't claim it as
+         your own, imply NOAA endorses you, or change it and present it as official.
+
+
+2. usda-soils/  USDA NRCS soil survey (SSURGO), through Soil Data Access
+------------------------------------------------------------------------
+  shapes.json         667 map unit shapes as WKT, longitude and latitude (WGS 84). mukey ties them to the other files.
+  map-units.json      119 map units: name, hydrologic soil group (hydgrpdcd), shallowest bedrock in cm (brockdepmin)
+  horizons.json       each soil in a unit, its share (comppct_r), and its layers: depth in cm, saturated conductivity in
+                      micrometres a second (ksat_l low, ksat_r typical, ksat_h high)
+  restrictions.json   layers that stop water or roots, all of them bedrock here: depth in cm (low, typical, high)
+  survey-areas.json   the three surveys and their versions
+
+Surveys: UT609 Morgan Area, UT612 Salt Lake Area, UT613 Summit Area. They cover the whole map: no area is without a survey.
+Two units have no hydrologic group: gravel pits (0.36 km2) and loamy borrow pits (0.13 km2). 191 of the 1,917 horizon rows have
+no conductivity. A soil that isn't in restrictions.json has no such layer on record.
+
+Address: https://sdmdataaccess.sc.egov.usda.gov/Tabular/post.rest (POST; the query is in the .sql file of the same name)
+Terms:   public domain: https://catalog.data.gov/dataset/soil-survey-geographic-database-ssurgo gives the license as
+         https://www.usa.gov/publicdomain/label/1.0/
+Credit:  Soil Survey Staff, Natural Resources Conservation Service, United States Department of Agriculture. Soil Survey
+         Geographic (SSURGO) Database. Available online at https://sdmdataaccess.sc.egov.usda.gov. Accessed 12/24/2026.
+
+
+3. usgs-gauges/  US Geological Survey stream gauges
+---------------------------------------------------
+Asked for a wider box, longitude -111.72 to -111.33, latitude 40.65 to 40.95, to catch gauges near the map.
+  sites.rdb               81 stream sites, most of them old or sampled only now and then
+  records-available.rdb   which records each site has, and from when to when
+  flow-DATE.rdb           flow (00060, cubic feet a second) and water height (00065, feet), about every 15 minutes
+  daily-DATE.rdb          daily flow
+DATE is the first day: 2021-08-21 (with Aug 22), 2023-04-30 and 2024-08-18. The flow files also hold a little of the day before or
+after, because the service counts its hours in standard time. Times in them are Mountain Daylight Time.
+
+Ten gauges have records for all three. On the map: 10129500 Weber River near Wanship, 10129900 Silver Creek near Silver Creek
+Junction, 10133650 East Canyon Creek below the I-80 rest stop, 10133800 East Canyon Creek near Jeremy Ranch. Near it: 10129300,
+10130500, 10131000, 10133600, 10133980, 10134500. None is in Tollgate Canyon. 10129900 is upstream of where its water comes in.
+
+Address: https://waterservices.usgs.gov/nwis/site/ , /nwis/dv/ and /nwis/iv/ (iv sends you on to nwis.waterservices.usgs.gov), with
+         format=rdb&bBox=-111.72,40.65,-111.33,40.95&siteStatus=all and
+         site: siteType=ST with siteOutput=expanded (sites) or outputDataTypeCd=iv,dv,pk (records-available)
+         dv:   parameterCd=00060&startDT=2021-08-21&endDT=2021-08-22 (the others: the one day)
+         iv:   parameterCd=00060,00065&startDT=2021-08-21T00:00-06:00&endDT=2021-08-23T01:00-06:00 (the others: the same way)
+Terms:   USGS's data service says its information "for the most part, is in the public domain", though it may contain marked
+         copyrighted material (https://api.waterdata.usgs.gov/docs/). The policy page on usgs.gov refused an automated visit.
+Credit:  U.S. Geological Survey, National Water Information System.
+
+
+4. fema-flood/  FEMA National Flood Hazard Layer
+------------------------------------------------
+  flood-zones.json      200 flood zone shapes, longitude and latitude (WGS 84), Esri JSON (layer 28)
+  map-panels.geojson    the 26 paper map panels they come from, with dates (layer 3)
+
+The map area is mapped, in three counties' studies (49029C Morgan, 49035C Salt Lake, 49043C Summit), apart from slivers of
+0.03 km2 in all where they don't quite meet. Most is zone X, minimal hazard. Zones A and AE are the 1% a year flood.
+
+Address: https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query and /3/query, with
+         where=1%3D1&geometry=-111.7038,40.70545,-111.38247,40.86912&geometryType=esriGeometryEnvelope&inSR=4326
+         &spatialRel=esriSpatialRelIntersects&outFields=*&outSR=4326&geometryPrecision=6&f=json (f=geojson for layer 3)
+Terms:   the service states no license. FEMA's own ArcGIS Online entry for this layer
+         (https://www.arcgis.com/home/item.html?id=ae38b6f94eaf4abf97f986fa01921e13) says it's given "as is", without
+         warranty, and that you use it at your own risk.
+
+
+Left out
+--------
+- Flood zone coordinates past 6 decimals (about 10 cm). With all of them the folder would be over 20 MB.
+- FEMA's letters about single properties (LOMAs), because they're about particular homes.

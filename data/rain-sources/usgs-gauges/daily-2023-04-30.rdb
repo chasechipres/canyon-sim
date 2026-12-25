@@ -1,0 +1,131 @@
+# ---------------------------------- WARNING ----------------------------------------
+# Some of the data that you have obtained from this U.S. Geological Survey database may not 
+# have received Director's approval.  Any such data values are qualified as provisional and 
+# are subject to revision.  Provisional data are released on the condition that neither the 
+# USGS nor the United States Government may be held liable for any damages resulting from its use.
+#  Go to http://help.waterdata.usgs.gov/policies/provisional-data-statement for more information.
+#
+# File-format description:  http://help.waterdata.usgs.gov/faq/about-tab-delimited-output
+# Automated-retrieval info: http://help.waterdata.usgs.gov/faq/automated-retrievals
+#
+# Contact:   gs-w_support_nwisweb@usgs.gov
+# retrieved: 2026-12-24 23:18:39 -05:00	(natwebvaas01)
+# Note(s):
+#  not all sites have coordinates associated with them.
+#
+# Data for the following 10 site(s) are contained in this file
+#    USGS 10129300 WEBER RIVER NEAR PEOA, UTAH
+#    USGS 10129500 WEBER RIVER NEAR WANSHIP, UT
+#    USGS 10129900 SILVER CREEK NEAR SILVER CREEK JUNCTION, UT
+#    USGS 10130500 WEBER RIVER NEAR COALVILLE, UT
+#    USGS 10131000 CHALK CREEK AT COALVILLE, UT
+#    USGS 10133600 MCLEOD CREEK NEAR PARK CITY, UT
+#    USGS 10133650 E CANYON CR BL I-80 REST STOP NR PARK CITY, UT
+#    USGS 10133800 EAST CANYON CREEK NEAR JEREMY RANCH, UT
+#    USGS 10133980 EAST CANYON CREEK AB EAST CYN RES NR MORGAN, UTAH
+#    USGS 10134500 EAST CANYON CREEK NEAR MORGAN, UT
+# -----------------------------------------------------------------------------------
+#
+# TS_ID - An internal number representing a time series.
+# IV_TS_ID - An internal number representing the Instantaneous Value time series from which the daily statistic is calculated.
+#
+# Data provided for site 10129300
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143491      00060        00003      144287         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143491_00060_00003	143491_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10129300	2023-04-30	292	A
+# Data provided for site 10129500
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143495      00060        00003      144289         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143495_00060_00003	143495_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10129500	2023-04-30	410	A
+# Data provided for site 10129900
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143497      00060        00003      144292         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143497_00060_00003	143497_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10129900	2023-04-30	72.5	A
+# Data provided for site 10130500
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143503      00060        00003      144297         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143503_00060_00003	143503_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10130500	2023-04-30	686	A
+# Data provided for site 10131000
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143506      00060        00003      144299         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143506_00060_00003	143506_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10131000	2023-04-30	486	A
+# Data provided for site 10133600
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143519      00060        00003      144308         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143519_00060_00003	143519_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10133600	2023-04-30	39.3	A
+# Data provided for site 10133650
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143523      00060        00003      237519         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143523_00060_00003	143523_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10133650	2023-04-30	165	A
+# Data provided for site 10133800
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143529      00060        00003      144316         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143529_00060_00003	143529_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10133800	2023-04-30	333	A
+# Data provided for site 10133980
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    143536      00060        00003      144322         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	143536_00060_00003	143536_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10133980	2023-04-30	685	A
+# Data provided for site 10134500
+#    TS_ID       Parameter    Statistic  IV_TS_ID       Description
+#    237562      00060        00003      144327         Discharge, cubic feet per second (Mean)
+#
+# Data-value qualification codes included in this output:
+#     A  Approved for publication -- Processing and review completed.
+#
+agency_cd	site_no	datetime	237562_00060_00003	237562_00060_00003_cd
+5s	15s	20d	14n	10s
+USGS	10134500	2023-04-30	209	A
