@@ -69,8 +69,8 @@ npm run dev        # then open http://127.0.0.1:5173
 - **Protect:** the same comparison, and a plan of your own: tap homes to harden them, clear the first 5 feet or add defensible
   space; drag to thin brush or cut a fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your
   plan, and a switch on the Fire tab shows it without. Your plan joins the comparison.
-- **On a phone** the panel is a sheet along the bottom. Pull it up or down by its handle or tabs, or pull down on what's in it
-  when it's scrolled to the top. A tap on the handle works too, and so do Enter and Escape on a keyboard. `npm run demo:check`
+- **On a phone** the panel is a sheet along the bottom. It stops folded, half way or tall. Pull it up or down by its handle or
+  tabs, or pull down on what's in it when it's scrolled to the top. A tap on the handle works too, and so do Enter and Escape on a keyboard. `npm run demo:check`
   tries all of that, and the button (`src/app/sheet.ts`).
 - **Settings:** all 32 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
   Changes are kept in your browser until you press "Back to normal".
