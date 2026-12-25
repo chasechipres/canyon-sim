@@ -2,7 +2,7 @@
 // runs from tree to tree. Method: Finney 1998 (FARSITE, RMRS-RP-4), from Van Wagner 1977 and 1993 and Rothermel
 // 1991 (INT-438).
 import type { FuelModel } from "./fuelModels.ts";
-import { prepareFuelbed, surfaceSpread, type Fuelbed, type Moisture, FT_PER_MIN_TO_M_PER_S } from "./rothermel.ts";
+import { headSpread, prepareFuelbed, type Fuelbed, type Moisture, FT_PER_MIN_TO_M_PER_S } from "./rothermel.ts";
 
 export const SURFACE = 0;
 /** Single trees or groups go up, but the fire moves at the surface fire's pace. */
@@ -22,7 +22,8 @@ export interface CrownFire {
 
 /** Surface fire intensity needed to light the crowns, kW/m (Van Wagner 1977). */
 export function torchingIntensity(canopyBaseM: number, foliarMoisturePct = 100): number {
-  return Math.pow(0.01 * canopyBaseM * (460 + 25.9 * foliarMoisturePct), 1.5);
+  const x = 0.01 * canopyBaseM * (460 + 25.9 * foliarMoisturePct);
+  return x * Math.sqrt(x);
 }
 
 // Anderson's (1982) fuel model 10, timber litter and understory: the one Rothermel's crown fire rates are tied to.
@@ -38,7 +39,7 @@ export function crownBed(m: Moisture): Fuelbed {
 
 /** Spread rate of a crown fire running freely, m/s: 3.34 times fuel model 10 in 0.4 of the 20 ft wind (Rothermel 1991). */
 export function runningCrownRate(bed: Fuelbed, wind20FtMin: number, windFromUpslope: number, tanSlope: number): number {
-  return 3.34 * surfaceSpread(bed, 0.4 * wind20FtMin, windFromUpslope, tanSlope).ros * FT_PER_MIN_TO_M_PER_S;
+  return 3.34 * headSpread(bed, 0.4 * wind20FtMin, windFromUpslope, tanSlope) * FT_PER_MIN_TO_M_PER_S;
 }
 
 /**

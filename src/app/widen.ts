@@ -5,8 +5,8 @@ import { loadWindow } from "../map/load.ts";
 import type { PastHere } from "../map/loadPast.ts";
 import { emptyPlan } from "../map/scenario.ts";
 import { infoOf, shiftBetween, type Window } from "../map/window.ts";
+import type { Grown } from "../sim/frame.ts";
 import { shiftWinds } from "../sim/windField.ts";
-import type { Grown } from "./session.ts";
 import type { App } from "./state.ts";
 
 export async function widen(app: App, to: Window): Promise<void> {
@@ -23,7 +23,7 @@ export async function widen(app: App, to: Window): Promise<void> {
   if (app.first.window !== was || session.run !== run) return;
   const { dc, dr } = shiftBetween(meta, was, to), start = new Map<string, number>();
   first.slots.forEach((s, k) => s.k || start.set(s.square, k));
-  const by: Grown = { dc, dr, building: slots.map((s) => start.get(s.square)! + s.k), of: first.slots.length }, { plan, land: { info: { n, rows } } } = app;
+  const by: Grown = { n: info.n, rows: info.rows, dc, dr, building: slots.map((s) => start.get(s.square)! + s.k), of: first.slots.length }, { plan, land: { info: { n, rows } } } = app;
   app.first = first;
   app.here = here;
   app.settle(); // with whatever was planned out there before

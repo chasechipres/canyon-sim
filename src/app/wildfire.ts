@@ -4,17 +4,18 @@ import { watching } from "../crews/open.ts";
 import { dataUrl, loadWindow } from "../map/load.ts";
 import { TAG_KINDS } from "../map/scenario.ts";
 import { inWindow, windowAt } from "../map/window.ts";
-import { NEVER, litAt } from "../sim/messages.ts";
+import { litAt } from "../sim/frame.ts";
+import { NEVER } from "../sim/messages.ts";
 import { weatherAt } from "../weather/feeds.ts";
 import { EVENING } from "../weather/presets.ts";
-import { clock, feet, fill, h, mph } from "./dom.ts";
+import { dayClock, feet, fill, h, lasted, mph } from "./dom.ts";
 import { cloudOf } from "./explore.ts";
 import { closerPanel, crewsPanel, finePanel, firePanel } from "./firePanel.ts";
 import { drawPins } from "./markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./overlay.ts";
 import { TOOLS, protectPanel } from "./protectPanel.ts";
 import { replaysOn } from "./replay.ts";
-import { LONGEST, Session } from "./session.ts";
+import { Session } from "./session.ts";
 import type { Running, Stage, Step } from "./simulations.ts";
 import { App, BRUSHES, presetConditions } from "./state.ts";
 import { timeline } from "./timeline.ts";
@@ -28,7 +29,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
   const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
   session.spec = { ...session.spec, plan: app.plan, tags: app.simTags, settings: app.numbers };
-  session.speed = 60; // slow enough to watch
+  session.speed = 900; // a day in a minute and a half: slow enough to watch, and it burns for days
   let open = false;
 
   // ---------------------------------------------------------------- what's on the page
@@ -91,7 +92,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
   };
   session.onFailed = (why) => app.notice(`The simulation hit a problem: ${why}. Reload the page to start again.`);
   /** Why the fire can't go on, said once when it's reached. */
-  const told = { edge: false, day: false };
+  const told = { edge: false, end: false, out: false };
   const tell = (why: keyof typeof told, on: boolean, text: string) => {
     if (on && !told[why]) app.notice(text, 12);
     told[why] = on;
@@ -118,7 +119,9 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     });
     lastNow = session.now;
     const burning = session.spec.starts.length > 0;
-    tell("day", burning && session.now >= LONGEST, "That's 24 hours, as long as a fire runs here. Drag the bar to look back.");
+    const over = burning && !session.catchingUp && session.now >= session.end, { stats } = session;
+    tell("out", over && !!stats?.out, `The fire has gone out by itself after ${lasted(session.now)}. Drag the bar to look back.`);
+    tell("end", over && !stats?.out, `That's ${lasted(session.now)}, as long as a fire runs here. Drag the bar to look back.`);
     tell("edge", burning && !!session.stats?.leftMap, "The fire has reached the edge of the map and stops there. The real one would keep going.");
     fire.tick();
     bar.tick();
@@ -134,7 +137,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     const caught = b >= 0 && f && f.structLit[b] <= session.now ? f.structLit[b] : lit <= session.now ? lit : null;
     fill(card, h("strong", {}, b >= 0 ? `${app.land.structures[b].kind === "home" ? "Home" : "Building"} ${b + 1}` : fuelName(s.fuel)),
       h("dl", { className: "facts" },
-        ...(caught !== null ? line("Caught fire", clock(session.spec.start + caught * 1000)) : []),
+        ...(caught !== null ? line("Caught fire", dayClock(session.spec.start + caught * 1000)) : []),
         ...(b >= 0 ? [...line("Hardened", app.plan.hardened.has(b) ? "Yes" : "No"), ...line("First 5 feet clear", app.plan.clearEdge.has(b) ? "Yes" : "No")] : []),
         ...(b >= 0 ? line("Roof shape", view.buildings.roofFrom(b)) : []),
         ...(s.rate > 0 ? [...line("Fire would spread", s.rate * 2.237 < 0.1 ? "very slowly" : `${(s.rate * 2.237).toFixed(1)} mph`), ...line("Flames", feet(s.flame)), ...line("In the treetops", s.crown ? "Yes" : "No")] : line("Fire", "won't spread here")),

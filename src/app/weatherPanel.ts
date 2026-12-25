@@ -3,6 +3,7 @@ import type { Weather } from "../sim/weather.ts";
 import { compass } from "../sim/weather.ts";
 import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, type Hour } from "../weather/feeds.ts";
 import type { liveWinds } from "../weather/live.ts";
+import { changed } from "../weather/week.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
 import { DEMO } from "../map/files.ts";
 import { homeOf, middle } from "../map/window.ts";
@@ -99,10 +100,10 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
     const row = h("label", { className: "slide" }, h("span", {}, label), out, input);
     input.oninput = () => (out.textContent = show(Number(input.value)));
     input.onchange = () => {
-      const w = { ...current() };
+      const was = current(), w = { ...was }, { start, weather, before } = app.conditions;
       put(w, Number(input.value));
       w.windGust = Math.max(w.windGust, w.windSpeed);
-      app.setConditions({ label: "Your own weather", start: app.conditions.start, weather: w, before: [] });
+      app.setConditions({ label: "Your own weather", start, weather: Array.isArray(weather) ? changed(weather, was, w) : w, before });
     };
     return { row, sync: (w: Weather) => { if (document.activeElement !== input) input.value = String(read(w)); out.textContent = show(read(w)); } };
   };
