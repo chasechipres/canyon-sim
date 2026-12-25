@@ -35,5 +35,5 @@
   .watch { left: 0; right: 0; bottom: 0; width: auto; border-radius: 14px 14px 0 0; border-width: 1px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
   .watch .x { width: 42px; min-height: 40px; }
   .watch .facts { grid-template-columns: auto 1fr auto 1fr; }
-  .watch .facts dd { text-align: left; }
+  .watch .facts dd { text-align: left; white-space: nowrap; }
 }

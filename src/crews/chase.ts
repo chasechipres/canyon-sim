@@ -25,6 +25,7 @@ export class Chase {
   private readonly fingers = new Map<number, { x: number; y: number; x0: number; y0: number }>();
   private apart = 0;
   private moved = false;
+  private readonly down = new THREE.Vector3();
 
   constructor(private readonly view: View) {
     const host = view.canvas.parentElement!, mine = <E extends Event>(f: (e: E) => void) => (e: Event) => {
@@ -104,6 +105,12 @@ export class Chase {
     controls.autoRotate = false;
     camera.position.set(aim.x - Math.cos(a) * level, aim.y + Math.sin(this.pitch) * this.far, aim.z + Math.sin(a) * level);
     controls.target.copy(aim);
+    if (innerHeight > innerWidth) {
+      // The card covers the bottom of a phone's screen: keep what's followed in the middle of the rest.
+      const down = 0.13 * this.far, tilt = Math.sin(this.pitch) * down, off = this.down.set(-Math.cos(a) * tilt, -Math.cos(this.pitch) * down, Math.sin(a) * tilt);
+      camera.position.add(off);
+      controls.target.add(off);
+    }
     if (this.ease >= 1) return;
     this.ease = Math.min(1, this.ease + dt / 1.3);
     const e = this.ease ** 2 * (3 - 2 * this.ease);

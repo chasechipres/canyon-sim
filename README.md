@@ -117,7 +117,7 @@ slows the clock to 10 seconds a second, and following anyone else to a minute a 
 - Showing them changes nothing about the fire. It reads the simulation's notes (`Shift` in `src/sim/response.ts`) and tells it nothing.
 - Faster than a minute a second, aircraft only circle over the fire. Slow down to see their runs.
 
-**The drone** circles the fire and marks its five hottest places. Tap one to go closer. It has a plain picture and a heat picture,
+**The drone** circles the fire and marks its five hottest places, where the flames are tallest. Tap one to go closer. It has a plain picture and a heat picture,
 which sees through smoke. The colours are the simulated flames and coals, not a measured temperature: strong flames are nearly
 white, weaker ones orange, coals red, and the land is grey. Burning homes show too. It isn't part of the response.
 

@@ -66,9 +66,6 @@ export class Drone {
     const { camera: { position: p }, terrain } = this.app.view;
     return p.y - terrain.heightAt(p.x, p.z);
   }
-  get hottest(): HotSpot | null {
-    return this.spots[0]?.spot ?? null;
-  }
 
   /** See what's burning now, and where. */
   private look() {
