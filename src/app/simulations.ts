@@ -87,7 +87,7 @@ export const SIMULATIONS: Simulation[] = [
     load: async (stage) => (await import("./wildfire.ts")).wildfire(stage),
   },
   {
-    id: "rain", name: "Heavy rain", ask: "Simulate heavy rain", about: "Let a storm loose, watch the creeks rise, and find out who gets cut off.",
+    id: "rain", name: "Heavy rain", ask: "Simulate heavy rain", about: "Let a storm loose, watch the creeks rise, and see which roads go under.",
     load: async (stage) => (await import("./storm.ts")).storm(stage),
   },
 ];

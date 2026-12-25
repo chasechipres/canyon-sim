@@ -11,7 +11,7 @@ southwest to Summit Park, Lambs Canyon and the ground the 2021 Parleys Canyon Fi
 | Simulation | What you can do | State |
 | --- | --- | --- |
 | **Wildfire** | Start one, or run a real one again. Give it real weather, send firefighters, and find out what protects homes best | Working |
-| **Heavy rain and floods** | Pick how rare a storm and how long, watch the creeks rise, and see which homes lose their way out | Working, with rough flood sizes |
+| **Heavy rain and floods** | Pick how rare a storm and how long, watch the creeks rise, and see which roads go under | Working, with rough flood sizes |
 | **Floods on burned ground**, **snow and avalanches**, **wind damage** | | Planned |
 
 They all have the same two aims: to be as realistic as public data and published science allow, and to show which ways of
@@ -119,9 +119,9 @@ them.
 
 **Simulate something**, then **Heavy rain**, asks how big a storm. One slider is how rare it is, once in 1 to 1,000 years, and the other how long
 it rains, 15 minutes to 24 hours. It shows how much rain that is, from NOAA's figures for this canyon, and how sure NOAA is of it. **Start the storm**
-does the rest: the creeks rise and go down again, with the rain so far, the homes with no way out, and a bar to play, drag or speed up. Roads under
-6 inches of water or more are red, and homes with no way out purple. "Show me a flooded road" goes to the nearest one. Once it's worked out, it says how many
-homes the storm cuts off in all, and for how long at most.
+does the rest: the creeks rise and go down again, with the rain so far, how much road is under water, and a bar to play, drag or speed up. Red signs
+stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to the nearest one. Once it's worked out, it says how much
+road the storm floods in all, for how long at most, and how many homes the water reaches.
 
 **Flood sizes are rough**, and the app says so. [Below](#heavy-rain-and-floods) is why, and how it works.
 Like a fire, a storm falls on the 12 km square around what you're looking at, but that square doesn't grow.
@@ -541,8 +541,7 @@ fire uses too. It runs in a worker, away from the picture.
 - **Running water** goes from each cell to the next one down as a kinematic wave, about 100 feet as a sheet, then in rills and creeks, whose
   roughness is Jarrett's (1984). Not a drop is lost; a test checks it. Water doesn't back up behind anything or change course.
 - **Roads and homes:** which creek flow reaches each stretch of road and each home is worked out ahead from cross sections of the finest
-  lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service). Then the
-  roads that are left say who can still get out. Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
+  lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service).  Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
 
 **How far off it is.** Nobody measures the canyon's creek, so the yardstick is the
 [USGS equations for the northern Wasatch](https://pubs.usgs.gov/sir/2007/5158/) and the Atlas 14 storm that's as rare. For the canyon's

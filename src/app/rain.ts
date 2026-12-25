@@ -7,12 +7,13 @@ import mixes from "../../data/soil.json?url";
 import type { FirstLook } from "../map/load.ts";
 import { FloodWater } from "../scene/floodwater.ts";
 import { Rainfall } from "../scene/rainfall.ts";
+import { Signs } from "../scene/signs.ts";
 import type { View } from "../scene/view.ts";
 import type { FloodFrame, FloodSpec, Result } from "../sim/rain/flood.ts";
 import type { FromRain, ToRain } from "../sim/rain/messages.ts";
 
-/** Roads under water, and homes with no way out: the same purple as in a fire. */
-const UNDER = [235, 62, 48, 235], CUT = [196, 92, 214, 230];
+/** Roads under water, and how close together, m, they share a sign. */
+const UNDER = [235, 62, 48, 235], TOGETHER = 250;
 
 export class RainScene {
   /** Pictures of the flood so far, evenly apart. */
@@ -26,7 +27,10 @@ export class RainScene {
   private readonly worker = new Worker(new URL("../sim/rain/rain.worker.ts", import.meta.url), { type: "module" });
   private readonly view: View;
   private readonly rain: Rainfall;
-  private readonly buildings: number;
+  private readonly first: FirstLook;
+  private readonly signs = new Signs("#d92d20", "≈");
+  /** The sign each stretch of road shares: the first cell of it that went under. */
+  private readonly signOf = new Map<number, number>();
   private water: FloodWater | null = null;
   private readonly ready: Promise<void>;
   /** Seconds of real time, for ripples and drops. */
@@ -37,9 +41,10 @@ export class RainScene {
 
   constructor(view: View, first: FirstLook, dir: string) {
     this.view = view;
-    this.buildings = first.features.buildings.length;
+    this.first = first;
     this.rain = new Rainfall(this.clock);
     view.add(this.rain.mesh);
+    view.add(this.signs.mesh);
     const at = (f: string) => new URL(f, location.href).href;
     this.ready = new Promise((done) => {
       this.worker.onmessage = ({ data: m }: MessageEvent<FromRain>) => {
@@ -105,26 +110,38 @@ export class RainScene {
     water.mesh.visible = true;
     water.move(x - k, (2 * Math.tan((camera.fov * Math.PI) / 360)) / this.view.canvas.clientHeight);
   }
-  /** Colour the roads that are under water and the homes with no way out. */
+  /** Where a cell of the window is in the scene. */
+  spotOf(i: number): [number, number] {
+    const { window: w, meta: { size_m: S, grid: { cell_m: cell } } } = this.first, n = (w.wide ?? S) / cell;
+    return [w.x + ((i % n) + 0.5) * cell - S / 2, S / 2 - (w.y + (w.tall ?? S) - (Math.floor(i / n) + 0.5) * cell)];
+  }
+  /** Colour the roads that are under water, with a sign over each stretch. */
   private mark(f: FloodFrame | null) {
-    const { overlay } = this.view.terrain, out = overlay.image.data as Uint8Array, was = this.marked;
+    const { overlay } = this.view.terrain, out = overlay.image.data as Uint8Array, was = this.marked, now = f?.shut ?? [];
     this.marked = f;
+    if (!was?.shut.length && !now.length) return;
     for (const i of was?.shut ?? []) out[4 * i + 3] = 0;
-    for (const i of f?.shut ?? []) out.set(UNDER, 4 * i);
-    if (was?.shut.length || f?.shut.length) {
-      overlay.clearUpdateRanges();
-      overlay.needsUpdate = true;
+    for (const i of now) out.set(UNDER, 4 * i);
+    overlay.clearUpdateRanges();
+    overlay.needsUpdate = true;
+    for (const i of now) {
+      if (this.signOf.has(i)) continue;
+      const [x, z] = this.spotOf(i), near = [...new Set(this.signOf.values())].find((k) => {
+        const [a, b] = this.spotOf(k);
+        return Math.hypot(a - x, b - z) < TOGETHER;
+      });
+      this.signOf.set(i, near ?? i);
     }
-    if (!was?.cut.length && !f?.cut.length) return;
-    const marks = new Uint8Array(4 * this.buildings);
-    for (const k of f?.cut ?? []) marks.set(CUT, 4 * k);
-    this.view.buildings.setMarks(marks);
+    this.signs.set([...new Set(Array.from(now, (i) => this.signOf.get(i)!))].map((i) => {
+      const [x, z] = this.spotOf(i);
+      return [x, this.view.terrain.heightAt(x, z) + 1, z];
+    }));
   }
 
   dispose() {
     this.mark(null);
     this.worker.terminate();
-    for (const part of [this.water, this.rain]) {
+    for (const part of [this.water, this.rain, this.signs]) {
       part?.mesh.removeFromParent();
       part?.dispose();
     }

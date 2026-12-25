@@ -337,7 +337,7 @@ const storm = async (name, options, quality) => {
     await at(30);
     log.push(`${name} in the rain: ${await cost()}`);
     await snap(page, `storm-${name}-rain`);
-    const worst = await page.evaluate(() => window.canyon.page.running().scene.frames.reduce((a, f) => (f.cutOff > a.cutOff ? f : a)).t / 60);
+    const worst = await page.evaluate(() => window.canyon.page.running().scene.frames.reduce((a, f) => (f.shut.length > a.shut.length ? f : a)).t / 60);
     await at(worst);
     log.push(`${name} at its highest: ${await cost()}`);
     await snap(page, `storm-${name}-flood`);

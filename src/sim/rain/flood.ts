@@ -2,7 +2,6 @@
 import type { Features, Grids, Meta } from "../../map/decode.ts";
 import { baseStructures, roadCells, type MapInfo } from "../../map/scenario.ts";
 import { squaresIn, type Slot, type Window } from "../../map/window.ts";
-import { Access } from "../access.ts";
 import type { Structure } from "../fire.ts";
 import { linesIn, type Bed, type Lines } from "./beds.ts";
 import { Creeks, groundOf, type Ground } from "./creek.ts";
@@ -40,12 +39,11 @@ export const AFTER = 180;
 export interface Result {
   /** Road that was under 6 inches of water or more at some point, m. */
   road: number;
-  /** Homes that lost their only way out, the longest that lasted, minutes, and homes the water reached. */
-  cutOff: number;
+  /** The longest any of it stayed so, minutes. */
   longest: number;
-  reached: number;
-  /** Seconds in when the first home lost its way out, or -1, and the most the canyon's own creek carried, m³/s. */
-  first: number;
+  /** Homes the water reached. */
+  homes: number;
+  /** The most the canyon's own creek carried, m³/s. */
   peak: number;
 }
 
@@ -61,9 +59,6 @@ export interface FloodFrame {
   rate: number;
   /** Roads under at least 6 inches of water: cells of the window. */
   shut: Uint32Array;
-  /** Buildings with no way out, and how many of them are homes. */
-  cut: Uint32Array;
-  cutOff: number;
 }
 
 /** The land of a window, ready for rain. Making it takes about a second, and it serves any number of floods. */
@@ -76,7 +71,6 @@ export class Basin {
   readonly byCreek: HomeByCreek[] = [];
   /** Places in the drains' list whose flow is watched. The first is where the canyon's own creek leaves it. */
   readonly gauges: Int32Array;
-  readonly access: Access;
 
   constructor(meta: Meta, window: Window, m: { features: Features; slots: Slot[]; grids: Pick<Grids, "fuel">; elev: Float32Array }, wet: WetPlaces, soils: Soils, beds: Bed[]) {
     const cell = meta.grid.cell_m, [west, , east, north] = meta.whole, wideAll = (east - west) / cell;
@@ -109,7 +103,6 @@ export class Basin {
       if (home === undefined || !mine.has(square) || c < 0 || r < 0 || c >= n || r >= rows || short.has(d.at[r * n + c])) continue;
       this.byCreek.push({ home, gauge: d.at[r * n + c], flow });
     }
-    this.access = new Access(m.features.roads, this.structures, n, cell, rows);
 
     // From places to gauges.
     let mouth = -1;
@@ -145,7 +138,7 @@ export class Flood {
     this.basin = basin;
     this.spec = spec;
     this.creeks = new Creeks(basin.ground, spec.storm, spec.wet);
-    this.toll = new Toll(basin.spots, basin.byCreek, basin.access, basin.structures);
+    this.toll = new Toll(basin.spots, basin.byCreek);
     this.flow = new Float32Array(basin.gauges.length);
     [this.look, this.every] = spacing(spec.storm);
     this.end = Math.ceil(((minutes(spec.storm) + AFTER) * 60) / this.every) * this.every;
@@ -166,23 +159,16 @@ export class Flood {
   }
   /** How it stands now. */
   picture(): FloodFrame {
-    const { creeks, toll, basin: { gauges, lines, structures }, spec: { storm } } = this, { t } = creeks;
-    const cut = Uint32Array.from(toll.cut.keys()).filter((k) => toll.cut[k]);
-    return {
-      t, flow: Float32Array.from(lines.place, (q) => creeks.flowAt(q)), creek: gauges[0] < 0 ? 0 : this.flow[0], fallen: fallen(storm, t), rate: rateAt(storm, t),
-      shut: Uint32Array.from(toll.shut), cut, cutOff: cut.reduce((a, k) => a + (structures[k].kind === "home" ? 1 : 0), 0),
-    };
+    const { creeks, toll, basin: { gauges, lines }, spec: { storm } } = this, { t } = creeks;
+    return { t, flow: Float32Array.from(lines.place, (q) => creeks.flowAt(q)), creek: gauges[0] < 0 ? 0 : this.flow[0], fallen: fallen(storm, t), rate: rateAt(storm, t), shut: Uint32Array.from(toll.shut) };
   }
   /** What it came to so far. */
   result(): Result {
-    const { toll, basin: { structures, info: { cell } } } = this, home = (k: number) => structures[k].kind === "home";
-    const cut = [...toll.cutAt.keys()].filter((k) => home(k) && toll.cutAt[k] < Infinity);
+    const { toll, basin: { structures, info: { cell } } } = this;
     return {
-      road: new Set(toll.spots.filter((_, k) => toll.worst[k] >= 2).map((s) => s.road)).size * cell,
-      cutOff: cut.length,
-      longest: Math.round(Math.max(0, ...cut.map((k) => toll.cutFor[k])) / 60),
-      reached: [...toll.wetAt.keys()].filter((k) => home(k) && toll.wetAt[k] < Infinity).length,
-      first: cut.length ? Math.min(...cut.map((k) => toll.cutAt[k])) : -1,
+      road: toll.shutFor.size * cell,
+      longest: Math.round(Math.max(0, ...toll.shutFor.values()) / 60),
+      homes: [...toll.wet].filter((k) => structures[k].kind === "home").length,
       peak: this.peak,
     };
   }

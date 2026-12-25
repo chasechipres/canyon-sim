@@ -1,6 +1,4 @@
-// Which roads go under in a flood, and which homes that leaves with no way out.
-import type { Structure } from "../fire.ts";
-import type { Access } from "../access.ts";
+// Which roads go under in a flood, and which homes the water reaches.
 import { CREEK_CELLS } from "./creek.ts";
 import { USUAL_INCHES, through } from "./culverts.ts";
 import type { Drains } from "./drains.ts";
@@ -34,7 +32,7 @@ export function spotsIn(p: WetPlaces, wide: number, d: Drains, corner: [number, 
 }
 
 /** How deep the water is at a spot: 0 dry, 1 wet, 2 at least 6 inches, 3 at least a foot. */
-export const depthAt = (flows: ArrayLike<number>, flow: number, k = 0) => (flow >= flows[k + 2] ? 3 : flow >= flows[k + 1] ? 2 : flow >= flows[k] ? 1 : 0);
+export const depthAt = (flows: number[], flow: number) => (flow >= flows[2] ? 3 : flow >= flows[1] ? 2 : flow >= flows[0] ? 1 : 0);
 
 /** A building a creek could reach: its number in the window, the creek's gauge, and the flow that gets there. */
 export interface HomeByCreek {
@@ -43,60 +41,28 @@ export interface HomeByCreek {
   flow: number;
 }
 
-/** Keeps count of the roads under water and the homes with no way out as a flood goes by. */
+/** Keeps count of the roads under water and the homes it reaches as a flood goes by. */
 export class Toll {
-  readonly spots: Spot[];
-  /** How deep each spot is now, and the deepest it has been. */
-  readonly now: Uint8Array;
-  readonly worst: Uint8Array;
-  /** Seconds in when each home first lost its way out and when water reached it, or Infinity; and seconds it's been cut off. */
-  readonly cutAt: Float32Array;
-  readonly wetAt: Float32Array;
-  readonly cutFor: Float32Array;
-  private readonly flows: Float32Array;
+  private readonly spots: Spot[];
   private readonly homes: HomeByCreek[];
-  private readonly access: Access;
-  /** 1 for each building with no way out now. */
-  readonly cut: Uint8Array;
-  /** Cells of road under at least 6 inches now. */
+  /** Cells of road under at least 6 inches now, and the seconds each one has been. */
   readonly shut = new Set<number>();
-  private was = "";
+  readonly shutFor = new Map<number, number>();
+  /** Homes the water has reached so far. */
+  readonly wet = new Set<number>();
   private last = 0;
 
-  constructor(spots: Spot[], homes: HomeByCreek[], access: Access, structures: Structure[]) {
+  constructor(spots: Spot[], homes: HomeByCreek[]) {
     this.spots = spots;
-    this.flows = Float32Array.from(spots.flatMap((s) => s.flows));
     this.homes = homes;
-    this.access = access;
-    this.now = new Uint8Array(spots.length);
-    this.worst = new Uint8Array(spots.length);
-    this.cut = new Uint8Array(structures.length);
-    this.cutAt = new Float32Array(structures.length).fill(Infinity);
-    this.wetAt = new Float32Array(structures.length).fill(Infinity);
-    this.cutFor = new Float32Array(structures.length);
   }
 
   /** Look again, with the flow at each gauge at t seconds. */
   look(flow: Float32Array, t: number) {
     this.shut.clear();
-    this.spots.forEach((s, k) => {
-      const deep = (this.now[k] = depthAt(this.flows, flow[s.gauge], 3 * k));
-      if (deep > this.worst[k]) this.worst[k] = deep;
-      if (deep >= 2) this.shut.add(s.road);
-    });
-    for (const h of this.homes) if (flow[h.gauge] >= h.flow && this.wetAt[h.home] > t) this.wetAt[h.home] = t;
-    // The way out is only looked for again when a road went under or came back.
-    const key = [...this.shut].join();
-    if (key !== this.was) {
-      this.was = key;
-      if (this.shut.size) this.access.cutOff((i) => this.shut.has(i), this.cut);
-      else this.cut.fill(0);
-    }
-    if (this.shut.size) this.cut.forEach((cut, k) => {
-      if (!cut) return;
-      if (this.cutAt[k] > t) this.cutAt[k] = t;
-      this.cutFor[k] += t - this.last;
-    });
+    for (const s of this.spots) if (depthAt(s.flows, flow[s.gauge]) >= 2) this.shut.add(s.road);
+    for (const road of this.shut) this.shutFor.set(road, (this.shutFor.get(road) ?? 0) + t - this.last);
+    for (const h of this.homes) if (flow[h.gauge] >= h.flow) this.wet.add(h.home);
     this.last = t;
   }
 }

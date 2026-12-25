@@ -42,7 +42,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
 
   /** A storm from its first drop, as fast as it can be worked out. */
   const follow = async (mine: number, flood: Flood) => {
-    const out = (frame: FloodFrame) => post({ type: "frame", run: mine, frame, end: flood.end }, [frame.flow.buffer, frame.shut.buffer, frame.cut.buffer]);
+    const out = (frame: FloodFrame) => post({ type: "frame", run: mine, frame, end: flood.end }, [frame.flow.buffer, frame.shut.buffer]);
     out(flood.picture());
     while (!flood.done) {
       const until = performance.now() + TURN;

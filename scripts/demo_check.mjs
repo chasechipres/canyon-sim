@@ -314,7 +314,7 @@ async function crews(page) {
   return wrong;
 }
 
-/** A storm, from its two sliders to the homes it cuts off, and back. */
+/** A storm, from its two sliders to the roads it floods, and back. */
 async function storm(page) {
   const wrong = [], check = (ok, what) => ok || wrong.push(`storm: ${what}`), text = (q) => page.evaluate((q) => document.querySelector(q)?.innerText ?? "", q);
   const set = (id, k) => page.evaluate(([id, k]) => { const i = document.getElementById(id); i.value = k; i.dispatchEvent(new Event("input")); }, [id, k]);
@@ -333,14 +333,14 @@ async function storm(page) {
     const { view, page } = window.canyon, r = page.running(), { scene } = r;
     view.hold(true);
     document.getElementById("play").click();
-    scene.now = scene.frames.reduce((a, f) => (f.cutOff > a.cutOff ? f : a)).t;
+    scene.now = scene.frames.reduce((a, f) => (f.shut.length > a.shut.length ? f : a)).t;
     view.onFrame(0.05);
     view.still();
     const { result, frame } = scene;
     return { says: r.headline(), result, shut: frame.shut.length, marked: view.terrain.overlay.image.data.reduce((a, v, i) => a + (i % 4 === 3 && v ? 1 : 0), 0) };
   });
-  check(now.result.cutOff > 0 && now.shut > 0 && now.marked === now.shut, `it left ${JSON.stringify(now)}`);
-  check(/In all, this storm cuts off/.test(await text(".side")) || (await page.evaluate(() => document.querySelector(".side").classList.contains("folded"))), "it doesn't say what the storm came to");
+  check(now.result.road > 0 && now.shut > 0 && now.marked === now.shut, `it left ${JSON.stringify(now)}`);
+  check(/In all, this storm floods/.test(await text(".side")) || (await page.evaluate(() => document.querySelector(".side").classList.contains("folded"))), "it doesn't say what the storm came to");
   await press("again");
   check(await page.evaluate(() => !document.getElementById("rain").closest("section").hidden), "Another storm didn't lead back to the sliders");
   await press("leave");

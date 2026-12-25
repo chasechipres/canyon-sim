@@ -129,7 +129,7 @@ test("deeper water on a road always takes a bigger flood", () => {
   assert.equal(depthAt(flows, 1e6), 3);
 });
 
-test("a storm cuts homes off and lets them out again", () => {
+test("a storm floods roads and lets them dry again", () => {
   const { info: { n, rows } } = canyon();
   // A heavier storm than any, so few steps are enough.
   const flood = new Flood(canyon(), { storm: { step: 5, mm: [12, 20, 12] }, wet: "dry" }), frames: FloodFrame[] = [flood.picture()];
@@ -143,9 +143,9 @@ test("a storm cuts homes off and lets them out again", () => {
     assert.equal(f.t, k * flood.every);
     assert.ok(f.shut.every((i) => i < n * rows));
   });
-  const most = Math.max(...frames.map((f) => f.cutOff));
-  assert.ok(most > 0 && frames[0].cutOff === 0 && frames[frames.length - 1].cutOff < most);
-  assert.ok(r.cutOff >= most && r.first > 0 && r.longest > 0 && r.longest * 60 <= flood.end && r.road > 0);
+  const most = Math.max(...frames.map((f) => f.shut.length));
+  assert.ok(most > 0 && frames[0].shut.length === 0 && frames[frames.length - 1].shut.length < most);
+  assert.ok(r.road >= 10 * most && r.longest > 0 && r.longest * 60 <= flood.end);
   assert.ok(r.peak >= Math.max(...frames.map((f) => f.creek)));
 });
 

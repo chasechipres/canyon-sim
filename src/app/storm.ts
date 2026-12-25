@@ -4,7 +4,8 @@ import atlasFile from "../../data/atlas14.json";
 import { dataUrl, loadWindow, type FirstLook } from "../map/load.ts";
 import { windowAt } from "../map/window.ts";
 import { NESTED, atlasStorm, depth, listed, type Atlas14 } from "../sim/rain/atlas14.ts";
-import { h, lasted, plural } from "./dom.ts";
+import type { FloodFrame } from "../sim/rain/flood.ts";
+import { feet, h, lasted, plural } from "./dom.ts";
 import { RainScene } from "./rain.ts";
 import type { Running, Stage } from "./simulations.ts";
 
@@ -75,21 +76,17 @@ export async function storm(stage: Stage): Promise<Storm> {
   measure();
 
   // ---------------------------------------------------------------- what it's doing
-  const fell = h("b", {}), stuck = h("b", {}), stuckBox = h("div", {}, stuck, "homes with no way out"), roads = h("p", { className: "small" }), end = h("p", {});
-  /** Where a cell of the window is in the scene. */
-  const spotOf = (i: number): [number, number] => {
-    const { window: w } = first, cell = meta.grid.cell_m, n = (w.wide ?? meta.size_m) / cell, half = meta.size_m / 2;
-    return [w.x + ((i % n) + 0.5) * cell - half, half - (w.y + (w.tall ?? meta.size_m) - (Math.floor(i / n) + 0.5) * cell)];
-  };
+  const fell = h("b", {}), under = h("b", {}), underBox = h("div", {}, under, "of road under water"), roads = h("p", { className: "small" }), end = h("p", {});
   const see = h("button", { id: "see", onclick: () => {
     const f = scene?.frame, { target } = view.controls;
     if (!f?.shut.length) return;
     // The one nearest to where they're looking.
-    const [x, z] = Array.from(f.shut, spotOf).reduce((a, b) => (Math.hypot(b[0] - target.x, b[1] - target.z) < Math.hypot(a[0] - target.x, a[1] - target.z) ? b : a));
+    const [x, z] = Array.from(f.shut, (i) => scene!.spotOf(i)).reduce((a, b) => (Math.hypot(b[0] - target.x, b[1] - target.z) < Math.hypot(a[0] - target.x, a[1] - target.z) ? b : a));
     view.lookAt(x, z, 220);
     stage.clear();
   } }, "Show me a flooded road");
-  const watch = h("section", {}, h("div", { className: "big" }, h("div", {}, fell, "of rain so far"), stuckBox), end, roads,
+  const road = (f: FloodFrame) => feet(f.shut.length * meta.grid.cell_m);
+  const watch = h("section", {}, h("div", { className: "big" }, h("div", {}, fell, "of rain so far"), underBox), end, roads,
     h("div", { className: "row" }, see, h("button", { id: "again", onclick: over }, "Another storm")),
     h("p", { className: "small", id: "rough" }, "Flood sizes are rough. A real one could be half as big, or several times bigger. Don't use this to decide what's safe."));
 
@@ -140,14 +137,14 @@ export async function storm(stage: Stage): Promise<Storm> {
   const tell = () => {
     const f = scene?.frame, result = scene?.result;
     if (!f) return;
-    const key = `${inches(f.fallen)}|${f.cutOff}|${f.shut.length}|${!!result}`;
+    const key = `${inches(f.fallen)}|${f.shut.length}|${!!result}`;
     if (key === said) return;
     said = key;
     fell.textContent = `${inches(f.fallen)} in`;
-    stuck.textContent = String(f.cutOff);
-    stuckBox.classList.toggle("bad", f.cutOff > 0);
-    end.textContent = !result ? "" : result.cutOff ? `In all, this storm cuts off ${plural(result.cutOff, "home")}, for up to ${lasted(result.longest * 60)}.` : "This storm cuts nobody off.";
-    roads.textContent = f.shut.length ? `Roads under water in red${f.cutOff ? ", homes with no way out in purple" : ""}.` : "No road is under water.";
+    under.textContent = road(f);
+    underBox.classList.toggle("bad", f.shut.length > 0);
+    end.textContent = !result ? "" : result.road ? `In all, this storm floods ${feet(result.road)} of road, some of it for ${lasted(result.longest * 60)}.${result.homes ? ` Its water reaches ${plural(result.homes, "home")}.` : ""}` : "This storm floods no roads.";
+    roads.textContent = f.shut.length ? "The red signs are where a road is under 6 inches of water or more. Moving water that deep can knock someone over." : "";
     see.hidden = !f.shut.length;
   };
 
@@ -161,7 +158,7 @@ export async function storm(stage: Stage): Promise<Storm> {
     started: () => begun,
     headline() {
       const f = scene?.frame;
-      return f ? `${inches(f.fallen)} in of rain, ${plural(f.cutOff, "home")} cut off` : "Getting the storm ready…";
+      return f ? `${inches(f.fallen)} in of rain, ${road(f)} of road under water` : "Getting the storm ready…";
     },
     key(e) {
       if (e.key !== " ") return;
