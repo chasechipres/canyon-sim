@@ -165,7 +165,7 @@ await step("firefighters", async () => {
 });
 /** Go through the firefighters' card and the drone, as someone would. */
 const watchAll = async (page, name) => {
-  await page.click("#tab-Fire");
+  if (!(await page.isVisible("#crews"))) await page.click("#tab-Fire"); // on a phone, a tap on the open tab folds the panel
   await page.selectOption("#crews", "big");
   await page.click("#watch-crews");
   await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8 && !window.canyon.session.catchingUp);
@@ -196,7 +196,7 @@ const watchAll = async (page, name) => {
   await page.waitForTimeout(4000);
   if (await page.evaluate(() => window.canyon.view.lens !== null)) throw new Error("the heat picture stayed on");
   await page.click(".watch .x");
-  if (!(await page.isHidden(".watch"))) throw new Error("the card didn't close");
+  await page.waitForSelector(".watch", { state: "hidden" }); // the card goes with the next picture
 };
 await step("firefighters and drone to watch", async () => {
   await watchAll(page, "watch");
