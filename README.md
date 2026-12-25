@@ -124,7 +124,8 @@ npm run demo                                         # needs python3 with pillow
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
-  `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
+  Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too.
+  `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
