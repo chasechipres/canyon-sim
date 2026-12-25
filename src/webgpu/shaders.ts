@@ -125,9 +125,23 @@ fn one(p: vec3f, k: u32) -> f32 {
   let want = ambient(p)[k];
   return want + (v - want) * exp(-hold * u.dt);
 }
+/** The same for a phone: where the air came from, its eddies and the wind outside are looked up once a cell, not once a face. */
+fn all_(p: vec3f) -> vec3f {
+  let d = u.dim; let src = back(p, u.dt);
+  // Each face moves as its cell's middle does, so one look between the texels gives all three.
+  var v = textureSampleLevel(vel, smp, src / d, 0).xyz;
+  let warm = textureSampleLevel(air, smp, p / d, 0).y; let below = textureSampleLevel(air, smp, (p - vec3f(0, 0.5, 0)) / d, 0).y;
+  v.y += 9.8 * below / 300.0 * u.dt;
+  v += eddy(p) * u.dt;
+  let edge = min(min(min(p.x, d.x - p.x), min(p.z, d.z - p.z)), d.y - p.y);
+  let hold = mix(1.0 / 2.0, 1.0 / 300.0, smoothstep(1.0, 9.0, edge)) * mix(1.0, 0.25, clamp(warm * 0.5, 0.0, 1.0));
+  let want = ambient(p);
+  return want + (v - want) * exp(-hold * u.dt);
+}
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = vec3i(id); let p = vec3f(id);
-  var v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u));
+  var v: vec3f;
+  if (thin) { v = all_(p + 0.5); } else { v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u)); }
   let here = solid(c);
   if (here || solid(c - vec3i(1, 0, 0))) { v.x = 0.0; }
   if (here || solid(c - vec3i(0, 1, 0))) { v.y = 0.0; }
@@ -330,7 +344,11 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
     // source.w is the tallest flame within a cell of here, in cells.
     let spot = clamp(vec2i((p.xz - u.org.xz) / u.cell), vec2i(0), vec2i(u.dim.xz) - 1);
     let most = textureLoad(source, spot, 0).w * u.cell * 1.5 * taller; let over = h - most;
-    if (most <= 0.0 || over > 0.0) { t += max(select(over * 0.5, u.cell * 0.6, most <= 0.0), ds); first = true; continue; }
+    if (most <= 0.0 || over > 0.0) {
+      var hop = select(over * 0.5, u.cell * 0.6, most <= 0.0);
+      if (thin && most <= 0.0) { hop = max(hop, (h - 150.0) * 0.5); } // no flame stands that high
+      t += max(hop, ds); first = true; continue;
+    }
     if (first) { t += ds * jit; first = false; }
     let w = textureSampleLevel(wind, smp, (p.xz - u.org.xz) / (u.dim.xz * u.cell), 0);
     var H = max(h, 0.0);
@@ -438,7 +456,7 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
         T *= pass_;
       }
     }
-    if (T < 0.025) { T = 0.0; break; }
+    if (T < select(0.025, 0.05, thin)) { T = 0.0; break; }
     t += ds;
   }
   if (!lit && fa.x < fa.y && T > 0.0) { fire = T * fl.rgb; T *= fl.a; }
@@ -453,7 +471,7 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
 @compute @workgroup_size(8, 8, 1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let top = vec2i(textureDimensions(src)) - 1; let c = vec2i(id.xy); if (any(c > top)) { return; }
   let own = textureLoad(src, c, 0); let here = textureLoad(far, c, 0).w;
-  if (own.w > 0.999) { textureStore(outTo, id.xy, own); return; }
+  if (own.w > 0.999 && !thin) { textureStore(outTo, id.xy, own); return; } // at a phone's few looks, thin smoke would be dots on the sky
   var sum = vec4f(0); var w = 0.0;
   for (var k = 0; k < 9; k++) {
     let at = clamp(c + vec2i(k % 3, k / 3) - 1, vec2i(0), top);
