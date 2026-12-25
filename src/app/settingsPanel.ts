@@ -1,4 +1,4 @@
-// The Settings tab: every number behind the fire, where each comes from, and a slider to change it.
+// Under Fine-tune: every number behind the fire, where each comes from, and a slider to change it.
 import { SETTINGS, stepOf, type Setting, type SettingName } from "../sim/settings.ts";
 import { fill, h, plural } from "./dom.ts";
 import type { App } from "./state.ts";
@@ -36,7 +36,7 @@ export function settingsPanel(app: App): { el: HTMLElement; tick: () => void } {
       };
     });
     return {
-      el: h("details", { open: g === 0 }, title, ...rows.map((r) => r.row)),
+      el: h("details", {}, title, ...rows.map((r) => r.row)),
       sync: () => {
         const changed = mine.filter((k) => app.numbers[k] !== undefined).length;
         title.textContent = changed ? `${group} (${changed} changed)` : group;
@@ -59,7 +59,7 @@ export function settingsPanel(app: App): { el: HTMLElement; tick: () => void } {
   app.on(sync);
   sync();
   return {
-    el: h("section", {}, h("p", {}, "The numbers behind the fire. Change one and the same fire runs again with the same luck."), h("div", { className: "row" }, count, reset), ...groups.map((g) => g.el)),
+    el: h("div", { className: "group" }, h("p", {}, "Change one and the same fire runs again with the same luck."), h("div", { className: "row" }, count, reset), ...groups.map((g) => g.el)),
     tick() {},
   };
 }

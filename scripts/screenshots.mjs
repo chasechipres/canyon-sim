@@ -74,15 +74,21 @@ const burn = async (page, minutes) => {
 const open = async (page, quality) => {
   await page.goto(`${url}?quality=${quality}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
-  await page.waitForFunction(() => window.canyon?.session.ready);
   await page.waitForTimeout(1500);
 };
+/** Ask for a wildfire, as its button does. */
+const wildfire = async (page) => {
+  await page.click("#simulate");
+  await page.waitForFunction(() => window.canyon.session?.ready);
+};
+/** Open one of its steps, bringing them all in if they aren't yet. */
+const go = (page, id) => page.evaluate((id) => { if (document.getElementById(`open-${id}`).hidden) document.getElementById("every").click(); document.getElementById(`open-${id}`).click(); }, id);
 const home = (page) => page.evaluate(() => { const v = window.canyon.view; v.flyHome(); v.flight.t = 0.999; });
 
 // Full quality, one picture at a time: software 3D is far too slow to run it live.
 const fine = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 watch(fine, "full quality");
-await step("full quality", () => open(fine, "high"));
+await step("full quality", async () => { await open(fine, "high"); await wildfire(fine); });
 await fine.evaluate(() => {
   window.canyon.view.hold(true);
   document.getElementById("ui").style.display = "none";
@@ -119,6 +125,8 @@ watch(page, "desktop");
 await step("canyon", async () => {
   await open(page, "low");
   await snap(page, "canyon");
+  await wildfire(page);
+  await snap(page, "where");
 });
 await step("fire", async () => {
   await light(page, 2105, 595);
@@ -134,18 +142,18 @@ await step("fire close", async () => {
   await snap(page, "fire-close");
 });
 await step("firefighters", async () => {
-  await page.click("#tab-Fire");
-  await page.selectOption("#crews", "typical");
+  await go(page, "crews");
+  await page.click("#crews-typical");
   await burn(page, 90);
   await page.waitForFunction(() => /Edge held by crews/.test(document.querySelector(".side").textContent));
   log.push(`firefighters: ${await page.evaluate(() => { const s = window.canyon.session.stats; return `${Math.round(s.line)} m of line, ${Math.round(100 * s.contained)}% held`; })}`);
   await snap(page, "firefighters");
-  await page.selectOption("#crews", "none");
+  await page.click("#crews-none");
 });
 /** Go through the firefighters' card and the drone, as someone would. */
 const watchAll = async (page, name) => {
-  await page.click("#tab-Fire");
-  await page.selectOption("#crews", "big");
+  await go(page, "crews");
+  await page.click("#crews-big");
   await page.click("#watch-crews");
   await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8 && !window.canyon.session.catchingUp);
   await burn(page, 100);
@@ -179,17 +187,21 @@ const watchAll = async (page, name) => {
 };
 await step("firefighters and drone to watch", async () => {
   await watchAll(page, "watch");
-  await page.selectOption("#crews", "none");
+  await page.click("#crews-none");
 });
 await step("weather and wind", async () => {
   await home(page);
-  await page.click("#tab-Weather");
+  await go(page, "weather");
+  await snap(page, "weather");
+  await go(page, "closer");
   await page.click("#wind");
   await page.waitForTimeout(4000);
   await snap(page, "wind");
   await page.click("#wind");
 });
 await step("live weather", async () => {
+  await go(page, "weather");
+  await page.evaluate(() => { document.getElementById("real-weather").open = true; });
   await page.click("#live");
   await page.waitForFunction(() => window.canyon.app.conditions.label === "Right now");
   log.push(`fine wind: ${await page.textContent("label:has(#fine-wind) small")}`);
@@ -198,32 +210,35 @@ await step("live weather", async () => {
   await page.selectOption("#preset", "redflag");
 });
 await step("settings", async () => {
-  await page.click("#tab-Settings");
+  await go(page, "fine");
+  await page.evaluate(() => { const d = document.getElementById("numbers"); d.open = d.querySelector("details").open = true; });
   await page.evaluate(() => { const i = document.querySelector("#set-spreadRate"); i.value = "1.2"; i.dispatchEvent(new Event("change")); });
   await page.waitForTimeout(1500);
   await snap(page, "settings");
   await page.click("#reset-settings");
 });
 await step("compare", async () => {
-  await page.click("#tab-Protect");
+  await go(page, "protect");
+  await page.evaluate(() => { document.querySelector("#runs").closest("details").open = true; });
   await page.selectOption("#runs", "3");
   await page.selectOption("#hours", "1");
   await page.evaluate(() => { window.canyon.session.playing = false; });
   await page.click("#compare");
-  await page.waitForSelector(".helped, .helped + p", { timeout: 400_000 });
-  await page.waitForFunction(() => document.querySelector("#compare").textContent === "Compare plans", null, { timeout: 400_000 });
-  await page.waitForTimeout(800);
-  await page.evaluate(() => document.querySelector(".compare").scrollIntoView());
+  await page.waitForFunction(() => document.querySelector(".answer strong") && document.querySelector("#compare").textContent === "Try them again", null, { timeout: 400_000 });
   await page.waitForTimeout(800);
   await snap(page, "compare");
 });
 await step("tags", async () => {
-  await page.click("#tab-Tags");
+  await go(page, "closer");
+  await page.click("#fuel");
+  await page.waitForTimeout(2500);
+  await snap(page, "fuel");
+  await page.click("#fuel");
+  await go(page, "fine");
+  await page.evaluate(() => { document.getElementById("numbers").open = false; document.getElementById("tags").open = true; });
   await page.click("#tag-propane");
   await page.mouse.click(820, 430);
   await page.waitForSelector(".tags li");
-  await page.click("#fuel");
-  await page.waitForTimeout(2500);
   await snap(page, "tags");
 });
 await page.close();
@@ -233,13 +248,15 @@ const past = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 watch(past, "replay");
 await step("replay", async () => {
   await open(past, "low");
+  await wildfire(past);
   await past.click("#replay-parleys-canyon-2021");
   await past.waitForFunction(() => window.canyon.app.past && window.canyon.session.ready && window.canyon.session.spec.starts.length === 2);
   await burn(past, 300);
   await past.waitForFunction(() => /Of the real burn, also burned here/.test(document.querySelector(".past").textContent));
   log.push(`replay after 5 h: ${await past.evaluate(() => document.querySelector(".past dl").innerText.replaceAll("\n", " "))}`);
-  if (await past.evaluate(() => document.querySelector("#crews").value) !== "record") throw new Error("the crews on record didn't come");
+  if (await past.evaluate(() => !document.querySelector("#crews-record").checked)) throw new Error("the crews on record didn't come");
   await snap(past, "replay");
+  if (!(await past.isChecked("#real-edge"))) throw new Error("the real edge shows, but its switch is off");
   await past.uncheck("#real-edge");
   if (await past.evaluate(() => window.canyon.view.edgeShown)) throw new Error("the real edge didn't go away");
   await past.click("#replay-leave");
@@ -252,6 +269,7 @@ const far = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 watch(far, "outgrown");
 await step("outgrown", async () => {
   await open(far, "low");
+  await wildfire(far);
   await far.evaluate(() => {
     const { app } = window.canyon, weather = { windSpeed: 13, windGust: 20, windFromDeg: 250, tempC: 33, rh: 8, solar: 500, rain: 0, snowDepth: 0, liveHerb: 30, liveWoody: 70 };
     app.setConditions({ label: "A gale", start: Date.parse("2026-08-20T10:00-06:00"), weather, before: [] });
@@ -276,6 +294,8 @@ const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, dev
 watch(phone, "phone");
 await step("phone", async () => {
   await open(phone, "low");
+  await snap(phone, "phone-canyon");
+  await wildfire(phone);
   await phone.touchscreen.tap(200, 330); // a real tap on the canyon
   await phone.waitForFunction(() => window.canyon.session.spec.starts.length === 1);
   await burn(phone, 60);

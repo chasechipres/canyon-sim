@@ -16,7 +16,8 @@ export function timeline(app: App): { el: HTMLElement; tick: () => void } {
     tick() {
       el.hidden = !s.spec.starts.length;
       if (el.hidden) return;
-      play.textContent = s.playing ? "Pause" : "Play";
+      play.textContent = s.playing ? "Pause" : "Play"; // read out; what's drawn is a sign (style.css)
+      play.toggleAttribute("data-on", s.playing);
       if (document.activeElement !== speed) speed.value = String(s.speed);
       const span = Math.max(3600, s.ahead);
       at.max = String(span);
