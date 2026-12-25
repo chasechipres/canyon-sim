@@ -37,13 +37,21 @@ const spot = async (page) => {
   await page.waitForFunction(() => window.canyon.session.spec.starts.length === 1 && window.canyon.session.frame && !window.canyon.session.catchingUp, null, { polling: 250 });
 };
 
-/** Nothing but the canyon to begin with, and nothing of a fire until it's asked for. */
+/** The first screen's buttons. */
+const FIRST = "View,Drive,Find animals,Simulate something";
+/** Pick something to simulate, as someone would. */
+const simulate = async (page, id) => {
+  await page.locator("#simulate").click();
+  await page.locator(`#simulate-${id}`).click();
+};
+
+/** Nothing but the canyon to begin with, and nothing of a simulation until it's asked for. */
 async function arrive(page, asked) {
   await page.waitForSelector("#animals");
   const wrong = [], on = await buttons(page);
-  if (on.join() !== "View,Drive,Find animals,Simulate a wildfire") wrong.push(`the first screen has these buttons: ${on.join(", ")}`);
+  if (on.join() !== FIRST) wrong.push(`the first screen has these buttons: ${on.join(", ")}`);
   if (await page.evaluate(() => !!window.canyon.session)) wrong.push("something is being simulated before anyone asked");
-  const early = asked().filter((u) => /wildfire-|\/worker-|\/fire\/|\/(car|animals)\.glb/.test(u));
+  const early = asked().filter((u) => /wildfire-|storm-|creeks|\/worker-|rain\.worker|\/fire\/|\/(car|animals)\.glb/.test(u));
   if (early.length) wrong.push(`fetched before anyone asked for it: ${early.slice(0, 3).join(", ")}`);
   return wrong;
 }
@@ -252,7 +260,7 @@ async function fingers(page) {
   const end = await now();
   check(end.page === "1,0,0,0,0", `the page itself moved or zoomed: ${end.page}`);
   // Now ask for a fire, and light it with a tap.
-  await page.locator("#simulate").tap();
+  await simulate(page, "wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 250 });
   await page.evaluate(() => window.canyon.view.stopFlight());
   await once();
@@ -414,6 +422,42 @@ async function crews(page) {
   return wrong;
 }
 
+/** A storm, from its two sliders to the roads it floods, and back. */
+async function storm(page) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`storm: ${what}`), text = (q) => page.evaluate((q) => document.querySelector(q)?.innerText ?? "", q);
+  const set = (id, k) => page.evaluate(([id, k]) => { const i = document.getElementById(id); i.value = k; i.dispatchEvent(new Event("input")); }, [id, k]);
+  const press = (id) => page.evaluate((id) => document.getElementById(id).click(), id);
+  await simulate(page, "rain");
+  await page.waitForFunction(() => window.canyon.page.running()?.scene && !document.getElementById("rain").disabled, null, { polling: 250 });
+  check(/1\.7 inches/.test(await text("#much")), `once in 100 years for an hour is ${await text("#much")}, not NOAA's 1.72 inches`);
+  await set("long", 15);
+  check(/3\.2 inches/.test(await text("#much")), `once in 100 years for a day is ${await text("#much")}, not NOAA's 3.19 inches`);
+  await set("long", 4);
+  const began = Date.now();
+  await press("rain");
+  await page.waitForFunction(() => window.canyon.page.running().scene.result, null, { polling: 250 });
+  const took = (Date.now() - began) / 1000;
+  const now = await page.evaluate(() => {
+    const { view, page } = window.canyon, r = page.running(), { scene } = r;
+    view.hold(true);
+    document.getElementById("play").click();
+    scene.now = scene.frames.reduce((a, f) => (f.shut.length > a.shut.length ? f : a)).t;
+    view.onFrame(0.05);
+    view.still();
+    const { result, frame } = scene;
+    return { says: r.headline(), result, shut: frame.shut.length, marked: view.terrain.overlay.image.data.reduce((a, v, i) => a + (i % 4 === 0 && v ? 1 : 0), 0) };
+  });
+  check(now.result.road > 0 && now.shut > 0 && now.marked === now.shut, `it left ${JSON.stringify(now)}`);
+  check(/In all, this storm floods/.test(await text(".side")) || (await page.evaluate(() => document.querySelector(".side").classList.contains("folded"))), "it doesn't say what the storm came to");
+  await press("again");
+  check(await page.evaluate(() => !document.getElementById("rain").closest("section").hidden), "Another storm didn't lead back to the sliders");
+  await press("leave");
+  await page.evaluate(() => window.canyon.view.onFrame(0.05));
+  check(await page.evaluate(() => !window.canyon.view.terrain.overlay.image.data.some((v) => v)), "roads stayed marked after it closed");
+  console.log(`${engine}: a 90 minute storm took ${took.toFixed(1)} s; ${now.says}${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
 /** While exploring: drive up the canyon with a thumb or the keys, get out, find some animals, and see that a simulation puts both away. */
 async function drive(page, touch) {
   const wrong = [], check = (ok, what) => ok || wrong.push(`exploring: ${what}`), press = (what) => page.evaluate((q) => document.querySelector(q).click(), what);
@@ -455,7 +499,7 @@ async function drive(page, touch) {
   await page.waitForFunction(() => /sighting/.test(document.querySelector(".hint").textContent) && window.canyon.view.flight, null, { polling: 300 });
   const herd = await page.evaluate(() => { const { view, explore } = window.canyon; Object.assign(view.flight, { t: 1 }); view.still(); for (let k = 0; k < 60; k++) view.onFrame(1 / 30); view.still(); return { ...explore.wild.beasts.drawn, says: document.querySelector(".hint").textContent }; });
   check(herd.near + herd.far > 0, `no animals to see: ${JSON.stringify(herd)}`);
-  await press("#simulate");
+  await simulate(page, "wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 300 });
   check(await page.evaluate(() => !window.canyon.explore.wild.beasts.group.visible), "the animals stayed out in a simulation");
   await press("#leave");
@@ -521,7 +565,7 @@ async function visit(name, screen) {
   const up = await page.evaluate(([e, n]) => { const { view, first } = window.canyon, half = first.meta.size_m / 2; return view.camera.position.y - view.terrain.heightAt(e - half, half - n); }, [e, n]);
   if (Math.abs(up - high) > 20) wrong.push(`the first view is from ${up.toFixed(0)} m up, not ${high}`);
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}-first.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
-  await page.locator("#simulate").click();
+  await simulate(page, "wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 250 });
   await spot(page);
   // Software 3D is slow, so wind the clock on rather than wait: an hour in.
@@ -565,9 +609,10 @@ async function visit(name, screen) {
   await page.evaluate(() => document.getElementById("leave").click());
   await page.waitForFunction(() => !window.canyon.view.flames.length, null, { polling: 250 });
   const left = await buttons(page);
-  if (left.join() !== "View,Drive,Find animals,Simulate a wildfire") wrong.push(`back on the first screen, these buttons: ${left.join(", ")}`);
+  if (left.join() !== FIRST) wrong.push(`back on the first screen, these buttons: ${left.join(", ")}`);
   wrong.push(...await (screen.hasTouch ? fingers(page) : mouse(page)));
   wrong.push(...await drive(page, screen.hasTouch));
+  wrong.push(...await storm(page));
   await page.close();
   console.log(`${engine}, ${name}: up after ${seen.toFixed(0)} s, ${mb.toFixed(1)} MB in ${files} files, ${sent.toFixed(1)} MB as GitHub Pages sends it; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);
   return wrong.map((w) => `${name}: ${w}`);

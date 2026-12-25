@@ -58,7 +58,7 @@ export class View {
   readonly light: boolean;
   /** Every frame, with seconds since the last. */
   onFrame: (dt: number) => void = () => {};
-  private readonly renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private composer: EffectComposer | null;
   /** What the composer does for the plain look. None on phones, which draw straight to the screen. */
@@ -324,6 +324,10 @@ export class View {
 
   /** The fire window in the world. */
   private where: Where = { x: 0, z: 0, wide: 1, tall: 1 };
+  /** The part of the map a simulation has now. */
+  get window(): FirstLook {
+    return this.at;
+  }
   /** The fire window moved: nothing burns there yet. */
   setWindow(at: FirstLook) {
     this.frame = null;
