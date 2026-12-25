@@ -142,6 +142,7 @@ The **Film look** button turns it on and off, and your choice is remembered. It 
 - **Shadows** in three rings, from grass at your feet to whole hills, and leaves that don't turn white against a low sun.
 - **Haze** that's thickest in the canyons, thinner by midday, and lights up where the sun reaches it, in front of the smoke
   too. Shade in corners, a camera's exposure and colours, and a little motion blur.
+- **Smoke at dusk** gets a paler sun than the land does, and the simple smoke a weaker one, by eye. As it was, it glowed orange.
 - **Close to a road** (`roadside.ts`): an evened-out surface with wheel tracks, and tall dry grass along the edges. The road's
   line, width and colour are the map's; the rest is a guess.
 

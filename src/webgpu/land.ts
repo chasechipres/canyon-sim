@@ -89,8 +89,8 @@ export class Land {
 
   /** The app's own sun, sky and haze. */
   light(): Light {
-    const { sun, fill, toSun, fog } = this.s.sky, c = (q: THREE.Color, k: number): [number, number, number] => [q.r * k, q.g * k, q.b * k];
-    return { toSun: toSun.toArray(), sun: c(sun.color, sun.intensity), sky: c(fill.color, fill.intensity), bounce: c(fill.groundColor, fill.intensity), haze: c(fog.color, 1), hazeK: fog.density };
+    const { sky } = this.s, { fill, toSun, fog } = sky, c = (q: THREE.Color, k: number): [number, number, number] => [q.r * k, q.g * k, q.b * k];
+    return { toSun: toSun.toArray(), sun: c(sky.smokeSun(), 1), sky: c(fill.color, fill.intensity), bounce: c(fill.groundColor, fill.intensity), haze: c(fog.color, 1), hazeK: fog.density };
   }
   private readonly dir = new THREE.Vector3();
   private readonly toWorld = new THREE.Matrix4();

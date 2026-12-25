@@ -357,7 +357,7 @@ export class View {
     this.season.uFall.value = rise(day, 252, 275) * (1 - rise(day, 292, 305));
     this.season.uBare.value = Math.max(1 - rise(day, 118, 142), rise(day, 290, 308));
     if (this.wearing) {
-      this.plume.shade.uSun.value.copy(this.sky.sun.color).multiplyScalar(0.3 * this.sky.sun.intensity);
+      this.sky.smokeSun(this.plume.shade.uSun.value).multiplyScalar(0.3 * this.sky.onSmoke.share);
       this.plume.shade.uAir.value.copy(this.sky.fill.color).multiplyScalar(0.32);
       return;
     }

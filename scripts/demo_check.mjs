@@ -161,6 +161,14 @@ async function visit(name, screen) {
   const now = await page.evaluate(() => ({ acres: window.canyon.session.stats.burnedHa * 2.47105, tally: document.querySelector(".tally").textContent, detail: window.canyon.view.detail }));
   // About 66 acres is normal at the spread speeds set on real fires. Well under that, something has stopped it.
   if (!(now.acres > 40)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
+  if (name === "computer") for (const width of [1280, 1100, 1000, 900, 780, 721]) {
+    await page.setViewportSize({ width, height: 760 });
+    const over = await page.evaluate(() => {
+      const side = document.querySelector(".side").getBoundingClientRect(), on = [...document.querySelectorAll(".top button")].filter((b) => b.offsetWidth);
+      return on.filter((b) => { const r = b.getBoundingClientRect(); return r.left < side.right && r.top < side.bottom; }).map((b) => b.textContent);
+    });
+    if (over.length) wrong.push(`${width} wide, these cover the panel: ${over.join(", ")}`);
+  }
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
   if (screen.hasTouch) wrong.push(...await fingers(page));
