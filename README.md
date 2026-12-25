@@ -276,6 +276,7 @@ only then) ends with its results on one screen. It sends nothing. `npm run speed
   picture. What a part costs is the difference.
 - It flies one fixed route and notes which part of the app had the page's time in each slow picture.
 - It times the fuller smoke against the simple smoke and none, the firefighters, the drone's heat picture, and the fire itself.
+- `?speed=quick` only checks that it works.
 - Sharpness is held still meanwhile. The app lowers it by itself when it's slow, which would hide the slow part.
 
 ## The map

@@ -15,7 +15,7 @@ export async function begin(): Promise<void> {
   const canyon = (window as Any).canyon, what = h("p", {}, "Getting ready"), panel = h("section", { id: "speed" }, h("h2", {}, "Speed test"), what);
   document.body.append(panel);
   document.body.dataset.speed = "running";
-  const t = new SpeedTest(canyon), { v, out } = t, wrong: string[] = [];
+  const t = new SpeedTest(canyon, new URLSearchParams(location.search).get("speed") === "quick"), { v, out } = t, wrong: string[] = [];
   let hid = false, lock: Any = null;
   document.addEventListener("visibilitychange", () => (hid ||= document.hidden));
   try {

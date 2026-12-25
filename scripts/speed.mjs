@@ -18,8 +18,8 @@ for (const [name, [quality, options]] of Object.entries(sizes)) {
   page.on("pageerror", (e) => { bad++; console.error(`${name} crashed: ${e.message}`); });
   const say = setInterval(() => page.textContent("#speed p").then((t) => console.log(`${name}: ${t}`), () => {}), 15_000);
   try {
-    await page.goto(`${url}?speed&quality=${quality}`);
-    await page.waitForSelector("body[data-speed=done]", { state: "attached", timeout: 1_200_000 });
+    await page.goto(`${url}?speed${soft ? "=quick" : ""}&quality=${quality}`);
+    await page.waitForSelector("body[data-speed=done]", { state: "attached", timeout: 600_000 });
     all[name] = await page.evaluate(() => window.speed);
     bad += all[name].wrong.length;
     await page.screenshot({ path: `pictures/speed-${name}.png`, timeout: 120_000 });

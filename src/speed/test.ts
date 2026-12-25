@@ -31,7 +31,8 @@ export class SpeedTest {
   private readonly px = new Uint8Array(4);
   private tick: Any;
 
-  constructor(readonly canyon: Any) {
+  /** `quick` only checks that everything runs: a picture or two of each, for a machine that draws without a graphics card. */
+  constructor(readonly canyon: Any, readonly quick = false) {
     this.v = canyon.view;
     this.s = canyon.session;
     this.gl = this.v.renderer.getContext();
@@ -74,7 +75,7 @@ export class SpeedTest {
       this.place(p); // twice: the ground under the camera may be finer once it's here
       await this.v.arrive();
     }
-    for (let k = 0; k < 6; k++) await this.one();
+    await this.warm(6);
   }
   /** Draw one picture and wait for the card to finish it. */
   async one(before?: () => void): Promise<{ page: number; all: number }> {
@@ -88,12 +89,16 @@ export class SpeedTest {
     if (v.layer && v.drawnFull) await v.layer.device.queue.onSubmittedWorkDone();
     return { page, all: performance.now() - t };
   }
+  /** So many pictures first, unmeasured. */
+  private async warm(n: number, before?: () => void) {
+    for (let k = 0; k < (this.quick ? 1 : n); k++) await this.one(before);
+  }
   /** The usual time of a picture here: the page's, the card's own where it can be had, and both with nothing overlapping. */
   async time(ms = 700, before?: () => void): Promise<{ all: number; page: number; card: number }> {
     const page: number[] = [], all: number[] = [], card: number[] = [];
-    for (let k = 0; k < 4; k++) await this.one(before);
+    await this.warm(4, before);
     const from = performance.now();
-    while (performance.now() - from < ms || all.length < 8) {
+    while (this.quick ? !all.length : performance.now() - from < ms || all.length < 8) {
       this.card.start();
       const t = performance.now(), got = await this.one(before);
       this.card.stop((v) => card.push(v));
@@ -210,7 +215,7 @@ export class SpeedTest {
       if (kind !== "fuller") layer?.show(false);
       const hide = this.hide(() => [v.plume.group]);
       if (kind === "none") hide.off();
-      for (let k = 0; k < 40; k++) await this.one();
+      await this.warm(40);
       res[kind] = await this.time(1200);
       hide.on();
     }
@@ -237,10 +242,10 @@ export class SpeedTest {
     v.onFrame = () => watch.tick(1 / 60);
     res.with = await this.time();
     watch.open("drone");
-    for (let k = 0; k < 60; k++) await this.one();
+    await this.warm(60);
     res.heat = await this.time();
     watch.drone.setHot(false);
-    for (let k = 0; k < 20; k++) await this.one();
+    await this.warm(20);
     res.plainFromThere = await this.time();
     watch.drone.setHot(true);
     watch.close();
@@ -257,8 +262,8 @@ export class SpeedTest {
     let last = from;
     books.take();
     for (;;) {
-      const now = await screen(), gap = now - last, t = (now - from) / 1000;
-      if (gaps.length || t > 0) {
+      const now = await screen(), gap = now - last, t = this.quick ? (gaps.length / 5) * seconds : (now - from) / 1000;
+      {
         // What was done since the last picture was asked for is what this gap was spent on.
         const own = books.take();
         gaps.push(gap);
