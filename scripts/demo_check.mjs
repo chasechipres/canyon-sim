@@ -54,7 +54,7 @@ async function setting(page, name) {
   check(on.join() === "View,Stop and go back to exploring,Or replay the 2021 Parleys Canyon Fire,Start the fire" || (!SITE && on.join() === "View,Stop and go back to exploring,Start the fire"), `it has these buttons: ${on.join(", ")}`);
   check(inside(first) && !first.starts, `the marker is at ${JSON.stringify(first)}`);
   // A tap puts it somewhere else, and so does dragging it.
-  const tap = (x, y) => (name === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)), to = name === "phone" ? [120, 340] : [size.width - 260, 420];
+  const tap = (x, y) => (name === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)), to = name === "phone" ? [70, 330] : [size.width - 260, 420];
   // A tap waits to see if there's a second, and nothing is drawing. On a busy machine the finger can come up too late to be a tap: then again.
   for (let k = 0; k < 6 && (await marker(page)).exact === first.exact; k++) {
     await tap(...to);
@@ -189,8 +189,8 @@ async function fingers(page) {
   await send([]);
 
   // Taps: two are a zoom. One lights a fire, but only where a fire was asked for.
-  const starts = (await now()).starts, tap = async () => {
-    await page.touchscreen.tap(200, 300);
+  const starts = (await now()).starts, tap = async (x = 200, y = 300) => {
+    await page.touchscreen.tap(x, y);
     await frame();
   };
   far = await mark(200, 300);
@@ -201,8 +201,8 @@ async function fingers(page) {
   await page.waitForTimeout(500);
   await frame();
   check((await now()).starts === starts && (await seen())[2] < far * 0.6, "a double tap didn't zoom, or lit a fire");
-  const once = async () => {
-    await tap();
+  const once = async (...at) => {
+    await tap(...at);
     await page.waitForTimeout(500);
     await frame();
     await page.waitForTimeout(500);
@@ -228,7 +228,7 @@ async function fingers(page) {
   const settle = () => page.evaluate(() => { const { view, page } = window.canyon; page.tick(0); if (view.flight) view.flight.t = 0.999; view.still(); page.tick(0); });
   await settle();
   const was = await marker(page);
-  for (let k = 0; k < 6 && (await marker(page)).exact === was.exact; k++) await once(); // see setting()
+  for (let k = 0; k < 6 && (await marker(page)).exact === was.exact; k++) await once(70, 330); // see setting(). Not on the marker, which would be a drag
   const is = await marker(page);
   check(is.spot.join() !== was.spot.join() && !is.starts, `a tap while setting up went from ${JSON.stringify(was.spot)} to ${JSON.stringify(is.spot)}, with ${is.starts} fires`);
   await light(page);
