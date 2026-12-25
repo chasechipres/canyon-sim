@@ -82,6 +82,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
     results = [];
     shownPlan = drawn = ranFor = far.textContent = "";
     fill(table);
+    ask.hidden = intro.hidden = true;
     if (waiting) return fill(said, h("strong", {}, "Tap the canyon to start a fire"), h("p", {}, "Every way of protecting homes is then tried on it."));
     running = true;
     trying = fireNow();
