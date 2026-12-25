@@ -1,0 +1,48 @@
+name: panel-shots
+# Throwaway: pictures of the panel, and the demo check's words, committed to this branch. Delete the branch afterwards.
+on:
+  push:
+    branches: [tmp/panel-pictures]
+permissions:
+  contents: write
+jobs:
+  shots:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [shots-chromium, shots-webkit, check-chromium, check-webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: npm ci && pip install "pillow>=11.3"
+      - run: npm run map -- --list data/demo-map.json
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+      - run: |
+          npm run demo
+          if [ "${{ matrix.job }}" = shots-chromium ]; then
+            git fetch --depth 1 origin main && git checkout FETCH_HEAD -- src index.html
+            DEMO=1 npx vite build --outDir dist-before
+            git checkout HEAD -- src index.html
+          else mkdir dist-before; fi
+          case "${{ matrix.job }}" in *webkit) npx playwright-core install --with-deps webkit > /dev/null; export BROWSER=webkit;; esac
+          mkdir -p shots
+          case "${{ matrix.job }}" in
+            shots*) node scripts/panel-shots.mjs || true; mv shots/log.txt "shots/log-${{ matrix.job }}.txt";;
+            *) (SCREENS=${{ matrix.job == 'check-webkit' && 'phone' || 'computer,phone' }} npm run demo:check; echo "exit $?") > "shots/log-${{ matrix.job }}.txt" 2>&1 || true;;
+          esac
+          mkdir -p /tmp/out && cp shots/* /tmp/out/
+          for k in 1 2 3 4 5 6; do
+            git fetch -q origin tmp/panel-pictures-out 2>/dev/null && git checkout -qf -B out FETCH_HEAD || git checkout -qf --orphan out
+            git rm -rqf --cached . >/dev/null 2>&1 || true
+            git fetch -q origin tmp/panel-pictures-out 2>/dev/null && git reset -q FETCH_HEAD || true
+            mkdir -p shots && cp /tmp/out/* shots/ && git add -f shots
+            git -c core.hooksPath=/dev/null -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Panel pictures" || true
+            git push -q origin out:tmp/panel-pictures-out && break
+            sleep $((k * 4))
+          done
