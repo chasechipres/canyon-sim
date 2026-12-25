@@ -1,4 +1,4 @@
-// The Tags tab: things the map doesn't know. They stay in this browser unless you export them yourself.
+// Under Fine-tune: things the map doesn't know. They stay in this browser unless you export them yourself.
 import { mergeTags, readTags } from "../map/storage.ts";
 import { TAG_KINDS, type TagKind } from "../map/scenario.ts";
 import { fill, h, plural } from "./dom.ts";
@@ -33,7 +33,7 @@ export function tagsPanel(app: App): { el: HTMLElement; tick: () => void } {
     fill(undo, `${plural(had.length, "tag")} deleted. `, h("button", { className: "link", onclick: () => { app.setTags(mergeTags(had, app.tags)); fill(undo); } }, "Bring them back"));
   } }, "Delete all");
   const undo = h("p", { className: "small" });
-  const el = h("section", {},
+  const el = h("div", { className: "group" },
     h("p", {}, "Mark what the map doesn't show. Pick one, then tap where it is."), kinds, effect,
     h("p", { className: "private" }, "Tags stay in this browser. They're never uploaded or shared. Only you can export them."),
     list, undo, h("div", { className: "row" }, save, h("button", { onclick: () => file.click() }, "Import"), wipe, file));
