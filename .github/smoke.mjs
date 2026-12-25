@@ -1,6 +1,6 @@
 // Temporary: the same moments of a fire at a phone's size with the smoke as it is on main, the lighter one and the simple one.
 import { chromium } from "playwright-core";
-const b = await chromium.launch({ channel: "chrome", args: ["--disable-gpu-watchdog", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan,WebGPU"] });
+const b = await chromium.launch({ channel: "chrome", args: ["--disable-gpu-watchdog", "--enable-logging=stderr", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan,WebGPU"] });
 const p = await b.newPage({ viewport: { width: 440, height: 820 }, deviceScaleFactor: 2 });
 p.setDefaultTimeout(1_500_000);
 p.on("pageerror", (e) => console.error(`crash: ${e.message}`));
@@ -54,10 +54,13 @@ for (const hours of (process.env.HOURS ?? "1,6").split(",").map(Number)) {
       view.setMoment(t, 1);
       view.sharp = 0.2;
       view.resize();
+      view.layer = null;
       for (let k = 0; k < 2; k++) { view.flyTo(spot(v[0], v[1], v[2]), spot(v[3], v[4], v[5]), true); await view.arrive(); view.still(); await wait(1000); }
+      console.log('smoke: in place');
+      view.layer = kind === 'full' ? layer : null;
       await view.arrive();
       if (kind === "full") {
-        for (let k = 0; k < 26; k++) { view.draw(1 / 12); await device.queue.onSubmittedWorkDone(); }
+        for (let k = 0; k < 26; k++) { const a = performance.now(); view.draw(1 / 12); await device.queue.onSubmittedWorkDone(); if (k < 3 || k % 8 === 0) console.log(`smoke: picture ${k} took ${Math.round(performance.now() - a)} ms`); }
       } else for (let k = 0; k < 12; k++) view.draw(1 / 12);
       view.sharp = 1;
       view.resize();
