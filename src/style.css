@@ -1,7 +1,7 @@
 /* The canyon leads: few things over it, dark and plain, and nothing that costs drawing time over a moving picture (no blur). */
 :root {
   --ink: #111315; --card: #16181bf2; --line: #ffffff17; --text: #f6f7f8; --dim: #a9afb7;
-  --ember: #ff8c42; --lost: #ff8f78; --cut: #dd93f2; --sage: #a9cfa0; --press: #ffffff14; --over: #ffffff24;
+  --ember: #ff8c42; --lost: #ff8f78; --sage: #a9cfa0; --press: #ffffff14; --over: #ffffff24;
   --round: 22px; --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); color-scheme: dark;
 }
@@ -110,7 +110,6 @@ section > :empty:not(input), .group > :empty:not(input) { display: none; }
 .big div { color: var(--dim); font-size: 14px; }
 .big b { display: block; color: var(--text); font-size: 38px; line-height: 1.1; font-weight: 640; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .big .bad b { color: var(--lost); }
-p.cut { color: var(--cut); font-size: 14px; }
 .facts { display: grid; grid-template-columns: 1fr auto; gap: 7px 14px; font-size: 14.5px; }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
@@ -123,7 +122,6 @@ p.cut { color: var(--cut); font-size: 14px; }
 .log li { display: grid; grid-template-columns: 70px 1fr; }
 .log time { color: var(--dim); font-variant-numeric: tabular-nums; }
 .log .structure, .log .tank { color: var(--lost); }
-.log .road { color: var(--cut); }
 .log .crew { color: var(--sage); }
 .now { display: grid; gap: 2px; }
 .now strong { font-size: 17px; letter-spacing: -0.02em; }

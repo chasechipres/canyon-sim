@@ -97,7 +97,6 @@ time, and "Show every step" brings them all in at once. × goes back to explorin
   square moves there. Your tags stay where you put them.
 - A fire stops only at the edge of the whole map, or after 24 hours. The app says so when it happens, and from the edge on its
   size is a minimum, because the real one would keep going.
-- Purple homes have lost their road out.
 
 **Tags are private.** They're kept in your browser only. The app never uploads them, and a test
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
@@ -408,8 +407,6 @@ under Fine-tune, on the last step.
   simulated, so it gets bigger before the fire arrives. The wind already solved is kept and only the new ground is worked out,
   and luck goes by place on the map, so the fire is exactly what it would have been with that room from the start. A test
   checks that.
-- **Roads out** (`access.ts`): a road is closed while flames over 4 ft stand next to it. The simulation reports which
-  homes have no way out. It doesn't model traffic, smoke, gates or police closures.
 - **Luck repeats** (`luck.ts`): the same seed gives the same gusts and embers, so two runs with one thing changed show what it
   does and not chance.
 

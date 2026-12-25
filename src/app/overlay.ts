@@ -1,4 +1,4 @@
-// The coloured layers laid on the ground: the fuel map, and marks on homes.
+// The coloured layers laid on the ground: the fuel map.
 import { loadGrids } from "../map/load.ts";
 import { fuelModel } from "../sim/fuelModels.ts";
 import type { App } from "./state.ts";
@@ -53,13 +53,4 @@ export function drawGround(app: App) {
   }
   tex.clearUpdateRanges();
   tex.needsUpdate = true;
-}
-
-/** Homes that have lost their way out, purple. */
-export function markHomes(app: App) {
-  const list = app.land.structures, marks = new Uint8Array(4 * list.length), f = app.session.frame, now = app.session.now;
-  list.forEach((s, k) => {
-    if (f && s.kind === "home" && f.cutOffAt[k] <= now && f.structLit[k] > now) marks.set([196, 92, 214, 230], 4 * k);
-  });
-  app.view.buildings.setMarks(marks);
 }

@@ -1,10 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Fire, UNBURNED, type FireInput, type Structure } from "../src/sim/fire.ts";
-import { Access } from "../src/sim/access.ts";
 import { Land } from "../src/sim/land.ts";
 import type { Weather } from "../src/sim/weather.ts";
-import type { Road } from "../src/map/decode.ts";
 
 const n = 120, cell = 10, start = Date.parse("2026-08-20T21:00Z");
 const calm: Weather = { windSpeed: 0, windGust: 0, windFromDeg: 270, tempC: 30, rh: 15, solar: 0, rain: 0, snowDepth: 0, liveHerb: 30, liveWoody: 80 };
@@ -164,20 +162,3 @@ test("a tank in the fire fails once", () => {
   assert.deepEqual(f.hazards.map((h) => h.state), [2, 0]);
 });
 
-test("fire across the only road cuts off the homes behind it, until it burns past", () => {
-  const road = (line: [number, number][]): Road => ({ id: 1, kind: "residential", name: "", width: 7, line });
-  const homes = [home(100, 58), home(20, 58)];
-  const y = (n - 60 - 0.5) * cell; // a road along row 60, leaving the map in the west
-  const access = new Access([road([[0, y], [1050, y]])], homes, n, cell);
-  const fuel = all(145);
-  for (let c = 0; c < n; c++) fuel[60 * n + c] = 91;
-  const f = make({ ...calm, windSpeed: 2, windGust: 3, solar: 700 }, { fuel, structures: homes, access });
-  f.ignite(60, 64);
-  let cut = 0;
-  for (let k = 0; k < 60; k++) {
-    f.advance(120);
-    cut = Math.max(cut, f.stats().homesCutOff);
-  }
-  assert.ok(cut >= 1);
-  assert.ok(f.cutOffAt[0] < Infinity);
-});

@@ -11,7 +11,7 @@ import { clock, feet, fill, h, mph } from "./dom.ts";
 import { cloudOf } from "./explore.ts";
 import { closerPanel, crewsPanel, finePanel, firePanel } from "./firePanel.ts";
 import { drawPins } from "./markers.ts";
-import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./overlay.ts";
+import { FUEL_GROUPS, drawGround, fuelName } from "./overlay.ts";
 import { replaysOn } from "./replay.ts";
 import { LONGEST, Session } from "./session.ts";
 import type { Running, Stage, Step } from "./simulations.ts";
@@ -57,7 +57,6 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
   /** Nothing on the ground, on the homes or in the sky: the canyon as it is. */
   const bare = () => {
     view.markers.clear();
-    view.buildings.setMarks(new Uint8Array(4 * app.land.structures.length));
     const { overlay } = view.terrain;
     (overlay.image.data as Uint8Array).fill(0);
     overlay.clearUpdateRanges();
@@ -68,17 +67,15 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     if (!open) return bare();
     look.box.checked = app.tool === "look";
     drawGround(app);
-    markHomes(app);
     drawPins(app);
     card.hidden = true;
     stage.changed();
   });
 
   // ---------------------------------------------------------------- simulation to picture
-  let skyAt = NaN, marksAt = -1, lastNow = 0;
+  let skyAt = NaN, lastNow = 0;
   session.onFrame = (f) => {
     view.setFrame(f);
-    marksAt = -1;
     if (!open) bare();
   };
   session.onWind = (w) => {
@@ -101,10 +98,6 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
       const { weather } = app.conditions, w = Array.isArray(weather) ? weatherAt(weather, new Date(at)) : weather;
       view.setTime(new Date(at), cloudOf(meta, w, at));
       view.setWeather(w);
-    }
-    if (Math.floor(session.now / 60) !== marksAt) {
-      marksAt = Math.floor(session.now / 60);
-      markHomes(app);
     }
     // Tanks that failed since the last frame.
     if (session.playing) session.frame?.tankAt.forEach((t, k) => {

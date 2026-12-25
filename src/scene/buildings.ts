@@ -166,9 +166,8 @@ interface Block {
   count: number;
   mesh: THREE.Mesh | null;
   water: THREE.Mesh | null;
-  /** When each caught, and its tint: one pixel a building. */
+  /** When each caught: one pixel a building. */
   when: THREE.DataTexture | null;
-  marks: THREE.DataTexture | null;
   /** The roofs the lidar gave, whole or as a plain shape. */
   roofs: Map<number, Roof>;
   list: Building[];
@@ -206,7 +205,6 @@ export class Buildings {
   /** Where each square's buildings start in that order. */
   private readonly first = new Map<string, number>();
   private burning: Float32Array = new Float32Array(0);
-  private tint: Uint8Array = new Uint8Array(0);
 
   constructor(meta: Meta, load: Loader, terrain: Terrain, clock: Clock, reach: number, light: boolean) {
     this.light = light;
@@ -218,7 +216,7 @@ export class Buildings {
     this.side = meta.square_m;
     const [west, south, east, north] = meta.whole;
     for (let y = 0; y * this.side < north - south; y++) for (let x = 0; x * this.side < east - west; x++) {
-      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, when: null, marks: null, roofs: new Map(), list: [], shells: [], roads: [], dressed: null });
+      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, when: null, roofs: new Map(), list: [], shells: [], roads: [], dressed: null });
     }
   }
 
@@ -232,7 +230,6 @@ export class Buildings {
     this.first.clear();
     slots.forEach((s, i) => s.k || this.first.set(s.square, i));
     this.setBurning(new Float32Array(list.length).fill(NEVER));
-    this.setMarks(new Uint8Array(4 * list.length));
   }
 
   private async ask(q: Block) {
@@ -242,7 +239,6 @@ export class Buildings {
       const { buildings, roofs, water, roads } = await this.load(q.name), n = Math.max(1, buildings.length);
       q.count = buildings.length;
       q.when = new THREE.DataTexture(new Float32Array(n).fill(NEVER), n, 1, THREE.RedFormat, THREE.FloatType);
-      q.marks = new THREE.DataTexture(new Uint8Array(4 * n), n, 1, THREE.RGBAFormat);
       const o: Shell = { pos: [], id: [], colour: [], wall: [] }, by = (q.roofs = new Map(roofs.map((r) => [r.b, r])));
       q.list = buildings;
       q.roads = roads.map((r) => ({ line: r.line.map(([x, y]): [number, number] => [x - this.half, this.half - y]), width: r.width, paved: PAVED.test(r.kind) }));
@@ -253,7 +249,7 @@ export class Buildings {
       geo.setAttribute("aColour", new THREE.BufferAttribute(new Uint8Array(o.colour), 3, true));
       geo.setAttribute("aWall", new THREE.Float32BufferAttribute(o.wall, 4));
       geo.computeVertexNormals();
-      q.mesh = new THREE.Mesh(geo, this.material(q.when, q.marks));
+      q.mesh = new THREE.Mesh(geo, this.material(q.when));
       q.mesh.castShadow = q.mesh.receiveShadow = true;
       if (buildings.length) this.group.add(q.mesh);
       q.water = water.length ? ponds(water, this.half, this.terrain.zero, this.clock.uTime) : null;
@@ -270,25 +266,23 @@ export class Buildings {
     }
   }
 
-  private material(when: THREE.Texture, marks: THREE.Texture): THREE.Material {
+  private material(when: THREE.Texture): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uWhen: { value: when }, uMarks: { value: marks }, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow });
+      Object.assign(s.uniforms, { uWhen: { value: when }, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", `#include <common>
 attribute vec2 aId;
 attribute vec3 aColour;
 attribute vec4 aWall;
 uniform highp sampler2D uWhen;
-uniform sampler2D uMarks;
 uniform float uNow;
 varying float vAge, vPart;
 flat varying float vId;
-varying vec4 vMark, vWall;
+varying vec4 vWall;
 varying vec3 vRoofColour, vPos;`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
 vAge = uNow - texelFetch(uWhen, ivec2(int(aId.x + 0.5), 0), 0).r;
-vMark = texelFetch(uMarks, ivec2(int(aId.x + 0.5), 0), 0);
 vPart = aId.y;
 vId = aId.x;
 vPos = position;
@@ -298,7 +292,7 @@ vRoofColour = pow(aColour, vec3(2.2));`);
         .replace("#include <common>", `#include <common>
 varying float vAge, vPart;
 flat varying float vId;
-varying vec4 vMark, vWall;
+varying vec4 vWall;
 varying vec3 vRoofColour, vPos;
 uniform float uTime, uSnow;
 float dice(float k) { return fract(sin(vId * 12.9898 + k * 78.233) * 43758.5453); }`)
@@ -353,7 +347,7 @@ if (isRoof) {
   paint *= 1.0 + close * (0.22 * (chips - 0.5) - 0.16 * smoothstep(0.75, 1.0, rows));
   paint = mix(paint, vec3(0.92, 0.94, 0.98), uSnow);
 }
-diffuseColor.rgb = mix(paint, vMark.rgb, vMark.a);
+diffuseColor.rgb = paint;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), smoothstep(300.0, 2400.0, vAge));
 // The roof falls in over the hour or so a house burns.
 if (vPart > 0.5 && vAge > 2700.0 && fract(sin(dot(floor(vPos.xz * 0.9), vec2(12.99, 78.23))) * 43758.5) < smoothstep(2700.0, 4500.0, vAge)) discard;`)
@@ -386,7 +380,7 @@ if (vAge > 0.0) {
     }
     for (const q of this.blocks) if (q.mesh) {
       (q.mesh.material as THREE.Material).dispose();
-      q.mesh.material = this.material(q.when!, q.marks!);
+      q.mesh.material = this.material(q.when!);
       this.dress(q);
     }
     this.onBuilt();
@@ -401,7 +395,7 @@ if (vAge > 0.0) {
       const a = longAxis(b.ring);
       return [a.cx - this.half, this.half - a.cy];
     });
-    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(this.tidy!), middle, when: q.when!, marks: q.marks! });
+    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(this.tidy!), middle, when: q.when! });
     this.houses.surface(q.mesh.material as THREE.Material, q.dressed);
   }
   /** Every road in the squares that have loaded. */
@@ -436,42 +430,30 @@ if (vAge > 0.0) {
       q.mesh!.geometry.dispose();
       (q.mesh!.material as THREE.Material).dispose();
       q.when!.dispose();
-      q.marks!.dispose();
       if (q.water) {
         this.group.remove(q.water);
         q.water.geometry.dispose();
         (q.water.material as THREE.Material).dispose();
       }
-      Object.assign(q, { mesh: null, water: null, when: null, marks: null, state: "new", list: [], shells: [], roads: [], dressed: null });
+      Object.assign(q, { mesh: null, water: null, when: null, state: "new", list: [], shells: [], roads: [], dressed: null });
     }
   }
   get settled(): boolean {
     return this.busy === 0 && this.missing === 0 && !this.houses?.behind;
   }
 
-  /** Pass one square its part of what's burning and tinted. Squares outside the fire window have none. */
+  /** Pass one square its part of what's burning. Squares outside the fire window have none. */
   private show(q: Block) {
-    if (!q.when || !q.marks) return;
-    const at = this.first.get(q.name), when = q.when.image.data as Float32Array, marks = q.marks.image.data as Uint8Array;
+    if (!q.when) return;
+    const at = this.first.get(q.name), when = q.when.image.data as Float32Array;
     when.fill(NEVER);
-    marks.fill(0);
-    if (at !== undefined) {
-      when.set(this.burning.subarray(at, at + q.count));
-      marks.set(this.tint.subarray(4 * at, 4 * (at + q.count)));
-    }
-    q.when.needsUpdate = q.marks.needsUpdate = true;
+    if (at !== undefined) when.set(this.burning.subarray(at, at + q.count));
+    q.when.needsUpdate = true;
   }
 
   /** When each building in the window caught fire. Extra values for tagged sheds and vehicles are ignored. */
   setBurning(at: Float32Array) {
     this.burning = at;
-    this.blocks.forEach((q) => this.show(q));
-    this.houses?.burn();
-  }
-
-  /** Tint buildings: [r, g, b, strength] per building in the window, 0..255. */
-  setMarks(rgba: Uint8Array) {
-    this.tint = rgba;
     this.blocks.forEach((q) => this.show(q));
     this.houses?.burn();
   }

@@ -54,7 +54,6 @@ export interface Frame {
   /** Per cell in the box: strength (log scale), flame time / 8 s, glow time / 16 s, crown fire. */
   look: Uint8Array;
   structLit: Float32Array;
-  cutOffAt: Float32Array;
   tankAt: Float32Array;
   /** New since the last frame. */
   stats: Stats[];

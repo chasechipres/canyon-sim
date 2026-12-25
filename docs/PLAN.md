@@ -54,7 +54,7 @@ All free, public and without keys. New sources were tested on 2026-12-22.
 2. *Wind:* the airflow over the terrain solved once for a west wind and once for a south wind. Any other wind is a
    mix of the two, so a wind shift costs nothing. Daytime upslope and night-time downslope breezes are added.
 3. *Fire:* spread by travel time on 10 m cells, embers, homes that catch from flames, embers and burning
-   neighbours, propane and fuel tanks, and which homes still have a road out.
+   neighbours, propane and fuel tanks.
 4. *Luck that repeats:* each cell and home draws its luck from the seed and its own number, not from a shared
    stream. Two plans then face the same gusts and the same embers, so the difference between them is the plan.
 
@@ -78,7 +78,7 @@ Each is small, builds on the one before and passes its checks alone. Merge in or
 2. Map data: lidar trees and roofs, crown fuel, surroundings
 3. Fire behaviour: surface, crown, moisture
 4. Wind over terrain, and real weather
-5. The fire itself: spread, embers, homes, tanks, roads out
+5. The fire itself: spread, embers, homes, tanks
 6. Test-fire bot, and fixes for what it finds
 7. Compare ways to protect homes
 8. The canyon in 3D

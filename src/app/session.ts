@@ -31,7 +31,7 @@ export function shifted(f: Frame, { dc, dr, building, of }: Grown): Frame {
     for (let k = 0; k < building.length; k++) out[building[k]] = a[k];
     return out;
   };
-  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), cutOffAt: each(f.cutOffAt), events: f.events.map((e) => moved(e, dc, dr)), shifts: f.shifts.map((s) => moveShift(s, dc, dr)) };
+  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), events: f.events.map((e) => moved(e, dc, dr)), shifts: f.shifts.map((s) => moveShift(s, dc, dr)) };
 }
 const moved = (e: FireEvent, dc: number, dr: number): FireEvent => (e.col === undefined || e.row === undefined ? e : { ...e, col: e.col + dc, row: e.row + dr });
 

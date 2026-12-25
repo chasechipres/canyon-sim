@@ -55,7 +55,7 @@ function check(f: Fire, id: number, before: Uint8Array | null) {
     if (f.state[i] === BURNING && f.t - f.litAt[i] > 1900) return bad("a cell never burns out");
   }
   if (Math.abs(burned * 0.01 - s.burnedHa) > 0.02) bad(`burned area ${s.burnedHa} doesn't match the map, ${burned * 0.01}`);
-  if (s.homesLost > s.homes || s.homesCutOff > s.homes) bad("more homes in trouble than there are");
+  if (s.homesLost > s.homes) bad("more homes in trouble than there are");
 }
 
 const began = performance.now();

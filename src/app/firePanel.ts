@@ -33,12 +33,12 @@ export function firePanel(app: App): { place: HTMLElement; watch: HTMLElement; h
   });
   const place = h("section", { className: "place" }, h("h3", {}, "Where does it start?"), h("p", {}, matchMedia("(pointer: coarse)").matches ? "Tap anywhere in the canyon." : "Click anywhere in the canyon."), pick, day, kept, replays.pick);
 
-  const big = h("div", { className: "big" }), cut = h("p", { className: "cut", hidden: true }), warning = h("p", { className: "warn", hidden: true });
+  const big = h("div", { className: "big" }), warning = h("p", { className: "warn", hidden: true });
   const arrow = h("i", { className: "arrow", "aria-hidden": "true" }, "↑"), wind = h("span", {}), windRow = h("p", { className: "small" }, arrow, wind);
   const another = h("button", { id: "another", onclick: () => app.setTool(app.tool === "fire" ? "none" : "fire") }, "Start another");
   const over = h("button", { id: "clear", onclick: () => { s.clear(); app.rest(); } }, "Start over");
   const actions = h("div", { className: "row" }, another, over);
-  const watch = h("section", {}, replays.box, big, cut, warning, windRow, actions);
+  const watch = h("section", {}, replays.box, big, warning, windRow, actions);
 
   let said = "", blown = "";
   return {
@@ -62,14 +62,12 @@ export function firePanel(app: App): { place: HTMLElement; watch: HTMLElement; h
       actions.hidden = !!app.past;
       const st = s.stats;
       if (!st || !s.spec.starts.length) return;
-      const key = `${acres(st.burnedHa)}|${st.homesLost}|${st.homesCutOff}|${st.leftMap}|${app.homes}`;
+      const key = `${acres(st.burnedHa)}|${st.homesLost}|${st.leftMap}|${app.homes}`;
       if (key === said) return;
       said = key;
       fill(big,
         h("div", {}, h("b", {}, acres(st.burnedHa)), acreText(st.burnedHa).endsWith("acre") ? "acre burned" : "acres burned"),
         h("div", { className: st.homesLost ? "bad" : "" }, h("b", {}, String(st.homesLost)), st.homesLost === 1 ? "home lost" : "homes lost"));
-      cut.hidden = !st.homesCutOff;
-      cut.textContent = `${plural(st.homesCutOff, "home")} with no road out, in purple`;
       warning.hidden = !st.leftMap;
       warning.textContent = "The fire has reached the edge of the map and stops there. The real one would keep going, so all of this is at least that much.";
     },

@@ -138,9 +138,9 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
       look[4 * k + 3] = 85 * f.crowned[i];
     }
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
-    const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);
+    const structLit = never(f.structLitAt);
     const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
-    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [lit.buffer, look.buffer] as Transferable[]);
+    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, tankAt, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [lit.buffer, look.buffer] as Transferable[]);
     eventsSent = f.events.length;
     shiftsSent = f.shifts.length;
     stats = [];
