@@ -7,6 +7,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
+import { infoOf } from "../map/window.ts";
 import { flameLength } from "../sim/crown.ts";
 import type { Frame, WindField } from "../sim/messages.ts";
 import { NEVER } from "../sim/messages.ts";
@@ -21,7 +22,7 @@ import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
 import { Sky } from "./sky.ts";
-import { Breeze, Plume, WindLines, type Flame } from "./smoke.ts";
+import { Breeze, Plume, WindLines, type Flame, type Where } from "./smoke.ts";
 import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
@@ -85,7 +86,7 @@ export class View {
     this.light = light;
     this.meta = first.meta;
     this.at = first;
-    const { size_m: S, grid } = first.meta;
+    const { size_m: S } = first.meta;
     this.renderer = new THREE.WebGLRenderer({ antialias: light, powerPreference: "high-performance" });
     const r = this.renderer;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -99,7 +100,7 @@ export class View {
     this.controls = new OrbitControls(this.camera, this.canvas);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 25, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true, touches: { ONE: null, TWO: null } });
 
-    this.fire = new FireMap(grid.px, S);
+    this.fire = new FireMap(infoOf(first.meta, first.window));
     this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
     this.touch = new Touch(this.canvas, this.camera, this.controls.target, this.terrain, () => this.eyeUp, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
     const roofs = (q: string) => loadRoofs(q).catch(() => {
@@ -110,7 +111,7 @@ export class View {
       const [{ buildings, water, roads }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
       return { buildings, roads, water: water ?? [], roofs: shapes };
     }, this.terrain, this.fire.uniforms, light ? 4500 : 9000, light);
-    this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), this.fire, this.season, this.terrain.uniforms, light);
+    this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), (left, top, side, p) => this.terrain.sees(left, top, side, p), this.fire, this.season, this.terrain.uniforms, light);
     this.brush = new Brush(this.terrain, this.fire, this.season, light);
     this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
     this.brush.road = (x, z) => this.cover.road(x, z);
@@ -130,7 +131,7 @@ export class View {
     };
     this.scene.fog = this.sky.fog;
     this.plume = new Plume(light);
-    this.breeze = new Breeze(S);
+    this.breeze = new Breeze();
     this.wind = new WindLines(light ? 700 : 1800);
     this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.wind.lines, this.plume.group, this.markers);
 
@@ -249,7 +250,7 @@ export class View {
       const { startLayer } = await import("../webgpu/layer.ts");
       this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, (why) => this.simpler(why));
       this.whySimple = "";
-      this.layer.setWindow(this.at.features.buildings);
+      this.layer.setWindow(this.at.features.buildings, this.where);
       if (this.frame) this.layer.setFrame(this.frame);
       if (this.lastWind) this.layer.setWind(this.lastWind);
     } catch (e) {
@@ -286,20 +287,31 @@ export class View {
   }
   private drawnFull = false;
 
-  /** Middle of the fire window in the world. */
-  private readonly mid = { x: 0, z: 0 };
+  /** The fire window in the world. */
+  private where: Where = { x: 0, z: 0, wide: 1, tall: 1 };
   /** The fire window moved: nothing burns there yet. */
   setWindow(at: FirstLook) {
-    Object.assign(this.mid, { x: at.window.x, z: -at.window.y });
     this.frame = null;
     this.flames = [];
     this.flamesAt = -1;
     this.plume.clear();
-    this.fire.move(this.mid.x, this.mid.z);
-    this.breeze.move(this.mid.x, this.mid.z);
+    this.fitWindow(at);
+    this.breeze.move(this.where);
+    this.layer?.setWindow(at.features.buildings, this.where);
+  }
+  /** It grew around the fire that's burning. The next frame and wind are the bigger window's; until then the smoke, the
+   * flames and the wind stay as they are. */
+  widen(at: FirstLook) {
+    this.fitWindow(at);
+    this.layer?.widen(at.features.buildings, this.where);
+  }
+  private fitWindow(at: FirstLook) {
+    const { size_m: S } = this.meta, info = infoOf(this.meta, at.window), { wide, tall } = info;
+    this.where = { x: at.window.x + (wide - S) / 2, z: (S - tall) / 2 - at.window.y, wide, tall };
+    this.fire.move(info, this.where.x, this.where.z);
+    this.terrain.fit();
     this.buildings.setWindow(at.features.buildings, at.slots, at.window);
     this.at = at;
-    this.layer?.setWindow(at.features.buildings);
   }
 
   /** The film look (film.ts). Off, everything is as it was. */
@@ -386,7 +398,7 @@ export class View {
     this.layer?.setFrame(f);
   }
   setWind(w: WindField) {
-    this.breeze.set(w.m, w.field, w.speed, w.toward);
+    this.breeze.set(this.where, w);
     this.lastWind = w;
     this.layer?.setWind(w);
   }
@@ -402,11 +414,11 @@ export class View {
     if (jumped) this.warm = true;
     if (!this.frame || (this.flamesAt >= 0 && Math.abs(t - this.flamesAt) < 20)) return;
     this.flamesAt = t;
-    const { lit, look, box } = this.frame, cell = this.meta.grid.cell_m, S = this.meta.size_m;
+    const { lit, look, box } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
     this.flames = [];
     for (let i = 0; i < lit.length; i++) {
       if (lit[i] > t || t - lit[i] > look[4 * i + 1] * 8) continue;
-      const x = this.mid.x + (box.c + (i % box.w) + 0.5) * cell - S / 2, z = this.mid.z + (box.r + ((i / box.w) | 0) + 0.5) * cell - S / 2;
+      const x = this.where.x + (box.c + (i % box.w) + 0.5) * cell - wide / 2, z = this.where.z + (box.r + ((i / box.w) | 0) + 0.5) * cell - tall / 2;
       const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
       this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
     }

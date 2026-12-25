@@ -25,7 +25,7 @@ export interface FileMap {
 export function readMap(window: Window = { x: 0, y: 0 }): FileMap {
   const meta = json<Meta>("meta.json"), names = squaresIn(meta, window);
   const fire = names.map((q) => decodeFire(new Uint8Array(gunzipSync(bytes(`fire/${q}.bin`))), meta.elev.base_m, meta.elev.step_m));
-  return { meta, window, ...joinFeatures(window, names, names.map(readSquare)), ...joinGrids(meta, fire) };
+  return { meta, window, ...joinFeatures(window, names, names.map(readSquare)), ...joinGrids(meta, window, fire) };
 }
 
 export const readSquare = (name: string): SquareFile => json(`squares/${name}.json`);

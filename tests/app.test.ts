@@ -17,7 +17,7 @@ test("tags survive export and import; junk doesn't get in", () => {
   assert.deepEqual(mergeTags([tag({ note: "old" }), tag({ id: "c" })] as never, t).map((x) => [x.id, x.note.length]), [["c", 11], ["a", 11], ["b", 200]]);
 });
 
-const square = (n: number, buildings: [number, number][] = [], corner = { x: 0, y: 0 }) => ({ corner, info: { n, cell: 10, size: 10 * n }, buildings });
+const square = (n: number, buildings: [number, number][] = [], corner = { x: 0, y: 0 }) => ({ corner, info: { n, rows: n, cell: 10, wide: 10 * n, tall: 10 * n }, buildings });
 
 test("a plan survives being saved, and still fits when the map grows", () => {
   const small = square(20, [[35, 45], [150, 20]]), p = emptyPlan(400);
