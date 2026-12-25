@@ -1,0 +1,40 @@
+name: pace
+# A fire at 1 hour a second, and the same moments of it, before and after. Temporary.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  pace:
+    if: github.event.label.name == 'pace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [phone, computer]
+        part: [pace, look]
+        ref: [f6c9b6b, after]
+    name: ${{ matrix.part }}, ${{ matrix.kind }}, ${{ matrix.ref == 'f6c9b6b' && 'before' || 'after' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .github/pace.mjs /tmp/
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref == 'f6c9b6b' && 'f6c9b6b8c0e439bd635a4dc59223570cbec3764b' || github.event.pull_request.head.sha }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: cp /tmp/pace.mjs scripts/ && npm ci
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run build
+      - if: matrix.kind == 'phone'
+        run: npx playwright-core install --with-deps webkit > /dev/null
+      - env:
+          KIND: ${{ matrix.kind }}
+          PART: ${{ matrix.part }}
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/pace.mjs

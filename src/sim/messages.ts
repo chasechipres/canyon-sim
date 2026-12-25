@@ -36,32 +36,42 @@ export interface Box {
   w: number;
   h: number;
 }
-/** When a cell caught, from a frame. */
-export function litAt(f: Frame, col: number, row: number): number {
-  const c = col - f.box.c, r = row - f.box.r;
-  return c < 0 || r < 0 || c >= f.box.w || r >= f.box.h ? NEVER : f.lit[r * f.box.w + c];
-}
 
-/** Every minute of the fire so far is in here, so the page can show any moment without asking again. */
-export interface Frame {
-  type: "frame";
+/** What's new in the fire since the last one. */
+export interface Step {
+  type: "step";
   run: number;
   /** How many times the window had grown: what its cells and buildings are counted in. */
   grown: number;
   t: number;
-  /** The part of the map that has burned: first column and row, and how many. Nothing outside it has. */
-  box: Box;
-  /** Seconds at which each cell in the box caught; NEVER if it hasn't. */
+  /** Cells across and down the window. */
+  n: number;
+  rows: number;
+  /** The cells that caught, and when, s. */
+  cells: Int32Array;
   lit: Float32Array;
-  /** Per cell in the box: strength (log scale), flame time / 8 s, glow time / 16 s, crown fire. */
+  /** Per cell: strength (log scale), flame time / 8 s, glow time / 16 s, crown fire. */
   look: Uint8Array;
+  /** When each building caught, lost its road out, and each tank failed; NEVER if it hasn't. These are always sent whole. */
   structLit: Float32Array;
   cutOffAt: Float32Array;
   tankAt: Float32Array;
-  /** New since the last frame. */
   stats: Stats[];
   events: FireEvent[];
   shifts: Shift[];
+}
+/** The fire so far (frame.ts). Every minute of it is in here, so the page can show any moment without asking again. The
+ * same one is added to as the fire goes on. */
+export interface Frame extends Omit<Step, "type" | "cells" | "stats" | "events" | "shifts"> {
+  /** The part of the window that has burned: first column and row, and how many. Nothing outside it has. */
+  box: Box;
+  /** Seconds at which each cell of the window caught; NEVER if it hasn't. */
+  lit: Float32Array;
+  /** The same as a step's, for each cell of the window. */
+  look: Uint8Array;
+  /** The first `count` are the cells that caught, in that order. */
+  order: Int32Array;
+  count: number;
 }
 export interface WindField {
   type: "wind";
@@ -78,7 +88,7 @@ export interface WindField {
 }
 export type Inspection = ReturnType<Fire["inspect"]>;
 export type FromSim =
-  | Frame
+  | Step
   | WindField
   | { type: "ready" }
   /** The fire is near the window's edge and the map goes on there. It waits for a "grow", or a "stay". */

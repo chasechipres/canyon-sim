@@ -10,6 +10,7 @@ import { photoTexture, repaint, unpack } from "./picture.ts";
 import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { infoOf } from "../map/window.ts";
 import { flameLength } from "../sim/crown.ts";
+import { FLAMES, after } from "../sim/frame.ts";
 import type { Frame, WindField } from "../sim/messages.ts";
 import { NEVER } from "../sim/messages.ts";
 import { sunPosition, type Weather } from "../sim/weather.ts";
@@ -427,19 +428,23 @@ export class View {
     this.wind.show(on, this.breeze, this.terrain);
   }
 
+  private flamesSet = 0;
   /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
   setMoment(t: number, pace: number) {
     const jumped = t < this.now || t > this.now + 900;
     this.now = this.fire.uniforms.uNow.value = t;
     this.pace = pace;
     if (jumped) this.warm = true;
-    if (!this.frame || (this.flamesAt >= 0 && Math.abs(t - this.flamesAt) < 20)) return;
+    const clock = performance.now();
+    if (!this.frame || (this.flamesAt >= 0 && !jumped && (Math.abs(t - this.flamesAt) < 20 || clock - this.flamesSet < 100))) return;
     this.flamesAt = t;
-    const { lit, look, box } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
+    this.flamesSet = clock;
+    const { lit, look, n, order } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
     this.flames = [];
-    for (let i = 0; i < lit.length; i++) {
-      if (lit[i] > t || t - lit[i] > look[4 * i + 1] * 8) continue;
-      const x = this.where.x + (box.c + (i % box.w) + 0.5) * cell - wide / 2, z = this.where.z + (box.r + ((i / box.w) | 0) + 0.5) * cell - tall / 2;
+    for (let q = after(this.frame, t - FLAMES), all = after(this.frame, t); q < all; q++) {
+      const i = order[q];
+      if (t - lit[i] > look[4 * i + 1] * 8) continue;
+      const x = this.where.x + ((i % n) + 0.5) * cell - wide / 2, z = this.where.z + (((i / n) | 0) + 0.5) * cell - tall / 2;
       const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
       this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
     }

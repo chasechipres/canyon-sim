@@ -2,7 +2,8 @@
 import type { App } from "../app/state.ts";
 import { loadSquare } from "../map/load.ts";
 import { infoOf, squaresIn } from "../map/window.ts";
-import { NEVER, litAt } from "../sim/messages.ts";
+import { litAt } from "../sim/frame.ts";
+import { NEVER } from "../sim/messages.ts";
 import { calmGround, openWater } from "./ground.ts";
 import { Roads } from "./roads.ts";
 import type { Land } from "./roster.ts";

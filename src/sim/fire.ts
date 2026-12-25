@@ -190,6 +190,8 @@ export class Fire {
   private side2: Int32Array;
   private flaming: number[] = [];
   private burnedCells = 0;
+  /** The cells that caught, in the order they were lit. */
+  private caught = new Int32Array(1024);
   private crownCells = 0;
   private leftMap = false;
   private force?: FireInput["force"];
@@ -323,6 +325,7 @@ export class Fire {
     const { c0, r0, c1, r1 } = this.touched;
     Object.assign(f.touched, { c0: c0 + dc, r0: r0 + dr, c1: c1 < 0 ? -1 : c1 + dc, r1: r1 < 0 ? -1 : r1 + dr });
     f.active = this.active.map(move);
+    f.caught = this.caught.map(move);
     f.flaming = this.flaming.map(move);
     for (const k of ["t", "embers", "progress", "burnedCells", "crownCells", "leftMap", "lineCells", "owed", "crewsSaid", "weather", "dead", "speed", "toward", "gustNo", "nextWeather", "nextMinute", "spots", "saidSpot", "blown"] as const) (f as unknown as Record<string, unknown>)[k] = this[k];
     f.beds = [];
@@ -549,6 +552,12 @@ export class Fire {
       more.set(this.progress);
       this.progress = more;
     }
+    if (this.burnedCells === this.caught.length) {
+      const more = new Int32Array(2 * this.caught.length);
+      more.set(this.caught);
+      this.caught = more;
+    }
+    this.caught[this.burnedCells] = i;
     this.slot[i] = 16 * this.burnedCells++;
     const c = i % this.n, r = (i / this.n) | 0, box = this.touched;
     if (c < box.c0) box.c0 = c;
@@ -754,6 +763,10 @@ export class Fire {
     this.shifts.push({ t: this.t, there: { ...force }, day, open, built, stuck: open ? [0, 1, 2, 3].filter((k) => left[KINDS[k]] > 0) : [] });
   }
 
+  /** The cells that caught, from the k-th on. */
+  caughtFrom(k: number): Int32Array {
+    return this.caught.slice(k, this.burnedCells);
+  }
   flamingCells(): readonly number[] {
     return this.flaming;
   }
