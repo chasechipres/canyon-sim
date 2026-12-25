@@ -10,7 +10,6 @@ import { Rainfall } from "../scene/rainfall.ts";
 import type { View } from "../scene/view.ts";
 import type { FloodFrame, FloodSpec, Result } from "../sim/rain/flood.ts";
 import type { FromRain, ToRain } from "../sim/rain/messages.ts";
-import type { FloodPlan } from "../sim/rain/protect.ts";
 
 /** Roads under water, and homes with no way out: the same purple as in a fire. */
 const UNDER = [235, 62, 48, 235], CUT = [196, 92, 214, 230];
@@ -21,12 +20,8 @@ export class RainScene {
   /** Seconds into the storm being shown, and until it's all over. */
   now = 0;
   end = 0;
-  /** Whether Tollgate Canyon itself is in this part of the map. */
-  canyon = true;
   /** What it comes to, once it's worked out to the end. */
   result: Result | null = null;
-  /** What other plans would come to, by name. */
-  readonly tried = new Map<string, Result>();
   onFailed: (why: string) => void = () => {};
   private readonly worker = new Worker(new URL("../sim/rain/rain.worker.ts", import.meta.url), { type: "module" });
   private readonly view: View;
@@ -37,10 +32,6 @@ export class RainScene {
   /** Seconds of real time, for ripples and drops. */
   private readonly clock = { value: 0 };
   private run = 0;
-  /** The number of the run that began this storm. Later ones are the same storm with other plans. */
-  private storm = 0;
-  /** Pictures of another plan, until there are enough to take over from the ones on show. */
-  private next: FloodFrame[] | null = null;
   private shown: FloodFrame | null = null;
   private marked: FloodFrame | null = null;
 
@@ -55,20 +46,13 @@ export class RainScene {
         if (m.type === "ready") {
           this.water = new FloodWater(m.lines, first.meta.size_m / 2, view.terrain.zero, this.clock);
           view.add(this.water.mesh);
-          this.canyon = m.canyon;
           done();
         } else if (m.type === "failed") this.onFailed(m.message);
-        else if (m.type === "tried") {
-          if (m.run === this.storm) this.tried.set(m.id, m.result);
-        } else if (m.run !== this.run) return;
+        else if (m.run !== this.run) return;
         else if (m.type === "frame") {
-          (this.next ?? this.frames).push(m.frame);
+          this.frames.push(m.frame);
           this.end = m.end;
-          if (this.next && m.frame.t > this.now) this.swap();
-        } else {
-          this.swap();
-          this.result = m.result;
-        }
+        } else this.result = m.result;
       };
       this.worker.onerror = (e) => this.onFailed(e.message);
     });
@@ -77,35 +61,22 @@ export class RainScene {
   private tell(m: ToRain) {
     this.worker.postMessage(m);
   }
-  private swap() {
-    if (this.next) this.frames = this.next;
-    this.next = this.shown = null;
-  }
 
-  /** Start a storm from its first drop, and see what the other plans would come to. */
-  async start(spec: FloodSpec, plan: FloodPlan, tries: Record<string, FloodPlan>) {
-    const mine = (this.storm = ++this.run);
-    this.frames = [];
-    this.next = this.shown = this.result = null;
-    this.tried.clear();
-    this.now = 0;
+  /** Start a storm from its first drop. */
+  async start(spec: FloodSpec) {
+    const mine = ++this.run;
+    this.clear();
     await this.ready;
-    if (mine !== this.run) return;
-    this.tell({ type: "run", run: mine, spec, plan });
-    for (const [id, p] of Object.entries(tries)) this.tell({ type: "try", run: mine, id, plan: p });
+    if (mine === this.run) this.tell({ type: "run", run: mine, spec });
   }
-  /** The same storm with another plan in force. */
-  plan(plan: FloodPlan) {
-    this.next = [];
-    this.result = null;
-    this.tell({ type: "plan", run: ++this.run, plan });
+  private clear() {
+    this.frames = [];
+    this.shown = this.result = null;
+    this.now = this.end = 0;
   }
   stop() {
-    this.storm = -1;
     this.run++;
-    this.frames = [];
-    this.next = this.shown = this.result = null;
-    this.now = this.end = 0;
+    this.clear();
     this.tell({ type: "stop" });
     if (this.water) this.water.mesh.visible = false;
     this.rain.set(0);

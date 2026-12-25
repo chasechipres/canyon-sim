@@ -314,38 +314,39 @@ async function crews(page) {
   return wrong;
 }
 
-/** A storm, from the first question to what would help, and back. The rain on GitHub's machines is as fast as on a phone. */
+/** A storm, from its two sliders to the homes it cuts off, and back. */
 async function storm(page) {
   const wrong = [], check = (ok, what) => ok || wrong.push(`storm: ${what}`), text = (q) => page.evaluate((q) => document.querySelector(q)?.innerText ?? "", q);
   const set = (id, k) => page.evaluate(([id, k]) => { const i = document.getElementById(id); i.value = k; i.dispatchEvent(new Event("input")); }, [id, k]);
-  const press = (id) => page.evaluate((id) => document.getElementById(id).click(), id), worked = () => page.waitForFunction(() => window.canyon.page.running()?.scene?.tried.size === 5, null, { polling: 500 });
+  const press = (id) => page.evaluate((id) => document.getElementById(id).click(), id);
   await simulate(page, "rain");
   await page.waitForFunction(() => window.canyon.page.running()?.scene && !document.getElementById("rain").disabled, null, { polling: 250 });
   check(/1\.7 inches/.test(await text("#much")), `once in 100 years for an hour is ${await text("#much")}, not NOAA's 1.72 inches`);
   await set("long", 15);
-  check(/3\.2 inches/.test(await text("#much")) && /most of it early/.test(await text(".place")), `once in 100 years for a day is ${await text("#much")}, not NOAA's 3.19 inches`);
+  check(/3\.2 inches/.test(await text("#much")), `once in 100 years for a day is ${await text("#much")}, not NOAA's 3.19 inches`);
   await set("long", 4);
   const began = Date.now();
   await press("rain");
-  await worked();
-  const took = (Date.now() - began) / 1000;
-  await page.evaluate(() => { const { view, page } = window.canyon, r = page.running(); view.hold(true); document.getElementById("play").click(); r.scene.now = 5400; view.onFrame(0.05); view.still(); });
-  const now = await page.evaluate(() => { const r = window.canyon.page.running(), { result, frame, tried } = r.scene; return { says: r.headline(), result, shut: frame.shut.length, plans: Object.fromEntries([...tried].map(([k, v]) => [k, v.cutOff])), marked: window.canyon.view.terrain.overlay.image.data.reduce((a, v, i) => a + (i % 4 === 3 && v ? 1 : 0), 0) }; });
-  check(now.result.cutOff > 0 && now.shut > 0 && now.marked === now.shut, `it left ${JSON.stringify(now)}`);
-  check(now.plans.all < now.plans.none, `nothing helps: ${JSON.stringify(now.plans)}`);
-  for (const [k, name] of ["Ground", "Protect", "Look closer"].entries()) {
-    await press("next");
-    await page.evaluate(() => window.canyon.view.onFrame(0.05));
-    const tabs = await page.evaluate(() => [[...document.querySelectorAll('[role="tab"]')].filter((t) => !t.hidden).length, document.querySelector('[role="tab"][aria-selected="true"]').textContent]);
-    check(tabs[0] === k + 2 && tabs[1] === name, `Next led to ${tabs}`);
-  }
-  await press("plan-raised");
   await page.waitForFunction(() => window.canyon.page.running().scene.result, null, { polling: 250 });
-  check(await page.evaluate(() => { const { result, tried } = window.canyon.page.running().scene; return result.cutOff === tried.get("raised").cutOff; }), "a plan in force and the same plan tried don't agree");
+  const took = (Date.now() - began) / 1000;
+  const now = await page.evaluate(() => {
+    const { view, page } = window.canyon, r = page.running(), { scene } = r;
+    view.hold(true);
+    document.getElementById("play").click();
+    scene.now = scene.frames.reduce((a, f) => (f.cutOff > a.cutOff ? f : a)).t;
+    view.onFrame(0.05);
+    view.still();
+    const { result, frame } = scene;
+    return { says: r.headline(), result, shut: frame.shut.length, marked: view.terrain.overlay.image.data.reduce((a, v, i) => a + (i % 4 === 3 && v ? 1 : 0), 0) };
+  });
+  check(now.result.cutOff > 0 && now.shut > 0 && now.marked === now.shut, `it left ${JSON.stringify(now)}`);
+  check(/In all, this storm cuts off/.test(await text(".side")) || (await page.evaluate(() => document.querySelector(".side").classList.contains("folded"))), "it doesn't say what the storm came to");
+  await press("again");
+  check(await page.evaluate(() => !document.getElementById("rain").closest("section").hidden), "Another storm didn't lead back to the sliders");
   await press("leave");
   await page.evaluate(() => window.canyon.view.onFrame(0.05));
   check(await page.evaluate(() => !window.canyon.view.terrain.overlay.image.data.some((v, i) => i % 4 === 3 && v)), "roads stayed marked after it closed");
-  console.log(`${engine}: a 90 minute storm took ${took.toFixed(1)} s with everything tried; ${now.says}; homes cut off by plan ${JSON.stringify(now.plans)}${wrong.length ? ", with trouble" : ""}`);
+  console.log(`${engine}: a 90 minute storm took ${took.toFixed(1)} s; ${now.says}${wrong.length ? ", with trouble" : ""}`);
   return wrong;
 }
 

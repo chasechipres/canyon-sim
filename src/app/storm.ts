@@ -1,42 +1,21 @@
-// Heavy rain: how big a storm, what its water does, and the steps its controls come in (simulations.ts). All of it is fetched when
-// somebody asks for it.
+// Heavy rain: how big a storm, chosen before it starts, then what its water does (simulations.ts). All of it is fetched when somebody
+// asks for it. The ground starts out dry, as on most summer days: that's closest to the floods the USGS expects here.
 import atlasFile from "../../data/atlas14.json";
 import { dataUrl, loadWindow, type FirstLook } from "../map/load.ts";
 import { windowAt } from "../map/window.ts";
-import { NESTED, atlasStorm, depth, listed, type Atlas14, type Bound } from "../sim/rain/atlas14.ts";
-import type { Result } from "../sim/rain/flood.ts";
-import { NO_PLAN, type FloodPlan } from "../sim/rain/protect.ts";
-import type { Wetness } from "../sim/rain/soak.ts";
-import { YEARS, expected } from "../sim/rain/usgs.ts";
-import { feet, fill, h, lasted, plural } from "./dom.ts";
+import { NESTED, atlasStorm, depth, listed, type Atlas14 } from "../sim/rain/atlas14.ts";
+import { h, lasted, plural } from "./dom.ts";
 import { RainScene } from "./rain.ts";
-import type { Running, Stage, Step } from "./simulations.ts";
+import type { Running, Stage } from "./simulations.ts";
 
 const atlas = atlasFile as Atlas14;
 /** Stops of the two sliders: NOAA's own, and some between. */
 const RARE = [1, 2, 3, 5, 7, 10, 15, 25, 35, 50, 75, 100, 150, 200, 350, 500, 700, 1000];
 const LONG = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 960, 1200, 1440];
-/** When it starts to rain: a summer afternoon, as most cloudbursts here do. */
+/** The light: a summer afternoon, when most cloudbursts here come. It stays that way through a long storm too, to see by. */
 const DAY = Date.parse("2026-08-18T15:00-06:00");
-const CFS = 35.3147, CANYON_KM2 = 7.16;
-
-const WET: [Wetness, string, string][] = [
-  ["dry", "Dry", "As on most summer days. Floods come closest to what the USGS expects"],
-  ["usual", "Damp", "After some rain. Floods are several times bigger"],
-  ["soaked", "Soaked", "After days of rain, or as snow melts. Floods are many times bigger"],
-];
-const PLANS: [string, string, Partial<FloodPlan>][] = [
-  ["none", "As it is", {}],
-  ["raised", "Raise the roads a foot", { raised: true }],
-  ["ponds", "Six small holding ponds", { ponds: 6 }],
-  ["pipes", "Bigger pipes under the roads", { culverts: 48 }],
-  ["all", "All three", { raised: true, ponds: 6, culverts: 48 }],
-];
-
 const inches = (mm: number) => (mm / 25.4 < 1 ? (mm / 25.4).toFixed(2) : (mm / 25.4).toFixed(1));
 const long = (mins: number) => (mins < 60 ? `${mins} minutes` : mins % 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : plural(mins / 60, "hour"));
-const cfs = (flow: number) => `${Math.round(flow * CFS).toLocaleString()} cubic feet a second`;
-const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
 
 /** With what a check needs to look inside. */
 export interface Storm extends Running {
@@ -46,10 +25,10 @@ export interface Storm extends Running {
 export async function storm(stage: Stage): Promise<Storm> {
   const { first: { meta }, view } = stage;
   /** What's set. */
-  let years = 100, mins = 60, wet: Wetness = "dry", plan = "none", clogged = false, amount: Bound = "inches";
+  let years = 100, mins = 60;
   let scene: RainScene | null = null, first: FirstLook, before: FirstLook, begun = false, playing = false, speed = 300;
-  /** Times it was opened or closed, and storms so far. */
-  let opened = 0, storms = 0;
+  /** Times it was opened or closed. */
+  let opened = 0;
 
   const around = () => {
     const { x, z } = view.controls.target, half = meta.size_m / 2;
@@ -58,16 +37,10 @@ export async function storm(stage: Stage): Promise<Storm> {
   first = await loadWindow(meta, around());
 
   // ---------------------------------------------------------------- the storm
-  const planOf = (id: string): FloodPlan => {
-    const p = { ...NO_PLAN, ...PLANS.find((q) => q[0] === id)![2] };
-    // Pipes that clog carry nothing, whatever their size.
-    return clogged ? { ...p, culverts: 0 } : p;
-  };
   const go = () => {
     begun = playing = true;
-    storms++;
     speed = mins > NESTED ? 900 : 300;
-    void scene!.start({ storm: atlasStorm(atlas, years, mins, amount), wet }, planOf(plan), Object.fromEntries(PLANS.map(([id]) => [id, planOf(id)])));
+    void scene!.start({ storm: atlasStorm(atlas, years, mins), wet: "dry" });
     skyAt = "";
     stage.changed();
   };
@@ -91,20 +64,18 @@ export async function storm(stage: Stage): Promise<Storm> {
     return h("label", { className: "slide" }, label, out, box);
   };
   const much = h("strong", { id: "much" }), range = h("p", { className: "small" });
-  const onto = h("p", { className: "small" });
   const measure = () => {
-    much.textContent = `${inches(depth(atlas, years, mins, 0, amount))} inches of rain`;
+    much.textContent = `${inches(depth(atlas, years, mins))} inches of rain`;
     range.textContent = `NOAA's figure for the canyon's mouth. It could be anything from ${inches(depth(atlas, years, mins, 0, "low"))} to ${inches(depth(atlas, years, mins, 0, "high"))}.${listed(atlas, years, mins) ? "" : " Filled in between the lengths and rarities NOAA gives."}${mins > NESTED ? " It's spread out like the summer storms NOAA measured, with most of it early on." : ""}`;
-    onto.textContent = wet === "dry" ? "It falls on dry ground, all over the part you're looking at. You can change the ground next." : `It falls on ${wet === "soaked" ? "soaked" : "damp"} ground, as you set it.`;
   };
   const place = h("section", { className: "place" }, h("h3", {}, "How big a storm?"),
     slide("rare", "How rare", RARE, years, (v) => (v === 1 ? "Once a year" : `Once in ${v.toLocaleString()} years`), (v) => { years = v; measure(); }),
     slide("long", "How long it rains", LONG, mins, long, (v) => { mins = v; measure(); }),
-    h("div", { className: "now" }, much), h("button", { id: "rain", className: "primary", onclick: go }, "Let it rain"), range, onto);
+    h("div", { className: "now" }, much), h("button", { id: "rain", className: "primary", onclick: go }, "Start the storm"), range);
   measure();
 
   // ---------------------------------------------------------------- what it's doing
-  const fell = h("b", {}), stuck = h("b", {}), stuckBox = h("div", {}, stuck, "homes with no way out"), roads = h("p", { className: "small" }), creek = h("p", {});
+  const fell = h("b", {}), stuck = h("b", {}), stuckBox = h("div", {}, stuck, "homes with no way out"), roads = h("p", { className: "small" }), end = h("p", {});
   /** Where a cell of the window is in the scene. */
   const spotOf = (i: number): [number, number] => {
     const { window: w } = first, cell = meta.grid.cell_m, n = (w.wide ?? meta.size_m) / cell, half = meta.size_m / 2;
@@ -118,65 +89,9 @@ export async function storm(stage: Stage): Promise<Storm> {
     view.lookAt(x, z, 220);
     stage.clear();
   } }, "Show me a flooded road");
-  const watch = h("section", {}, h("div", { className: "big" }, h("div", {}, fell, "of rain so far"), stuckBox), creek, roads,
+  const watch = h("section", {}, h("div", { className: "big" }, h("div", {}, fell, "of rain so far"), stuckBox), end, roads,
     h("div", { className: "row" }, see, h("button", { id: "again", onclick: over }, "Another storm")),
     h("p", { className: "small", id: "rough" }, "Flood sizes are rough. A real one could be half as big, or several times bigger. Don't use this to decide what's safe."));
-
-  // ---------------------------------------------------------------- the steps
-  const choose = <T extends string>(name: string, label: string, list: [T, string, string][], now: () => T, set: (id: T) => void) => {
-    const all = list.map(([id, title, small]) => {
-      const box = h("input", { type: "radio", name, id: `${name}-${id}`, value: id, onchange: () => set(id) }), what = h("small", {}, small);
-      return { id, box, what, row: h("label", { className: "choice" }, box, h("span", {}, title, what)) };
-    });
-    return { all, el: h("div", { className: "choose", role: "radiogroup", ariaLabel: label }, ...all.map((c) => c.row)), sync: () => all.forEach((c) => (c.box.checked = c.id === now())) };
-  };
-  const ground = choose("wet", "How wet the ground is", WET, () => wet, (w) => { wet = w; measure(); go(); });
-  const plans = choose("plan", "What to do about it", PLANS.map(([id, title]): [string, string, string] => [id, title, ""]), () => plan, (id) => {
-    plan = id;
-    scene!.plan(planOf(id));
-  });
-  const outcome = (r: Result) => (r.cutOff ? `${plural(r.cutOff, "home")} cut off, for up to ${lasted(r.longest * 60)}` : "Nobody cut off");
-  const away = h("p", { className: "small", hidden: true }, "The ponds are only for Tollgate Canyon itself, which isn't in this view.");
-  const answer = h("div", { className: "answer" }), best = h("strong", {}), why = h("p", {});
-  answer.append(best, why);
-  let compared = "";
-  const compare = () => {
-    const { tried } = scene!, key = `${storms}|${tried.size}`;
-    if (key === compared) return;
-    compared = key;
-    away.hidden = scene!.canyon;
-    for (const c of plans.all) c.what.textContent = tried.has(c.id) ? outcome(tried.get(c.id)!) : "Working it out…";
-    const as = tried.get("none"), one = PLANS.slice(1, 4).filter(([id]) => tried.has(id)), all = tried.size === PLANS.length;
-    answer.hidden = !all;
-    if (!all || !as) return;
-    const by = (id: string) => tried.get(id)!, score = (r: Result) => r.cutOff * 1e4 + r.longest, [id, title] = one.reduce((a, b) => (score(by(b[0])) < score(by(a[0])) ? b : a));
-    const helps = score(by(id)) < score(as);
-    best.textContent = !as.cutOff ? "Nobody is cut off in this storm" : helps ? `Best single step: ${title.toLowerCase()}` : "None of these helps in this storm";
-    why.textContent = !as.cutOff ? "Try a rarer storm, or wetter ground." : helps ? (by(id).cutOff < as.cutOff ? `${plural(by(id).cutOff, "home")} cut off instead of ${as.cutOff}. All three together: ${by("all").cutOff}.` : `As many homes are cut off, for up to ${lasted(by(id).longest * 60)} instead of ${lasted(as.longest * 60)}.`) : "The water is too high for them.";
-  };
-  const clog = h("input", { type: "checkbox", id: "clogged", onchange: () => { clogged = clog.checked; go(); } });
-  const range3 = h("select", { id: "amount", onchange: () => { amount = range3.value as Bound; measure(); go(); } }, ...([["inches", "NOAA's best estimate"], ["low", "The low end of its range"], ["high", "The high end of its range"]] as const).map(([v, t]) => h("option", { value: v }, t)));
-  const facts = h("dl", { className: "facts" });
-  let known: Result | null | undefined;
-  const steps: Step[] = [
-    { id: "ground", title: "Ground", next: "wet the ground first", el: h("section", {}, ground.el), shown: ground.sync },
-    { id: "protect", title: "Protect", next: "find out what helps", shown: plans.sync, tick: compare,
-      el: h("section", {}, answer, plans.el, away, h("p", { className: "small" }, "Nobody lists the pipes under these roads. They're taken to be 24 inches across, and 48 when bigger. Each pond holds an acre of water a foot deep, in a side gully above the canyon's road.")) },
-    { id: "closer", title: "Look closer", next: "look closer",
-      el: h("section", {}, facts, h("label", { className: "check" }, clog, h("span", {}, "What if the pipes clog?", h("small", {}, "Branches and mud often block them in a real flood"))), h("label", { className: "field" }, "How much rain", range3)),
-      tick() {
-        const r = scene!.result;
-        if (r === known) return;
-        known = r;
-        const e = YEARS.includes(years) ? expected(CANYON_KM2, years) : null;
-        fill(facts, ...(r ? [
-          ...(r.peak ? fact("Canyon creek at its highest", cfs(r.peak)) : []),
-          ...(r.peak && e ? fact(`USGS expects, once in ${years} years`, `${Math.round(e.low * CFS)} to ${Math.round(e.high * CFS)}`) : []),
-          ...fact("Roads under 6 inches or more", r.roadSix ? feet(r.roadSix) : "None"), ...fact("Roads under a foot or more", r.roadFoot ? feet(r.roadFoot) : "None"),
-          ...(r.first >= 0 ? fact("First home cut off after", lasted(r.first)) : []), ...fact("Homes the creeks reach", String(r.reached)),
-        ] : [h("dt", {}, "Still working it out…")]));
-      } },
-  ];
 
   // ---------------------------------------------------------------- the clock
   const art = h("canvas", { "aria-hidden": "true" }), when = h("div", { className: "when" }), told = h("b", {}), more = h("span", {});
@@ -216,23 +131,22 @@ export async function storm(stage: Stage): Promise<Storm> {
   // ---------------------------------------------------------------- every picture
   let skyAt = "", said = "";
   const sky = () => {
-    const f = scene?.frame, raining = begun && !!f && f.rate > 0.2, soaked = begun && !!f && f.fallen > 1, key = `${begun}|${raining}|${soaked}|${Math.floor((scene?.now ?? 0) / 900)}`;
+    const f = scene?.frame, raining = begun && !!f && f.rate > 0.2, soaked = begun && !!f && f.fallen > 1, key = `${begun}|${raining}|${soaked}`;
     if (key === skyAt) return;
     skyAt = key;
-    const tempC = 18, cloud = !begun ? 0.75 : raining ? 1 : 0.6;
-    view.setTime(new Date(DAY + (scene?.now ?? 0) * 1000), cloud);
-    view.setWeather({ windSpeed: 3, windGust: 7, windFromDeg: 230, tempC, rh: 90, solar: 200, rain: soaked ? 4 : raining ? 1 : 0, snowDepth: 0, liveHerb: 60, liveWoody: 90 });
+    view.setTime(new Date(DAY), !begun ? 0.75 : raining ? 1 : 0.6);
+    view.setWeather({ windSpeed: 3, windGust: 7, windFromDeg: 230, tempC: 18, rh: 90, solar: 200, rain: soaked ? 4 : raining ? 1 : 0, snowDepth: 0, liveHerb: 60, liveWoody: 90 });
   };
   const tell = () => {
-    const f = scene?.frame;
+    const f = scene?.frame, result = scene?.result;
     if (!f) return;
-    const key = `${inches(f.fallen)}|${f.cutOff}|${f.shut.length}|${Math.round(f.creek * CFS)}`;
+    const key = `${inches(f.fallen)}|${f.cutOff}|${f.shut.length}|${!!result}`;
     if (key === said) return;
     said = key;
     fell.textContent = `${inches(f.fallen)} in`;
     stuck.textContent = String(f.cutOff);
     stuckBox.classList.toggle("bad", f.cutOff > 0);
-    creek.textContent = f.creek ? `Canyon creek: ${cfs(f.creek)}` : "";
+    end.textContent = !result ? "" : result.cutOff ? `In all, this storm cuts off ${plural(result.cutOff, "home")}, for up to ${lasted(result.longest * 60)}.` : "This storm cuts nobody off.";
     roads.textContent = f.shut.length ? `Roads under water in red${f.cutOff ? ", homes with no way out in purple" : ""}.` : "No road is under water.";
     see.hidden = !f.shut.length;
   };
@@ -241,7 +155,7 @@ export async function storm(stage: Stage): Promise<Storm> {
     get scene() {
       return scene;
     },
-    place, watch, steps, bar, over: [], now: "Storm",
+    place, watch, steps: [], bar, over: [], now: "Storm",
     hands: { tap() {} },
     hint: () => "",
     started: () => begun,
@@ -263,8 +177,6 @@ export async function storm(stage: Stage): Promise<Storm> {
         scene = new RainScene(view, first, dataUrl(""));
         scene.onFailed = (why) => stage.say(`The storm hit a problem: ${why}. Reload the page to start again.`, 15);
         said = skyAt = drawn = "";
-        known = undefined;
-        compared = "";
       };
       const to = around();
       if (to.x === first.window.x && to.y === first.window.y) start(first);

@@ -305,7 +305,7 @@ await step("phone", async () => {
 await step("firefighters and drone on a phone", () => watchAll(phone, "watch-phone"));
 await phone.close();
 
-/** A storm on both screens, from its question to each of its steps, and what a picture costs with and without it. */
+/** A storm on both screens, from its two sliders to a flooded road, and what a picture costs with and without it. */
 const storm = async (name, options, quality) => {
   const page = await browser.newPage(options);
   watch(page, `storm ${name}`);
@@ -329,7 +329,7 @@ const storm = async (name, options, quality) => {
     await page.waitForTimeout(800);
     await snap(page, `storm-${name}-question`);
     await page.click("#rain");
-    await page.waitForFunction(() => window.canyon.page.running().scene.tried.size === 5);
+    await page.waitForFunction(() => window.canyon.page.running().scene.result);
     const at = async (minutes) => {
       await page.evaluate((s) => { const r = window.canyon.page.running(); if (document.getElementById("play").hasAttribute("data-on")) document.getElementById("play").click(); r.scene.now = s; }, minutes * 60);
       await page.waitForTimeout(2500);
@@ -337,20 +337,17 @@ const storm = async (name, options, quality) => {
     await at(30);
     log.push(`${name} in the rain: ${await cost()}`);
     await snap(page, `storm-${name}-rain`);
-    await at(80);
+    const worst = await page.evaluate(() => window.canyon.page.running().scene.frames.reduce((a, f) => (f.cutOff > a.cutOff ? f : a)).t / 60);
+    await at(worst);
     log.push(`${name} at its highest: ${await cost()}`);
     await snap(page, `storm-${name}-flood`);
     if (await page.evaluate(() => document.querySelector(".side").classList.contains("folded"))) await page.click(".grip");
     await page.waitForTimeout(500);
     await snap(page, `storm-${name}-now`);
-    for (const id of ["ground", "protect", "closer"]) {
-      await page.click("#next");
-      await page.waitForTimeout(700);
-      await snap(page, `storm-${name}-${id}`);
-    }
-    await page.click("#open-now");
     await page.click("#see");
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(500);
+    await page.evaluate(async () => { const { view } = window.canyon; if (view.flight) view.flight.t = 0.999; await new Promise((ok) => setTimeout(ok, 3000)); await view.arrive(); });
+    await page.waitForTimeout(3000);
     await snap(page, `storm-${name}-road`);
     await page.click("#leave");
     await page.waitForTimeout(1500);

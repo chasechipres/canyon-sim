@@ -11,7 +11,7 @@ southwest to Summit Park, Lambs Canyon and the ground the 2021 Parleys Canyon Fi
 | Simulation | What you can do | State |
 | --- | --- | --- |
 | **Wildfire** | Start one, or run a real one again. Give it real weather, send firefighters, and find out what protects homes best | Working |
-| **Heavy rain and floods** | Pick how rare a storm and how long, watch the creeks rise, see which homes lose their way out, and find out what would help | Working, with rough flood sizes |
+| **Heavy rain and floods** | Pick how rare a storm and how long, watch the creeks rise, and see which homes lose their way out | Working, with rough flood sizes |
 | **Floods on burned ground**, **snow and avalanches**, **wind damage** | | Planned |
 
 They all have the same two aims: to be as realistic as public data and published science allow, and to show which ways of
@@ -114,15 +114,10 @@ them.
 ## Simulating heavy rain
 
 **Simulate something**, then **Heavy rain**, asks how big a storm. One slider is how rare it is, once in 1 to 1,000 years, and the other how long
-it rains, 15 minutes to 24 hours. It shows how much rain that is, from NOAA's figures for this canyon, and how sure NOAA is of it. Then
-you watch the creeks rise and go down again, with the rain so far, the homes with no way out, and a bar to play, drag or speed up. Roads under
-6 inches of water or more are red, and homes with no way out purple. The rest comes a step at a time:
-
-1. **Ground:** dry as on most summer days, damp or soaked before the storm begins. Nothing changes a flood here more.
-2. **Protect:** the same storm with the roads raised a foot, six small holding ponds, bigger pipes under the roads, or all three. Each says how many
-   homes would still be cut off and for how long, and the one you pick is shown on the canyon.
-3. **Look closer:** the creek at its highest beside what the USGS expects, how much road goes under, what clogged pipes would do, and the
-   low and high ends of NOAA's range.
+it rains, 15 minutes to 24 hours. It shows how much rain that is, from NOAA's figures for this canyon, and how sure NOAA is of it. **Start the storm**
+does the rest: the creeks rise and go down again, with the rain so far, the homes with no way out, and a bar to play, drag or speed up. Roads under
+6 inches of water or more are red, and homes with no way out purple. "Show me a flooded road" goes to the nearest one. Once it's worked out, it says how many
+homes the storm cuts off in all, and for how long at most.
 
 **Flood sizes are rough**, and the app says so. [Below](#heavy-rain-and-floods) is why, and how it works.
 Like a fire, a storm falls on the 12 km square around what you're looking at, but that square doesn't grow.
@@ -511,17 +506,15 @@ fire uses too. It runs in a worker, away from the picture.
 - **Slope** comes in twice, for two different things. The tables have no slope in them, so steep ground gets a correction for *how
   much* runs off (Sharpley and Williams 1990, as in the SWAT model's manual, which takes the tables to be for 5%). *How fast* it
   runs is Manning's formula, with the slope of the lidar ground.
-- **Wetness:** a storm starts on dry ground unless told otherwise. The soil survey's old rule counted summer ground as dry with
+- **Wetness:** a storm in the app starts on dry ground. The soil survey's old rule counted summer ground as dry with
   under 1.4 inches of rain in the 5 days before, and here even 4 days rarely bring that much. The survey dropped the rule in 1993 as too
-  crude, so average and soaked ground can be picked too. It matters more than anything else: on average ground the same 3 hour
-  storm makes a flood about four times as big.
+  crude. It matters more than anything else: on ground of average wetness, which the model can do too, the same 3 hour storm makes a flood about four times
+  as big.
 - **Running water** goes from each cell to the next one down as a kinematic wave, about 100 feet as a sheet, then in rills and creeks, whose
   roughness is Jarrett's (1984). Not a drop is lost; a test checks it. Water doesn't back up behind anything or change course.
 - **Roads and homes:** which creek flow reaches each stretch of road and each home is worked out ahead from cross sections of the finest
   lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service). Then the
   roads that are left say who can still get out. Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
-- **What could help:** bigger pipes (48 inches) in place of the usual ones; a road raised a foot where a creek can reach it; and small holding ponds in the side
-  gullies, an acre-foot each.
 
 **How far off it is.** Nobody measures the canyon's creek, so the yardstick is the
 [USGS equations for the northern Wasatch](https://pubs.usgs.gov/sir/2007/5158/) and the Atlas 14 storm that's as rare. For the canyon's
@@ -539,7 +532,7 @@ One creek can be much further off than the average: only 8 to 11 of the 22 land 
 rarest hour sat inside the rarest day, on soaked ground, and day-long floods averaged 2.6 times the USGS's. The method is known to do poorly in forest. **Treat flood sizes as rough, and never as a reason to think a place is safe.**
 
 Estimates: how wide creeks are, how fast rills run, the shape of a storm, that pipes are 24 inches (nobody lists them; the canyon's
-road had a pair replaced in 2023), what a pond holds and lets out, which gullies suit one, gravel pits as group B, and that it rains
+road had a pair replaced in 2023), gravel pits as group B, and that it rains
 evenly over the 12 km square. Not in it yet: burned ground, mud, hail, and creeks jumping their banks. The brown of the water
 and the size of the drops are for show.
 

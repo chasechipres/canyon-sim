@@ -11,8 +11,8 @@ import { packBeds, readBeds } from "../src/sim/rain/beds.ts";
 import { Creeks } from "../src/sim/rain/creek.ts";
 import { headFor, overRoad, through } from "../src/sim/rain/culverts.ts";
 import { drains, upstream } from "../src/sim/rain/drains.ts";
-import { Basin, Flood, Tally, type FloodFrame } from "../src/sim/rain/flood.ts";
-import { NO_PLAN, depthAt, flowsAt, pondSites } from "../src/sim/rain/protect.ts";
+import { Basin, Flood, type FloodFrame } from "../src/sim/rain/flood.ts";
+import { depthAt } from "../src/sim/rain/toll.ts";
 import { flowAt } from "../src/sim/rain/section.ts";
 import { OAK, PAVED, SAGE, TABLE, curveNumber, runoff, wetter } from "../src/sim/rain/soak.ts";
 import { fallen, liftAt, plainStorm, rateAt, total } from "../src/sim/rain/storm.ts";
@@ -96,20 +96,18 @@ test("pipes and roads carry more the deeper the water", () => {
 });
 
 test("not a drop is lost on the way down the canyon", () => {
-  const { ground, mouth } = canyon(), ponds = pondSites(ground, mouth, 4);
-  assert.equal(ponds.length, 4);
-  const c = new Creeks(ground, atlasStorm(atlas, 100, 60), "soaked", upstream(ground, mouth), ponds);
+  const { ground, mouth } = canyon(), c = new Creeks(ground, atlasStorm(atlas, 100, 60), "soaked", upstream(ground, mouth));
   for (let k = 0; k < 120; k++) c.step();
   assert.ok(c.ran > 10000);
   near((c.left + c.standing) / c.ran, 1, 1e-3);
 });
 
-test("the canyon's flood is the size the USGS expects, and ponds hold some of it back", () => {
+test("the canyon's flood is the size the USGS expects", () => {
   const { ground, mouth } = canyon(), part = upstream(ground, mouth), km2 = (ground.area[mouth] * 100) / 1e6;
   near(km2, 7.16, 0.05);
   near(areaOf(expected(km2, 100).flow), km2, 0.01);
-  const flood = (years: number, mins: number, ponds = 0) => {
-    const c = new Creeks(ground, atlasStorm(atlas, years, mins), "dry", part, pondSites(ground, mouth, ponds));
+  const flood = (years: number, mins: number) => {
+    const c = new Creeks(ground, atlasStorm(atlas, years, mins), "dry", part);
     let peak = 0;
     while (c.t < (mins + 100) * 60) {
       c.step();
@@ -120,46 +118,35 @@ test("the canyon's flood is the size the USGS expects, and ponds hold some of it
   const e = expected(km2, 100), hour = flood(100, 60), three = flood(100, 180);
   for (const q of [hour, three, flood(100, 1440)]) assert.ok(q > e.low && q < e.high, `${(q * CFS).toFixed(0)} against ${(e.low * CFS).toFixed(0)} to ${(e.high * CFS).toFixed(0)} cubic feet a second`);
   assert.ok(flood(10, 60) < hour);
-  assert.ok(flood(100, 180, 6) < 0.8 * three);
 });
 
-test("bigger pipes and a raised road never make a road flood sooner", () => {
+test("deeper water on a road always takes a bigger flood", () => {
   const { spots } = canyon();
-  assert.ok(spots.length > 1000 && spots.some((s) => s.under));
-  for (const s of spots) {
-    const now = flowsAt(s, NO_PLAN), big = flowsAt(s, { ...NO_PLAN, culverts: 48 }), up = flowsAt(s, { ...NO_PLAN, raised: true }), clogged = flowsAt(s, { ...NO_PLAN, culverts: 0 });
-    now.forEach((q, j) => assert.ok((!j || q >= now[j - 1]) && big[j] >= q && up[j] >= q && clogged[j] <= q));
-  }
-  const flows = flowsAt(spots[0], NO_PLAN);
+  assert.ok(spots.length > 1000);
+  for (const { flows } of spots) assert.ok(flows[0] >= 0 && flows[1] >= flows[0] && flows[2] >= flows[1]);
+  const { flows } = spots[0];
   assert.equal(depthAt(flows, 0), 0);
   assert.equal(depthAt(flows, 1e6), 3);
 });
 
-test("a storm cuts homes off and lets them out again, and a raised road spares some", () => {
-  const { basin: { info: { n, rows } }, flood } = (() => {
-    const basin = canyon();
-    // A heavier storm than any, so few steps are enough.
-    const flood = new Flood(basin, { storm: { step: 5, mm: [12, 20, 12] }, wet: "dry" });
-    while (!flood.done) flood.step();
-    return { basin, flood };
-  })();
-  const run = (plan: Partial<typeof NO_PLAN>) => {
-    const frames: FloodFrame[] = [], t = new Tally(flood, { ...NO_PLAN, ...plan });
-    while (!t.catchUp((f) => frames.push(f), 5)); // in turns, as the worker does
-    return { frames, result: t.result() };
-  };
-  const as = run({}), raised = run({ raised: true }), ponds = run({ ponds: 6 });
-  assert.equal(as.frames.length, flood.end / flood.every + 1);
-  as.frames.forEach((f, k) => {
+test("a storm cuts homes off and lets them out again", () => {
+  const { info: { n, rows } } = canyon();
+  // A heavier storm than any, so few steps are enough.
+  const flood = new Flood(canyon(), { storm: { step: 5, mm: [12, 20, 12] }, wet: "dry" }), frames: FloodFrame[] = [flood.picture()];
+  while (!flood.done) {
+    const f = flood.step();
+    if (f) frames.push(f);
+  }
+  const r = flood.result();
+  assert.equal(frames.length, flood.end / flood.every + 1);
+  frames.forEach((f, k) => {
     assert.equal(f.t, k * flood.every);
     assert.ok(f.shut.every((i) => i < n * rows));
   });
-  assert.ok(as.result.cutOff > 0 && as.frames[0].cutOff === 0);
-  assert.equal(as.result.cutOff >= Math.max(...as.frames.map((f) => f.cutOff)), true);
-  assert.ok(as.result.first > 0 && as.result.longest > 0 && as.result.longest * 60 <= flood.end);
-  assert.ok(raised.result.cutOff < as.result.cutOff);
-  assert.ok(ponds.result.peak < as.result.peak);
-  assert.equal(raised.result.peak, as.result.peak);
+  const most = Math.max(...frames.map((f) => f.cutOff));
+  assert.ok(most > 0 && frames[0].cutOff === 0 && frames[frames.length - 1].cutOff < most);
+  assert.ok(r.cutOff >= most && r.first > 0 && r.longest > 0 && r.longest * 60 <= flood.end && r.road > 0);
+  assert.ok(r.peak >= Math.max(...frames.map((f) => f.creek)));
 });
 
 test("creek beds are kept closely enough, and never run uphill", () => {

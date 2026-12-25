@@ -1,15 +1,13 @@
-// Runs floods away from the page. A new storm starts over from the first drop; another plan for the same storm uses what was
-// already worked out.
+// Runs floods away from the page.
 import { decode } from "fast-png";
 import type { Meta } from "../../map/decode.ts";
 import { mapFetch } from "../../map/files.ts";
 import { decodeFire, unzip } from "../../map/tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, type SquareFile } from "../../map/window.ts";
 import { readBeds } from "./beds.ts";
-import { Basin, Flood, Tally, type FloodFrame } from "./flood.ts";
+import { Basin, Flood, type FloodFrame } from "./flood.ts";
 import type { FromRain, ToRain } from "./messages.ts";
 import type { WetPlaces } from "./places.ts";
-import type { FloodPlan } from "./protect.ts";
 
 /** Work this long before hearing what the page has to say, ms. */
 const TURN = 60;
@@ -17,9 +15,7 @@ const TURN = 60;
 if (typeof document === "undefined" && typeof self !== "undefined" && "postMessage" in self) {
   const post = (m: FromRain, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
   const breath = () => new Promise((r) => setTimeout(r));
-  let basin: Basin | null = null, flood: Flood | null = null, run = 0, storm = 0;
-  /** Plans to try once the storm itself is worked out. */
-  let tries: { id: string; plan: FloodPlan }[] = [], trying = false;
+  let basin: Basin | null = null, run = 0;
 
   const load = async ({ dir, window: w, files }: Extract<ToRain, { type: "load" }>) => {
     const ok = async (r: Promise<Response>) => {
@@ -41,55 +37,29 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     ]);
     const { grids, elev } = joinGrids(meta, w, fire);
     basin = new Basin(meta, w, { ...joinFeatures(w, names, squares), grids, elev }, wet, { cell: soil, mixes }, beds);
-    post({ type: "ready", lines: basin.lines, canyon: basin.mouth >= 0 });
+    post({ type: "ready", lines: basin.lines });
   };
 
-  /** Show a storm with a plan in force, from its first drop, as fast as it can be worked out. */
-  const follow = async (mine: number, f: Flood, plan: FloodPlan) => {
-    const tally = new Tally(f, plan), out = (frame: FloodFrame) => post({ type: "frame", run: mine, frame, end: f.end }, [frame.shut.buffer, frame.cut.buffer]);
-    for (;;) {
+  /** A storm from its first drop, as fast as it can be worked out. */
+  const follow = async (mine: number, flood: Flood) => {
+    const out = (frame: FloodFrame) => post({ type: "frame", run: mine, frame, end: flood.end }, [frame.flow.buffer, frame.shut.buffer, frame.cut.buffer]);
+    out(flood.picture());
+    while (!flood.done) {
       const until = performance.now() + TURN;
-      let level = false;
-      while (performance.now() < until && !((level = tally.catchUp(out, TURN)) && f.done)) if (level) f.step();
-      if (level && f.done) break;
+      while (!flood.done && performance.now() < until) {
+        const frame = flood.step();
+        if (frame) out(frame);
+      }
       await breath();
       if (mine !== run) return;
     }
-    post({ type: "done", run: mine, result: tally.result() });
-    void tryAll().catch(trouble);
-  };
-  const tryAll = async () => {
-    if (trying || !flood?.done) return;
-    trying = true;
-    for (let next; (next = tries.shift());) {
-      const mine: Flood = flood!, tally = new Tally(mine, next.plan);
-      let whole = false;
-      while (mine === flood && !(whole = tally.catchUp(() => {}, TURN))) await breath();
-      if (whole && mine === flood) post({ type: "tried", run: storm, id: next.id, result: tally.result() });
-    }
-    trying = false;
+    post({ type: "done", run: mine, result: flood.result() });
   };
 
   const trouble = (e: Error) => post({ type: "failed", message: e.message });
   self.onmessage = ({ data: m }: MessageEvent<ToRain>) => {
-    if (m.type === "load") return void load(m).catch(trouble);
-    if (m.type === "stop") {
-      run = -1;
-      flood = null;
-      storm = -1;
-      tries = [];
-    } else if (!basin) return;
-    else if (m.type === "try") {
-      if (m.run === storm) tries.push(m);
-      void tryAll().catch(trouble);
-    } else {
-      run = m.run;
-      if (m.type === "run") {
-        storm = run;
-        tries = [];
-        flood = new Flood(basin, m.spec);
-      }
-      if (flood) follow(run, flood, m.plan).catch(trouble);
-    }
+    if (m.type === "load") void load(m).catch(trouble);
+    else if (m.type === "stop") run = -1;
+    else if (basin) follow((run = m.run), new Flood(basin, m.spec)).catch(trouble);
   };
 }

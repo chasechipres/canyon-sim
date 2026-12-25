@@ -1,5 +1,4 @@
-// A whole flood on one window of the map: a storm, the ground it falls on, what's been done about it, and what the water
-// reaches. The same spec always gives the same flood.
+// A whole flood on one window of the map: a storm, the ground it falls on, and what the water reaches. The same spec always gives the same flood.
 import type { Features, Grids, Meta } from "../../map/decode.ts";
 import { baseStructures, roadCells, type MapInfo } from "../../map/scenario.ts";
 import { squaresIn, type Slot, type Window } from "../../map/window.ts";
@@ -7,9 +6,9 @@ import { Access } from "../access.ts";
 import type { Structure } from "../fire.ts";
 import { linesIn, type Bed, type Lines } from "./beds.ts";
 import { Creeks, groundOf, type Ground } from "./creek.ts";
-import { drains, upstream } from "./drains.ts";
+import { drains } from "./drains.ts";
 import type { WetPlaces } from "./places.ts";
-import { Toll, pondSites, spotsIn, type FloodPlan, type HomeByCreek, type Spot } from "./protect.ts";
+import { Toll, spotsIn, type HomeByCreek, type Spot } from "./toll.ts";
 import { GRAVEL, PAVED, ROOF, WATER, coverOf, curveNumber, type Wetness } from "./soak.ts";
 import { fallen, minutes, rateAt, type Storm } from "./storm.ts";
 import { areaOf } from "./usgs.ts";
@@ -39,9 +38,8 @@ const ENOUGH = 0.8;
 export const AFTER = 180;
 
 export interface Result {
-  /** Stretches of road that were under 6 inches of water or more at some point, m, and under a foot. */
-  roadSix: number;
-  roadFoot: number;
+  /** Road that was under 6 inches of water or more at some point, m. */
+  road: number;
   /** Homes that lost their only way out, the longest that lasted, minutes, and homes the water reached. */
   cutOff: number;
   longest: number;
@@ -130,84 +128,57 @@ export class Basin {
   }
 }
 
-/** A storm on a basin, as it is. What the water does to roads and homes is counted by a Tally, one for each plan. */
+/** A storm on a basin, and what the water does to roads and homes. */
 export class Flood {
   readonly basin: Basin;
   readonly spec: FloodSpec;
-  /** Seconds until the creeks have mostly gone down again. */
+  /** Seconds until the creeks have mostly gone down again, and between pictures. */
   readonly end: number;
-  readonly look: number;
   readonly every: number;
-  /** Flow at each gauge at every look, and at each point of the lines at every picture. */
-  readonly looks: Float32Array[] = [];
-  readonly pictures: Float32Array[] = [];
+  private readonly look: number;
   private readonly creeks: Creeks;
+  private readonly toll: Toll;
+  private readonly flow: Float32Array;
+  private peak = 0;
 
   constructor(basin: Basin, spec: FloodSpec) {
     this.basin = basin;
     this.spec = spec;
     this.creeks = new Creeks(basin.ground, spec.storm, spec.wet);
+    this.toll = new Toll(basin.spots, basin.byCreek, basin.access, basin.structures);
+    this.flow = new Float32Array(basin.gauges.length);
     [this.look, this.every] = spacing(spec.storm);
     this.end = Math.ceil(((minutes(spec.storm) + AFTER) * 60) / this.every) * this.every;
-    this.keep();
-  }
-  get t() {
-    return this.creeks.t;
   }
   get done() {
-    return this.t >= this.end;
+    return this.creeks.t >= this.end;
   }
-  private keep() {
-    const { creeks, basin } = this;
-    if (creeks.t % this.look === 0) this.looks.push(Float32Array.from(basin.gauges, (q) => creeks.flowAt(q)));
-    if (creeks.t % this.every === 0) this.pictures.push(Float32Array.from(basin.lines.place, (q) => creeks.flowAt(q)));
-  }
-  step() {
+  /** Go a step on. Gives a picture when it's time for one. */
+  step(): FloodFrame | null {
     this.creeks.step();
-    this.keep();
-  }
-}
-
-/** What a flood does to the roads and homes with a plan in force. Ponds change the flood itself, but only inside the canyon, so
- * that part alone is run again with them. Below it, what they hold back isn't counted. */
-export class Tally {
-  private readonly flood: Flood;
-  private readonly toll: Toll;
-  private readonly canyon: Creeks | null;
-  private seen = 0;
-  private peak = 0;
-
-  constructor(flood: Flood, plan: FloodPlan) {
-    const { ground, spots, byCreek, access, structures, mouth } = flood.basin;
-    this.flood = flood;
-    this.toll = new Toll(spots, plan, byCreek, access, structures);
-    this.canyon = plan.ponds && mouth >= 0 ? new Creeks(ground, flood.spec.storm, flood.spec.wet, upstream(ground, mouth), pondSites(ground, mouth, plan.ponds)) : null;
-  }
-  /** Go through as much of the flood as there is, or until `ms` have gone by. False if there's more. */
-  catchUp(show: (f: FloodFrame) => void, ms = Infinity): boolean {
-    const { flood, canyon, toll } = this, { basin: { gauges, lines, structures }, look, every, spec: { storm } } = flood, until = performance.now() + ms;
-    const mix = (flow: Float32Array, places: Int32Array) => (canyon ? flow.map((v, k) => (places[k] >= canyon.from && places[k] <= canyon.to ? canyon.flowAt(places[k]) : v)) : flow);
-    while (this.seen < flood.looks.length) {
-      const t = this.seen * look;
-      while (canyon && canyon.t < t) canyon.step();
-      const flow = mix(flood.looks[this.seen++], gauges), creek = gauges[0] < 0 ? 0 : flow[0];
-      toll.look(flow, t);
-      if (creek > this.peak) this.peak = creek;
-      if (t % every === 0) {
-        const cut = Uint32Array.from(toll.cut.keys()).filter((k) => toll.cut[k]);
-        show({ t, flow: mix(flood.pictures[t / every], lines.place), creek, fallen: fallen(storm, t), rate: rateAt(storm, t), shut: Uint32Array.from(toll.shut), cut, cutOff: cut.reduce((a, k) => a + (structures[k].kind === "home" ? 1 : 0), 0) });
-      }
-      if (performance.now() > until) break;
+    const { creeks: { t }, look, every, basin: { gauges } } = this;
+    if (t % look === 0) {
+      this.flow.set(Float32Array.from(gauges, (q) => this.creeks.flowAt(q)));
+      this.toll.look(this.flow, t);
+      if (gauges[0] >= 0) this.peak = Math.max(this.peak, this.flow[0]);
     }
-    return this.seen >= flood.looks.length;
+    return t % every === 0 ? this.picture() : null;
   }
+  /** How it stands now. */
+  picture(): FloodFrame {
+    const { creeks, toll, basin: { gauges, lines, structures }, spec: { storm } } = this, { t } = creeks;
+    const cut = Uint32Array.from(toll.cut.keys()).filter((k) => toll.cut[k]);
+    return {
+      t, flow: Float32Array.from(lines.place, (q) => creeks.flowAt(q)), creek: gauges[0] < 0 ? 0 : this.flow[0], fallen: fallen(storm, t), rate: rateAt(storm, t),
+      shut: Uint32Array.from(toll.shut), cut, cutOff: cut.reduce((a, k) => a + (structures[k].kind === "home" ? 1 : 0), 0),
+    };
+  }
+  /** What it came to so far. */
   result(): Result {
-    const { toll, flood: { basin: { structures, info: { cell } } } } = this, home = (k: number) => structures[k].kind === "home";
-    const length = (deep: number) => new Set(toll.spots.filter((_, k) => toll.worst[k] >= deep).map((s) => s.road)).size * cell;
+    const { toll, basin: { structures, info: { cell } } } = this, home = (k: number) => structures[k].kind === "home";
     const cut = [...toll.cutAt.keys()].filter((k) => home(k) && toll.cutAt[k] < Infinity);
     return {
-      roadSix: length(2),
-      roadFoot: length(3),
+      road: new Set(toll.spots.filter((_, k) => toll.worst[k] >= 2).map((s) => s.road)).size * cell,
       cutOff: cut.length,
       longest: Math.round(Math.max(0, ...cut.map((k) => toll.cutFor[k])) / 60),
       reached: [...toll.wetAt.keys()].filter((k) => home(k) && toll.wetAt[k] < Infinity).length,

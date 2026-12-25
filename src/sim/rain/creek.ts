@@ -24,15 +24,6 @@ export const creekWidth = (km2: number) => Math.min(30, Math.max(0.5, 7 * Math.s
 /** How rough a steep mountain creek is: Jarrett 1984, for water a foot deep, on the slopes he measured. */
 export const creekRoughness = (slope: number) => 0.39 * Math.min(0.04, Math.max(0.002, slope)) ** 0.38;
 
-/** A small pond dug in a creek to hold a flood back: it lets a little out through a pipe, and the rest once it's full. */
-export interface Pond {
-  /** Place in the drains' list. */
-  at: number;
-  /** Water it holds, m³, and lets out, m³/s. */
-  room: number;
-  out: number;
-}
-
 /** The ground a storm falls on, by place in the drains' list, with no more kept than a run needs: phones have little room. */
 export interface Ground {
   /** Next place down, or -1, and cells that feed each place, itself included. */
@@ -84,16 +75,14 @@ export class Creeks {
   /** First and last place that's run. */
   readonly from: number;
   readonly to: number;
-  private readonly ponds: (Pond & { held: number })[];
 
   /** `part` runs only some of the list: a creek and all that feeds it (drains.ts, upstream). */
-  constructor(g: Ground, storm: Storm, wet: Wetness, part?: { from: number; to: number }, ponds: Pond[] = []) {
+  constructor(g: Ground, storm: Storm, wet: Wetness, part?: { from: number; to: number }) {
     this.g = g;
     this.storm = storm;
     this.dt = stepFor(storm);
     this.from = part?.from ?? 0;
     this.to = part?.to ?? g.down.length - 1;
-    this.ponds = ponds.map((p) => ({ ...p, held: 0 })).sort((a, b) => a.at - b.at);
     this.water = new Float32Array(this.to - this.from + 1);
     this.flow = new Float32Array(this.water.length);
     for (const kind of new Set(g.kind.subarray(this.from, this.to + 1))) if (kind) this.kinds.push({ kind, cn: wetter(kind % 101, wet), lift: liftAt(storm, (Math.floor(kind / 101) + 0.5) * BAND_M) });
@@ -109,12 +98,10 @@ export class Creeks {
     ADD.fill(0);
     for (const k of this.kinds) ADD[k.kind] = ((runoff(now * k.lift, k.cn) - runoff(was * k.lift, k.cn)) / 1000) * cellArea;
     let ran = 0, left = 0;
-    const p = this.ponds;
-    let next = 0, dug = p.length ? p[0].at - from : -1;
     for (let q = 0; q < n; q++) {
       const own = ADD[kind[q]], has = water[q] + own;
       ran += own;
-      if (has < 1e-7 && q !== dug) {
+      if (has < 1e-7) {
         water[q] = has;
         flow[q] = 0;
         continue;
@@ -123,15 +110,7 @@ export class Creeks {
       F[0] = has;
       const bits = I[0], m = (bits & 0x7fffff) / 0x800000, at = (pull[q] + faster + (2 / 3) * ((bits >> 23) - 127 + m * (1.3465 - 0.3465 * m)) - LOW) * PER;
       const k = at <= 0 ? 0 : at >= MOST ? MOST : at | 0, keep = has * (at <= 0 ? 1 : SOLVED[k] + (SOLVED[k + 1] - SOLVED[k]) * (at >= MOST ? 0 : at - k));
-      let gone = has - keep;
-      if (q === dug) {
-        const pond = p[next];
-        pond.held += gone;
-        gone = Math.min(pond.held, pond.out * dt);
-        gone += Math.max(0, pond.held - gone - pond.room);
-        pond.held -= gone;
-        dug = ++next < p.length ? p[next].at - from : -1;
-      }
+      const gone = has - keep;
       water[q] = keep;
       flow[q] = gone / dt;
       const to = down[q] - from;
@@ -143,8 +122,8 @@ export class Creeks {
     this.t = t1;
   }
 
-  /** Water on the ground and in ponds now, m³. */
+  /** Water on the ground now, m³. */
   get standing(): number {
-    return this.ponds.reduce((a, p) => a + p.held, 0) + this.water.reduce((a, w) => a + w, 0);
+    return this.water.reduce((a, w) => a + w, 0);
   }
 }

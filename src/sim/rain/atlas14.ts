@@ -12,7 +12,7 @@ export interface Atlas14 {
   /** How NOAA found long storms spread out. */
   spread: Spread;
 }
-export type Bound = "inches" | "high" | "low";
+type Bound = "inches" | "high" | "low";
 
 const INCH = 25.4;
 /** Storms longer than this are spread out as NOAA measured, minutes. Up to it, every shorter time inside the storm is as rare as the whole. */
@@ -37,9 +37,9 @@ export function depth(a: Atlas14, years: number, mins: number, place = 0, bound:
 
 /** The storm that's this rare for this long. For a short one, so is every shorter time inside it: a cloudburst. In a long one the
  * rarest hour inside the rarest day, on ground the day has soaked, would make a far rarer flood, so it's spread out like real ones. */
-export function atlasStorm(a: Atlas14, years: number, mins: number, bound: Bound = "inches"): Storm {
-  const most = depth(a, years, mins, 0, bound), lift = a.places.map((p, k): [number, number] => [p.height_m, depth(a, years, mins, k, bound) / most]);
+export function atlasStorm(a: Atlas14, years: number, mins: number): Storm {
+  const most = depth(a, years, mins), lift = a.places.map((p, k): [number, number] => [p.height_m, depth(a, years, mins, k) / most]);
   if (mins > NESTED) return { ...spreadStorm(a.spread, most, mins), lift };
   const lengths = [...a.minutes.filter((m) => m < mins), mins];
-  return { ...nestedStorm(lengths.map((m) => [m, depth(a, years, m, 0, bound)]), mins), lift };
+  return { ...nestedStorm(lengths.map((m) => [m, depth(a, years, m)]), mins), lift };
 }
