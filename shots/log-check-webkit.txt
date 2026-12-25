@@ -4,5 +4,5 @@
 
 webkit: the panel goes up and down with a finger, a tap and a key
 webkit: fingers move, zoom, turn and tilt the canyon
-webkit, phone: fire after 11 s, 27.6 MB in 42 files; after an hour: 66 acres burned, 7 homes lost; detailed trees and homes on
+webkit, phone: fire after 10 s, 27.6 MB in 42 files; after an hour: 66 acres burned, 7 homes lost; detailed trees and homes on
 exit 0
