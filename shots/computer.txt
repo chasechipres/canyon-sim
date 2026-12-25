@@ -1,11 +1,11 @@
-47 s open
-159 s ask Firefighters | × |  | Nobody has been sent to this fire. Send a big first response? The same fire runs again, and burns differently with them there. |  | Send them | 12 engines, 2 hand crews, 2 bulldozers and 8 aircraft. You can change that on the Fire tab.
-233 s all Firefighters | × | Engines | 5 | Hand crew | 1 | Bulldozer | 1 | Helicopters | 2 | Airtanker | 1 | Tap one to follow it, here or on the map. Who's there, when, and the line they build come from the simulation. Their exact places, routes and flights are a guess.
-249 s engine Engine 1 | ‹ | › | × |  | Driving to the line |  | Speed | 11 mph | Line built | 620 ft | Its exact place is a guess. The line comes from the simulation.
-263 s crew Hand crew 1 | ‹ | › | × |  | Holding the line |  | Speed | Stopped | Line built | 130 ft | Its exact place is a guess. The line comes from the simulation.
-275 s dozer Bulldozer 1 | ‹ | › | × |  | Driving to the line |  | Speed | 5 mph | Line built | 560 ft | Its exact place is a guess. The line comes from the simulation.
-309 s helicopter Helicopter 1 | ‹ | › | × |  | Dropping |  | Speed | 31 mph | Above the ground | 140 ft | Water | Full | Drops so far | 15 | Edge held by its drops | 520 ft | Its flights are a guess. The edge held by drops comes from the simulation.
-339 s tanker Airtanker 1 | ‹ | › | × |  | Circling above the fire |  | Speed | 133 mph | Above the ground | 2,190 ft | Retardant | Full | Drops so far | 0 | Edge held by its drops | 0 ft | Its flights are a guess. The edge held by drops comes from the simulation.
-355 s heat Drone | × | Heat | Plain | Coals | Flames | Strongest | Tallest flames | 20 ft | Height | 3,340 ft | The hottest places are numbered. Tap one to go closer. Colours show the simulated flames and coals, not a measured temperature.
-364 s heat-close Drone | × | Heat | Plain | Whole fire | Coals | Flames | Strongest | Tallest flames | 20 ft | Height | 460 ft | Drag to swing round, pinch or scroll to go closer. Colours show the simulated flames and coals, not a measured temperature.
-378 s drone-plain Drone | × | Heat | Plain | Whole fire | Tallest flames | 20 ft | Height | 430 ft | Drag to swing round, pinch or scroll to go closer.
+40 s open
+129 s ask Firefighters | × |  | Nobody has been sent to this fire. Send a big first response? The same fire runs again, and burns differently with them there. |  | Send them | 12 engines, 2 hand crews, 2 bulldozers and 8 aircraft. You can change that on the Fire tab.
+189 s all Firefighters | × | Engines | 5 | Hand crew | 1 | Bulldozer | 1 | Helicopters | 2 | Airtanker | 1 | Tap one to follow it, here or on the map. Who's there, when, and the line they build come from the simulation. Their exact places, routes and flights are a guess.
+215 s engine Engine 1 | ‹ | › | × |  | Driving to the line |  | Speed | 11 mph | Line built | 620 ft | Its exact place is a guess. The line comes from the simulation.
+231 s crew Hand crew 1 | ‹ | › | × |  | Holding the line |  | Speed | Stopped | Line built | 130 ft | Its exact place is a guess. The line comes from the simulation.
+240 s dozer Bulldozer 1 | ‹ | › | × |  | Driving to the line |  | Speed | 5 mph | Line built | 560 ft | Its exact place is a guess. The line comes from the simulation.
+267 s helicopter Helicopter 1 | ‹ | › | × |  | Dropping |  | Speed | 31 mph | Height | 140 ft | Water | Full | Drops | 15 | Edge held | 520 ft | Its flights are a guess. The edge held by drops comes from the simulation.
+290 s tanker Airtanker 1 | ‹ | › | × |  | Circling above the fire |  | Speed | 133 mph | Height | 2,190 ft | Retardant | Full | Drops | 0 | Edge held | 0 ft | Its flights are a guess. The edge held by drops comes from the simulation.
+302 s heat Drone | × | Heat | Plain | Coals | Flames | Strongest | Above the ground | 3,340 ft | The hottest places are numbered. Tap one to go closer. Colours show the simulated flames and coals, not a measured temperature.
+309 s heat-close Drone | × | Heat | Plain | Whole fire | Coals | Flames | Strongest | Above the ground | 420 ft | Drag to swing round, pinch or scroll to go closer. Colours show the simulated flames and coals, not a measured temperature.
+321 s drone-plain Drone | × | Heat | Plain | Whole fire | Above the ground | 400 ft | Drag to swing round, pinch or scroll to go closer.
