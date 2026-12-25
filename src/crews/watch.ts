@@ -139,7 +139,7 @@ export class Watch {
   private send() {
     this.app.record = false;
     this.app.setNumbers({ ...this.app.numbers, ...BIG.sends });
-    this.app.notice("A big response is on its way. The same fire runs again, and burns less than with nobody there.", 8);
+    this.app.notice("A big response is on its way. The same fire runs again, now with them in it.", 8);
   }
   /** Run on until the first ones are there. */
   private skip() {
@@ -156,7 +156,6 @@ export class Watch {
     if (!s.spec.starts.length && this.mode !== "closed") this.close();
     if (app.first.window !== this.place?.window && this.asking !== app.first.window) {
       const w = (this.asking = app.first.window);
-      this.place = this.roster = null;
       placeFor(app).then((p) => {
         if (app.first.window === w) this.place = p;
       }, () => app.notice("Couldn't work out where the firefighters are: part of the map didn't load."));
@@ -178,6 +177,7 @@ export class Watch {
   /** Start over when the fire is run again, and take in what's new. */
   private listen() {
     const { session: s } = this.app, run = s.frame?.run ?? -1;
+    if (this.place && this.place.window !== this.app.first.window && this.roster) return; // the new place is on its way
     if (!this.place || !s.spec.starts.length) {
       this.roster = null;
       return;

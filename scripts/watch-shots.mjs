@@ -1,0 +1,70 @@
+import { chromium } from "playwright-core";
+const who = process.argv[2], phone = who === "phone", t0 = Date.now(), say = (...m) => console.log(((Date.now() - t0) / 1000).toFixed(0) + " s", ...m);
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const page = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } });
+page.setDefaultTimeout(200_000);
+page.on("console", (m) => m.type() !== "debug" && say(`[${m.type()}]`, m.text()));
+page.on("pageerror", (e) => say("CRASH", e.stack));
+await page.goto(`http://127.0.0.1:4173/?quality=${phone ? "low" : "high"}&smoke=simple&detail=fine&look=plain`);
+await page.waitForSelector("body[data-sharp]", { state: "attached" });
+await page.waitForFunction(() => window.canyon?.session.ready);
+await page.evaluate(() => { delete document.body.dataset.sharp; window.canyon.view.hold(true); });
+say("open");
+const run = (n = 14, dt = 0.12) => page.evaluate(([n, dt]) => { for (let k = 0; k < n; k++) window.canyon.view.onFrame(dt); }, [n, dt]);
+const burn = async (m) => {
+  await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; s.send({ type: "until", t: m * 60 }); }, m);
+  await page.waitForFunction((m) => !window.canyon.session.catchingUp && window.canyon.session.ahead >= m * 60, m, { polling: 300 });
+  await page.evaluate((m) => window.canyon.session.seek(m * 60), m);
+};
+const snap = async (name) => {
+  try {
+    await run();
+    await page.evaluate(async () => { const { view } = window.canyon; await view.arrive(); if (!view.lens) view.fillSky(); });
+    await run();
+    await page.evaluate(async () => { const { view } = window.canyon; await view.arrive(); for (let k = 0; k < 3; k++) view.still(); });
+    await page.screenshot({ path: `shots/${who}-${name}.jpg`, type: "jpeg", quality: 90, timeout: 200_000 });
+    say(name, (await page.evaluate(() => document.querySelector(".watch")?.innerText ?? "")).replaceAll("\n", " | "));
+  } catch (e) { say(name, "FAILED", e.message.split("\n")[0]); }
+};
+const press = (q) => page.evaluate((q) => { const b = document.querySelector(q); if (!b) throw new Error("no " + q); b.click(); }, q);
+await page.evaluate(async () => { const { app, session } = window.canyon, [x, z] = app.world(2105, 595); await app.reach(x, z, true); session.ignite(...app.cell(x, z)); session.playing = false; });
+await burn(100);
+const stand = (...p) => page.evaluate(([x, y, up, tx, ty, tup]) => { const { view } = window.canyon, S = 12000, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n]; view.flyTo(view.camera.position.clone().set(...at(x, y, up)), view.controls.target.clone().set(...at(tx, ty, tup)), true); }, p);
+await stand(...(phone ? [1500, -500, 700, 2300, 1000, 0] : [1500, -100, 420, 2250, 1000, 0]));
+await run(3);
+await press("#watch-crews");
+await page.waitForSelector("#watch-send", { state: "attached" }).catch(async () => { await run(3); });
+await run(3);
+await snap("ask");
+await press("#watch-send");
+await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8);
+await burn(125);
+for (let k = 0; k < 10; k++) { await run(2); await page.waitForTimeout(200); }
+await snap("all");
+const follow = async (craft, name = craft, at) => {
+  await page.evaluate(() => { if (document.querySelector(".watch").hidden) document.querySelector("#watch-crews").click(); });
+  await run(2);
+  if (at) await page.evaluate((at) => { window.canyon.session.seek(125 * 60); }, at);
+  await run(1);
+  await press(`.kind[data-craft=${craft}]`);
+  if (at) await page.evaluate((c) => { const { watch, session } = window.canyon, u = watch.unit, d = u.drops.filter((q) => q.t < 7400).at(-1); if (d) session.seek(d.t + (c === "tanker" ? 1.1 : 1.5)); }, craft);
+  await snap(name);
+  await press(".watch .head .x:last-child");
+  await page.evaluate(() => window.canyon.session.seek(125 * 60));
+  await run(3);
+};
+await follow("engine");
+await follow("crew");
+await follow("dozer");
+await follow("helicopter", "helicopter", true);
+await follow("tanker", "tanker", true);
+await press("#watch-drone");
+await run(6, 0.3);
+await snap("heat");
+await press(".hot");
+await run(20, 0.3);
+await snap("heat-close");
+await press(".watch .row button:nth-child(2)");
+await snap("drone-plain");
+if (phone) await page.evaluate(() => { const { view } = window.canyon; let n = 0; const t = performance.now(); while (performance.now() - t < 4000) { view.still(); n++; } console.log("plain drone stills in 4 s", n); });
+await browser.close();
