@@ -83,6 +83,7 @@ async function main() {
   await view.sharpen();
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();
+  await view.prepare().catch((e) => console.warn(`couldn't get ready ahead: ${e.message}`)); // then it's done on the way
   document.body.dataset.sharp = "yes";
   if (SPEED || new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
   out = (await import("./explore/open.ts")).exploring(view, first.meta, page.say, row, calm.still);

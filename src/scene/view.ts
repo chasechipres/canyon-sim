@@ -252,6 +252,12 @@ export class View {
     } else this.wear(null);
     this.onDetail(this.detailed);
   }
+  /** Get ready to draw what's not been near yet. Only phones: they take longest over it. */
+  async prepare(): Promise<void> {
+    if (!this.light || this.wearing) return;
+    const { ready } = await import("./ready.ts");
+    await ready(this.renderer, this.scene, this.camera, this.sky.sun);
+  }
   private wear(models: Models | null) {
     this.forest.detail(models);
     this.brush.detail(models?.brush ?? null);
