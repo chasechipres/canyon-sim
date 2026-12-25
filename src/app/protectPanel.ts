@@ -1,24 +1,17 @@
-// The Protect tab: make a plan by hand or from ready-made ones, then compare plans over many fires.
+// The Protect tab: which work saves the most homes, tried over many fires, and a plan of your own, by hand or from
+// ready-made ones.
 import { emptyPlan } from "../map/scenario.ts";
-import { homesHelped, range, type PlanResult } from "../sim/compare.ts";
+import { answer, homesHelped, range, type PlanResult } from "../sim/compare.ts";
 import type { FromSim, ToSim } from "../sim/messages.ts";
 import { STRATEGIES, combine, planSize } from "../sim/strategies.ts";
 import { fill, h, plural } from "./dom.ts";
-import type { App, Tool } from "./state.ts";
+import { TOOLS } from "./protect.ts";
+import type { App } from "./state.ts";
 import type { Base } from "../map/scenario.ts";
 import { dataUrl } from "../map/load.ts";
 import type { Window } from "../map/window.ts";
 
-export const TOOLS: { tool: Tool; label: string; hint: string }[] = [
-  { tool: "harden", label: "Harden", hint: "Tap a home to harden it" },
-  { tool: "edge", label: "First 5 feet", hint: "Tap a home to clear everything that burns within 5 feet" },
-  { tool: "space", label: "Defensible space", hint: "Tap a home to mow to 30 feet and thin to 100" },
-  { tool: "thin", label: "Thin", hint: "Drag over the ground to thin brush and trees" },
-  { tool: "break", label: "Fuel break", hint: "Drag to cut a strip down to bare ground" },
-  { tool: "undo", label: "Undo", hint: "Drag to put the ground back as it was" },
-];
-
-export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
+export function protectPanel(app: App): { el: HTMLElement; tick: () => void; compare: () => void } {
   const base = () => app.land as Base; // plans only use the homes, roads and grid
   const size = h("p", {}), tools = h("div", { className: "tools", role: "group", ariaLabel: "Protection tools" });
   for (const t of TOOLS) tools.append(h("button", { id: `tool-${t.tool}`, onclick: () => app.setTool(app.tool === t.tool ? "fire" : t.tool) }, t.label));
@@ -30,32 +23,53 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
   } }, h("option", { value: "" }, "Add to the whole canyon"), ...STRATEGIES.slice(1).map((s) => h("option", { value: s.id }, s.label)));
 
   // ---- comparing
-  const table = h("div", { className: "compare" }), helped = h("div", {}), go = h("button", { id: "compare", className: "primary" }, "Compare plans");
+  const said = h("div", { className: "answer", role: "status" }), far = h("p", { className: "small" }), table = h("div", { className: "compare" }), go = h("button", { id: "compare", className: "primary" }, "Compare plans");
   const runs = h("select", { id: "runs", ariaLabel: "How many fires" }, ...[3, 5, 10, 20].map((n) => h("option", { value: String(n), selected: n === 5 }, `${n} fires each`)));
   const hours = h("select", { id: "hours", ariaLabel: "How long each burns" }, ...[1, 2, 4, 8].map((n) => h("option", { value: String(n), selected: n === 2 }, `${n} h long`)));
-  let worker: Worker | null = null, place: Window | null = null, running = false, shownPlan = "all", results: PlanResult[] = [], next: ToSim | null = null;
+  let worker: Worker | null = null, place: Window | null = null, running = false, shownPlan = "", results: PlanResult[] = [], next: ToSim | null = null;
+  /** `waiting` for a fire to try the plans on; what's being tried now, and what the finished results are for. */
+  let waiting = false, trying = "", ranFor = "", ranHours = 0, drawn = "";
   const nameOf = (id: string) => (id === "mine" ? "My plan" : STRATEGIES.find((s) => s.id === id)?.label ?? id);
+  /** The fire on screen, as far as the comparison goes. */
+  const fireNow = () => {
+    const { starts, start, weather, settings, tags, seed, winds } = app.session.spec;
+    return JSON.stringify([starts, start, weather, settings, tags.length, seed, !!winds, app.planEmpty ? 0 : [[...app.plan.hardened], [...app.plan.clearEdge], app.plan.land.reduce((a, v, i) => (a * 31 + v * (i + 1)) % 1e9, 7)]]);
+  };
 
-  const showResults = (done: number, of: number) => {
-    const top = Math.max(1, ...results.map((r) => range(r.lost).high)), most = results.find((r) => r.id === "nothing");
-    fill(table, h("p", { className: "small", role: "status" }, done < of ? `${done} of ${of} fires done` : `${plural(results[0].lost.length, "fire")} for each plan, all with the same gusts and embers. The bar shows where 8 in 10 of them end up; the mark is the middle one.`),
-      ...results.filter((r) => r.lost.length).map((r) => {
-        const x = range(r.lost), pct = (v: number) => `${(100 * v) / top}%`, cut = Math.round(range(r.cutOff).middle);
-        return h("button", { className: "plan", "aria-pressed": String(r.id === shownPlan), onclick: () => { shownPlan = r.id; showResults(done, of); } },
-          h("span", { className: "name" }, nameOf(r.id)), h("span", { className: "num" }, `${Math.round(x.middle)} lost`),
-          h("span", { className: "bar" }, h("i", { style: `left:${pct(x.low)};width:calc(${pct(x.high)} - ${pct(x.low)} + 3px)` }), h("b", { style: `left:${pct(x.middle)}` })),
-          h("small", {}, `${Math.round(x.low)} to ${Math.round(x.high)} homes lost, ${cut} cut off at some point`));
-      }));
-    const pick = results.find((r) => r.id === shownPlan);
-    const edge = results.reduce((a, r) => a + r.edge, 0);
-    if (edge) table.append(h("p", { className: "small" }, `${edge} of these fires reached the edge of the ground being compared and stopped there, so a real one could take more homes.`));
-    if (!most?.lost.length || !pick?.lost.length || pick === most || most.lost.length !== pick.lost.length) return fill(helped);
-    const list = homesHelped(base().structures, most, pick);
-    fill(helped, h("h3", {}, `Homes ${shownPlan === "mine" ? "my plan" : `“${nameOf(shownPlan)}”`} helps most`),
+  /** More about the plan they tapped, right under it. */
+  const more = (r: PlanResult, most: PlanResult, whole: boolean) => {
+    const x = range(r.lost), cut = Math.round(range(r.cutOff).middle), what = r.id === "mine" ? "The work you've added so far" : STRATEGIES.find((s) => s.id === r.id)?.what;
+    const facts = h("p", { className: "small" }, `${what}. ${Math.round(x.low)} to ${Math.round(x.high)} homes lost from one fire to the next, and ${cut} with no road out at some point.`);
+    if (r === most || !whole) return h("div", { className: "more" }, facts);
+    const list = homesHelped(base().structures, most, r);
+    return h("div", { className: "more" }, facts, h("h3", {}, "Homes it helps most"),
       list.length ? h("ol", { className: "helped" }, ...list.slice(0, 8).map((g) => h("li", {},
         h("button", { className: "link", onclick: () => { const [x, z] = app.view.buildings.center(g.building); app.view.lookAt(x, z, 260); } }, `Home ${g.building + 1}`),
-        ` lost in ${Math.round(g.before * 100)}% of fires, down to ${Math.round(g.after * 100)}%`))) : h("p", { className: "small" }, "In these fires it saves no homes."),
-      pick.id === "all" || pick.id === "space" ? h("p", { className: "small" }, "Real fires suggest this helps less than shown: hardening and defensible space together cut losses by up to about half (Zamanialaei and others 2025).") : null);
+        ` lost in ${Math.round(g.before * 100)}% of fires, down to ${Math.round(g.after * 100)}%`))) : h("p", { className: "small" }, "In these fires it saves no homes."));
+  };
+  const showResults = (done: number, of: number) => {
+    // Only whole rounds: a plan that has had one fire more than the others can't be compared with them.
+    const rounds = Math.min(...results.map((r) => r.lost.length)), whole = done === of, edge = results.reduce((a, r) => a + r.edge, 0), key = `${rounds}${whole}${shownPlan}`;
+    far.textContent = whole ? `The middle of ${plural(rounds, "fire")} for each, ${ranHours} h long, all with the same gusts and embers. Tap one to see what it is and which homes it helps.${edge ? ` ${edge} of these fires reached the edge of the ground being compared and stopped there, so a real one could take more homes.` : ""}` : `${done} of ${of} fires done`;
+    if (!rounds || key === drawn) return; // nothing new, and a button that's being pressed stays put
+    drawn = key;
+    const all = results.map((r) => ({ ...r, lost: r.lost.slice(0, rounds) })), most = all.find((r) => r.id === "nothing")!, a = answer(all);
+    const lost = (v: number) => `${plural(Math.round(v), "home")} lost`, both = a.all === null ? "" : ` Everything together: ${Math.round(a.all)}.`;
+    if (a.before < 0.5) fill(said, h("strong", {}, "This fire reached no homes"), h("p", {}, `Nothing to save in ${plural(ranHours, "hour")}. Pick longer fires below, or start one closer to homes.`));
+    else fill(said, h("strong", {}, a.best ? `Best single step: ${nameOf(a.best).toLowerCase()}` : "No single step saved homes in this fire"),
+      h("p", {}, a.best ? `${lost(a.after)} in this fire instead of ${Math.round(a.before)}.${both}` : `${lost(a.before)} with or without it.${both}`),
+      h("p", { className: "small" }, "Real fires suggest less benefit: hardening and defensible space together cut losses by up to about half (Zamanialaei and others 2025)."));
+    const top = Math.max(1, ...all.map((r) => range(r.lost).middle));
+    all.sort((p, q) => range(p.lost).middle - range(q.lost).middle || range(p.lost).mean - range(q.lost).mean);
+    fill(table, ...all.flatMap((r) => {
+      const middle = range(r.lost).middle, on = r.id === shownPlan;
+      const row = h("button", { className: "plan", "data-plan": r.id, "aria-expanded": String(on), onclick: () => {
+        shownPlan = on ? "" : r.id;
+        showResults(done, of);
+        table.querySelector<HTMLElement>(`[data-plan="${r.id}"]`)?.focus({ preventScroll: true });
+      } }, h("span", {}, nameOf(r.id)), h("span", { className: "bar" }, h("i", { style: `width:${(100 * middle) / top}%` })), h("span", { className: "num" }, `${Math.round(middle)} lost`));
+      return on ? [row, more(r, most, whole)] : [row];
+    }));
   };
 
   const stop = () => {
@@ -63,18 +77,22 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
     running = false;
     go.textContent = "Compare plans";
   };
-  go.onclick = () => {
-    if (running) return stop();
-    if (!app.session.spec.starts.length) return app.notice("Start a fire first: every plan is tested against it");
+  const run = () => {
+    waiting = !app.session.spec.starts.length;
+    results = [];
+    shownPlan = drawn = ranFor = far.textContent = "";
+    fill(table);
+    ask.hidden = intro.hidden = true;
+    if (waiting) return fill(said, h("strong", {}, "Tap the canyon to start a fire"), h("p", {}, "Every way of protecting homes is then tried on it."));
     running = true;
+    trying = fireNow();
+    ranHours = Number(hours.value);
     go.textContent = "Stop";
-    fill(helped);
-    fill(table, h("p", { className: "small", role: "status" }, "Getting ready…"));
-    table.scrollIntoView({ block: "start", behavior: "smooth" });
+    fill(said);
+    far.textContent = "Trying each kind of work on this fire…";
     const plans = STRATEGIES.map((s) => ({ id: s.id, plan: s.build(base()) }));
     if (!app.planEmpty) plans.push({ id: "mine", plan: app.plan });
-    shownPlan = app.planEmpty ? "all" : "mine";
-    const job: ToSim = { type: "compare", spec: { ...app.session.spec, plan: emptyPlan(app.plan.land.length) }, hours: Number(hours.value), runs: Number(runs.value), plans };
+    const job: ToSim = { type: "compare", spec: { ...app.session.spec, plan: emptyPlan(app.plan.land.length) }, hours: ranHours, runs: Number(runs.value), plans };
     const here = app.first.window, load: ToSim = { type: "load", dir: dataUrl(""), window: here };
     next = job;
     if (worker) {
@@ -88,7 +106,9 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
       stop();
       worker?.terminate();
       worker = null;
-      fill(table, h("p", { className: "warn" }, `The comparison stopped: ${why}`));
+      far.textContent = "";
+      fill(table);
+      fill(said, h("p", { className: "warn" }, `The comparison stopped: ${why}`));
     };
     worker.onerror = (e) => failed(e.message || "unknown error");
     worker.onmessage = (e: MessageEvent<FromSim>) => {
@@ -97,22 +117,37 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
       else if (m.type === "failed") failed(m.why);
       else if (m.type === "progress" && running) {
         results = m.results;
-        if (m.done === m.of) stop();
+        if (m.done === m.of) {
+          stop();
+          ranFor = trying;
+        }
         showResults(m.done, m.of);
       }
     };
     worker.postMessage(load);
   };
+  go.onclick = () => {
+    if (!running) return run();
+    stop();
+    far.textContent = drawn ? "Stopped early, so this is only a first idea." : "";
+  };
 
   const wipe = h("button", { id: "wipe", onclick: () => app.setPlan(emptyPlan(app.plan.land.length)) }, "Clear plan");
   const brushRow = h("label", { className: "slide" }, h("span", {}, "Brush size"), brush);
-  const el = h("section", {}, tools, brushRow, h("div", { className: "row" }, add, wipe), size,
-    h("h3", {}, "What works best?"), h("p", {}, "Runs the fire on screen many times under each plan."), h("div", { className: "row" }, runs, hours, go), table, helped);
+  const intro = h("p", {}, "Tries the fire on screen many times with each kind of work done, and counts the homes lost.");
+  const ask = h("h3", {}, "What protects homes best?");
+  const el = h("section", {}, ask, intro, said, table, far, h("div", { className: "row" }, runs, hours, go),
+    h("h3", {}, "Make your own plan"), tools, brushRow, h("div", { className: "row" }, add, wipe), size);
 
   let shown = "";
   return {
     el,
+    compare() {
+      if (!running && ranFor !== fireNow()) run();
+    },
     tick() {
+      if (waiting && app.session.spec.starts.length) run();
+      ask.hidden = intro.hidden = running || said.childNodes.length > 0;
       const key = `${app.tool}${app.plan.hardened.size}/${app.plan.clearEdge.size}/${app.plan.land.reduce((a, v) => a + v, 0)}`;
       if (key === shown) return;
       shown = key;
