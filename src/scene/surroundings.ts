@@ -2,9 +2,9 @@
 import * as THREE from "three";
 import type { Ground } from "../map/load.worker.ts";
 import { SEASON_GLSL, type Season } from "./fireGlsl.ts";
-import { photoTexture, slopeTexture } from "./terrain.ts";
+import { slopeTexture } from "./terrain.ts";
 
-export function createSurroundings(g: Ground, photo: ImageBitmap, whole: number, size: number, mid: { x: number; z: number }, edge: { west: number; north: number; east: number; south: number }, zero: number, snow: { value: number }, season: Season, segments = 383): THREE.Mesh {
+export function createSurroundings(g: Ground, photo: THREE.Texture, whole: number, size: number, mid: { x: number; z: number }, edge: { west: number; north: number; east: number; south: number }, zero: number, snow: { value: number }, season: Season, segments = 383): THREE.Mesh {
   const m = segments + 1, w = g.px + 3, geo = new THREE.PlaneGeometry(size, size, segments, segments).rotateX(-Math.PI / 2);
   const p = geo.getAttribute("position").array as Float32Array, h = g.height;
   for (let j = 0, k = 1; j < m; j++) for (let i = 0; i < m; i++, k += 3) {
@@ -16,9 +16,10 @@ export function createSurroundings(g: Ground, photo: ImageBitmap, whole: number,
     if (x > edge.west && x < edge.east && z > edge.north && z < edge.south) p[k] -= 25;
   }
   geo.computeBoundingSphere();
-  const mat = new THREE.MeshStandardMaterial({ roughness: 1 });
+  // Made once: the shader is put together again whenever the lights change.
+  const mat = new THREE.MeshStandardMaterial({ roughness: 1 }), uSlope = { value: slopeTexture(g) };
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, season, { uPhoto: { value: photoTexture(photo) }, uSlope: { value: slopeTexture(g) }, uSize: { value: size }, uWhole: { value: whole }, uInner: { value: new THREE.Vector4(edge.west - mid.x + 30, edge.north - mid.z + 30, edge.east - mid.x - 30, edge.south - mid.z - 30) }, uSnow: snow });
+    Object.assign(s.uniforms, season, { uPhoto: { value: photo }, uSlope, uSize: { value: size }, uWhole: { value: whole }, uInner: { value: new THREE.Vector4(edge.west - mid.x + 30, edge.north - mid.z + 30, edge.east - mid.x - 30, edge.south - mid.z - 30) }, uSnow: snow });
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;");
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vAt;\nuniform sampler2D uPhoto, uSlope;\nuniform float uSize, uWhole, uSnow;

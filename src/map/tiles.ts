@@ -33,6 +33,39 @@ export function tileNormals(g: TileGround, side: number): Uint8Array {
   return out;
 }
 
+/** Corners along one side of a tile's relief. */
+export const RELIEF = 65;
+/** How far off a tile of ground starts to be drawn, in its own sides, about (Terrain.reach). At twice that the next bigger one takes over. */
+export const FROM = 1.5;
+/** How much the land bends, for shading it from afar: ridges are above the middle, hollows below. It's measured across a share
+ * of the view, so for each tile at the nearest and the furthest it's drawn from. In red and green across about a hundredth of
+ * the way there; in blue and alpha with a wider look added. Worked out once here, not again for every picture. */
+export function tileRelief(px: number, normals: Uint8Array): Uint8Array {
+  const m = px + 1, w = m + 1, out = new Uint8Array(4 * RELIEF * RELIEF);
+  // Running totals, for the average over any square in four steps.
+  const total = (side: number) => {
+    const s = new Int32Array(w * w);
+    for (let r = 0, k = side; r < m; r++) for (let c = 1, row = 0; c < w; c++, k += 2) s[(r + 1) * w + c] = s[r * w + c] + (row += normals[k]);
+    return s;
+  };
+  const east = total(0), south = total(1);
+  const mean = (s: Int32Array, x: number, y: number, half: number) => {
+    const a = Math.max(0, (x - half + 0.5) | 0), b = Math.min(m, (x + half + 1.5) | 0), c = Math.max(0, (y - half + 0.5) | 0) * w, d = Math.min(m, (y + half + 1.5) | 0) * w;
+    return (s[d + b] - s[c + b] - s[d + a] + s[c + a]) / ((b - a) * (d - c)); // the rows are counted in numbers, w to a row
+  };
+  const by = (4 * w) / 255; // back to slopes from -1 to 1
+  const bend = (x: number, y: number, wide: number) => {
+    const e = Math.min(px, x + wide), v = Math.max(0, x - wide), s = Math.min(px, y + wide), n = Math.max(0, y - wide), half = 0.45 * wide;
+    return by * wide * ((mean(east, e, y, half) - mean(east, v, y, half)) / (e - v) + (mean(south, x, s, half) - mean(south, x, n, half)) / (s - n));
+  };
+  for (let r = 0, k = 0; r < RELIEF; r++) for (let c = 0; c < RELIEF; c++, k += 4) for (let far = 0; far < 2; far++) {
+    const x = (c * px) / (RELIEF - 1), y = (r * px) / (RELIEF - 1), wide = 0.011 * FROM * (far + 1) * px, fine = bend(x, y, wide);
+    out[k + far] = Math.max(0, Math.min(255, 128 + 127.5 * fine));
+    out[k + far + 2] = Math.max(0, Math.min(255, 128 + 127.5 * (fine + 0.8 * bend(x, y, 3.64 * wide))));
+  }
+  return out;
+}
+
 /** What a tree is, as scripts/lidar.py writes it. */
 export const OAK = 0, EVERGREEN = 1, ASPEN = 2, MAPLE = 3;
 
@@ -90,3 +123,12 @@ export function decodeFire(b: Uint8Array, base: number, step: number): FireSquar
 export async function unzip(b: ArrayBuffer | Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(new Response(b as BodyInit).body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
+
+/** A square of the world: its north-west corner and side, m. */
+export interface Patch {
+  left: number;
+  top: number;
+  side: number;
+}
+/** Whether any of it is within reach of a spot. */
+export const reaches = (q: Patch, x: number, z: number, reach: number) => Math.hypot(Math.max(q.left - x, 0, x - q.left - q.side), Math.max(q.top - z, 0, z - q.top - q.side)) < reach;

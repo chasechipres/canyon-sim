@@ -56,6 +56,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run site`, `WHICH=site npm run demo:check` | Build [the live site](#the-live-site-and-the-demo) and check it in a real browser |
 | `npm run demo`, `npm run demo:check` | The same for the small demo |
 | `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
+| `BROWSER=webkit node scripts/memory-check.mjs` | Fly over the canyon at a phone's size and add up what the page holds in memory |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
 
 ## Exploring
@@ -69,6 +70,9 @@ You arrive with the canyon, its name and one button. Nothing is burning, and a t
   - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
   - While a brush is on, one finger paints and two still move.
 - **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
+- **How far out:** the view stops about where homes and flames stop reading, and the blurrier hills around the map stay mostly out of view. On
+  the full map that's about 8 km from the ground in the middle; on the 12 km map of the small demo, 3.7 to 5.6 km. If you light a first fire from
+  too far off to see its flames, the view comes closer.
 - **The round button** at the top right is for the picture: the whole canyon at once, [the film look](#the-film-look), detailed or
   simple trees and homes, and where the map comes from.
 
@@ -239,9 +243,33 @@ npm run demo                                         # the small demo, in dist-d
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
+- When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
+  in each picture. The plan is looked through when it changes, not in every picture.
+- **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
+  A phone closes a page that holds too much.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
+
+### From far away
+
+From a few hundred metres up, `src/scene/afar.ts` takes over from the close-up detail, in both looks. It loads after the first
+view. It's light only: the photo, the measured ground and the simulated fire don't change. All of it is by eye.
+
+- **Slopes** are lit as if they were a quarter steeper, or up to 60% with the sun high, with crisper edges. Hollows get less
+  light from the sky than ridges, as on a shaded map.
+- **Trees** darken with distance to about what woods are in the photo (`treeLooks.ts`).
+- **The fire's edge** is one glowing line, at least a pixel or two wide, wherever the simulation still has flames there. Where they
+  have died down it's a faint line of embers, then nothing.
+- **Burned ground** smoulders in slow patches. Single embers are smaller than a pixel from here and only glittered.
+- **Flames** in the fuller smoke are drawn up to 2.3 times as tall as simulated, in bigger tongues, or they'd be flat smears. Within
+  500 m they're true to size.
+- **Haze** in the film look is a third as thick from 700 m up as on the ground, the hills' shadows reach up to twice as far, and
+  a high sun gets more contrast.
+- **What it costs:** how the land bends is worked out once, as each tile of ground loads and away from the page, so a pixel only
+  needs two more looks at a picture, and nine at the fire's edge. To pay for that, ground with no snow, fire, ash or embers on it no
+  longer works out what they'd look like. It takes about 3 MB more on a phone. The hills' shadows are drawn anew half as often from high
+  up, with about 8% more to draw each time.
 
 ### The film look
 
@@ -251,7 +279,7 @@ npm run demo                                         # the small demo, in dist-d
 - **Sky** (`filmSky.ts`): sunlight scattered by air, dust and ozone for that hour, with as much cloud as the weather has. The
   sun, the shade and far hills take their colours from it. What the clouds look like, and where they are, is a guess.
 - **Shadows** in three rings, from grass at your feet to whole hills, and leaves that don't turn white against a low sun.
-- **Haze** that's thickest in the canyons, thinner by midday, and lights up where the sun reaches it, in front of the smoke
+- **Haze** that's thickest in the canyons, thinner by midday and from high up, and lights up where the sun reaches it, in front of the smoke
   too. Shade in corners, a camera's exposure and colours, and a little motion blur.
 - **Smoke at dusk** gets a paler sun than the land does, and the simple smoke a weaker one, by eye. As it was, it glowed orange.
 - **Close to a road** (`roadside.ts`): an evened-out surface with wheel tracks, and tall dry grass along the edges. The road's

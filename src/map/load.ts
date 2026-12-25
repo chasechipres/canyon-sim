@@ -1,6 +1,6 @@
 // Fetches the map in the browser, a tile at a time.
 import type { Features, Meta, Roof } from "./decode.ts";
-import { PHOTO, mapFetch, photoTile, picture } from "./files.ts";
+import { PHOTO, mapFetch, photoFile } from "./files.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
 import { decodeFire, unzip, type FireSquare, type TileTrees } from "./tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, windowAt, type Slot, type SquareFile, type Window } from "./window.ts";
@@ -74,21 +74,21 @@ async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
 }
 
 /** Tiles count from the map's north-west corner, x eastward and y southward. */
-export async function loadTile(meta: Meta, level: number, x: number, y: number): Promise<{ ground: Ground; photo: ImageBitmap }> {
+export async function loadTile(meta: Meta, level: number, x: number, y: number): Promise<{ ground: Ground; photo: Blob }> {
   const [ground, photo] = await Promise.all([
     unpack<Ground>({ what: "ground", url: dataUrl(`ground/${level}-${x}-${y}.bin`), side: meta.ground.root_m / 2 ** level }),
-    photoTile(dataUrl(""), `photo/${level}-${x}-${y}.${PHOTO}`, meta.photo.px),
+    photoFile(dataUrl(`photo/${level}-${x}-${y}.${PHOTO}`)),
   ]);
   return { ground, photo };
 }
 /** Trees of one tree square, counting from the north-west. */
 export const loadTrees = (meta: Meta, x: number, y: number) => unpack<TileTrees>({ what: "trees", url: dataUrl(`trees/${x}-${y}.bin`), base: meta.elev.base_m });
 /** The hills around. Its ground is trimmed by one picture cell on each side; `size` is what's left. */
-export async function loadAround(meta: Meta): Promise<{ ground: Ground; photo: ImageBitmap; size: number }> {
+export async function loadAround(meta: Meta): Promise<{ ground: Ground; photo: Blob; size: number }> {
   const a = meta.around, size = (a.size_m * (a.px - 3)) / a.px;
   const [ground, photo] = await Promise.all([
     unpack<Ground>({ what: "around", url: dataUrl("around-dem.png"), side: size, base: a.base_m, step: a.step_m }),
-    picture(dataUrl(`around-photo.${PHOTO}`)),
+    photoFile(dataUrl(`around-photo.${PHOTO}`)),
   ]);
   return { ground, photo, size };
 }

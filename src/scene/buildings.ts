@@ -10,6 +10,7 @@ import type { Shell as Walls } from "./houseLayout.ts";
 import type { Dressed, Houses } from "./houses.ts";
 import type { Models } from "./models.ts";
 import { NEVER } from "../sim/messages.ts";
+import type { Patch } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 import { ponds } from "./water.ts";
 
@@ -184,6 +185,8 @@ export class Buildings {
   readonly group = new THREE.Group();
   /** More are standing: shadows need another look. */
   onBuilt: () => void = () => {};
+  /** Other windows, doors and decks are standing: shadows need another look, but the roads are the same. */
+  onDressed: () => void = () => {};
   private readonly blocks: Block[] = [];
   private readonly side: number;
   private readonly half: number;
@@ -378,7 +381,7 @@ if (vAge > 0.0) {
     this.tidy = models && models.house.tidy;
     this.houses = models && new models.house.Houses(models.house, { ...sky, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow }, (x, z) => this.terrain.heightAt(x, z), (x, z) => this.nearestRoad(x, z), this.light);
     if (this.houses) {
-      this.houses.onBuilt = () => this.onBuilt();
+      this.houses.onBuilt = () => this.onDressed();
       this.group.add(this.houses.group);
     }
     for (const q of this.blocks) if (q.mesh) {
@@ -405,9 +408,9 @@ if (vAge > 0.0) {
   *roads(): Iterable<RoadLine> {
     for (const q of this.blocks) yield* q.roads;
   }
-  /** Finer ground arrived: doors and decks may stand differently. */
-  again() {
-    this.houses?.again();
+  /** Finer ground arrived in a square: doors and decks there may stand differently. */
+  again(where: Patch) {
+    this.houses?.again(where);
   }
   /** The nearest bit of road within 90 m, which front doors and garages face. */
   private nearestRoad(x: number, z: number): [number, number] | null {
@@ -443,7 +446,7 @@ if (vAge > 0.0) {
     }
   }
   get settled(): boolean {
-    return this.busy === 0 && this.missing === 0;
+    return this.busy === 0 && this.missing === 0 && !this.houses?.behind;
   }
 
   /** Pass one square its part of what's burning and tinted. Squares outside the fire window have none. */
