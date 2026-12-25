@@ -82,11 +82,13 @@ export async function storm(stage: Stage): Promise<Storm> {
     if (!f?.shut.length) return;
     // The one nearest to where they're looking.
     const [x, z] = Array.from(f.shut, (i) => scene!.spotOf(i)).reduce((a, b) => (Math.hypot(b[0] - target.x, b[1] - target.z) < Math.hypot(a[0] - target.x, a[1] - target.z) ? b : a));
-    view.lookAt(x, z, 220);
+    // Steeply down, to see between the trees along the creek.
+    const aim = target.clone().set(x, view.terrain.heightAt(x, z), z), back = view.camera.position.clone().sub(target).setY(0).setLength(70);
+    view.flyTo(aim.clone().add(back).setY(aim.y + 150), aim);
     stage.clear();
   } }, "Show me a flooded road");
-  const road = (f: FloodFrame) => feet(f.shut.length * meta.grid.cell_m);
-  const watch = h("section", {}, h("div", { className: "big" }, h("div", {}, fell, "of rain so far"), underBox), end, roads,
+  const far = (m: number) => (m > 1609 ? `${(m / 1609).toFixed(1)} mi` : feet(m)), road = (f: FloodFrame) => far(f.shut.length * meta.grid.cell_m);
+  const watch = h("section", {}, h("div", { className: "big", style: "grid-template-columns: auto 1fr; gap: 24px" }, h("div", {}, fell, "of rain so far"), underBox), end, roads,
     h("div", { className: "row" }, see, h("button", { id: "again", onclick: over }, "Another storm")),
     h("p", { className: "small", id: "rough" }, "Flood sizes are rough. A real one could be half as big, or several times bigger. Don't use this to decide what's safe."));
 
@@ -143,7 +145,7 @@ export async function storm(stage: Stage): Promise<Storm> {
     fell.textContent = `${inches(f.fallen)} in`;
     under.textContent = road(f);
     underBox.classList.toggle("bad", f.shut.length > 0);
-    end.textContent = !result ? "" : result.road ? `In all, this storm floods ${feet(result.road)} of road, some of it for ${lasted(result.longest * 60)}.${result.homes ? ` Its water reaches ${plural(result.homes, "home")}.` : ""}` : "This storm floods no roads.";
+    end.textContent = !result ? "" : result.road ? `In all, this storm floods ${far(result.road)} of road, some of it for ${lasted(result.longest * 60)}.${result.homes ? ` Its water reaches ${plural(result.homes, "home")}.` : ""}` : "This storm floods no roads.";
     roads.textContent = f.shut.length ? "The red signs are where a road is under 6 inches of water or more. Moving water that deep can knock someone over." : "";
     see.hidden = !f.shut.length;
   };
