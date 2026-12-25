@@ -290,6 +290,10 @@ export class View {
   /** The fire window in the world. */
   private where: Where = { x: 0, z: 0, wide: 1, tall: 1 };
   /** The fire window moved: nothing burns there yet. */
+  /** The part of the map a simulation has now. */
+  get window(): FirstLook {
+    return this.at;
+  }
   setWindow(at: FirstLook) {
     this.frame = null;
     this.flames = [];

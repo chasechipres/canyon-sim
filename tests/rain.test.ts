@@ -7,28 +7,29 @@ import { decode } from "fast-png";
 import { readMap } from "../src/map/readFiles.ts";
 import { windowAt } from "../src/map/window.ts";
 import { atlasStorm, depth, listed, type Atlas14 } from "../src/sim/rain/atlas14.ts";
-import { linesIn, packBeds, readBeds } from "../src/sim/rain/beds.ts";
+import { packBeds, readBeds } from "../src/sim/rain/beds.ts";
 import { Creeks } from "../src/sim/rain/creek.ts";
 import { headFor, overRoad, through } from "../src/sim/rain/culverts.ts";
 import { drains, upstream } from "../src/sim/rain/drains.ts";
-import { Basin, MOUTH } from "../src/sim/rain/flood.ts";
-import { NO_PLAN, depthAt, pondSites } from "../src/sim/rain/protect.ts";
+import { Basin, Flood, Tally, type FloodFrame } from "../src/sim/rain/flood.ts";
+import { NO_PLAN, depthAt, flowsAt, pondSites } from "../src/sim/rain/protect.ts";
 import { flowAt } from "../src/sim/rain/section.ts";
 import { OAK, PAVED, SAGE, TABLE, curveNumber, runoff, wetter } from "../src/sim/rain/soak.ts";
 import { fallen, liftAt, plainStorm, rateAt, total } from "../src/sim/rain/storm.ts";
-import { expected } from "../src/sim/rain/usgs.ts";
+import { areaOf, expected } from "../src/sim/rain/usgs.ts";
 
 const file = (f: string) => readFileSync(new URL(`../data/${f}`, import.meta.url));
 const json = <T>(f: string) => JSON.parse(file(f).toString()) as T;
 const near = (a: number, b: number, off: number, what = "") => assert.ok(Math.abs(a - b) <= off, `${what} ${a} isn't within ${off} of ${b}`);
 const atlas = json<Atlas14>("atlas14.json"), CFS = 35.3147;
 
-let made: { basin: Basin; mouth: number } | undefined;
+const beds = readBeds(new Uint8Array(gunzipSync(file("creeks.bin"))), 1500);
+let made: Basin | undefined;
 function canyon() {
   if (!made) {
     const { meta } = readMap(), w = windowAt(meta, ...meta.focus), soil = json<{ mixes: (number[] | null)[] }>("soil.json");
-    const basin = new Basin(meta, w, readMap(w), json("wet-places.json"), { cell: decode(file("soil.png")).data as Uint8Array, mixes: soil.mixes });
-    made = { basin, mouth: basin.creekNear(MOUTH[0] - w.x, MOUTH[1] - w.y) };
+    assert.equal(meta.elev.base_m, 1500);
+    made = new Basin(meta, w, readMap(w), json("wet-places.json"), { cell: decode(file("soil.png")).data as Uint8Array, mixes: soil.mixes }, beds);
   }
   return made;
 }
@@ -90,23 +91,24 @@ test("pipes and roads carry more the deeper the water", () => {
 });
 
 test("not a drop is lost on the way down the canyon", () => {
-  const { basin, mouth } = canyon(), part = upstream(basin.ground.drains, mouth), ponds = pondSites(basin.ground.drains, mouth, 4);
+  const { ground, mouth } = canyon(), ponds = pondSites(ground, mouth, 4);
   assert.equal(ponds.length, 4);
-  const c = new Creeks(basin.ground, atlasStorm(atlas, 100, 60), "soaked", part, ponds);
-  for (let k = 0; k < 240; k++) c.step();
+  const c = new Creeks(ground, atlasStorm(atlas, 100, 60), "soaked", upstream(ground, mouth), ponds);
+  for (let k = 0; k < 120; k++) c.step();
   assert.ok(c.ran > 10000);
   near((c.left + c.standing) / c.ran, 1, 1e-3);
 });
 
 test("the canyon's flood is the size the USGS expects, and ponds hold some of it back", () => {
-  const { basin, mouth } = canyon(), d = basin.ground.drains, part = upstream(d, mouth), km2 = (d.area[mouth] * 100) / 1e6;
+  const { ground, mouth } = canyon(), part = upstream(ground, mouth), km2 = (ground.area[mouth] * 100) / 1e6;
   near(km2, 7.16, 0.05);
+  near(areaOf(expected(km2, 100).flow), km2, 0.01);
   const flood = (years: number, mins: number, ponds = 0) => {
-    const c = new Creeks(basin.ground, atlasStorm(atlas, years, mins), "dry", part, pondSites(d, mouth, ponds));
+    const c = new Creeks(ground, atlasStorm(atlas, years, mins), "dry", part, pondSites(ground, mouth, ponds));
     let peak = 0;
     while (c.t < (mins + 100) * 60) {
       c.step();
-      peak = Math.max(peak, c.flow[mouth]);
+      peak = Math.max(peak, c.flowAt(mouth));
     }
     return peak;
   };
@@ -117,25 +119,54 @@ test("the canyon's flood is the size the USGS expects, and ponds hold some of it
 });
 
 test("bigger pipes and a raised road never make a road flood sooner", () => {
-  const { basin } = canyon(), now = basin.spots(NO_PLAN), big = basin.spots({ ...NO_PLAN, culverts: 48 }), up = basin.spots({ ...NO_PLAN, raised: true });
-  assert.ok(now.length > 1000 && now.some((s) => s.under));
-  now.forEach((s, k) => s.flows.forEach((q, j) => {
-    assert.ok(j === 0 || q >= s.flows[j - 1]);
-    assert.ok(big[k].flows[j] >= q && up[k].flows[j] >= q);
-  }));
-  assert.equal(depthAt(now[0], 0), 0);
-  assert.equal(depthAt(now[0], 1e6), 3);
+  const { spots } = canyon();
+  assert.ok(spots.length > 1000 && spots.some((s) => s.under));
+  for (const s of spots) {
+    const now = flowsAt(s, NO_PLAN), big = flowsAt(s, { ...NO_PLAN, culverts: 48 }), up = flowsAt(s, { ...NO_PLAN, raised: true }), clogged = flowsAt(s, { ...NO_PLAN, culverts: 0 });
+    now.forEach((q, j) => assert.ok((!j || q >= now[j - 1]) && big[j] >= q && up[j] >= q && clogged[j] <= q));
+  }
+  const flows = flowsAt(spots[0], NO_PLAN);
+  assert.equal(depthAt(flows, 0), 0);
+  assert.equal(depthAt(flows, 1e6), 3);
+});
+
+test("a storm cuts homes off and lets them out again, and a raised road spares some", () => {
+  const { basin: { info: { n, rows } }, flood } = (() => {
+    const basin = canyon();
+    // A heavier storm than any, so few steps are enough.
+    const flood = new Flood(basin, { storm: { step: 5, mm: [12, 20, 12] }, wet: "dry" });
+    while (!flood.done) flood.step();
+    return { basin, flood };
+  })();
+  const run = (plan: Partial<typeof NO_PLAN>) => {
+    const frames: FloodFrame[] = [], t = new Tally(flood, { ...NO_PLAN, ...plan });
+    while (!t.catchUp((f) => frames.push(f), 5)); // in turns, as the worker does
+    return { frames, result: t.result() };
+  };
+  const as = run({}), raised = run({ raised: true }), ponds = run({ ponds: 6 });
+  assert.equal(as.frames.length, flood.end / flood.every + 1);
+  as.frames.forEach((f, k) => {
+    assert.equal(f.t, k * flood.every);
+    assert.ok(f.shut.every((i) => i < n * rows));
+  });
+  assert.ok(as.result.cutOff > 0 && as.frames[0].cutOff === 0);
+  assert.equal(as.result.cutOff >= Math.max(...as.frames.map((f) => f.cutOff)), true);
+  assert.ok(as.result.first > 0 && as.result.longest > 0 && as.result.longest * 60 <= flood.end);
+  assert.ok(raised.result.cutOff < as.result.cutOff);
+  assert.ok(ponds.result.peak < as.result.peak);
+  assert.equal(raised.result.peak, as.result.peak);
 });
 
 test("creek beds are kept closely enough, and never run uphill", () => {
-  const { basin } = canyon(), base = basin.meta.elev.base_m, beds = readBeds(new Uint8Array(gunzipSync(file("creeks.bin"))), base);
-  const again = readBeds(packBeds(beds.slice(0, 500), base), base);
+  const again = readBeds(packBeds(beds.slice(0, 500), 1500), 1500);
   again.forEach((b, k) => {
     assert.equal(b.cell, beds[k].cell);
     near(b.z, beds[k].z, 0.021);
     near(b.x, beds[k].x, 0.1);
   });
-  const l = linesIn(beds, basin.wideAll, basin.where, basin.ground.drains);
+  const some = new Set([beds[3].cell, beds[90].cell]);
+  assert.equal(readBeds(packBeds(beds.slice(0, 500), 1500), 1500, (c) => some.has(c)).length, 2);
+  const { lines: l } = canyon();
   assert.ok(l.x.length > 10000);
   let up = 0;
   l.next.forEach((to, k) => (up += to >= 0 && l.z[to] > l.z[k] + 0.1 ? 1 : 0));

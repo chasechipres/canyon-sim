@@ -79,6 +79,7 @@ const open = async (page, quality) => {
 /** Ask for a wildfire, as its button does. */
 const wildfire = async (page) => {
   await page.click("#simulate");
+  await page.click("#simulate-wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready);
 };
 /** Open one of its steps, bringing them all in if they aren't yet. */
@@ -303,6 +304,63 @@ await step("phone", async () => {
 });
 await step("firefighters and drone on a phone", () => watchAll(phone, "watch-phone"));
 await phone.close();
+
+/** A storm on both screens, from its question to each of its steps, and what a picture costs with and without it. */
+const storm = async (name, options, quality) => {
+  const page = await browser.newPage(options);
+  watch(page, `storm ${name}`);
+  await step(`storm, ${name}`, async () => {
+    await open(page, quality);
+    const cost = () => page.evaluate(async () => {
+      const { view } = window.canyon, gl = view.renderer.getContext(), T = [];
+      view.hold(true);
+      await view.arrive();
+      for (let k = 0; k < 7; k++) { const t = performance.now(); view.onFrame(0.016); view.still(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); T.push(performance.now() - t); }
+      view.hold(false);
+      const { render, memory } = view.renderer.info;
+      return `${T.sort((a, b) => a - b)[3].toFixed(0)} ms, ${render.calls} calls, ${render.triangles} triangles, ${memory.geometries} geometries, ${memory.textures} textures, heap ${Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6)} MB`;
+    });
+    log.push(`${name} before: ${await cost()}`);
+    await page.click("#simulate");
+    await page.waitForTimeout(600);
+    await snap(page, `storm-${name}-pick`);
+    await page.click("#simulate-rain");
+    await page.waitForFunction(() => window.canyon.page.running()?.scene && !document.getElementById("rain").disabled);
+    await page.waitForTimeout(800);
+    await snap(page, `storm-${name}-question`);
+    await page.click("#rain");
+    await page.waitForFunction(() => window.canyon.page.running().scene.tried.size === 5);
+    const at = async (minutes) => {
+      await page.evaluate((s) => { const r = window.canyon.page.running(); if (document.getElementById("play").hasAttribute("data-on")) document.getElementById("play").click(); r.scene.now = s; }, minutes * 60);
+      await page.waitForTimeout(2500);
+    };
+    await at(30);
+    log.push(`${name} in the rain: ${await cost()}`);
+    await snap(page, `storm-${name}-rain`);
+    await at(80);
+    log.push(`${name} at its highest: ${await cost()}`);
+    await snap(page, `storm-${name}-flood`);
+    if (await page.evaluate(() => document.querySelector(".side").classList.contains("folded"))) await page.click(".grip");
+    await page.waitForTimeout(500);
+    await snap(page, `storm-${name}-now`);
+    for (const id of ["ground", "protect", "closer"]) {
+      await page.click("#next");
+      await page.waitForTimeout(700);
+      await snap(page, `storm-${name}-${id}`);
+    }
+    await page.click("#open-now");
+    await page.click("#see");
+    await page.waitForTimeout(5000);
+    await snap(page, `storm-${name}-road`);
+    await page.click("#leave");
+    await page.waitForTimeout(1500);
+    log.push(`${name} after: ${await cost()}`);
+    await snap(page, `storm-${name}-after`);
+  });
+  await page.close();
+};
+await storm("computer", { viewport: { width: 1280, height: 800 } }, "low");
+await storm("phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, "low");
 await browser.close();
 log.push(bad ? `${bad} problems` : "No problems");
 console.log(log.lines.join("\n"));
