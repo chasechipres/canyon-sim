@@ -58,7 +58,8 @@ function phone(at: [number, number, number], aim: [number, number, number]) {
   let first = -1;
   const send = (type: string, id: number, x: number, y: number) => {
     if (type === "pointerdown" && first < 0) first = id;
-    canvas.dispatchEvent(Object.assign(new Event(type), { pointerType: "touch", pointerId: id, isPrimary: id === first, clientX: x, clientY: y }));
+    const e = Object.assign(new Event(type), { pointerType: "touch", pointerId: id, isPrimary: id === first, clientX: x, clientY: y });
+    canvas.dispatchEvent(Object.defineProperty(e, "timeStamp", { value: clock }));
     if (type === "pointerup" || type === "pointercancel") first = -1;
   };
   /** Fingers go down, along their paths and up. */
@@ -264,17 +265,6 @@ test("a touch the phone takes away does nothing, and the next one works", () => 
   p.send("pointercancel", 3, 0, 0);
   p.swipe([[200, 400, 200, 500]], 10, 10);
   assert.ok(p.camera.position.distanceTo(at) > 50);
-});
-
-test("while painting, one finger is the brush's and two still move", () => {
-  const p = phone(...HIGH), at = p.camera.position.clone();
-  p.touch.painting = () => true;
-  p.swipe([[200, 300, 200, 500]]);
-  p.frame(30);
-  near(p.camera.position.distanceTo(at), 0, 1e-6);
-  assert.equal(p.taps.length, 0);
-  p.swipe([[150, 400, 80, 400], [250, 400, 320, 400]]);
-  assert.ok(p.camera.position.distanceTo(at) > 200);
 });
 
 test("near the ground, over hills, at the sky and past the map's edge: above ground, on the map, and no leaps", () => {

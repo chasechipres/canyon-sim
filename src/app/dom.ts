@@ -33,12 +33,4 @@ export function lasted(s: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 }
 const at = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", minute: "2-digit" });
-const on = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", weekday: "short", month: "short", day: "numeric", year: "numeric" });
 export const clock = (ms: number) => at.format(ms);
-export const dayOf = (ms: number) => on.format(ms);
-/** The moment a clock hour on a given day (YYYY-MM-DD) happens in the canyon, whichever side of a clock change. */
-export function canyonTime(day: string, hour: number): number {
-  const guess = Date.parse(`${day}T${String(hour).padStart(2, "0")}:00Z`);
-  const shown = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" }).format(guess + 7 * 3600e3));
-  return guess + (shown === hour ? 7 : 6) * 3600e3;
-}

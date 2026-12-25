@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs before every commit. Enabled by `npm install` (scripts/install-hooks.mjs sets core.hooksPath to .githooks).
-# 1. Refuse secrets and private map tags (tags you add in the app can describe real homes; they stay on your machine).
+# 1. Refuse secrets and private map tags (files of tags from older versions can describe real homes; they stay on your machine).
 # 2. Keep README.md current: a commit that changes the app must update README.md too.
 
 # --- 1. Secrets and private tags --------------------------------------------------------------------------

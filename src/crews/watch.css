@@ -1,5 +1,5 @@
 /* The firefighters' card and marks. Fetched with watch.ts, not with the page. */
-.watch { position: fixed; right: 20px; bottom: 112px; width: 330px; padding: 14px 18px 18px; gap: 12px; background: var(--card); border-radius: var(--round); }
+.watch { position: fixed; right: 24px; bottom: 100px; width: 330px; padding: 14px 18px 18px; gap: 12px; background: var(--card); border-radius: var(--round); }
 .watch p { font-size: 14px; }
 .watch .head { display: flex; align-items: center; gap: 6px; }
 .watch h2 { flex: 1; margin: 0; font-size: 17px; }
@@ -31,8 +31,7 @@
 .hot b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #ffd27a; color: #17130f; }
 
 @media (max-width: 720px) {
-  [data-watch] .side { display: none; }
-  .watch { left: 0; right: 0; bottom: 0; width: auto; border-radius: var(--round) var(--round) 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .watch { left: 10px; right: 10px; bottom: calc(82px + env(safe-area-inset-bottom)); width: auto; }
   .watch .x { width: 42px; min-height: 40px; }
   .watch .facts { grid-template-columns: auto 1fr auto 1fr; }
   .watch .facts dd { text-align: left; white-space: nowrap; }

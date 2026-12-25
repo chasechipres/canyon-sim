@@ -171,8 +171,9 @@ export class Watch {
   /** Start over when the fire is run again, and take in what's new. */
   private listen() {
     const { session: s } = this.app, run = s.frame?.run ?? -1;
-    if (this.place && this.place.window !== this.app.first.window && this.roster) return; // the new place is on its way
-    if (!this.place || !s.spec.starts.length) {
+    const burning = s.spec.starts.length > 0;
+    if (burning && this.place && this.place.window !== this.app.first.window && this.roster) return; // the new place is on its way
+    if (!this.place || !burning) {
       if (this.roster) this.stage.clear();
       this.roster = null;
       this.poses.clear(); // or their marks would stay on the map
@@ -249,7 +250,6 @@ export class Watch {
   /** Build the card when what it's about changes, then only fill in the numbers. */
   private say() {
     const { card, mode, unit, roster } = this, { session: s } = this.app, there = this.there();
-    document.body.toggleAttribute("data-watch", mode !== "closed");
     for (const [id, on] of [["watch-crews", mode === "crews" || mode === "follow"], ["watch-drone", mode === "drone"]] as const) document.getElementById(id)?.setAttribute("aria-pressed", String(on));
     card.hidden = mode === "closed";
     if (card.hidden) return;

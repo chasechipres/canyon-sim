@@ -124,7 +124,7 @@ function ahead(land: Ground, p: Pose, s: Screen): number {
 type Finger = { x: number; y: number; x0: number; y0: number; at: number };
 /** Where the fingers are: their middle in pixels, how far they've zoomed (a logarithm) and turned. */
 type Held = { x: number; y: number; zoom: number; twist: number };
-type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slide" | "rest" | "paint";
+type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slide" | "rest";
 
 export class Touch {
   /** How far back it may go, m. */
@@ -133,8 +133,6 @@ export class Touch {
   onTap: (x: number, y: number) => void = () => {};
   /** Someone used two fingers, so they know how. */
   onTwo: () => void = () => {};
-  /** One finger paints instead of moving; two still move. */
-  painting: () => boolean = () => false;
   private readonly canvas!: HTMLElement;
   private readonly camera!: THREE.PerspectiveCamera;
   /** What the camera looks at, shared with OrbitControls. */
@@ -174,7 +172,7 @@ export class Touch {
   /** Let go of everything: something else moves the camera now. */
   stop() {
     this.glide = this.leap = this.grip = null;
-    if (this.mode !== "paint") this.mode = "none";
+    this.mode = "none";
   }
 
   private down(e: PointerEvent) {
@@ -182,14 +180,13 @@ export class Touch {
     if (this.fingers.size >= 2) return; // a third is a palm or a mistake
     (document.activeElement as HTMLElement | null)?.blur?.(); // the browser would, but for preventDefault
     this.glide = this.leap = null;
-    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now() });
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: e.timeStamp });
     const was = this.tapped;
     if (this.fingers.size === 2) {
       this.tapped = null;
       this.mode = "two";
       for (const f of this.fingers.values()) Object.assign(f, { x0: f.x, y0: f.y });
-    } else if (this.painting()) this.mode = "paint";
-    else if (was && Math.hypot(was.x - e.clientX, was.y - e.clientY) < 40) {
+    } else if (was && Math.hypot(was.x - e.clientX, was.y - e.clientY) < 40) {
       this.tapped = null;
       this.mode = "again";
     } else {
@@ -215,7 +212,7 @@ export class Touch {
     Object.assign(f, { x: e.clientX, y: e.clientY });
     this.step();
     this.fingers.delete(e.pointerId);
-    const now = performance.now(), quick = now - f.at < LONGEST;
+    const now = performance.now(), quick = e.timeStamp - f.at < LONGEST; // by the finger's own clock: a busy page hears of it late
     if (this.mode === "tap" && quick) this.tapped = { x: f.x, y: f.y, at: now };
     else if (this.mode === "again" && quick) {
       this.hold(f.x, f.y);

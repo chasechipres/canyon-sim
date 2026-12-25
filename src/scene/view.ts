@@ -23,7 +23,7 @@ import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
 import { Sky } from "./sky.ts";
-import { Breeze, Plume, WindLines, type Flame, type Where } from "./smoke.ts";
+import { Breeze, Plume, type Flame, type Where } from "./smoke.ts";
 import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
@@ -41,7 +41,6 @@ export class View {
   readonly touch: Touch;
   readonly camera: THREE.PerspectiveCamera;
   readonly canvas: HTMLCanvasElement;
-  readonly markers = new THREE.Group();
   /** How close to the ground the camera may come, m. */
   eyeUp = 4;
   /** Draws the picture instead of the view, while there is one. */
@@ -59,7 +58,6 @@ export class View {
   private readonly sky: Sky;
   private readonly plume: Plume;
   private readonly breeze: Breeze;
-  private readonly wind: WindLines;
   private readonly forest: Forest;
   private readonly brush: Brush;
   private readonly cover: Cover;
@@ -139,8 +137,7 @@ export class View {
     this.scene.fog = this.sky.fog;
     this.plume = new Plume(light);
     this.breeze = new Breeze();
-    this.wind = new WindLines(light ? 700 : 1800);
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.wind.lines, this.plume.group, this.markers);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.plume.group);
 
     if (light) this.composer = null;
     else {
@@ -329,7 +326,6 @@ export class View {
     const { size_m: S } = this.meta, info = infoOf(this.meta, at.window), { wide, tall } = info;
     this.where = { x: at.window.x + (wide - S) / 2, z: (S - tall) / 2 - at.window.y, wide, tall };
     this.fire.move(info, this.where.x, this.where.z);
-    this.terrain.fit();
     this.buildings.setWindow(at.features.buildings, at.slots, at.window);
     this.at = at;
   }
@@ -423,9 +419,6 @@ export class View {
     this.lastWind = w;
     this.layer?.setWind(w);
   }
-  set windShown(on: boolean) {
-    this.wind.show(on, this.breeze, this.terrain);
-  }
 
   /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
   setMoment(t: number, pace: number) {
@@ -478,9 +471,6 @@ export class View {
   /** Put something more on the canyon. */
   add(o: THREE.Object3D) {
     this.scene.add(o);
-  }
-  burst(x: number, z: number) {
-    this.plume.burst(x, this.terrain.heightAt(x, z), z);
   }
 
   /** The spot on the ground under a point on the screen. */
@@ -620,7 +610,7 @@ export class View {
     if (this.lens) {
       this.layer?.show(false);
       this.warm = true;
-      return this.lens(this.renderer, this.scene, this.camera, this.fire.uniforms, [this.plume.group, this.wind.lines, this.markers], dt);
+      return this.lens(this.renderer, this.scene, this.camera, this.fire.uniforms, [this.plume.group], dt);
     }
     // A phone's film look has a picture of its own that the fuller smoke can't read, so the simple one is used there.
     const full = this.layer ? (this.light && this.wearing ? this.layer.show(false) : this.layer.wants(this.now)) : false;
@@ -632,9 +622,8 @@ export class View {
       this.warm = false;
       this.plume.clear();
     } else if (this.warm) this.fillSky();
-    // Where the fuller smoke is drawn, this is only for tanks that burst.
+    // Where the fuller smoke is drawn, this one makes no more.
     this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), full ? [] : this.flames, this.breeze, this.terrain, this.pace);
-    this.wind.update(dt, this.breeze, this.terrain);
     if (full) this.layer!.draw(dt, this.now, this.pace > 0);
     else if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);

@@ -1,10 +1,8 @@
 // What the page and the simulation worker say to each other.
-import type { Plan, Tag } from "../map/scenario.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
 import type { Hour } from "../weather/feeds.ts";
-import type { PlanResult } from "./compare.ts";
-import type { Fire, FireEvent, Stats } from "./fire.ts";
+import type { FireEvent, Stats } from "./fire.ts";
 import type { Report, Shift } from "./response.ts";
 import type { Settings } from "./settings.ts";
 import type { Weather } from "./weather.ts";
@@ -24,10 +22,7 @@ export interface RunSpec {
   /** Replaying a real fire: the crews its reports counted come instead of the ones in the settings. `from` is when it was
    * reported, seconds after `start`. */
   crews?: { reports: Report[]; firstMinutes?: number; from: number };
-  embers: boolean;
   starts: { t: number; col: number; row: number }[];
-  plan: Plan;
-  tags: Tag[];
 }
 
 export interface Box {
@@ -56,8 +51,6 @@ export interface Frame {
   /** Per cell in the box: strength (log scale), flame time / 8 s, glow time / 16 s, crown fire. */
   look: Uint8Array;
   structLit: Float32Array;
-  cutOffAt: Float32Array;
-  tankAt: Float32Array;
   /** New since the last frame. */
   stats: Stats[];
   events: FireEvent[];
@@ -76,7 +69,6 @@ export interface WindField {
   rows: number;
   field: Float32Array;
 }
-export type Inspection = ReturnType<Fire["inspect"]>;
 export type FromSim =
   | Frame
   | WindField
@@ -85,9 +77,7 @@ export type FromSim =
   | { type: "cramped"; run: number; window: Window }
   /** It's near the edge, but the land beyond couldn't be fetched. */
   | { type: "stuck"; why: string }
-  | { type: "failed"; why: string }
-  | { type: "inspect"; ask: number; spot: Inspection }
-  | { type: "progress"; done: number; of: number; results: PlanResult[] };
+  | { type: "failed"; why: string };
 export type ToSim =
   /** Fetch the map for a fire window, as it was before a past fire if there is one. Asked again when the window moves. */
   | { type: "load"; dir: string; window: Window; past?: PastFire }
@@ -96,9 +86,6 @@ export type ToSim =
   /** Carry on in the bigger window that "cramped" named. The spec is the same run, in that window's cells. */
   | { type: "grow"; window: Window; spec: RunSpec }
   /** Carry on without more room. */
-  | { type: "stay" }
-  | { type: "inspect"; ask: number; col: number; row: number }
-  | { type: "compare"; spec: RunSpec; hours: number; runs: number; plans: { id: string; plan: Plan }[] }
-  | { type: "stop" };
+  | { type: "stay" };
 
 export const NEVER = 1e9;

@@ -44,10 +44,6 @@ export const SETTINGS = {
   homeHeat: s("Homes", "Flame strength that lights a home in a minute", "kW/m", 6000, 1000, 30000, "estimate", "This project"),
   homeEmbers: s("Homes", "How easily embers light a home", "x", 3.3, 0, 15, "estimate", "This project. Goes with the embers thrown: no test fire here lost homes"),
   homeBurns: s("Homes", "How long a home burns", "min", 75, 10, 300, "estimate", "This project"),
-  hardenedEmbers: s("Homes", "Ember exposure left after hardening", "", 0.55, 0, 1, "estimate", "Set against five California fires (Zamanialaei and others 2025)"),
-  hardenedFlames: s("Homes", "Flame exposure left after hardening", "", 0.65, 0, 1, "estimate", "As above"),
-  clearEdgeEmbers: s("Homes", "Ember exposure left after clearing 5 feet", "", 0.8, 0, 1, "estimate", "As above"),
-  clearEdgeFlames: s("Homes", "Flame exposure left after clearing 5 feet", "", 0.8, 0, 1, "estimate", "As above"),
 
   tankBursts: s("Tanks", "Share of heated tanks that burst", "", 0.3, 0, 1, "estimate", "This project"),
 
@@ -62,24 +58,6 @@ export const SETTINGS = {
 
 export type SettingName = keyof typeof SETTINGS;
 export type Settings = Record<SettingName, number>;
-
-/** The slider's step: about a hundred to a slider, in round numbers, and always able to land on the normal value. */
-export function stepOf(s: Setting): number {
-  for (let k = Math.ceil(Math.log10(s.max - s.min)); ; k--) {
-    for (const step of [5 * 10 ** k, 2 * 10 ** k, 10 ** k]) {
-      const at = (s.value - s.min) / step;
-      if (step <= (s.max - s.min) / 80 && Math.abs(at - Math.round(at)) < 1e-6) return +step.toPrecision(1);
-    }
-  }
-}
-
-/** Saved changes, keeping only names and values that still make sense. */
-export function readSettings(v: unknown): Partial<Settings> {
-  return Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).filter(([k, x]) => {
-    const s: Setting | undefined = Object.hasOwn(SETTINGS, k) ? SETTINGS[k as SettingName] : undefined;
-    return s && typeof x === "number" && x >= s.min && x <= s.max && x !== s.value;
-  }));
-}
 
 /** The normal value of everything, with any changes on top. Refuses names it doesn't know and values out of range. */
 export function settle(changes: Partial<Settings> = {}): Settings {

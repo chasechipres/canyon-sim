@@ -1,12 +1,11 @@
-// Runs fires away from the page. A run is described completely by its RunSpec, so any change (a new fire start, a
-// new plan) simply runs it again from the beginning: same seed, same weather, same luck.
+// Runs fires away from the page. A run is described completely by its RunSpec, so any change (a new fire start,
+// other weather) simply runs it again from the beginning: same seed, same weather, same luck.
 import type { Meta } from "../map/decode.ts";
 import { mapFetch } from "../map/files.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import { decodeFire, unzip } from "../map/tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, widened, type SquareFile, type Window } from "../map/window.ts";
 import { weatherAt, type Hour } from "../weather/feeds.ts";
-import { compare } from "./compare.ts";
 import type { Fire, Stats } from "./fire.ts";
 import { NEVER, type FromSim, type RunSpec, type ToSim } from "./messages.ts";
 import { forceOnRecord } from "./response.ts";
@@ -21,7 +20,7 @@ export const ROOM = 200;
 if (typeof document === "undefined" && typeof self !== "undefined" && "postMessage" in self) {
   const post = (m: FromSim, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
   let rig: Rig | null = null, fire: Fire | null = null, spec: RunSpec | null = null;
-  let run = 0, until = 0, startsDone = 0, eventsSent = 0, shiftsSent = 0, windSent = "", job = 0, looping = false;
+  let run = 0, until = 0, startsDone = 0, eventsSent = 0, shiftsSent = 0, windSent = "", looping = false;
   let stats: Stats[] = [];
   /** Where on the map the fire window is, and how many times it has grown. */
   let place: Window = { x: 0, y: 0 }, grown = 0;
@@ -91,7 +90,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   };
   const grow = async (m: Extract<ToSim, { type: "grow" }>) => {
     const next = await bigger.get([m.window.x, m.window.y, m.window.wide, m.window.tall].join())!, s = (spec = m.spec);
-    if (fire) fire = next.grow(fire, rig!, asRun(s), s.plan, s.tags);
+    if (fire) fire = next.grow(fire, rig!, asRun(s));
     rig = next;
     place = m.window;
     grown++;
@@ -103,7 +102,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     go();
   };
 
-  const asRun = (s: RunSpec) => ({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers, settings: s.settings, winds: windsOf(s), force: forceOf(s) });
+  const asRun = (s: RunSpec) => ({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, settings: s.settings, winds: windsOf(s), force: forceOf(s) });
 
   const begin = (r: number, s: RunSpec) => {
     held = stay = false;
@@ -112,7 +111,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     until = 0;
     startsDone = eventsSent = shiftsSent = 0;
     windSent = "";
-    fire = rig!.fire(asRun(s), s.plan, s.tags);
+    fire = rig!.fire(asRun(s));
     light();
     stats = [fire.stats()];
     send();
@@ -139,9 +138,8 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
       look[4 * k + 3] = 85 * f.crowned[i];
     }
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
-    const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);
-    const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
-    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [lit.buffer, look.buffer] as Transferable[]);
+    const structLit = never(f.structLitAt);
+    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [lit.buffer, look.buffer] as Transferable[]);
     eventsSent = f.events.length;
     shiftsSent = f.shifts.length;
     stats = [];
@@ -173,20 +171,6 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     setTimeout(loop); // lets new messages in between chunks
   };
 
-  const runCompare = (m: Extract<ToSim, { type: "compare" }>) => {
-    const mine = ++job;
-    const starts = m.spec.starts.map((s): [number, number] => [s.col, s.row]);
-    const steps = compare(rig!, { starts, start: m.spec.start, weather: weatherOf(m.spec), before: m.spec.before, settings: m.spec.settings, winds: windsOf(m.spec), force: forceOf(m.spec), hours: m.hours, runs: m.runs, plans: m.plans, tags: m.spec.tags });
-    const next = () => {
-      if (mine !== job) return;
-      const s = steps.next();
-      if (s.done) return;
-      post({ type: "progress", ...s.value });
-      setTimeout(next);
-    };
-    next();
-  };
-
   /** One message at a time, in order: a run must wait for the land it's on. */
   let line = Promise.resolve();
   self.onmessage = (e: MessageEvent<ToSim>) => void (line = line.then(() => hear(e.data)));
@@ -198,9 +182,6 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
         case "until": until = Math.max(until, m.t); go(); break;
         case "grow": await grow(m); break;
         case "stay": goOn(); break;
-        case "inspect": if (fire) post({ type: "inspect", ask: m.ask, spot: fire.inspect(m.col, m.row) }); break;
-        case "compare": runCompare(m); break;
-        case "stop": job++; break;
       }
     } catch (err) {
       post({ type: "failed", why: (err as Error).message });

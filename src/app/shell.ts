@@ -1,15 +1,11 @@
 // The page around the canyon. It opens with next to nothing: the canyon, its name, and one button to simulate something.
-// A simulation (simulations.ts) then asks one question, shows what's happening, and brings in its controls one step at a
-// time, each when it's asked for. Nothing here knows what's being simulated.
+// A simulation (simulations.ts) then gets one small card to set it up. Once it begins, the canyon has the screen again, with
+// a few words over it and a clock. Nothing here knows what's being simulated.
 import type { FirstLook } from "../map/load.ts";
 import type { View } from "../scene/view.ts";
 import { fill, h } from "./dom.ts";
 import { input } from "./input.ts";
-import { sheet } from "./sheet.ts";
-import { SIMULATIONS, type Running, type Simulation, type Stage, type Step } from "./simulations.ts";
-
-/** The same width as in style.css: the panel is a sheet there. */
-const phone = matchMedia("(max-width: 720px)");
+import { SIMULATIONS, type Running, type Simulation, type Stage } from "./simulations.ts";
 
 export interface Shell {
   say: Stage["say"];
@@ -34,121 +30,75 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
   } }, only?.ask ?? "Simulate something");
   const start = h("div", { className: "start" }, choices, beside.length > 0 && h("div", { className: "beside" }, ...beside), ask);
 
-  const menu = h("div", { className: "menu", id: "menu", hidden: true }, ...views);
-  const eye = h("button", { id: "view-menu", "aria-expanded": "false", "aria-controls": "menu", ariaLabel: "View", title: "View", onclick: () => showMenu(!!menu.hidden) });
-  const showMenu = (on: boolean) => {
-    menu.hidden = !on;
-    eye.setAttribute("aria-expanded", String(on));
+  // ---------------------------------------------------------------- the round buttons, one open at a time
+  const round = (id: string, label: string, panel: HTMLElement) => {
+    const b = h("button", { id: `${id}-menu`, className: "round", "aria-expanded": "false", "aria-controls": panel.id, ariaLabel: label, title: label, onclick: () => show(panel.hidden ? panel : null) });
+    panel.hidden = true;
+    return b;
   };
-  const corner = h("div", { className: "corner" }, eye, menu);
-  const hint = h("div", { className: "hint", role: "status", hidden: true });
-
-  // ---------------------------------------------------------------- the simulation's panel
-  const name = h("h2", { id: "sim-name", tabIndex: -1 }), headline = h("p", { className: "headline" });
-  const leave = h("button", { id: "leave", ariaLabel: "Stop and go back to exploring", title: "Back to exploring", onclick: () => close() });
-  const tabs = h("div", { className: "tabs", role: "tablist", "aria-labelledby": "sim-name" }), body = h("div", { className: "body" });
-  const next = h("button", { id: "next", onclick: () => bring() });
-  const all = h("button", { id: "every", className: "link", onclick: () => { known = running!.steps.length; draw(); } }, "Show every step");
-  const foot = h("div", { className: "foot" }, next, all);
-  const side = h("aside", { className: "side", hidden: true, "aria-labelledby": "sim-name" }, h("header", {}, h("div", {}, name, headline), leave), tabs, body, foot);
-  let folded = false;
-  const pull = sheet(side, body, () => !folded, (on) => { folded = !on; draw(); });
-
-  document.getElementById("ui")!.append(title, corner, start, side, hint);
-
-  let running: Running | null = null, busy = false, was = false, headlined = "";
-  /** How many of its steps have been brought in, and which one is open; none is what's happening. */
-  let known = 0, shown: Step | null = null;
-  const loaded = new Map<string, Running>();
-  let pages: { step: Step | null; tab: HTMLButtonElement; page: HTMLElement }[] = [];
-  const find = (step: Step | null) => pages.find((p) => p.step === step)!;
-
-  const show = (step: Step | null) => {
-    if (step !== shown) {
-      const old = shown;
-      shown = step;
-      old?.shown?.(false);
-      step?.shown?.(true);
-      body.scrollTop = 0;
-    }
-    folded = false;
-    draw();
-    find(step).tab.scrollIntoView({ block: "nearest", inline: "center" });
+  const menu = h("div", { className: "menu", id: "menu" }, ...views), eye = round("view", "View", menu);
+  const leave = h("button", { id: "leave", className: "round", ariaLabel: "Stop and go back to exploring", title: "Back to exploring", onclick: () => close() });
+  const tools = h("div", { className: "tools" }), panels = h("div", {}, menu), corner = h("div", { className: "corner" }, h("div", { className: "row" }, tools, eye, leave), panels);
+  const show = (panel: HTMLElement | null) => {
+    for (const p of panels.children as Iterable<HTMLElement>) p.hidden = p !== panel;
+    corner.querySelectorAll("[aria-controls]").forEach((b) => b.setAttribute("aria-expanded", String(b.getAttribute("aria-controls") === panel?.id)));
   };
-  /** Bring in the next step, open. */
-  const bring = () => {
-    const step = running!.steps[known++];
-    show(step);
-    find(step).tab.focus({ preventScroll: true });
-  };
-  const pageOf = (step: Step | null, id: string, label: string, el: HTMLElement) => {
-    const page = h("div", { id: `page-${id}`, role: "tabpanel", "aria-labelledby": `open-${id}` }, el);
-    const tab = h("button", { id: `open-${id}`, role: "tab", "aria-controls": `page-${id}`, onclick: () => show(step) }, label);
-    return { step, tab, page };
-  };
-  tabs.addEventListener("keydown", (e: KeyboardEvent) => {
-    const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0, on = pages.filter((p) => !p.tab.hidden), at = on.findIndex((p) => p.tab === e.target);
-    if (!by || at < 0) return;
-    const to = on[(at + by + on.length) % on.length];
-    show(to.step);
-    to.tab.focus({ preventScroll: true });
+
+  // A button in there is off to do something on the canyon, so it makes way. A choice stays open to compare.
+  panels.addEventListener("click", (e) => {
+    if ((e.target as Element).closest('[id^="tool-"] button')) show(null);
   });
 
-  let note = "", until = 0;
+  // ---------------------------------------------------------------- a simulation: its card, then its words over the canyon
+  const name = h("h2", { id: "sim-name", tabIndex: -1 }), body = h("div", { className: "body" });
+  const go = h("button", { id: "go", className: "primary", onclick: () => void begin() });
+  const setup = h("section", { className: "setup", hidden: true, "aria-labelledby": "sim-name" }, name, body, go);
+  const again = h("button", { id: "again", onclick: () => { running!.again(); draw(); go.focus({ preventScroll: true }); } }, "Start over");
+  const tally = h("div", { className: "tally", hidden: true, tabIndex: -1 }), hint = h("div", { className: "hint", role: "status", hidden: true });
+  document.getElementById("ui")!.append(title, tally, corner, start, setup, hint);
+
+  let running: Running | null = null, busy = false, was = false, note = "", until = 0;
+  const loaded = new Map<string, Running>();
   const say = (text: string, seconds = 5) => {
     note = text;
     until = performance.now() + seconds * 1000;
     drawHint();
   };
   const drawHint = () => {
-    hint.textContent = note || running?.hint() || "";
-    hint.hidden = !hint.textContent;
+    hint.textContent = note;
+    hint.hidden = !note;
   };
-
   const draw = () => {
     const on = !!running, started = !!running?.started();
-    if (on && started !== was) {
-      was = started;
-      folded = started && phone.matches; // now there's something to see
-      body.scrollTop = 0;
-      shown?.shown?.(false);
-      shown = null;
-    }
     title.hidden = start.hidden = on;
-    side.hidden = !on;
+    setup.hidden = !on || started;
+    leave.hidden = !on;
+    tally.hidden = tools.hidden = !started;
     document.body.toggleAttribute("data-running", on);
     document.body.toggleAttribute("data-started", started);
-    side.classList.toggle("folded", folded);
-    pull.sync();
+    if (started !== was) {
+      was = started;
+      show(null);
+      if (started) tally.focus({ preventScroll: true });
+    }
     drawHint();
-    if (!running) return;
-    running.place.hidden = started;
-    pages.forEach(({ step, tab, page }, k) => {
-      const on = step === shown;
-      tab.hidden = k > known;
-      tab.tabIndex = on ? 0 : -1;
-      tab.setAttribute("aria-selected", String(on));
-      page.hidden = !started || !on;
-    });
-    tabs.hidden = !started || !known;
-    side.classList.toggle("deep", !!shown);
-    foot.hidden = !started || known >= running.steps.length;
-    if (!foot.hidden) next.textContent = `Next: ${running.steps[known].next}`;
-    all.hidden = known > 0;
   };
-
-  const stage: Stage = { first, view, say, changed: draw, clear: () => { if (phone.matches) { folded = true; draw(); } } };
+  const free = (): [number, number, number, number] => {
+    const box = setup.getBoundingClientRect(), top = 80;
+    if (setup.hidden) return [0, top, innerWidth, innerHeight - 100];
+    return box.width > innerWidth * 0.7 ? [0, top, innerWidth, box.top] : [box.right, top, innerWidth, innerHeight];
+  };
+  const stage: Stage = { first, view, say, changed: draw, free };
 
   async function open(id: string): Promise<Running | null> {
     const sim = SIMULATIONS.find((s) => s.id === id);
     if (!sim || running || busy) return running;
-    busy = true;
-    ask.disabled = true;
+    busy = ask.disabled = true;
     ask.textContent = "Getting it ready…";
     try {
       const it = loaded.get(id) ?? (await sim.load(stage));
       loaded.set(id, it);
-      begin(sim, it);
+      put(sim, it);
     } catch (e) {
       console.warn(`${id} didn't load: ${(e as Error).message}`);
       say("That didn't load. Check your connection and try again.", 10);
@@ -158,30 +108,48 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
     }
     return running;
   }
-  const begin = (sim: Simulation, it: Running) => {
+  const put = (sim: Simulation, it: Running) => {
     running = it;
     idle.still();
-    known = 0;
-    shown = null;
-    was = folded = false;
     name.textContent = sim.name;
-    pages = [pageOf(null, "now", it.now, it.watch), ...it.steps.map((step) => pageOf(step, step.id, step.title, step.el))];
-    fill(tabs, ...pages.map((p) => p.tab));
-    fill(body, it.place, ...pages.map((p) => p.page));
+    go.textContent = it.go;
+    fill(body, it.setup);
+    fill(tally, it.tally, again);
+    it.tools.forEach((t) => {
+      t.el.id = `tool-${t.id}`;
+      t.el.classList.add("menu");
+      tools.append(round(t.id, t.label, t.el));
+      panels.append(t.el);
+    });
     document.getElementById("ui")!.append(it.bar, ...it.over);
-    showMenu(false);
     choices.hidden = true;
     note = "";
+    draw();
     it.begin();
     draw();
     name.focus({ preventScroll: true });
   };
+  /** Begin what has been set up. */
+  const begin = async () => {
+    const it = running!;
+    if (go.disabled) return;
+    go.disabled = true;
+    go.textContent = "Getting it ready…";
+    try {
+      await it.start();
+    } finally {
+      go.disabled = false;
+      go.textContent = it.go;
+      draw();
+    }
+  };
   const close = () => {
     const it = running!;
-    shown?.shown?.(false);
     running = null;
+    show(null);
     it.bar.remove();
-    it.over.forEach((x) => x.remove());
+    [...it.over, ...it.tools.map((t) => t.el)].forEach((x) => x.remove());
+    tools.replaceChildren();
     it.close();
     note = "";
     idle.back();
@@ -191,14 +159,15 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
 
   input(view, () => running?.hands ?? null);
   view.canvas.addEventListener("pointerdown", () => {
-    showMenu(false);
+    show(null);
     if (!running) note = ""; // they've found out how to move
     drawHint();
   });
   addEventListener("keydown", (e: KeyboardEvent) => {
-    if (e.key === "Escape" && !menu.hidden) {
-      showMenu(false);
-      return eye.focus();
+    const open = corner.querySelector<HTMLElement>('[aria-expanded="true"]');
+    if (e.key === "Escape" && open) {
+      show(null);
+      return open.focus();
     }
     if (!(e.target as HTMLElement).closest("input, select, button, summary")) running?.key?.(e);
   });
@@ -213,11 +182,7 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
         note = "";
         drawHint();
       }
-      if (!running) return idle.tick(dt);
-      running.tick(dt);
-      shown?.tick?.();
-      const text = running.started() ? running.headline() : "";
-      if (text !== headlined) headline.textContent = headlined = text;
+      (running ?? idle).tick(dt);
     },
   };
 }
