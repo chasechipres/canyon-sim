@@ -29,6 +29,8 @@ interface Tile {
 }
 
 const AT_ONCE = 8;
+/** Ground out of view isn't fetched finer than it is, unless it's this close, m: on the whole map that's over half of it. */
+const CLOSE = 400;
 
 export class Terrain {
   /** Edges of the map in the world: x to the east, z to the south. */
@@ -328,11 +330,12 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
       t.used = this.frame;
       const d = this.distance(t, camera.position);
       if (this.finer(t) && d < this.reach * t.side) {
-        const kids = this.kids(t);
+        const kids = this.kids(t), wanted = d < CLOSE || seen(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {
           all = false;
           k.used = this.frame;
+          if (!wanted) continue;
           // Big tiles first, then what's in view, then what's near.
           if (k.state === "new" || (k.state === "failed" && performance.now() > k.retry)) this.wanted.push({ tile: k, rank: k.level * 1e5 + (seen(k) ? 0 : 3e5) + this.distance(k, camera.position) });
         }

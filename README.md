@@ -39,7 +39,8 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run replay` | Run real past fires and score the result against what burned |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
-| `npm run demo`, `npm run demo:check` | Build [the demo](#the-demo) and check it in a real browser |
+| `npm run site`, `WHICH=site npm run demo:check` | Build [the live site](#the-live-site-and-the-demo) and check it in a real browser |
+| `npm run demo`, `npm run demo:check` | The same for the small demo |
 | `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
 
@@ -98,30 +99,38 @@ weather and wind, on the plants from before it, against the engines, crews, bull
 - The picture shows today's ground: the 2024 photo and the trees the lidar saw in 2020. Only the fire runs on the older plants.
 - It reads the same files as `npm run replay -- --on-map`, about 1.4 MB, fetched when you ask for it (`src/map/pastFire.ts`,
   `src/map/loadPast.ts`). A test checks that the app's fire comes out like the script's.
-- [The demo](#the-demo) doesn't have it: its small map stops short of Parleys Canyon.
+- It's on [the live site](https://chasechipres.github.io/canyon-sim/?replay=parleys-canyon-2021) too, but not in the small demo, whose map stops
+  short of Parleys Canyon.
 
-## The demo
+## The live site and the demo
 
-One fire on a red flag evening, for sharing with a link. It lights itself, burns until sunset, and works on a phone or a
-computer. It's the same app and the same simulation, so you can tap to start other fires, change the weather or add
-protection. Tags and live weather are left out, so it asks nothing of any other site.
+[The live site](https://chasechipres.github.io/canyon-sim/) opens with one fire on a red flag evening. It lights itself, burns until
+sunset, and works on a phone or a computer. It has the whole map and it's the same app and the same simulation, so you can tap to
+start other fires anywhere, replay the Parleys Canyon Fire, change the weather or add protection. Tags and live weather are left
+out, so it asks nothing of any other site.
 
 ```bash
+npm run map && npm run site                          # the live site, in dist-site/
+
 npm run map -- --list data/demo-map.json --replace   # the 12 km map around the canyon; replaces the one in public/data/
-npm run demo                                         # needs python3 with pillow 11.3 or newer; the site is in dist-demo/
+npm run demo                                         # the small demo, in dist-demo/; needs python3 with pillow 11.3 or newer
 ```
 
-- `scripts/demo_map.py` cuts that map down: coarse ground and photos for the whole 12 km, the finest only where the fire
-  burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
-- The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
-  view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
+- The live site is about 460 MB of the 1 GB GitHub Pages takes, in some 9,600 files, and nobody downloads it all: ground, photos, trees
+  and homes come in tiles as you look at them, and ground behind you stays coarse until you turn.
+- **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts a 12 km map down: coarse ground and
+  photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
+  files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
+  squeezes JSON.
+- Homes with no road out are counted in both but not painted purple.
 - `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
-  touches; in Safari's engine all but the taps are made up by the page.
+  touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
+  in, and plays the replay.
 - `src/app/demo.ts` has the fire, the weather and the camera. It burns about 66 acres in the first hour, and `npm run demo:check`
   fails if it's under 40. To change where it burns, change `ONLY` in
-  `scripts/demo_map.py` too.
-- The **pages** workflow builds it, checks it in Chrome and in Safari's engine, and puts it on GitHub Pages with every push to `main`,
-  once Pages is turned on (Settings > Pages > Source: GitHub Actions). Pages is free only for public repositories.
+  `scripts/demo_map.py` too, for the small demo.
+- The **pages** workflow builds the live site, checks it in Chrome and in Safari's engine, and puts it on GitHub Pages with every
+  push to `main`, once Pages is turned on (Settings > Pages > Source: GitHub Actions). It builds and checks the small demo too. Pages is free only for public repositories.
 
 ## The view
 
@@ -147,7 +156,7 @@ npm run demo                                         # needs python3 with pillow
   a home burns are estimates, marked in `src/webgpu/source.ts`.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
-- **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
+- **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
@@ -251,7 +260,7 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
   few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
   `scripts/guesses.py` sets their heights from what the measured homes around them show, about 1 m off on homes it was tried
   on. Homes no map has yet come from `data/traced.json`, outlines traced from the 2024 photo and checked by eye.
-  262 of those are on the map. The demo page has an older, smaller map without them. [docs/GAPS.md](docs/GAPS.md) says what else
+  262 of those are on the map. The small demo has an older map without them. [docs/GAPS.md](docs/GAPS.md) says what else
   the lidar misses.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
