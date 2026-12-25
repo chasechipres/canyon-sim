@@ -162,7 +162,7 @@ export class SpeedTest {
       "Film look switch": { off: () => v.setFilm(null), on: () => v.setFilm({}) },
       "film: shadows": film("shadows"), "film: haze and light shafts": film("haze"), "film: shade in corners": film("corners"), "film: motion blur": film("blur"), "film: roadside": film("roadside"),
     });
-    else all["Film look, if it were on"] = { off: () => v.setFilm({}), on: () => v.setFilm(null) };
+    else if (!v.light) all["Film look, if it were on"] = { off: () => v.setFilm({}), on: () => v.setFilm(null) };
     all["sharpness at 70%"] = sharp(0.7);
     all["sharpness at 50%"] = sharp(0.5);
     return all;
@@ -302,11 +302,12 @@ export class SpeedTest {
       pageMs: tidy(sums), whenLate: tidy(late), slow: worst.sort((a, b) => b[0] - a[0]).slice(0, 10), longTasks: [tasks.length, Math.round(tasks.reduce((a, b) => a + b, 0))],
     });
   }
-  /** Fly the route. */
-  async route(name: string) {
+  /** Fly the route, at so many times its speed. */
+  async route(name: string, pace = 1) {
     const ease = (k: number) => k * k * (3 - 2 * k);
     this.say(`flying: ${name}`);
-    return this.run(name, ROUTE[ROUTE.length - 1][0], (t) => {
+    return this.run(name, ROUTE[ROUTE.length - 1][0] / pace, (s) => {
+      const t = s * pace;
       const k = Math.max(1, ROUTE.findIndex((r) => r[0] > t)), a = ROUTE[k - 1], b = ROUTE[k], q = ease(Math.min(1, (t - a[0]) / (b[0] - a[0])));
       this.place(a.slice(1).map((v, i) => v + (b[i + 1] - v) * q));
     });
@@ -330,7 +331,7 @@ export class SpeedTest {
     const { v } = this, seen = new Set<Any>(), mb: Record<string, number> = { shapes: 0, pictures: 0, surfaces: 0, shadows: 0 };
     const add = (k: string, o: Any, bytes: number) => { if (o && !seen.has(o)) { seen.add(o); mb[k] += bytes / 1e6; } };
     const picture = (t: Any) => {
-      const i = t?.image;
+      const i = t?.version > 0 && !t.image ? { width: 640, height: 640 } : t?.image; // a photo that's only on the card
       if (i?.width) add("pictures", t, i.width * i.height * (i.depth ?? 1) * (i.data ? i.data.byteLength / (i.width * i.height * (i.depth ?? 1)) : 4) * (t.generateMipmaps ? 4 / 3 : 1));
     };
     v.scene.traverse((o: Any) => {
