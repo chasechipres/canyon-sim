@@ -27,9 +27,10 @@ export async function needFuel(app: App): Promise<void> {
   fuelOf = window;
   fuel = null;
   try {
-    const got = (await loadGrids(meta, window)).grids.fuel;
+    const { grids } = await loadGrids(meta, window), { past, land } = app;
     if (fuelOf !== window) return;
-    fuel = got;
+    fuel = (past ? (await import("../map/pastFire.ts")).plantsBefore(past, window, land.info, grids, land.roads) : grids).fuel;
+    if (fuelOf !== window) return;
     drawGround(app);
   } catch {
     if (fuelOf === window) fuelOf = null;

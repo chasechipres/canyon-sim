@@ -1,5 +1,7 @@
 // What the app knows, and the changes the panels can make. Panels listen for "change" and redraw themselves.
 import type { FirstLook } from "../map/load.ts";
+import type { PastHere } from "../map/loadPast.ts";
+import type { PastFire } from "../map/pastFire.ts";
 import { loadPlan, loadSettings, loadTags, savePlan, saveSettings, saveTags, type PlanMap } from "../map/storage.ts";
 import { AS_IS, CLEARED, MOWED, THINNED, baseStructures, cellAt, defend, emptyPlan, paint, roadCells, type Base, type Plan, type Tag, type TagKind } from "../map/scenario.ts";
 import type { View } from "../scene/view.ts";
@@ -9,6 +11,7 @@ import type { Weather } from "../sim/weather.ts";
 import type { HourlyWinds } from "../sim/windField.ts";
 import type { Hour } from "../weather/feeds.ts";
 import { PRESETS } from "../weather/presets.ts";
+import type { PastPick } from "./replay.ts";
 import type { Session } from "./session.ts";
 import { loadWindow } from "../map/load.ts";
 import { inWindow, wellInside, windowAt } from "../map/window.ts";
@@ -24,6 +27,8 @@ export interface Conditions {
   /** A wind for each part of the map, when the weather model gave one. */
   winds?: HourlyWinds;
 }
+
+const RESPONSE_KEYS = ["engines", "handCrews", "dozers", "aircraft"] as const;
 
 export class App {
   /** The map around the fire window. */
@@ -45,6 +50,12 @@ export class App {
   fuelShown = false;
   conditions: Conditions;
   wind: WindField | null = null;
+  /** The real fire being replayed. */
+  past: PastFire | null = null;
+  here: PastHere | null = null;
+  private pick: PastPick | null = null;
+  /** In a replay: whether the crews that really came come, or the ones in the settings. */
+  record = true;
   private readonly hearers = new Set<() => void>();
   private noticeEnds = 0;
   onNotice: (text: string) => void = () => {};
@@ -86,8 +97,10 @@ export class App {
       this.first = await loadWindow(meta, to);
       this.settle();
       this.conditions = { ...this.conditions, winds: undefined }; // those were for the old place; the Weather tab gets new ones
+      this.forget();
       this.view.setWindow(this.first);
-      this.session.move(to, { plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length), tags: this.simTags });
+      const { start: at, weather, before } = this.conditions;
+      this.session.move(to, { start: at, weather, before, plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length), tags: this.simTags });
       this.changed();
       return true;
     } catch (err) {
@@ -96,6 +109,105 @@ export class App {
     } finally {
       this.moving = false;
     }
+  }
+
+  /** What to go back to after a replay. */
+  private was: { conditions: Conditions; usePlan: boolean } | null = null;
+  /** Go to where a real fire was, on the land as it was, and start it as it started. */
+  async openReplay(pick: PastPick): Promise<void> {
+    if (this.moving || this.past) return;
+    this.moving = true;
+    this.notice(`Getting the ${pick.name} ready…`);
+    try {
+      const { meta } = this.first, { loadPast, placed } = await import("../map/loadPast.ts"), past = await loadPast(pick.id, meta), window = windowAt(meta, past.starts[0].x, past.starts[0].y);
+      this.first = await loadWindow(meta, window);
+      this.settle();
+      this.was = { conditions: this.conditions, usePlan: this.usePlan };
+      Object.assign(this, { past, here: placed(past, window, this.land.info), pick, record: true, usePlan: false }); // as it happened, without anyone's plan
+      this.view.setWindow(this.first);
+      await this.view.setEdge(this.here!.edge.map((ring) => ring.map(([e, n]) => this.world(e, n))));
+      this.startReplay(true);
+      this.flyToReplay();
+      this.notice("The blue line is where the real fire ended");
+    } catch (err) {
+      this.notice(`Couldn't load that fire: ${(err as Error).message}. Try again.`);
+    } finally {
+      this.moving = false;
+    }
+  }
+  /** Light the real fire again from the beginning, in its own weather. */
+  startReplay(fresh = false) {
+    const p = this.past!, start = p.start - this.pick!.early * 60e3, w = this.first.window, { info } = this.land;
+    this.conditions = hourConditions(p.name, start, p.hours, this.here!.winds);
+    const { weather, before, winds } = this.conditions, starts = p.starts.map((s) => {
+      const [col, row] = cellAt(info, s.x - w.x, s.y - w.y);
+      return { t: s.t, col, row };
+    });
+    const spec = { start, weather, before, winds, starts, crews: this.crews, tags: this.simTags, plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length) };
+    if (fresh) this.session.move(w, spec, p);
+    else {
+      this.session.now = 0;
+      this.session.change(spec);
+    }
+    this.session.playing = true;
+    this.changed();
+  }
+  private get crews() {
+    const p = this.past;
+    return p && this.record ? { reports: p.reports, firstMinutes: p.crewMinutes, from: this.pick!.early * 60 } : undefined;
+  }
+  /** The crews on record, or the ones in the settings. */
+  setRecord(on: boolean) {
+    this.record = on;
+    this.session.change({ crews: this.crews });
+    this.changed();
+  }
+  /** From the north, over I-80, looking up the slope it burned, with room on the east for a fire that goes too far. */
+  private flyToReplay() {
+    const { burned } = this.past!.layer, { x, y, size, px } = this.past!, k = size / px;
+    let e = 0, n = 0, count = 0;
+    burned.forEach((v, i) => {
+      if (!v) return;
+      e += x + ((i % px) + 0.5) * k;
+      n += y + size - (((i / px) | 0) + 0.5) * k;
+      count++;
+    });
+    const tall = innerWidth < innerHeight ? 1.5 : 1, stand = (ee: number, nn: number, up: number) => {
+      const [wx, wz] = this.world(ee, nn);
+      return this.view.camera.position.clone().set(wx, this.view.terrain.heightAt(wx, wz) + up, wz);
+    };
+    this.view.flyTo(stand(e / count + 350, n / count + 4100 * tall, 2100 * tall), stand(e / count + 500, n / count - 500, 0));
+  }
+  /** Back to today's land, with nothing burning. */
+  async leaveReplay(): Promise<void> {
+    if (this.moving || !this.past) return;
+    this.moving = true;
+    try {
+      const { meta } = this.first, home = windowAt(meta, ...meta.focus), first = await loadWindow(meta, home);
+      this.first = first;
+      this.settle();
+      this.forget();
+      const { start, weather, before, winds } = this.conditions;
+      this.view.setWindow(first);
+      this.session.move(home, { start, weather, before, winds, plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length), tags: this.simTags });
+      this.view.flyHome();
+      this.changed();
+    } catch (err) {
+      this.notice(`Couldn't go back: ${(err as Error).message}. Try again.`);
+    } finally {
+      this.moving = false;
+    }
+  }
+  /** The replay is over: today's weather and plan again. */
+  private forget() {
+    if (!this.past) return;
+    this.past = this.here = this.pick = null;
+    void this.view.setEdge([]);
+    if (this.was) {
+      this.conditions = { ...this.was.conditions, winds: undefined };
+      this.usePlan = this.was.usePlan;
+    }
+    this.was = null;
   }
 
   /** World position to metres on the whole map, and back. */
@@ -166,9 +278,11 @@ export class App {
 
   /** Change the fire's numbers and run it again. */
   setNumbers(s: Partial<Settings>) {
+    // Asking for other crews during a replay means those, not the ones that really came.
+    if (RESPONSE_KEYS.some((k) => s[k] !== this.numbers[k])) this.record = false;
     this.numbers = s;
     if (!saveSettings(s)) this.notice("This browser won't save your settings. They will be gone when you close the page.");
-    this.session.change({ settings: s });
+    this.session.change({ settings: s, crews: this.crews });
     this.changed();
   }
 

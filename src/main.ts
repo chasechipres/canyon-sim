@@ -7,6 +7,7 @@ import { drawPins } from "./app/markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
 import { TOOLS, protectPanel } from "./app/protectPanel.ts";
 import { Session } from "./app/session.ts";
+import { replaysOn } from "./app/replay.ts";
 import { settingsPanel } from "./app/settingsPanel.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
@@ -281,6 +282,8 @@ async function main() {
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();
+  const again = replaysOn(first.meta).find((f) => f.id === new URLSearchParams(location.search).get("replay"));
+  if (again) await app.openReplay(again);
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }

@@ -15,6 +15,7 @@ import { Brush } from "./brush.ts";
 import { Buildings } from "./buildings.ts";
 import { Cover } from "./cover.ts";
 import type { Film, FilmParts } from "./film.ts";
+import type { RealEdge } from "./edge.ts";
 import { FireMap, makeSeason } from "./fireGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
@@ -60,6 +61,8 @@ export class View {
   private flames: Flame[] = [];
   private flamesAt = -1;
   private now = 0;
+  /** The edge of a real fire, during a replay. */
+  private edge: RealEdge | null = null;
   private pace = 0;
   private warm = false;
   private readonly meta: FirstLook["meta"];
@@ -118,6 +121,7 @@ export class View {
       this.brush.again();
       this.buildings.again();
       this.layer?.sharper();
+      this.edge?.again();
     };
     this.scene.fog = this.sky.fog;
     this.plume = new Plume(light);
@@ -413,6 +417,24 @@ export class View {
     this.warm = false;
     this.plume.clear();
     for (let k = 0; k < 90; k++) this.plume.update(0.12, this.flames, this.breeze, this.terrain, 1);
+  }
+
+  /** Draw the edge of a real fire on the ground: closed lines, x and z in the world. None takes it away. */
+  async setEdge(rings: [number, number][][]): Promise<void> {
+    if (!rings.length) {
+      this.edge?.end();
+      this.edge = null;
+      return;
+    }
+    const { RealEdge } = await import("./edge.ts");
+    this.edge?.end();
+    this.edge = new RealEdge(this.scene, this.terrain, rings);
+  }
+  get edgeShown(): boolean {
+    return !!this.edge?.group.visible;
+  }
+  set edgeShown(on: boolean) {
+    if (this.edge) this.edge.group.visible = on;
   }
 
   burst(x: number, z: number) {

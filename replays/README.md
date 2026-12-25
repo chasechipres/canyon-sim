@@ -82,7 +82,7 @@ The seven unseen fires from the second round, kept out of tuning this time too, 
 **On the app's own map:** the 2021 Parleys fire, from its two real starts, with the plants from before it burned
 (`npm run replay -- --on-map --winds model --fire parleys-canyon-2021`), ends at 843 acres with its crews and 4,058 with
 nobody there. The real one was 543. Its shape scores 0.46, a circle 0.27: here it runs too far east along I-80 and not far
-enough south, uphill.
+enough south, uphill. The app replays it in 3D beside the real edge: "Replay the 2021 Parleys Canyon Fire" on the Fire tab.
 
 **Second round, 22 Dec 2026: 23 fires, with the agencies' own start points and outlines**
 
