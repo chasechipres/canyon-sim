@@ -225,8 +225,11 @@ npm run demo                                         # the small demo, in dist-d
   before, then its colours and distances are handed over. Everyone else gets the simple smoke, and so does a device that
   can't keep up. `?smoke=simple` always picks the simple one. How much heat rises, how much smoke a fuel gives and how
   a home burns are estimates, marked in `src/webgpu/source.ts`.
-- The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
-  going back through a fire only changes the clock.
+- The simulation runs in a worker, about ten seconds of watching ahead of the picture. It sends only the cells that caught
+  since the last time, and the ground and the smoke take only those (`src/sim/frame.ts`), so a day-old fire costs no more
+  to follow than a new one. The graphics card gets the time each cell caught, so going back through a fire only changes
+  the clock. When a very big fire can't be worked out as fast as it's played, playing slows down instead of stopping and
+  starting.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too, and everything about a fire once you ask for one.

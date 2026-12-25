@@ -46,71 +46,89 @@ export interface Where {
 const KW = Float32Array.from({ length: 256 }, (_, v) => 100 * (2 ** (v / 25.5) - 1));
 const TALL = Float32Array.from({ length: 1024 }, (_, v) => Math.min(45, flameLength(KW[v >> 2], v & 3)));
 
+const FIELDS = ["x", "z", "lit", "flaming", "glow", "front", "perM2", "tall", "strong", "cold"] as const;
+
 export class Source {
-  readonly t: number;
+  /** How far the fire had got when this last heard. */
+  t = 0;
   readonly run: number;
-  private readonly n: number;
+  readonly at: Where;
   private readonly cell: number;
-  // One number per burned cell, in the order they caught.
-  private readonly x: Float32Array;
-  private readonly z: Float32Array;
-  private readonly lit: Float32Array;
+  /** How many cells have burned, and one number for each, in the order they caught, with room for more. */
+  private n = 0;
+  private x = new Float32Array(1024);
+  private z = new Float32Array(1024);
+  private lit = new Float32Array(1024);
   /** Seconds with flames, seconds of glowing after, and how long one spot flames. */
-  private readonly flaming: Float32Array;
-  private readonly glow: Float32Array;
-  private readonly front: Float32Array;
-  private readonly perM2: Float32Array;
-  private readonly tall: Float32Array;
-  private readonly strong: Float32Array;
+  private flaming = new Float32Array(1024);
+  private glow = new Float32Array(1024);
+  private front = new Float32Array(1024);
+  private perM2 = new Float32Array(1024);
+  private tall = new Float32Array(1024);
+  private strong = new Float32Array(1024);
   /** By when this one and all that caught before it are cold: old ground needn't be looked at again. */
-  private readonly cold: Float32Array;
-  /** When the first of it caught. */
-  readonly began: number;
-  /** Everything that ever burns in it. */
-  readonly burned = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
-  private readonly homes: (Home & { at: number })[] = [];
+  private cold = new Float32Array(1024);
+  /** Which of them each cell of the window is, plus one. */
+  private readonly place: Int32Array;
+  /** The ones that are new or changed since whoever draws the flames last looked. */
+  private changed: number[] = [];
+  private homes: (Home & { at: number })[] = [];
 
   constructor(frame: Frame, at: Where, home: (k: number) => Home | null) {
-    const { lit, look, box } = frame, cell = (this.cell = at.cell), wide = box.w;
-    this.t = frame.t;
+    this.at = at;
+    this.cell = at.cell;
     this.run = frame.run;
-    const across = (a: number, b: number, here: number) => (a < NEVER && b < NEVER ? (b - a) / 2 : a < NEVER ? here - a : b < NEVER ? b - here : 0) / cell;
-    // In the order they caught. Time and place packed into one number sort many times faster than places by their time.
-    let n = 0;
-    for (let i = 0; i < lit.length; i++) if (lit[i] < NEVER) n++;
-    const order = new Float64Array(n), PLACES = 2 ** 22;
-    for (let i = 0, k = 0; i < lit.length; i++) if (lit[i] < NEVER) order[k++] = Math.round(lit[i] * 16) * PLACES + i;
-    order.sort();
-    this.n = n;
-    const make = () => new Float32Array(n);
-    [this.x, this.z, this.lit, this.flaming, this.glow, this.front, this.perM2, this.tall, this.strong] = [make(), make(), make(), make(), make(), make(), make(), make(), make()];
-    for (let k = 0; k < n; k++) {
-      const i = order[k] % PLACES, c = i % wide, r = (i / wide) | 0;
-      // How fast the front passed here: from how much later it reached one side than the other.
-      const dx = across(c > 0 ? lit[i - 1] : NEVER, c < wide - 1 ? lit[i + 1] : NEVER, lit[i]), dz = across(r > 0 ? lit[i - wide] : NEVER, r < box.h - 1 ? lit[i + wide] : NEVER, lit[i]), slow = Math.sqrt(dx * dx + dz * dz);
-      const kw = KW[look[4 * i]], flames = look[4 * i + 1] * 8;
-      this.x[k] = at.x + (box.c + c + 0.5) * cell - at.wide / 2;
-      this.z[k] = at.z + (box.r + r + 0.5) * cell - at.tall / 2;
+    this.place = new Int32Array(frame.n * frame.rows);
+    this.extend(frame, home);
+  }
+  /** When the first of it caught. */
+  get began(): number {
+    return this.n ? this.lit[0] : 0;
+  }
+
+  /** The same fire has run on. */
+  extend(frame: Frame, home: (k: number) => Home | null) {
+    const { at, cell, place } = this, { lit, look, order, n: wide } = frame, from = this.n;
+    this.t = frame.t;
+    this.n = frame.count;
+    if (this.n > this.x.length) for (const f of FIELDS) {
+      const more = new Float32Array(Math.max(2 * this.x.length, this.n));
+      more.set(this[f]);
+      this[f] = more;
+    }
+    for (let k = from; k < this.n; k++) {
+      const i = order[k];
+      place[i] = k + 1;
+      this.x[k] = at.x + ((i % wide) + 0.5) * cell - at.wide / 2;
+      this.z[k] = at.z + (((i / wide) | 0) + 0.5) * cell - at.tall / 2;
       this.lit[k] = lit[i];
-      this.flaming[k] = Math.max(20, flames);
+      this.flaming[k] = Math.max(20, look[4 * i + 1] * 8);
       this.glow[k] = look[4 * i + 2] * 16;
-      // The simulation counts from a cell's first flame to its last. One spot flames for less: take off the time to cross.
-      this.front[k] = Math.max(8, flames - 0.5 * cell * slow);
-      this.perM2[k] = Math.min(PER_M2[1], Math.max(PER_M2[0], kw * slow));
       this.tall[k] = TALL[4 * look[4 * i] + Math.min(3, Math.round(look[4 * i + 3] / 85))];
       this.strong[k] = look[4 * i] / 255;
-    }
-    this.cold = make();
-    this.began = n ? this.lit[0] : 0;
-    for (let k = 0; k < n; k++) {
       this.cold[k] = Math.max(k ? this.cold[k - 1] : 0, this.lit[k] + this.flaming[k] + this.glow[k]);
-      const b = this.burned, x = this.x[k], z = this.z[k];
-      b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z);
     }
+    for (let k = from; k < this.n; k++) {
+      const i = order[k];
+      this.pass(frame, i, k);
+      // The front's speed over a cell that burned before shows in when this one caught.
+      for (const j of [i - 1, i + 1, i - wide, i + wide]) if (place[j] && place[j] <= from) this.pass(frame, j, place[j] - 1);
+    }
+    this.homes = [];
     frame.structLit.forEach((t, k) => {
       const h = t < NEVER ? home(k) : null;
       if (h) this.homes.push({ ...h, at: t });
     });
+  }
+  /** How fast the front passed a cell: from how much later it reached one side than the other. */
+  private pass({ lit, look, n: wide }: Frame, i: number, k: number) {
+    const { cell } = this, here = lit[i];
+    const across = (a: number, b: number) => (a < NEVER && b < NEVER ? (b - a) / 2 : a < NEVER ? here - a : b < NEVER ? b - here : 0) / cell;
+    const dx = across(lit[i - 1], lit[i + 1]), dz = across(lit[i - wide], lit[i + wide]), slow = Math.sqrt(dx * dx + dz * dz); // a window's outermost cells never burn
+    // The simulation counts from a cell's first flame to its last. One spot flames for less: take off the time to cross.
+    this.front[k] = Math.max(8, look[4 * i + 1] * 8 - 0.5 * cell * slow);
+    this.perM2[k] = Math.min(PER_M2[1], Math.max(PER_M2[0], KW[look[4 * i]] * slow));
+    this.changed.push(k);
   }
 
   /** The first that may still be warm at t. */
@@ -203,18 +221,15 @@ export class Source {
     });
   }
 
-  /** For drawing flames, a number or four for each fire cell of `a`: when it caught; then flame height, m, strength, and how long a spot flames. */
-  flames(a: Air, lit: Float32Array, look: Float32Array): void {
-    lit.fill(NEVER);
-    look.fill(0);
-    for (let k = 0; k < this.n; k++) {
-      const c = Math.floor((this.x[k] - a.x) / a.cell), r = Math.floor((this.z[k] - a.z) / a.cell), i = r * a.nx + c;
-      if (c < 0 || r < 0 || c >= a.nx || r >= a.nz) continue;
-      lit[i] = this.lit[k];
-      look[4 * i] = this.tall[k];
-      look[4 * i + 1] = this.strong[k];
-      look[4 * i + 2] = this.front[k];
+  /** For drawing flames, each burned cell of `a` that's new or changed since this was last asked, or every one: which it is
+   * of a's cells, when it caught, flame height, m, strength, and how long a spot flames. */
+  flames(a: Air, every: boolean, tell: (i: number, lit: number, tall: number, strong: number, front: number) => void): void {
+    const { changed } = this, count = every ? this.n : changed.length;
+    for (let q = 0; q < count; q++) {
+      const k = every ? q : changed[q], c = Math.floor((this.x[k] - a.x) / a.cell), r = Math.floor((this.z[k] - a.z) / a.cell);
+      if (c >= 0 && r >= 0 && c < a.nx && r < a.nz) tell(r * a.nx + c, this.lit[k], this.tall[k], this.strong[k], this.front[k]);
     }
+    this.changed = [];
   }
 
   /** Homes burning at t, for each fire cell of `a` they stand on: height of the roof and of the flames above it, m. */
