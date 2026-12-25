@@ -14,8 +14,6 @@ export const KINDS: Record<string, Quality> = {
 
 export class SmokeTest {
   constructor(private readonly t: SpeedTest) {}
-  private readonly wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-
   /** Put this kind of smoke in place of whatever is there, with its sky full. */
   async wear(kind: string): Promise<Layer | null> {
     const { v } = this.t;
@@ -23,7 +21,7 @@ export class SmokeTest {
     v.layer = null;
     if (kind === "simple" || kind === "none") {
       v.warm = true;
-      for (let k = 0; k < 10; k++) await this.t.one();
+      for (let k = 0; k < (this.t.quick ? 1 : 10); k++) await this.t.one();
       return null;
     }
     const layer = await startLayer({ ...v.stage(), cell: v.meta.grid.cell_m }, true, (why: string) => (this.t.out.gone = why), KINDS[kind]);
@@ -31,7 +29,7 @@ export class SmokeTest {
     layer.setWindow(v.at.features.buildings, v.where);
     if (v.frame) layer.setFrame(v.frame);
     if (v.lastWind) layer.setWind(v.lastWind);
-    for (let k = 0; k < 45; k++) await this.t.one();
+    for (let k = 0; k < (this.t.quick ? 4 : 45); k++) await this.t.one();
     return layer;
   }
   /** One picture's time with each kind at this moment of the fire. */
@@ -52,7 +50,7 @@ export class SmokeTest {
     const { v } = this.t, { smoke, land, stage } = layer, thin = smoke.quality.thin, from = stage.renderer.domElement, q = layer.device.queue, gl = this.t.gl, px = new Uint8Array(4);
     const time = async (n: number, f: () => void) => {
       const all: number[] = [];
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < (this.t.quick ? 1 : n); k++) {
         const a = performance.now();
         f();
         await q.onSubmittedWorkDone();
