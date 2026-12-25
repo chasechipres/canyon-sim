@@ -27,7 +27,7 @@ const snap = async (name) => {
   } catch (e) { say(name, "FAILED", e.message.split("\n")[0]); }
 };
 const press = (q) => page.evaluate((q) => { const b = document.querySelector(q); if (!b) throw new Error("no " + q); b.click(); }, q);
-await page.evaluate(async () => { const { app, session } = window.canyon, [x, z] = app.world(2105, 595); await app.reach(x, z, true); session.ignite(...app.cell(x, z)); session.playing = false; });
+await page.evaluate(async () => { const { app, session } = window.canyon, [x, z] = app.world(2105, 595); await app.reach(x, z, true); while (!session.ready) await new Promise((ok) => setTimeout(ok, 50)); session.ignite(...app.cell(x, z)); session.playing = false; });
 await burn(100);
 const stand = (...p) => page.evaluate(([x, y, up, tx, ty, tup]) => { const { view } = window.canyon, S = 12000, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n]; view.flyTo(view.camera.position.clone().set(...at(x, y, up)), view.controls.target.clone().set(...at(tx, ty, tup)), true); }, p);
 await stand(...(phone ? [1500, -500, 700, 2300, 1000, 0] : [1500, -100, 420, 2250, 1000, 0]));
