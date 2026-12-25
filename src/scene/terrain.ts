@@ -277,7 +277,7 @@ ground = mix(ground, ash, fire.z * 0.93 * uShow.y);
 if (uShow.z > 0.0) {
   // A colour for each stretch of time, from the first to the latest, light to dark, with a line between them.
   ivec2 spot = ivec2(floor((mapAt + wobble * 0.5) * uCells));
-  float caught = min(spot.x, spot.y) < 0 || max(spot.x, spot.y) >= int(uCells) ? 1e9 : texelFetch(uLit, spot, 0).r;
+  float caught = min(spot.x, spot.y) < 0 || any(greaterThanEqual(spot, ivec2(uCells))) ? 1e9 : texelFetch(uLit, spot, 0).r;
   if (caught <= uNow) {
     float turn = floor(caught / uShow.w);
     ground = mix(ground, HOURS[int(min(turn, 5.0))] * (0.93 + 0.07 * mod(turn, 2.0)), uShow.z * 0.85);
