@@ -18,7 +18,7 @@ export interface Place {
   ponds: { x: number; z: number; y: number }[];
 }
 export async function placeFor(app: App): Promise<Place> {
-  const { first, view: { terrain } } = app, { meta, window: w, features } = first, S = meta.size_m;
+  const { first, view: { terrain } } = app, { meta, window: w, features } = first, wide = meta.size_m, tall = meta.size_m;
   const files = await Promise.all(squaresIn(meta, w).map(loadSquare)), ponds: Place["ponds"] = [];
   for (const f of files) for (const pond of f.water ?? []) {
     const at = pond.heights ? null : openWater(pond); // rivers here are too shallow to dip from
@@ -26,8 +26,8 @@ export async function placeFor(app: App): Promise<Place> {
     const [x, z] = app.world(...at);
     ponds.push({ x, z, y: pond.level - terrain.zero });
   }
-  const [west, north] = app.world(w.x, w.y + S);
-  return { window: w, ponds, roads: new Roads(features.roads, S, (e, n) => app.world(w.x + e, w.y + n)), calm: calmGround((x, z) => terrain.heightAt(x, z), west, north, S) };
+  const [west, north] = app.world(w.x, w.y + tall);
+  return { window: w, ponds, roads: new Roads(features.roads, wide, tall, (e, n) => app.world(w.x + e, w.y + n)), calm: calmGround((x, z) => terrain.heightAt(x, z), west, north, wide, tall) };
 }
 export function landFor(app: App, place: Place): Land {
   const { session, view: { terrain }, land: { info, structures } } = app, walls = new Set(structures.flatMap((b) => b.cells)), s = session.spec.starts[0], start = app.cellWorld(s?.col ?? info.n / 2, s?.row ?? info.n / 2);
