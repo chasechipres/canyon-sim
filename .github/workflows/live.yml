@@ -13,13 +13,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [phone, computer]
-    name: 1 h/s, ${{ matrix.kind }}
+        kind: [computer]
+        ref: [0efbf5496073a9032153507dde7a98c1dd3474e4, 67100b1c5bf604002c7c02ada68403b217d24666]
+    name: 1 h/s, ${{ matrix.kind }}, ${{ matrix.ref }}
     steps:
       - uses: actions/checkout@v4
       - run: cp .github/live.mjs /tmp/
       - uses: actions/checkout@v4
-        with: { ref: 67100b1c5bf604002c7c02ada68403b217d24666 }
+        with: { ref: "${{ matrix.ref }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: cp /tmp/live.mjs scripts/ && npm ci

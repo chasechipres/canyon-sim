@@ -28,6 +28,10 @@ await p.selectOption("#speed", "3600"); // the control a person uses
 console.log("speed from its menu:", await p.evaluate(() => window.canyon.session.speed));
 const held = () => execSync("ps -eo rss,args").toString().split("\n").filter((l) => /WebKitWebProcess|WPEWebProcess|WebProcess|type=renderer/.test(l)).reduce((a, l) => a + parseInt(l) / 1e3, 0);
 let most = 0;
+const cdp = phone ? null : await p.context().newCDPSession(p);
+await cdp?.send("Profiler.enable");
+await cdp?.send("Profiler.setSamplingInterval", { interval: 5000 });
+await cdp?.send("Profiler.start");
 const watch = setInterval(() => (most = Math.max(most, held())), 500);
 console.log(await p.evaluate(async () => {
   const { session: s, view } = window.canyon, lines = [], start = performance.now(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -43,7 +47,7 @@ console.log(await p.evaluate(async () => {
     if (!day && s.now >= 86340) day = (t - start) / 1000;
     if (t - mark > 5000) {
       all = day ? all : Math.max(all, longest);
-      lines.push(`${Math.round((t - start) / 1000)} s: at ${(s.now / 3600).toFixed(2)} h, worked out to ${(s.ahead / 3600).toFixed(2)} h, ${(s.stats.burnedHa * 2.471).toFixed(0)} acres; chores ${(times.reduce((a, c) => a + c, 0) / times.length).toFixed(2)} ms, worst ${Math.max(...times).toFixed(0)}; stood still ${longest.toFixed(2)} s; ${s.frame.count} cells kept`);
+      lines.push(`${Math.round((t - start) / 1000)} s: at ${(s.now / 3600).toFixed(2)} h, worked out to ${(s.ahead / 3600).toFixed(2)} h, ${(s.stats.burnedHa * 2.471).toFixed(0)} acres; chores ${(times.reduce((a, c) => a + c, 0) / times.length).toFixed(2)} ms, worst ${Math.max(...times).toFixed(0)}; stood still ${longest.toFixed(2)} s; ${s.frame.count ?? s.frame.lit.length} cells kept`);
       mark = t; times = []; longest = 0;
     }
     if (day && (t - start) / 1000 > day + 2) break;
@@ -53,6 +57,17 @@ console.log(await p.evaluate(async () => {
   return lines.join("\n") + `\na day played in ${day ? day.toFixed(1) + " s" : "more than 70 s"}, longest stop ${all.toFixed(2)} s`;
 }));
 clearInterval(watch);
+if (cdp) {
+  const { profile } = await cdp.send("Profiler.stop"), self = new Map(), up = new Map(), of = new Map(profile.nodes.map((n) => [n.id, n]));
+  for (const n of profile.nodes) for (const c of n.children ?? []) up.set(c, n.id);
+  profile.samples.forEach((id, k) => {
+    const names = [];
+    for (let at = id; at && names.length < 9; at = up.get(at)) { const f = of.get(at).callFrame; names.push(`${f.functionName || "?"}:${f.lineNumber}:${f.columnNumber}`); }
+    const key = names.join(" < ");
+    self.set(key, (self.get(key) ?? 0) + profile.timeDeltas[k] / 1000);
+  });
+  for (const [k, ms] of [...self].sort((a, c) => c[1] - a[1]).slice(0, 14)) console.log(`WHERE ${ms.toFixed(0)} ms ${k}`);
+}
 console.log(`page process held at most ${most.toFixed(0)} MB`);
 await p.evaluate(() => window.canyon.view.hold(false));
 await p.waitForTimeout(phone ? 30_000 : 60_000);
