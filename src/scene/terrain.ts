@@ -169,6 +169,15 @@ export class Terrain {
     await Promise.all(this.kids(root).map((t) => this.ask(t)));
   }
 
+  /** Wait for the biggest tile around a spot, before standing on it. The whole map has several. */
+  async under(x: number, z: number): Promise<void> {
+    const t = this.roots.find((t) => x >= t.left && x < t.left + t.side && z >= t.top && z < t.top + t.side);
+    while (t && t.state !== "ready" && t.state !== "failed") {
+      if (t.state === "new") await this.ask(t);
+      else await new Promise((ok) => setTimeout(ok, 50));
+    }
+  }
+
   private async ask(t: Tile): Promise<void> {
     if (t.state === "loading" || t.state === "ready") return;
     t.state = "loading";

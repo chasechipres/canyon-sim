@@ -34,7 +34,7 @@ export function demo(app: App, view: View): { button: HTMLElement; tally: HTMLEl
       await app.leaveReplay();
       await ready();
       app.setConditions(evening);
-      stand(false);
+      void stand(false);
     }
     if (s.spec.starts.length) s.clear();
     // Back from wherever else a fire was lit.
@@ -43,15 +43,16 @@ export function demo(app: App, view: View): { button: HTMLElement; tally: HTMLEl
     s.ignite(...app.cell(...app.world(...START)));
     app.changed();
   };
-  const stand = (now: boolean) => {
+  const stand = async (now: boolean) => {
     const [e, n, up, te, tn, tup] = innerWidth < innerHeight ? VIEW.tall : VIEW.wide;
+    await Promise.all([view.terrain.under(...app.world(e, n)), view.terrain.under(...app.world(te, tn))]);
     const at = (x: number, y: number, z: number) => {
       const [wx, wz] = app.world(x, y);
       return view.camera.position.clone().set(wx, view.terrain.heightAt(wx, wz) + z, wz);
     };
     view.flyTo(at(e, n, up), at(te, tn, tup), now);
   };
-  const button = h("button", { id: "again", onclick: () => { if (!app.past) stand(false); void light(); } }, "Start again");
+  const button = h("button", { id: "again", onclick: () => { if (!app.past) void stand(false); void light(); } }, "Start again");
   const still = () => {
     swinging = false;
     view.controls.autoRotate = false;
@@ -62,7 +63,7 @@ export function demo(app: App, view: View): { button: HTMLElement; tally: HTMLEl
   return {
     button, tally, about: about(app.first.meta),
     async begin() {
-      stand(true);
+      await stand(true);
       swinging = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       await light();
       app.notice("Tap anywhere to start another fire");

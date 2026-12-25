@@ -11,6 +11,8 @@ import * as playwright from "playwright-core";
 
 const SITE = process.env.WHICH === "site";
 const ROOT = new URL(SITE ? "../dist-site" : "../dist-demo", import.meta.url).pathname, MOST = { computer: 40, phone: 32 };
+/** Where the camera first stands (src/app/demo.ts): east, north and metres above the ground. */
+const FROM = { computer: [1450, 150, 330], phone: [1300, -300, 560] };
 const TYPES = { avif: "image/avif", html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", webp: "image/webp" };
 // The strictest host it has to work on: its own files and nothing else.
 const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:";
@@ -205,6 +207,8 @@ async function visit(name, screen) {
   const sent = [...sizes].reduce((a, [u, n]) => a + (/\.(js|css|json|html)$|\/(\?.*)?$/.test(u) ? gzipSync(readFileSync(fileOf(u))).length : n), 0) / 1e6;
   const files = sizes.size;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
+  const [e, n, high] = FROM[name], up = await page.evaluate(([e, n]) => { const { app, view } = window.canyon; return view.camera.position.y - view.terrain.heightAt(...app.world(e, n)); }, [e, n]);
+  if (Math.abs(up - high) > 20) wrong.push(`the first view is from ${up.toFixed(0)} m up, not ${high}`);
   if (screen.hasTouch) wrong.push(...await fingers(page));
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
   if (SITE) wrong.push(...await further(page));
