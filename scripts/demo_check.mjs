@@ -332,7 +332,13 @@ async function further(page) {
   if (!(replay.acres > 100)) wrong.push(`the replay burned only ${replay.acres} acres in 5 hours`);
   console.log(`${engine}: 5 hours into the replay ${replay.acres} acres`);
   // Leaving in the middle of it: its firefighters go too, and it's the canyon again.
-  await page.waitForSelector(".mark:not([hidden])", { state: "attached" });
+  await page.waitForFunction(() => {
+    const { view } = window.canyon;
+    if (view.flight) view.flight.t = 0.999; // be there, rather than fly
+    view.still();
+    view.onFrame(0.05);
+    return document.querySelector(".mark:not([hidden])");
+  }, null, { polling: 500 });
   if (await page.evaluate(() => window.canyon.app.tool) !== "none") wrong.push("a tap in the replay would light another fire");
   await page.evaluate(() => { window.app = window.canyon.app; document.getElementById("leave").click(); });
   await page.waitForFunction(() => !window.app.past && !window.app.moving, null, { polling: 500 });
