@@ -33,7 +33,8 @@ await cdp?.send("Profiler.enable");
 await cdp?.send("Profiler.setSamplingInterval", { interval: 5000 });
 await cdp?.send("Profiler.start");
 const watch = setInterval(() => (most = Math.max(most, held())), 500);
-console.log(await p.evaluate(async () => {
+console.log(await p.evaluate(async (phone) => {
+  if (!phone) window.canyon.view.setTime = () => {}; // painting the sky without a graphics card takes seconds
   const { session: s, view } = window.canyon, lines = [], start = performance.now(), wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   s.playing = true;
   let last = start, mark = start, still = 0, longest = 0, all = 0, was = s.now, times = [], day = 0;
@@ -55,7 +56,7 @@ console.log(await p.evaluate(async () => {
   }
   s.playing = false;
   return lines.join("\n") + `\na day played in ${day ? day.toFixed(1) + " s" : "more than 70 s"}, longest stop ${all.toFixed(2)} s`;
-}));
+}, phone));
 clearInterval(watch);
 if (cdp) {
   const { profile } = await cdp.send("Profiler.stop"), self = new Map(), up = new Map(), of = new Map(profile.nodes.map((n) => [n.id, n]));
