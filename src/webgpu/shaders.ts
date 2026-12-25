@@ -125,23 +125,9 @@ fn one(p: vec3f, k: u32) -> f32 {
   let want = ambient(p)[k];
   return want + (v - want) * exp(-hold * u.dt);
 }
-/** The same for a phone: where the air came from, its eddies and the wind outside are looked up once a cell, not once a face. */
-fn all_(p: vec3f) -> vec3f {
-  let d = u.dim; let src = back(p, u.dt);
-  // Each face moves as its cell's middle does, so one look between the texels gives all three.
-  var v = textureSampleLevel(vel, smp, src / d, 0).xyz;
-  let warm = textureSampleLevel(air, smp, p / d, 0).y; let below = textureSampleLevel(air, smp, (p - vec3f(0, 0.5, 0)) / d, 0).y;
-  v.y += 9.8 * below / 300.0 * u.dt;
-  v += eddy(p) * u.dt;
-  let edge = min(min(min(p.x, d.x - p.x), min(p.z, d.z - p.z)), d.y - p.y);
-  let hold = mix(1.0 / 2.0, 1.0 / 300.0, smoothstep(1.0, 9.0, edge)) * mix(1.0, 0.25, clamp(warm * 0.5, 0.0, 1.0));
-  let want = ambient(p);
-  return want + (v - want) * exp(-hold * u.dt);
-}
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = vec3i(id); let p = vec3f(id);
-  var v: vec3f;
-  if (thin && u.spare0 > 0.5) { v = all_(p + 0.5); } else { v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u)); }
+  var v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u));
   let here = solid(c);
   if (here || solid(c - vec3i(1, 0, 0))) { v.x = 0.0; }
   if (here || solid(c - vec3i(0, 1, 0))) { v.y = 0.0; }

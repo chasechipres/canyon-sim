@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: cp .github/smoke.mjs /tmp/
       - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.ref == 'before' && 'da3f91ef6e589991b0638a04abb720125000f6c7' || github.event.pull_request.head.sha }}", fetch-depth: 0 }
+        with: { ref: "${{ matrix.ref == 'before' && '74f60b1d902403ef4a7bdec17b96465102a91bef' || github.event.pull_request.head.sha }}", fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: cp /tmp/smoke.mjs scripts/ && npm ci
