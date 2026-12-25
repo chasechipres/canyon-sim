@@ -14,7 +14,7 @@ import { PRESETS } from "../weather/presets.ts";
 import type { PastPick } from "./replay.ts";
 import type { Session } from "./session.ts";
 import { loadWindow } from "../map/load.ts";
-import { inWindow, wellInside, windowAt } from "../map/window.ts";
+import { infoOf, inWindow, wellInside, windowAt } from "../map/window.ts";
 
 export type Tool = "fire" | "look" | "harden" | "edge" | "space" | "thin" | "break" | "undo" | "tag";
 export const BRUSHES: ReadonlySet<Tool> = new Set<Tool>(["thin", "break", "undo"]);
@@ -36,6 +36,8 @@ export class App {
   readonly view: View;
   readonly session: Session;
   land!: Pick<Base, "info" | "structures" | "roads">;
+  /** Homes in the fire window. */
+  homes = 0;
   private places!: PlanMap;
   plan!: Plan;
   /** All of them, by place on the whole map. */
@@ -65,16 +67,22 @@ export class App {
     this.view = view;
     this.session = session;
     this.settle();
+    session.onCramped = (to) => void import("./widen.ts").then((m) => m.widen(this, to), (e: Error) => {
+      session.onStuck(e.message);
+      session.stay();
+    });
+    session.onStuck = (why) => this.notice(`Couldn't get the land past here (${why}), so the fire stops at the edge.`, 10);
     this.tags = loadTags(first.meta.whole);
     this.numbers = loadSettings();
     this.conditions = presetConditions(PRESETS[1].id);
   }
 
   /** Work out homes, roads and the saved plan for the window in `first`. */
-  private settle() {
-    const { meta, features, window: corner } = this.first, { px: n, cell_m: cell } = meta.grid, info = { n, cell, size: meta.size_m };
+  settle() {
+    const { meta, features, window: corner } = this.first, info = infoOf(meta, corner), { cell } = info;
     this.land = { info, structures: baseStructures(features, info), roads: roadCells(features, info) };
-    this.places = { corner, info, buildings: this.land.structures.map((s) => [(s.col + 0.5) * cell, info.size - (s.row + 0.5) * cell]) };
+    this.homes = this.land.structures.filter((s) => s.kind === "home").length;
+    this.places = { corner, info, buildings: this.land.structures.map((s) => [(s.col + 0.5) * cell, info.tall - (s.row + 0.5) * cell]) };
     this.plan = loadPlan(this.places);
   }
 
@@ -221,8 +229,8 @@ export class App {
   }
   /** Middle of a fire cell in the world. */
   cellWorld(col: number, row: number): [number, number] {
-    const { info: { cell, size } } = this.land, { x, y } = this.first.window;
-    return this.world(x + (col + 0.5) * cell, y + size - (row + 0.5) * cell);
+    const { info: { cell, tall } } = this.land, { x, y } = this.first.window;
+    return this.world(x + (col + 0.5) * cell, y + tall - (row + 0.5) * cell);
   }
   /** The tags in the fire window, in its own metres. */
   get simTags(): Tag[] {

@@ -1,6 +1,6 @@
 // Fetches the map in the browser, a tile at a time.
 import type { Features, Meta, Roof } from "./decode.ts";
-import { DEMO, mapFetch, photoTile } from "./files.ts";
+import { PHOTO, mapFetch, photoTile, picture } from "./files.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
 import { decodeFire, unzip, type FireSquare, type TileTrees } from "./tiles.ts";
 import { joinFeatures, joinGrids, squaresIn, windowAt, type Slot, type SquareFile, type Window } from "./window.ts";
@@ -34,12 +34,6 @@ async function json<T>(file: string): Promise<T> {
   return r.json();
 }
 
-async function picture(file: string): Promise<ImageBitmap> {
-  const r = await fetch(dataUrl(file));
-  if (!r.ok) throw new Error(`${file} didn't load (${r.status})`);
-  return createImageBitmap(await r.blob());
-}
-
 /** Squares already fetched: the view and the fire window share them. */
 const squares = new Map<string, Promise<SquareFile>>();
 export function loadSquare(name: string): Promise<SquareFile> {
@@ -65,13 +59,14 @@ export async function loadWindow(meta: Meta, window: Window): Promise<FirstLook>
   const names = squaresIn(meta, window);
   return { meta, window, ...joinFeatures(window, names, await Promise.all(names.map(loadSquare))) };
 }
-export async function loadFirst(): Promise<FirstLook> {
+/** @param fire where the first fire will start, if that's known: its window, rather than the starting view's */
+export async function loadFirst(fire?: [number, number]): Promise<FirstLook> {
   const meta = await json<Meta>("meta.json");
-  return loadWindow(meta, windowAt(meta, ...meta.focus));
+  return loadWindow(meta, windowAt(meta, ...(fire ?? meta.focus)));
 }
 /** Fuel, cover and heights for a fire window. The simulation worker fetches its own; this is for the fuel map. */
 export async function loadGrids(meta: Meta, window: Window) {
-  return joinGrids(meta, await Promise.all(squaresIn(meta, window).map((q) => fireSquare(meta, q))));
+  return joinGrids(meta, window, await Promise.all(squaresIn(meta, window).map((q) => fireSquare(meta, q))));
 }
 async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
   const r = await mapFetch(dataUrl(`fire/${name}.bin`));
@@ -83,7 +78,7 @@ async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
 export async function loadTile(meta: Meta, level: number, x: number, y: number): Promise<{ ground: Ground; photo: ImageBitmap }> {
   const [ground, photo] = await Promise.all([
     unpack<Ground>({ what: "ground", url: dataUrl(`ground/${level}-${x}-${y}.bin`), side: meta.ground.root_m / 2 ** level }),
-    DEMO ? photoTile(dataUrl(""), `photo/${level}-${x}-${y}.webp`, meta.photo.px) : picture(`photo/${level}-${x}-${y}.avif`),
+    photoTile(dataUrl(""), `photo/${level}-${x}-${y}.${PHOTO}`, meta.photo.px),
   ]);
   return { ground, photo };
 }
@@ -94,7 +89,7 @@ export async function loadAround(meta: Meta): Promise<{ ground: Ground; photo: I
   const a = meta.around, size = (a.size_m * (a.px - 3)) / a.px;
   const [ground, photo] = await Promise.all([
     unpack<Ground>({ what: "around", url: dataUrl("around-dem.png"), side: size, base: a.base_m, step: a.step_m }),
-    picture(DEMO ? "around-photo.webp" : "around-photo.avif"),
+    picture(dataUrl(`around-photo.${PHOTO}`)),
   ]);
   return { ground, photo, size };
 }

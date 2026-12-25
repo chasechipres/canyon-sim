@@ -46,6 +46,8 @@ export function litAt(f: Frame, col: number, row: number): number {
 export interface Frame {
   type: "frame";
   run: number;
+  /** How many times the window had grown: what its cells and buildings are counted in. */
+  grown: number;
   t: number;
   /** The part of the map that has burned: first column and row, and how many. Nothing outside it has. */
   box: Box;
@@ -63,12 +65,14 @@ export interface Frame {
 export interface WindField {
   type: "wind";
   run: number;
+  grown: number;
   t: number;
   weather: Weather;
   speed: number;
   toward: number;
-  /** East and north, m/s, on an m x m grid. */
+  /** East and north, m/s, on a grid of m by `rows` over the window. */
   m: number;
+  rows: number;
   field: Float32Array;
 }
 export type Inspection = ReturnType<Fire["inspect"]>;
@@ -76,6 +80,10 @@ export type FromSim =
   | Frame
   | WindField
   | { type: "ready" }
+  /** The fire is near the window's edge and the map goes on there. It waits for a "grow", or a "stay". */
+  | { type: "cramped"; run: number; window: Window }
+  /** It's near the edge, but the land beyond couldn't be fetched. */
+  | { type: "stuck"; why: string }
   | { type: "failed"; why: string }
   | { type: "inspect"; ask: number; spot: Inspection }
   | { type: "progress"; done: number; of: number; results: PlanResult[] };
@@ -84,6 +92,10 @@ export type ToSim =
   | { type: "load"; dir: string; window: Window; past?: PastFire }
   | { type: "run"; run: number; spec: RunSpec }
   | { type: "until"; t: number }
+  /** Carry on in the bigger window that "cramped" named. The spec is the same run, in that window's cells. */
+  | { type: "grow"; window: Window; spec: RunSpec }
+  /** Carry on without more room. */
+  | { type: "stay" }
   | { type: "inspect"; ask: number; col: number; row: number }
   | { type: "compare"; spec: RunSpec; hours: number; runs: number; plans: { id: string; plan: Plan }[] }
   | { type: "stop" };

@@ -29,12 +29,14 @@ interface Tile {
 }
 
 const AT_ONCE = 8;
+/** What is out of view is not fetched, or its ground no finer than it is, unless it's this close, m: on the whole map that's over half of it. */
+const CLOSE = 400;
 
 export class Terrain {
   /** Edges of the map in the world: x to the east, z to the south. */
   readonly edge: { west: number; north: number; east: number; south: number };
   readonly group = new THREE.Group();
-  readonly overlay: THREE.DataTexture;
+  overlay!: THREE.DataTexture;
   readonly uniforms: {
     uOverlay: { value: THREE.Texture };
     uSnow: { value: number };
@@ -87,13 +89,8 @@ export class Terrain {
     // A tile splits when the camera is closer than this many of its sides: about one photo pixel per screen pixel.
     this.reach = light ? 1.3 : 1.6;
     this.most = light ? 95 : 180;
-    const g = fire.n;
-    this.overlay = new THREE.DataTexture(new Uint8Array(4 * g * g), g, g, THREE.RGBAFormat);
-    this.overlay.magFilter = THREE.LinearFilter;
-    this.overlay.minFilter = THREE.LinearFilter;
-    this.overlay.needsUpdate = true;
-    this.overlay.onUpdate = () => (this.overlay.userData.sent = true);
-    this.uniforms = { uOverlay: { value: this.overlay }, uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) } };
+    this.uniforms = { uOverlay: { value: null as unknown as THREE.Texture }, uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) } };
+    this.fit();
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
     this.across = Math.round((east - west) / this.fineSide);
     this.down = Math.round((north - south) / this.fineSide);
@@ -120,6 +117,19 @@ export class Terrain {
     const up = new Int8Array(3 * (uv.length / 2));
     for (let k = 1; k < up.length; k += 3) up[k] = 127; // the real slope comes from the texture
     this.up = new THREE.BufferAttribute(up, 3, true);
+  }
+
+  /** Make the coloured layer as big as the fire window. True if it's a new, empty one. */
+  fit(): boolean {
+    const { n, rows } = this.fire, was = this.overlay?.image;
+    if (was?.width === n && was.height === rows) return false;
+    this.overlay?.dispose();
+    const t = (this.overlay = new THREE.DataTexture(new Uint8Array(4 * n * rows), n, rows, THREE.RGBAFormat));
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    t.onUpdate = () => (t.userData.sent = true);
+    this.uniforms.uOverlay.value = t;
+    return true;
   }
 
   /** Grid corner i along side s, going round so the skirt faces outward. */
@@ -157,6 +167,15 @@ export class Terrain {
     await this.ask(root);
     if (root.state !== "ready") throw new Error("the ground didn't load");
     await Promise.all(this.kids(root).map((t) => this.ask(t)));
+  }
+
+  /** Wait for the biggest tile around a spot, before standing on it. The whole map has several. */
+  async under(x: number, z: number): Promise<void> {
+    const t = this.roots.find((t) => x >= t.left && x < t.left + t.side && z >= t.top && z < t.top + t.side);
+    while (t && t.state !== "ready" && t.state !== "failed") {
+      if (t.state === "new") await this.ask(t);
+      else await new Promise((ok) => setTimeout(ok, 50));
+    }
   }
 
   private async ask(t: Tile): Promise<void> {
@@ -308,6 +327,19 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
     return Math.hypot(dx, dy, dz);
   }
 
+  /** Whether a square of the map is in the last view updated, or right by the camera. */
+  sees(left: number, top: number, side: number, p: THREE.Vector3): boolean {
+    if (Math.hypot(Math.max(left - p.x, 0, p.x - left - side), Math.max(top - p.z, 0, p.z - top - side)) < CLOSE) return true;
+    let low = Infinity, high = -Infinity;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const y = this.heightAt(left + (i / 3) * side, top + (j / 3) * side);
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+    }
+    // Peaks and gullies between those points, and trees.
+    return this.look.frustum.intersectsBox(this.look.box.set(new THREE.Vector3(left, low - 100, top), new THREE.Vector3(left + side, high + 140, top + side)));
+  }
+
   /** Show the right tiles for this view, and ask for the ones it lacks. */
   update(camera: THREE.PerspectiveCamera) {
     this.frame++;
@@ -321,11 +353,12 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
       t.used = this.frame;
       const d = this.distance(t, camera.position);
       if (this.finer(t) && d < this.reach * t.side) {
-        const kids = this.kids(t);
+        const kids = this.kids(t), wanted = d < CLOSE || seen(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {
           all = false;
           k.used = this.frame;
+          if (!wanted) continue;
           // Big tiles first, then what's in view, then what's near.
           if (k.state === "new" || (k.state === "failed" && performance.now() > k.retry)) this.wanted.push({ tile: k, rank: k.level * 1e5 + (seen(k) ? 0 : 3e5) + this.distance(k, camera.position) });
         }

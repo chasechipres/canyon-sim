@@ -45,7 +45,7 @@ async function run(name, quality, options, views) {
     }, { soft });
     for (const [where, at] of Object.entries(views)) {
       const got = await page.evaluate(async ({ at, soft }) => {
-        const { view, app, session } = window.canyon, S = app.land.info.size, spot = (e, n, up) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + up, S / 2 - n];
+        const { view, app, session } = window.canyon, S = app.first.meta.size_m, spot = (e, n, up) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + up, S / 2 - n];
         const [x, y, up, tx, ty, tup] = at, look = () => view.flyTo(view.camera.position.clone().set(...spot(x, y, up)), view.controls.target.clone().set(...spot(tx, ty, tup)), true);
         look(); await view.arrive(); look(); await view.arrive();
         const layer = view.layer, r = view.renderer, gl = r.getContext(), px = new Uint8Array(4), res = { ms: {}, shots: {}, small: {} };

@@ -33,11 +33,12 @@ export interface Home {
   roof: number;
   wide: number;
 }
-/** Where the fire window is: its middle in the world, its side and the side of a fire cell, m. */
+/** Where the fire window is: its middle in the world, its size and the side of a fire cell, m. */
 export interface Where {
   x: number;
   z: number;
-  size: number;
+  wide: number;
+  tall: number;
   cell: number;
 }
 
@@ -88,8 +89,8 @@ export class Source {
       // How fast the front passed here: from how much later it reached one side than the other.
       const dx = across(c > 0 ? lit[i - 1] : NEVER, c < wide - 1 ? lit[i + 1] : NEVER, lit[i]), dz = across(r > 0 ? lit[i - wide] : NEVER, r < box.h - 1 ? lit[i + wide] : NEVER, lit[i]), slow = Math.sqrt(dx * dx + dz * dz);
       const kw = KW[look[4 * i]], flames = look[4 * i + 1] * 8;
-      this.x[k] = at.x + (box.c + c + 0.5) * cell - at.size / 2;
-      this.z[k] = at.z + (box.r + r + 0.5) * cell - at.size / 2;
+      this.x[k] = at.x + (box.c + c + 0.5) * cell - at.wide / 2;
+      this.z[k] = at.z + (box.r + r + 0.5) * cell - at.tall / 2;
       this.lit[k] = lit[i];
       this.flaming[k] = Math.max(20, flames);
       this.glow[k] = look[4 * i + 2] * 16;
