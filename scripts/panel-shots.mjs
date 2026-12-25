@@ -40,9 +40,9 @@ const after = (screen, name) => step(name, async () => {
   say(`${engine} ${name}: all fires after ${((Date.now() - t) / 1000).toFixed(1)} s; ${await page.evaluate(() => document.querySelector(".side section:not([hidden])").innerText.replaceAll("\n", " | "))}`);
   await snap("2-results");
   if (name.startsWith("after-phone")) {
-    await page.evaluate(() => { document.querySelector(".side").classList.add("tall"); });
-    await snap("3-tall");
     await page.evaluate(() => { document.querySelector(".side").classList.remove("tall"); });
+    await snap("3-half");
+    await page.evaluate(() => { document.querySelector(".side").classList.add("tall"); });
   }
   await page.click('[data-plan="space"]');
   await snap("4-one-plan");

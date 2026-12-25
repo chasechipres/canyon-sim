@@ -87,16 +87,16 @@ output.changed { color: var(--ember); }
 .tags i { margin-right: 6px; }
 .tags input { min-width: 0; width: 100%; }
 .x { padding: 4px 11px; }
-.compare { display: grid; gap: 4px; }
-.plan { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; text-align: left; background: none; border-color: transparent; padding: 7px 8px; }
+.compare { display: grid; gap: 2px; margin: 0 -8px; }
+.plan { display: grid; grid-template-columns: 11.4em 1fr 3.4em; gap: 10px; align-items: center; text-align: left; background: none; border-color: transparent; padding: 7px 8px; }
 .plan[aria-expanded="true"] { background: var(--press); border-color: var(--line); }
 .answer { display: grid; gap: 4px; }
 .answer strong { font-size: 17px; line-height: 1.25; text-wrap: balance; }
 .more { padding: 2px 8px 8px; }
 #ask { margin: 4px 16px 8px; min-height: 40px; }
 .grip { display: none; }
-.plan .num { font-variant-numeric: tabular-nums; }
-.bar { grid-column: 1 / -1; height: 7px; border-radius: 3px; background: #ffffff12; overflow: hidden; }
+.plan .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bar { height: 7px; border-radius: 3px; background: #ffffff12; overflow: hidden; }
 .bar i { display: block; height: 100%; min-width: 3px; background: var(--ember); }
 .helped { padding-left: 20px; font-size: 14px; display: grid; gap: 4px; margin-top: 6px; }
 

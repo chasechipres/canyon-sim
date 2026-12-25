@@ -39,7 +39,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
   /** More about the plan they tapped, right under it. */
   const more = (r: PlanResult, most: PlanResult, whole: boolean) => {
     const x = range(r.lost), cut = Math.round(range(r.cutOff).middle), what = r.id === "mine" ? "The work you've added so far" : STRATEGIES.find((s) => s.id === r.id)?.what;
-    const facts = h("p", { className: "small" }, `${what}. ${Math.round(x.low)} to ${Math.round(x.high)} homes lost from one fire to the next, ${cut} cut off at some point.`);
+    const facts = h("p", { className: "small" }, `${what}. ${Math.round(x.low)} to ${Math.round(x.high)} homes lost from one fire to the next, and ${cut} with no road out at some point.`);
     if (r === most || !whole) return h("div", { className: "more" }, facts);
     const list = homesHelped(base().structures, most, r);
     return h("div", { className: "more" }, facts, h("h3", {}, "Homes it helps most"),
@@ -67,7 +67,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
         shownPlan = on ? "" : r.id;
         showResults(done, of);
         table.querySelector<HTMLElement>(`[data-plan="${r.id}"]`)?.focus({ preventScroll: true });
-      } }, h("span", {}, nameOf(r.id)), h("span", { className: "num" }, `${Math.round(middle)} lost`), h("span", { className: "bar" }, h("i", { style: `width:${(100 * middle) / top}%` })));
+      } }, h("span", {}, nameOf(r.id)), h("span", { className: "bar" }, h("i", { style: `width:${(100 * middle) / top}%` })), h("span", { className: "num" }, `${Math.round(middle)} lost`));
       return on ? [row, more(r, most, whole)] : [row];
     }));
   };
@@ -134,7 +134,8 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
   const wipe = h("button", { id: "wipe", onclick: () => app.setPlan(emptyPlan(app.plan.land.length)) }, "Clear plan");
   const brushRow = h("label", { className: "slide" }, h("span", {}, "Brush size"), brush);
   const intro = h("p", {}, "Tries the fire on screen many times with each kind of work done, and counts the homes lost.");
-  const el = h("section", {}, h("h3", {}, "What protects homes best?"), intro, said, table, far, h("div", { className: "row" }, runs, hours, go),
+  const ask = h("h3", {}, "What protects homes best?");
+  const el = h("section", {}, ask, intro, said, table, far, h("div", { className: "row" }, runs, hours, go),
     h("h3", {}, "Make your own plan"), tools, brushRow, h("div", { className: "row" }, add, wipe), size);
 
   let shown = "";
@@ -145,7 +146,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
     },
     tick() {
       if (waiting && app.session.spec.starts.length) run();
-      intro.hidden = running || said.childNodes.length > 0;
+      ask.hidden = intro.hidden = running || said.childNodes.length > 0;
       const key = `${app.tool}${app.plan.hardened.size}/${app.plan.clearEdge.size}/${app.plan.land.reduce((a, v) => a + v, 0)}`;
       if (key === shown) return;
       shown = key;

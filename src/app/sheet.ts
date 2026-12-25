@@ -16,7 +16,7 @@ export function restAt(stops: number[], from: number, at: number, speed: number)
   return on.length ? on.reduce((a, s) => (Math.abs(s - from) < Math.abs(a - from) ? s : a)) : from;
 }
 
-export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolean, open: (on: boolean) => void): { sync: () => void } {
+export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolean, open: (on: boolean) => void): { sync: () => void; rise: () => void } {
   const phone = matchMedia("(max-width: 720px)"), grip = h("button", { className: "grip", onclick: () => open(!isOpen()) });
   side.prepend(grip);
 
@@ -107,7 +107,14 @@ export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolea
     grip.focus();
   });
 
+  // These send them to look at or tap the canyon, which a tall sheet would hide.
+  side.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest(".log .link, .helped .link, .tags .link, .tools button")) side.classList.remove("tall");
+  });
+
   return {
+    /** Open as far as it goes, for something worth reading. */
+    rise: () => side.classList.add("tall"),
     sync() {
       const on = isOpen();
       if (!on && !side.classList.contains("pulled")) side.classList.remove("tall");
