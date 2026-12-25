@@ -7,6 +7,7 @@ import { AS_IS, CLEARED, MOWED, THINNED, baseStructures, cellAt, defend, emptyPl
 import type { View } from "../scene/view.ts";
 import type { Box, WindField } from "../sim/messages.ts";
 import type { Settings } from "../sim/settings.ts";
+import type { Moment } from "../sim/story.ts";
 import type { Weather } from "../sim/weather.ts";
 import type { HourlyWinds } from "../sim/windField.ts";
 import type { Hour } from "../weather/feeds.ts";
@@ -51,6 +52,14 @@ export class App {
   tagKind: TagKind = "propane";
   brush = 25;
   fuelShown = false;
+  /** How strongly the fuel map and the plan are laid on the ground, 0..1. */
+  fades = { fuel: 0.75, plan: 1 };
+  /** What has happened in the fire, for the Fire tab's list and the timeline, which works it out. */
+  moments: Moment[] = [];
+  /** Before the camera goes somewhere, for whatever is holding it. */
+  onGo: () => void = () => {};
+  /** Go to a moment and its place. The timeline adds a note there. */
+  showMoment: (m: Moment) => void = (m) => void this.goTo(m);
   conditions: Conditions;
   wind: WindField | null = null;
   /** The real fire being replayed. */
@@ -247,6 +256,17 @@ export class App {
   /** A short message on the screen, for some seconds. */
   notice(text: string, seconds = 5) {
     this.onNotice(text, seconds);
+  }
+
+  /** Hold the clock just after something happened, and look at where. */
+  async goTo({ t, col, row }: Pick<Moment, "t" | "col" | "row">) {
+    this.session.playing = false;
+    this.session.seek(Math.ceil(t / 60) * 60);
+    if (col === undefined || row === undefined) return;
+    this.onGo();
+    const at = this.cellWorld(col, row);
+    await this.view.terrain.under(...at);
+    this.view.lookAt(...at, 700);
   }
 
   /** Put down whatever tool is in hand. With nothing burning yet, a tap starts a fire; after that it takes asking for one. */

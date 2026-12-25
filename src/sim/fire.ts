@@ -4,6 +4,7 @@
 //
 // Plain TypeScript with no browser needed: it runs in a Web Worker in the app and under node in tests.
 import { Access } from "./access.ts";
+import { packStep } from "./routes.ts";
 import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate, torchingIntensity } from "./crown.ts";
 import { fuelModel } from "./fuelModels.ts";
 import type { Land } from "./land.ts";
@@ -72,6 +73,8 @@ export interface FireEvent {
   text: string;
   col?: number;
   row?: number;
+  /** For "weather": the wind from now on, m/s, and the direction it's from. */
+  wind?: [number, number];
 }
 
 export interface Stats {
@@ -181,6 +184,8 @@ export class Fire {
   private step: Int32Array;
   private side1: Int32Array;
   private side2: Int32Array;
+  /** How far away the fire came from when it lit each cell (packStep): the cell that lit it, or the one the ember left. */
+  readonly cameFrom: Int32Array;
   private flaming: number[] = [];
   private burnedCells = 0;
   private crownCells = 0;
@@ -242,6 +247,7 @@ export class Fire {
     this.embers = input.embers ?? true;
     this.force = input.force ?? (anyone(this.set) ? (t) => forceFrom(this.set, t) : undefined);
     this.line = new Uint8Array(N);
+    this.cameFrom = new Int32Array(N);
     this.burnable = new Uint8Array(N);
     this.site = new Uint8Array(N);
     this.ros = new Float32Array(N);
@@ -310,7 +316,7 @@ export class Fire {
    */
   grown(input: FireInput, dc: number, dr: number): Fire {
     const f = new Fire({ ...input, before: undefined }), move = (i: number) => (((i / this.n) | 0) + dr) * f.n + (i % this.n) + dc;
-    for (const k of ["line", "state", "litAt", "flamesFor", "glowFor", "intensity", "crowned", "slot"] as const) {
+    for (const k of ["line", "cameFrom", "state", "litAt", "flamesFor", "glowFor", "intensity", "crowned", "slot"] as const) {
       for (let r = 0; r < this.rows; r++) f[k].set(this[k].subarray(r * this.n, (r + 1) * this.n), (r + dr) * f.n + dc);
     }
     f.events.length = 0;
@@ -402,7 +408,7 @@ export class Fire {
     this.beds.clear();
     const turned = Math.abs(((w.windFromDeg - was.windFromDeg + 540) % 360) - 180);
     if (Math.abs(w.windSpeed - was.windSpeed) > 1 || (turned > 20 && w.windSpeed > 1)) {
-      this.events.push({ t: this.t, kind: "weather", text: `Wind now ${Math.round(w.windSpeed * 2.237)} mph from ${compass(w.windFromDeg)}` });
+      this.events.push({ t: this.t, kind: "weather", text: `Wind now ${Math.round(w.windSpeed * 2.237)} mph from ${compass(w.windFromDeg)}`, wind: [w.windSpeed, w.windFromDeg] });
     }
     this.blow(true);
   }
@@ -514,8 +520,15 @@ export class Fire {
     this.intensity[i] = (up ? this.heat[i] : this.lowHeat[i]) * rate; // kJ/m^2 x m/s = kW/m
   }
 
-  private light(i: number, t: number, rate: number) {
+  private cameBy(i: number, from: number) {
+    const { n } = this;
+    this.cameFrom[i] = packStep((from % n) - (i % n), ((from / n) | 0) - ((i / n) | 0));
+  }
+
+  /** @param from the cell the fire came from, if one is known */
+  private light(i: number, t: number, rate: number, from = i) {
     this.work(i);
+    this.cameBy(i, from);
     this.state[i] = BURNING;
     this.litAt[i] = t;
     this.burnAt(i, rate);
@@ -609,10 +622,11 @@ export class Fire {
           continue;
         }
         if (free) {
-          this.light(j, at, rate);
+          this.light(j, at, rate, i);
         } else if (at < litAt[j] - 1e-3) {
           // A quicker way in, found within the same step.
           litAt[j] = at;
+          this.cameBy(j, i);
           this.burnAt(j, rate);
         } else continue;
         if (!this.waiting[j]) {
@@ -745,7 +759,7 @@ export class Fire {
    */
   private throwEmbers() {
     const { n, rows, cell, seed } = this;
-    const lit: [number, number][] = [];
+    const lit: [number, number, number][] = [];
     for (const i of this.flaming) {
       const I = this.intensity[i];
       if (I < 2000) continue;
@@ -771,11 +785,11 @@ export class Fire {
         }
       }
       if (this.state[j] !== UNBURNED || !this.burnable[j]) continue;
-      if (luck(seed, EMBER, own, age, 3) < catches * this.set.emberCatch) lit.push([j, dist]);
+      if (luck(seed, EMBER, own, age, 3) < catches * this.set.emberCatch) lit.push([j, dist, i]);
     }
-    for (const [j, dist] of lit) {
+    for (const [j, dist, i] of lit) {
       if (this.state[j] !== UNBURNED || this.headRate(j) <= 0) continue;
-      this.light(j, this.t, this.ros[j] * 0.5);
+      this.light(j, this.t, this.ros[j] * 0.5, i);
       this.active.push(j);
       this.spots++;
       if (dist > 150 && this.t - this.saidSpot > 900) {

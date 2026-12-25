@@ -141,6 +141,36 @@ await step("fire close", async () => {
   await page.waitForTimeout(2500);
   await snap(page, "fire-close");
 });
+await step("charts and path", async () => {
+  await home(page);
+  // Every part starts closed.
+  if (await page.evaluate(() => document.querySelector("#charts").offsetHeight + document.querySelectorAll(".flag").length)) throw new Error("the charts or the marks were open already");
+  await page.click("#more");
+  await page.click("#open-moments");
+  await page.click("#open-path");
+  await page.waitForFunction(() => document.querySelectorAll(".moments li").length > 2);
+  await snap(page, "timeline");
+  await page.click(".moments li:nth-child(2) button");
+  const went = await page.evaluate(() => { const { app, session } = window.canyon, m = app.moments.filter((q) => q.key)[1]; return [session.now, m.t]; });
+  if (Math.abs(went[0] - went[1]) > 60) throw new Error(`a tap on a moment went to ${went[0]} s, not ${went[1]} s`);
+  await page.click("#open-path");
+  await page.click("#open-moments");
+  await page.click("#more");
+  await burn(page, 60);
+});
+/** Open the list of layers. */
+const layers = async (page) => {
+  await go(page, "closer");
+  await page.evaluate(() => { document.getElementById("layers").open = true; });
+};
+await step("layers", async () => {
+  await home(page);
+  await layers(page);
+  for (const id of ["hours", "homes", "roads"]) await page.click(`#layer-${id}`);
+  await page.waitForTimeout(2500);
+  await snap(page, "layers");
+  await page.click("#layers-normal");
+});
 await step("firefighters", async () => {
   await go(page, "crews");
   await page.click("#crews-typical");
@@ -183,7 +213,7 @@ const watchAll = async (page, name) => {
   await page.waitForTimeout(4000);
   if (await page.evaluate(() => window.canyon.view.lens !== null)) throw new Error("the heat picture stayed on");
   await page.click(".watch .x");
-  if (!(await page.isHidden(".watch"))) throw new Error("the card didn't close");
+  await page.waitForSelector(".watch", { state: "hidden" }); // the card goes with the next picture
 };
 await step("firefighters and drone to watch", async () => {
   await watchAll(page, "watch");
@@ -193,11 +223,11 @@ await step("weather and wind", async () => {
   await home(page);
   await go(page, "weather");
   await snap(page, "weather");
-  await go(page, "closer");
-  await page.click("#wind");
+  await layers(page);
+  await page.click("#layer-wind");
   await page.waitForTimeout(4000);
   await snap(page, "wind");
-  await page.click("#wind");
+  await page.click("#layer-wind");
 });
 await step("live weather", async () => {
   await go(page, "weather");
@@ -229,11 +259,11 @@ await step("compare", async () => {
   await snap(page, "compare");
 });
 await step("tags", async () => {
-  await go(page, "closer");
-  await page.click("#fuel");
+  await layers(page);
+  await page.click("#layer-fuel");
   await page.waitForTimeout(2500);
   await snap(page, "fuel");
-  await page.click("#fuel");
+  await page.click("#layer-fuel");
   await go(page, "fine");
   await page.evaluate(() => { document.getElementById("numbers").open = false; document.getElementById("tags").open = true; });
   await page.click("#tag-propane");

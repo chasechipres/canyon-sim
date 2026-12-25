@@ -8,16 +8,16 @@ import { NEVER, litAt } from "../sim/messages.ts";
 import { weatherAt } from "../weather/feeds.ts";
 import { EVENING } from "../weather/presets.ts";
 import { clock, feet, fill, h, mph } from "./dom.ts";
+import { explain, type Explain } from "./explain.ts";
 import { cloudOf } from "./explore.ts";
 import { closerPanel, crewsPanel, finePanel, firePanel } from "./firePanel.ts";
 import { drawPins } from "./markers.ts";
-import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./overlay.ts";
+import { drawGround, fuelName, markHomes } from "./overlay.ts";
 import { TOOLS, protectPanel } from "./protectPanel.ts";
 import { replaysOn } from "./replay.ts";
 import { LONGEST, Session } from "./session.ts";
 import type { Running, Stage, Step } from "./simulations.ts";
 import { App, BRUSHES, presetConditions } from "./state.ts";
-import { timeline } from "./timeline.ts";
 import { weatherPanel } from "./weatherPanel.ts";
 
 export async function wildfire(stage: Stage): Promise<Wildfire> {
@@ -36,20 +36,20 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     const box = h("input", { type: "checkbox", id, checked: get(), onchange: () => set(box.checked) });
     return { box, row: h("label", { className: "check" }, box, h("span", {}, label, h("small", {}, small))) };
   };
-  const key = h("div", { className: "key", hidden: true }, ...FUEL_GROUPS.map((g) => h("span", {}, h("i", { style: `background:rgb(${g.color})` }), g.name)));
   const look = toggle("look", "What's here?", "Then tap anywhere to see how fire would behave there", () => false, (on) => {
     if (!on) return app.rest();
     app.setTool("look");
     stage.clear();
   });
-  const wind = toggle("wind", "Show the wind", "Lines that move with it over the ground", () => false, (on) => (view.windShown = on));
-  const fuel = toggle("fuel", "Fuel map", "What there is to burn", () => false, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); });
-  const fire = firePanel(app), card = h("div", { className: "card", hidden: true }), bar = timeline(app);
-  const watch = watching(app), crews = crewsPanel(app, watch.el), weather = weatherPanel(app), protect = protectPanel(app), closer = closerPanel(app, look.row, wind.row, fuel.row, key), fine = finePanel(app);
-  const done = { shown: (on: boolean) => { if (!on) app.rest(); } }; // a tool goes back when its step is closed
+  const fire = firePanel(app), card = h("div", { className: "card", hidden: true }), story = explain(app);
+  const watch = watching(app), crews = crewsPanel(app, watch.el), weather = weatherPanel(app), protect = protectPanel(app), closer = closerPanel(app, look.row, story.layers), fine = finePanel(app);
+  /** A phone has room for the charts or a step, not both. */
+  const small = matchMedia("(max-width: 720px)"), make = (on: boolean) => { if (on && small.matches) story.open("charts", false); };
+  story.onOpen = (part, on) => { if (part === "charts" && on) stage.clear(); };
+  const room = { shown: make }, done = { shown: (on: boolean) => { make(on); if (!on) app.rest(); } }; // a tool goes back when its step is closed
   const steps: Step[] = [
-    { id: "weather", title: "Weather", next: "change the weather", ...weather },
-    { id: "crews", title: "Crews", next: "send firefighters", ...crews },
+    { id: "weather", title: "Weather", next: "change the weather", ...weather, ...room },
+    { id: "crews", title: "Crews", next: "send firefighters", ...crews, ...room },
     { id: "protect", title: "Protect", next: "protect the homes", ...protect, ...done },
     { id: "closer", title: "Look closer", next: "look closer", ...closer, ...done },
     { id: "fine", title: "Fine-tune", next: "fine-tune it", ...fine, ...done },
@@ -121,7 +121,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     tell("day", burning && session.now >= LONGEST, "That's 24 hours, as long as a fire runs here. Drag the bar to look back.");
     tell("edge", burning && !!session.stats?.leftMap, "The fire has reached the edge of the map and stops there. The real one would keep going.");
     fire.tick();
-    bar.tick();
+    story.tick();
     watch.tick(dt);
   };
 
@@ -146,8 +146,12 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
   };
   let before: Uint8Array | null = null;
   const hands: Running["hands"] = {
-    down: () => (card.hidden = true),
+    down() {
+      card.hidden = true;
+      story.moved();
+    },
     tap(p, x, y) {
+      if (story.tap(x, y)) return;
       if (app.tool === "look") void inspect(p.x, p.z, x, y);
       else void app.tap(p.x, p.z);
     },
@@ -173,7 +177,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
 
   if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   return {
-    app, session, watching: watch, steps, bar: bar.el, over: [card], hands, tick,
+    app, session, watching: watch, story, steps, bar: story.bar, over: [card], hands, tick,
     now: "Fire", place: fire.place, watch: fire.watch, headline: fire.headline,
     started: () => session.spec.starts.length > 0 || !!app.past,
     hint: () => (app.tool === "tag" ? `Tap where the ${TAG_KINDS[app.tagKind].label.toLowerCase()} is` : app.tool === "look" ? "Tap anywhere to see how fire would behave there" : app.tool === "fire" && session.spec.starts.length ? "Tap where the next one starts" : TOOLS.find((t) => t.tool === app.tool)?.hint ?? ""),
@@ -190,11 +194,11 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     begin() {
       open = true;
       skyAt = NaN;
+      story.begin(document.getElementById("ui")!);
       app.rest();
     },
     close() {
-      if (fuel.box.checked) fuel.box.click();
-      if (wind.box.checked) wind.box.click();
+      story.close();
       open = false;
       card.hidden = true;
       if (app.past) void app.leaveReplay();
@@ -209,6 +213,8 @@ export interface Wildfire extends Running {
   app: App;
   session: Session;
   watching: ReturnType<typeof watching>;
+  /** The charts, key moments, path and layers. */
+  story: Explain;
   /** Light a real fire again. */
   replay(id: string | null): Promise<void>;
 }

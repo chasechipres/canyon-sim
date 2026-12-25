@@ -11,6 +11,7 @@ import type { Fire, Stats } from "./fire.ts";
 import { NEVER, type FromSim, type RunSpec, type ToSim } from "./messages.ts";
 import { forceOnRecord } from "./response.ts";
 import { Rig } from "./rig.ts";
+import { routes } from "./routes.ts";
 import { settle } from "./settings.ts";
 import type { Weather } from "./weather.ts";
 import { windsOver } from "./windField.ts";
@@ -199,6 +200,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
         case "grow": await grow(m); break;
         case "stay": goOn(); break;
         case "inspect": if (fire) post({ type: "inspect", ask: m.ask, spot: fire.inspect(m.col, m.row) }); break;
+        case "routes": if (fire) post({ type: "routes", run, grown, routes: routes(fire, m.heads) }); break;
         case "compare": runCompare(m); break;
         case "stop": job++; break;
       }

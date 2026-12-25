@@ -45,6 +45,11 @@ interface Pixels {
 /** What is out of view is not fetched, or its ground no finer than it is, unless it's this close, m: on the whole map that's over half of it. */
 const CLOSE = 400;
 
+/** Colours for when a place burned, from the first stretch of time to the last: one hue, light to dark (layers.ts has the key). */
+export const HOURS: [number, number, number][] = [[255, 226, 163], [250, 180, 104], [232, 128, 68], [196, 82, 58], [142, 48, 60], [84, 26, 58]];
+/** The same in light, as the shader wants them. */
+const HOURS_GLSL = `const vec3 HOURS[6] = vec3[6](${HOURS.map((c) => `vec3(${c.map((v) => ((v / 255) ** 2.2).toFixed(3))})`)});`;
+
 export class Terrain {
   /** Edges of the map in the world: x to the east, z to the south. */
   readonly edge: { west: number; north: number; east: number; south: number };
@@ -56,6 +61,8 @@ export class Terrain {
     uWet: { value: number };
     uBrush: { value: THREE.Vector4 };
     uBrushColor: { value: THREE.Color };
+    /** Shares to show, 0..1: the aerial photo, burned ground, and colours for when each place burned. Then seconds per colour. */
+    uShow: { value: THREE.Vector4 };
   };
   /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
   onSharper: (where: Patch) => void = () => {};
@@ -102,7 +109,7 @@ export class Terrain {
     // A tile splits when the camera is closer than this many of its sides: about one photo pixel per screen pixel.
     this.reach = light ? 1.3 : 1.6;
     this.most = light ? 95 : 180;
-    this.uniforms = { uOverlay: { value: null as unknown as THREE.Texture }, uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) } };
+    this.uniforms = { uOverlay: { value: null as unknown as THREE.Texture }, uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) }, uShow: { value: new THREE.Vector4(1, 1, 0, 3600) } };
     this.fit();
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
     this.across = Math.round((east - west) / this.fineSide);
@@ -272,8 +279,9 @@ varying vec3 vAt;
 varying vec2 vTileAt;
 uniform sampler2D uPhoto, uSlope, uOverlay;
 uniform float uSnow, uWet, uCorners;
-uniform vec4 uBrush, uEdge;
+uniform vec4 uBrush, uEdge, uShow;
 uniform vec3 uBrushColor;
+${HOURS_GLSL}
 ${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
         .replace("#include <map_fragment>", `
 if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
@@ -281,6 +289,7 @@ vec2 mapAt = fireUv(vAt.xz);
 vec2 sl = texture2D(uSlope, (vTileAt * uCorners + 0.5) / (uCorners + 1.0)).xy * 2.0 - 1.0;
 vec3 up = vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y);
 vec3 ground = season(texture2D(uPhoto, vTileAt).rgb);
+ground = mix(vec3(0.33, 0.31, 0.26), ground, uShow.x); // plain ground under the photo
 float far = length(vViewPosition);
 // The photo runs out of detail at 0.6 m. Closer than that, add grain: tufts and stones that follow its colours, and are
 // only for looks.
@@ -298,7 +307,16 @@ ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y 
 vec2 wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
 vec4 fire = fireAt(mapAt + wobble);
 vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
-ground = mix(ground, ash, fire.z * 0.93);
+ground = mix(ground, ash, fire.z * 0.93 * uShow.y);
+if (uShow.z > 0.0) {
+  // A colour for each stretch of time, from the first to the latest, light to dark, with a line between them.
+  ivec2 spot = ivec2(floor((mapAt + wobble * 0.5) * uCells));
+  float caught = min(spot.x, spot.y) < 0 || any(greaterThanEqual(spot, ivec2(uCells))) ? 1e9 : texelFetch(uLit, spot, 0).r;
+  if (caught <= uNow) {
+    float turn = floor(caught / uShow.w);
+    ground = mix(ground, HOURS[int(min(turn, 5.0))] * (0.93 + 0.07 * mod(turn, 2.0)), uShow.z * 0.85);
+  }
+}
 vec4 over = texture2D(uOverlay, mapAt);
 ground = mix(ground, over.rgb, over.a * step(max(abs(mapAt.x - 0.5), abs(mapAt.y - 0.5)), 0.5));
 if (uBrush.w > 0.0) {

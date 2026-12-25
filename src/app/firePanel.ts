@@ -147,13 +147,13 @@ export function closerPanel(app: App, ...overlays: HTMLElement[]): Part {
         shownAt = at;
         fill(facts, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()));
       }
-      const past = s.events.filter((e) => e.t <= s.now), key = `${s.run}|${past.length}`;
+      // Everything seen so far. Going back leaves what comes after in the list, fainter.
+      const past = app.moments.filter((e) => e.t <= s.seen), key = `${s.shownRun}|${past.length}|${Math.floor(s.now / 60)}`;
       if (key === shownEvents) return;
       shownEvents = key;
       fill(log, ...past.slice(-40).reverse().map((e) =>
-        h("li", { className: e.kind }, h("time", {}, clock(s.spec.start + e.t * 1000)),
-          e.col === undefined || e.row === undefined ? h("span", {}, e.text)
-            : h("button", { className: "link", onclick: () => app.view.lookAt(...app.cellWorld(e.col!, e.row!), 500) }, e.text))));
+        h("li", { className: `${e.kind}${e.t > s.now + 1 ? " later" : ""}` }, h("time", {}, clock(s.spec.start + e.t * 1000)),
+          h("button", { className: "link", onclick: () => app.showMoment(e) }, e.text))));
     },
   };
 }

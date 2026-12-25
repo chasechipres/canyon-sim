@@ -4,6 +4,7 @@ import type { FireEvent, Stats } from "../sim/fire.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
 import { moveShift, type Shift } from "../sim/response.ts";
+import type { Route } from "../sim/routes.ts";
 import { NEVER, type Frame, type FromSim, type Inspection, type RunSpec, type ToSim, type WindField } from "../sim/messages.ts";
 import { shiftWinds } from "../sim/windField.ts";
 
@@ -41,6 +42,8 @@ export class Session {
   spec: RunSpec;
   /** Seconds into the fire now on screen. */
   now = 0;
+  /** The latest moment that has been on screen, so going back doesn't hide what's already been seen. */
+  seen = 0;
   playing = false;
   /** Fire seconds per real second. */
   speed = 300;
@@ -59,6 +62,8 @@ export class Session {
   onFrame: (f: Frame) => void = () => {};
   onWind: (w: WindField) => void = () => {};
   onFailed: (why: string) => void = () => {};
+  /** The answer to askRoutes, unless the fire has been run again since. */
+  onRoutes: (r: Route[]) => void = () => {};
   /** The fire needs this bigger window. Answer with grow(), or stay() if it can't be had. */
   onCramped: (to: Window) => void = () => {};
   /** The land past the window's edge couldn't be fetched, so the fire stops there. */
@@ -81,7 +86,7 @@ export class Session {
    * before it. */
   move(window: Window, c: Pick<RunSpec, "plan" | "tags"> & Partial<RunSpec>, past?: PastFire) {
     this.spec = { ...this.spec, winds: undefined, crews: undefined, starts: [], ...c };
-    this.now = 0;
+    this.now = this.seen = 0;
     this.playing = this.ready = false;
     this.coming = null;
     this.shown = blank(++this.runs); // whatever the old place still sends is ignored
@@ -132,6 +137,7 @@ export class Session {
         this.answers.get(m.ask)?.(m.spot);
         this.answers.delete(m.ask);
         break;
+      case "routes": if (m.run === this.shown.run && m.grown === this.times) this.onRoutes(m.routes); break;
       case "frame": {
         const track = this.coming ?? this.shown;
         if (m.run !== track.run) return;
@@ -153,6 +159,7 @@ export class Session {
   /** Run the fire again with the settings as they are now. */
   rerun() {
     if (!this.ready) return;
+    if (!this.now) this.seen = 0; // from the beginning again
     this.coming = blank(++this.runs);
     this.asked = 0;
     this.send({ type: "run", run: this.runs, spec: this.spec });
@@ -167,7 +174,7 @@ export class Session {
   /** Light a fire at the moment on screen. */
   ignite(col: number, row: number) {
     const t = this.spec.starts.length ? Math.ceil(this.now / 60) * 60 : 0;
-    if (!this.spec.starts.length) this.now = 0;
+    if (!this.spec.starts.length) this.now = this.seen = 0;
     this.spec.starts = [...this.spec.starts.filter((s) => s.t <= t), { t, col, row }];
     this.playing = true;
     this.rerun();
@@ -175,7 +182,7 @@ export class Session {
   /** Put the fires out and start with a clean canyon. */
   clear() {
     this.spec.starts = [];
-    this.now = 0;
+    this.now = this.seen = 0;
     this.playing = false;
     this.rerun();
   }
@@ -183,11 +190,13 @@ export class Session {
   tick(dt: number) {
     if (!this.playing || this.coming || !this.shown.frame) return;
     this.now = Math.min(this.now + dt * this.speed, this.ahead, LONGEST);
+    this.seen = Math.max(this.seen, this.now);
     if (this.now >= LONGEST) this.playing = false;
     this.ask();
   }
   seek(t: number) {
     this.now = Math.max(0, Math.min(t, this.ahead));
+    this.seen = Math.max(this.seen, this.now);
   }
   private ask() {
     if (!this.ready || !this.spec.starts.length) return;
@@ -195,6 +204,15 @@ export class Session {
     if (t <= this.asked) return;
     this.asked = t;
     this.send({ type: "until", t });
+  }
+
+  /** Ask the way the fire's front came. */
+  askRoutes(heads: [number, number][]) {
+    this.send({ type: "routes", heads });
+  }
+  /** Changes when another fire is shown. */
+  get shownRun(): number {
+    return this.shown.run;
   }
 
   /** How far the simulation has got, s. */

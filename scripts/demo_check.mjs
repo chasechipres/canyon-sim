@@ -45,6 +45,31 @@ async function arrive(page, asked) {
   if (early.length) wrong.push(`fetched before anyone asked for a fire: ${early.slice(0, 3).join(", ")}`);
   return wrong;
 }
+/** The charts stay closed until they're asked for, stand clear of everything else, and take turns with a phone's panel. */
+async function charts(page, phone) {
+  const wrong = [], now = () => page.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect(), side = box(".side"), bar = box(".timeline"), round = box("#view-menu"), over = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return { open: !document.getElementById("charts").hidden, moments: document.querySelectorAll(".moments li").length, out: [...document.querySelectorAll(".moments li")].some((li) => getComputedStyle(li).position !== "static"), over: over(side, bar) || over(round, bar), wide: bar.right > innerWidth, folded: document.querySelector(".side").classList.contains("folded") };
+  });
+  /** What each picture does; they're drawn slowly here. */
+  const beat = async () => { await page.waitForTimeout(400); await page.evaluate(() => { for (let k = 0; k < 3; k++) window.canyon.view.onFrame(0.1); }); await page.waitForTimeout(200); };
+  if ((await now()).open) wrong.push("the charts were open before anyone asked");
+  await page.locator("#more").click();
+  await page.locator("#open-moments").click();
+  await beat();
+  let is = await now();
+  if (!is.open || is.moments < 3 || is.out || is.over || is.wide || (phone && !is.folded)) wrong.push(`with the charts open: ${JSON.stringify(is)}`);
+  if (phone) {
+    await step(page, "weather");
+    is = await now();
+    if (is.open || is.folded) wrong.push(`a step opened over the charts: ${JSON.stringify(is)}`);
+    await page.locator("#more").click();
+  }
+  await page.locator("#open-moments").click();
+  await page.locator("#more").click();
+  if ((await now()).open) wrong.push("the charts didn't close");
+  return wrong;
+}
 /** Every step in turn, from the "Next" button: one more tab each time, and only that one open. */
 async function steps(page) {
   const wrong = [], open = () => page.evaluate(() => ({ tabs: [...document.querySelectorAll('[role="tab"]')].filter((t) => !t.hidden).map((t) => t.textContent), on: document.querySelector('[role="tab"][aria-selected="true"]').textContent, pages: [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hidden).length, focus: document.activeElement.textContent }));
@@ -381,7 +406,7 @@ async function visit(name, screen) {
   const sent = [...sizes].reduce((a, [u, n]) => a + (/\.(js|css|json|html)$|\/(\?.*)?$/.test(u) ? gzipSync(readFileSync(fileOf(u))).length : n), 0) / 1e6;
   const files = sizes.size;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
-  wrong.push(...await steps(page));
+  wrong.push(...await steps(page), ...await charts(page, name === "phone"));
   if (name === "computer") {
     await step(page, "protect");
     await page.click("#compare");

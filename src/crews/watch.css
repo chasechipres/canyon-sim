@@ -1,5 +1,5 @@
 /* The firefighters' card and marks. Fetched with watch.ts, not with the page. */
-.watch { position: fixed; right: 20px; bottom: 112px; width: 330px; padding: 14px 18px 18px; gap: 12px; background: var(--card); border-radius: var(--round); }
+.watch { position: fixed; right: 20px; bottom: calc(44px + var(--bar, 68px)); width: 330px; padding: 14px 18px 18px; gap: 12px; background: var(--card); border-radius: var(--round); }
 .watch p { font-size: 14px; }
 .watch .head { display: flex; align-items: center; gap: 6px; }
 .watch h2 { flex: 1; margin: 0; font-size: 17px; }

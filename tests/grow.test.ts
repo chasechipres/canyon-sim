@@ -8,6 +8,7 @@ import { homeOf, infoOf, shiftBetween, squaresIn, widened, type Window } from ".
 import type { Fire } from "../src/sim/fire.ts";
 import { NEVER, type Frame } from "../src/sim/messages.ts";
 import { Rig } from "../src/sim/rig.ts";
+import { routes } from "../src/sim/routes.ts";
 import { shiftWinds } from "../src/sim/windField.ts";
 
 const none = { west: false, north: false, east: false, south: false };
@@ -54,6 +55,7 @@ test("a fire near the edge of its window carries on past it, as if the room had 
   assert.deepEqual(grown.stats(), whole.stats());
   assert.deepEqual(grown.litAt, whole.litAt);
   assert.deepEqual(grown.events, whole.events);
+  assert.deepEqual(routes(grown), routes(whole), "the way the front came");
 });
 
 test("what's on screen stays put when the window grows", () => {

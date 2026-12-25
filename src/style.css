@@ -61,7 +61,7 @@ details[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px)
 .title { position: fixed; top: 26px; left: 30px; max-width: min(460px, calc(100vw - 110px)); pointer-events: none; text-shadow: 0 1px 2px #0007, 0 0 28px #0007; }
 .title h1 { font-size: 34px; line-height: 1.08; letter-spacing: -0.03em; }
 .title p { font-size: 15.5px; margin-top: 7px; }
-.start { position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 12px; justify-items: center; }
+#ui > .start { position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; gap: 12px; justify-items: center; }
 #simulate { font-size: 17px; white-space: nowrap; letter-spacing: -0.01em; min-height: 58px; padding: 14px 32px; border-radius: 29px; box-shadow: 0 8px 30px #0008; }
 #simulate:disabled { opacity: 1; cursor: wait; }
 .beside { display: flex; gap: 8px; }
@@ -85,7 +85,7 @@ details[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px)
 
 /* ---- A simulation's panel: its name, what's happening, and one step at a time */
 .side, .timeline, .hint, .card { background: var(--card); border-radius: var(--round); box-shadow: 0 10px 40px #0006; }
-.side { position: fixed; top: 20px; left: 20px; width: 348px; max-height: calc(100dvh - 128px); display: flex; flex-direction: column; overflow: hidden; animation: rise 0.3s var(--ease); }
+.side { position: fixed; top: 20px; left: 20px; width: 348px; max-height: calc(100dvh - 60px - var(--bar, 68px)); display: flex; flex-direction: column; overflow: hidden; animation: rise 0.3s var(--ease); }
 @keyframes rise { from { opacity: 0; translate: 0 14px; } }
 .side header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 10px 6px 20px; flex: none; }
 #leave { background: none; color: var(--dim); }
@@ -125,6 +125,7 @@ p.cut { color: var(--cut); font-size: 14px; }
 .log .structure, .log .tank { color: var(--lost); }
 .log .road { color: var(--cut); }
 .log .crew { color: var(--sage); }
+.log .later { opacity: 0.5; }
 .now { display: grid; gap: 2px; }
 .now strong { font-size: 17px; letter-spacing: -0.02em; }
 .arrow { display: inline-block; font-style: normal; margin-right: 7px; line-height: 1; }
@@ -139,8 +140,6 @@ output.changed { color: var(--ember); }
 .choice { display: flex; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #ffffff0a; cursor: pointer; font-weight: 550; }
 .choice small { font-weight: 400; }
 .choice:has(:checked) { background: var(--press); box-shadow: inset 0 0 0 1.5px var(--ember); }
-.key { display: grid; gap: 3px; font-size: 13px; }
-.key i { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; }
 .tools, .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .kinds button { text-align: left; display: flex; gap: 8px; align-items: center; font-size: 13px; line-height: 1.2; padding: 6px 10px; }
 .kinds i, .tags i { display: inline-grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; color: #17130f; font: 700 12px system-ui; flex: none; }
@@ -163,25 +162,14 @@ output.changed { color: var(--ember); }
 /* ---- Over the canyon */
 .hint { position: fixed; bottom: calc(120px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 14.5px; width: max-content; max-width: min(420px, calc(100vw - 32px)); pointer-events: none; text-align: center; animation: rise 0.3s var(--ease); }
 .card { position: fixed; width: 264px; padding: 16px 18px; display: grid; gap: 10px; }
-.timeline { position: fixed; left: 20px; right: 20px; bottom: 20px; display: grid; grid-template-columns: auto auto 1fr auto; gap: 16px; align-items: center; padding: 10px 14px 10px 10px; animation: rise 0.3s var(--ease); }
-#play { width: 48px; height: 48px; padding: 0; border-radius: 24px; font-size: 0; position: relative; }
-#play::before { content: ""; position: absolute; inset: 0; width: 16px; height: 18px; margin: auto; translate: 2px 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
-#play[data-on]::before { translate: none; clip-path: polygon(0 0, 34% 0, 34% 100%, 66% 100%, 66% 0, 100% 0, 100% 100%, 0 100%); }
-.when { min-width: 100px; font-variant-numeric: tabular-nums; }
-.when b { display: block; font-weight: 620; letter-spacing: -0.01em; }
-.when span { color: var(--dim); font-size: 13px; }
-.track { position: relative; height: 44px; min-width: 0; }
-.track canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; background: #ffffff0a; }
-.track input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: ew-resize; }
-.track:focus-within { outline: 2px solid var(--ember); outline-offset: 2px; border-radius: 10px; }
 
-@media (min-width: 721px) { [data-running] .hint { bottom: 112px; left: calc(50% + 184px); max-width: min(420px, calc(100vw - 408px)); } }
+@media (min-width: 721px) { [data-running] .hint { bottom: calc(44px + var(--bar, 68px)); left: calc(50% + 184px); max-width: min(420px, calc(100vw - 408px)); } }
 @media (max-width: 720px) {
   .title { top: calc(18px + env(safe-area-inset-top)); left: 20px; }
   .title h1 { font-size: 28px; }
   .title p { font-size: 15px; margin-top: 5px; }
   .corner { top: calc(16px + env(safe-area-inset-top)); right: 14px; }
-  [data-started] .corner { top: calc(82px + env(safe-area-inset-top)); right: 10px; }
+  [data-started] .corner { top: calc(22px + var(--bar, 60px) + env(safe-area-inset-top)); right: 10px; }
   .menu { max-height: 40dvh; }
   /* The panel is a sheet along the bottom (sheet.ts): folded, half way or tall. */
   .side { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 46dvh; border-radius: var(--round) var(--round) 0 0; padding-bottom: env(safe-area-inset-bottom); }
@@ -198,13 +186,9 @@ output.changed { color: var(--ember); }
   .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
   .tabs button { flex: none; min-height: 40px; border-radius: 20px; }
   .foot { padding-bottom: 14px; }
-  .timeline { top: calc(10px + env(safe-area-inset-top)); bottom: auto; left: 10px; right: 10px; gap: 10px; padding: 7px 10px 7px 7px; }
-  #play { width: 44px; height: 44px; }
-  .when { min-width: 82px; }
-  .track { height: 40px; }
   .hint { left: 20px; right: 20px; width: auto; max-width: none; transform: none; bottom: calc(118px + env(safe-area-inset-bottom)); }
   [data-running] .hint { bottom: auto; top: calc(16px + env(safe-area-inset-top)); left: 14px; right: 70px; }
-  [data-started] .hint { top: calc(82px + env(safe-area-inset-top)); left: 10px; right: 64px; }
+  [data-started] .hint { top: calc(22px + var(--bar, 60px) + env(safe-area-inset-top)); left: 10px; right: 64px; }
 }
 @media (pointer: coarse) { select, input[type="text"], input[type="date"] { font-size: 16px; } } /* any smaller and iPhones zoom the page in on them */
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

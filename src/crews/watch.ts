@@ -60,6 +60,7 @@ export class Watch {
       if (e.key === "Escape" && this.mode !== "closed") this.close();
     });
     app.on(() => (this.shown = ""));
+    app.onGo = () => this.chase.following && this.close();
   }
 
   // ---------------------------------------------------------------- what to watch

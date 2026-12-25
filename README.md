@@ -74,7 +74,8 @@ You arrive with the canyon, its name and one button. Nothing is burning, and a t
 ## Simulating a wildfire
 
 **Simulate a wildfire** asks one thing: where does it start? Tap the canyon, let the app pick a spot, or run a real fire again.
-Then you watch it, with the acres and homes lost, and a bar to play it, drag back and forth, or speed it up. Everything else
+Then you watch it, with the acres and homes lost, and a bar to play it, drag back and forth, or speed it up. **Charts**, on the bar, opens [the story of the
+fire](#the-timeline-and-the-fires-path): acres burned and spread speed, its key moments, and the way its front came. Everything else
 comes one step at a time, with the button that starts "Next:". Each step stays as a tab once you've had it, only one is open at a
 time, and "Show every step" brings them all in at once. × goes back to exploring.
 
@@ -90,7 +91,8 @@ time, and "Show every step" brings them all in at once. × goes back to explorin
    Under "Make your own plan": tap homes to harden them, clear the first 5 feet or add defensible space, drag to
    thin brush or cut a fuel break, or add a ready-made plan to the whole canyon. Your plan joins the comparison.
 4. **Look closer:** how fast, how tall and how far it threw embers, everything that has happened so far, "What's here?" to tap a spot and
-   see how fire would behave there, the wind over the ground, and the fuel map.
+   see how fire would behave there, and the layers on the map to show, hide or fade: when each part burned, burned ground, smoke, the firefighters'
+   line (from up high; close by you see the ground they dug), wind, the fuel map, homes, roads, your plan, pins, trees and the aerial photo.
 5. **Fine-tune:** the same fire with different luck, embers on or off, all 32 numbers behind the fire with their sources, and tags for what the map doesn't know:
    propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
 
@@ -109,6 +111,23 @@ time, and "Show every step" brings them all in at once. × goes back to explorin
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
 them.
+
+## The timeline and the fire's path
+
+![The drawer over the timeline: acres burned, spread speed, the ground along the fire's path and its key moments](docs/screenshots/timeline.webp)
+
+- **Key moments** are the start, the first embers to land ahead, the first home, sizes from 10 acres up, 10 homes lost and more,
+  roads cut off, tanks, the crews' arrival, their finished line, and a real change of wind (9 mph, or 45 degrees). "What has happened",
+  under Look closer, lists everything. Going back leaves what came later in both lists, fainter. The rules are in `src/sim/story.ts`.
+- **Spread speed** is the fastest part of the front, averaged over ten minutes, as gusts make single minutes jump about.
+- **The path** isn't a guess from the fire's shape. The simulation notes which cell lit each one, embers included, and the path goes
+  back that way from the farthest place burned (`src/sim/routes.ts`). A dotted arc is an ember. The line is smoothed by some
+  tens of metres. Each start gets its own. When burning homes or tanks light the ground, the fire doesn't note what lit them,
+  so the path goes on from the nearest place already burned.
+- **When it burned** colours the ground by time, six steps from light to dark.
+- **Layers** keep what you chose in your browser, all but the path, and only while a wildfire is open: leaving it gives the plain canyon back.
+- **Every part starts closed** and opens when asked for: `charts`, `moments` and `path` in `src/app/explain.ts`, where `open(part, true)`
+  opens one from anywhere in a wildfire. On a phone the charts and the panel take turns, so the canyon stays in view.
 
 ## Adding a simulation
 

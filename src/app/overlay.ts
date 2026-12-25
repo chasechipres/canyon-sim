@@ -52,10 +52,13 @@ export function drawGround(app: App, box?: Box) {
       out[o] = red * deep;
       out[o + 1] = green * deep;
       out[o + 2] = blue * deep;
-      out[o + 3] = 185;
+      out[o + 3] = 247 * app.fades.fuel;
     }
     const mine = app.usePlan && !roads[i] ? LAND_COLORS[land[i]] : undefined;
-    if (mine) out.set(mine, o);
+    if (mine && app.fades.plan) {
+      out.set(mine, o);
+      out[o + 3] *= app.fades.plan;
+    }
   }
   if (box && tex.userData.sent) for (let y = r; y < r + h; y++) tex.addUpdateRange(4 * (y * n + c), 4 * w);
   else tex.clearUpdateRanges();
