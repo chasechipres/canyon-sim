@@ -186,7 +186,7 @@ export class App {
       const [wx, wz] = this.world(ee, nn);
       return this.view.camera.position.clone().set(wx, this.view.terrain.heightAt(wx, wz) + up, wz);
     };
-    this.view.flyTo(stand(e / count + 350, n / count + 4100 * tall, 2100 * tall), stand(e / count + 500, n / count - 500, 0));
+    this.view.flyTo(stand(e / count + 350, n / count + 2900 * tall, 1650 * tall), stand(e / count + 400, n / count - 300, 0));
   }
   /** Back to today's land, with nothing burning. */
   async leaveReplay(): Promise<void> {
@@ -303,6 +303,7 @@ export class App {
     }
     if (!(await this.reach(x, z, tool === "fire")) || tool !== "fire") return;
     const [c, r] = this.cell(x, z);
+    if (!this.session.spec.starts.length) this.view.comeTo(x, z);
     this.session.ignite(c, r);
     this.rest();
   }
