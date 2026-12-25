@@ -125,9 +125,23 @@ fn one(p: vec3f, k: u32) -> f32 {
   let want = ambient(p)[k];
   return want + (v - want) * exp(-hold * u.dt);
 }
+/** The same for a phone: where the air came from, its eddies and the wind outside are looked up once a cell, not once a face. */
+fn all_(p: vec3f) -> vec3f {
+  let d = u.dim; let src = back(p, u.dt);
+  // Each face moves as its cell's middle does, so one look between the texels gives all three.
+  var v = textureSampleLevel(vel, smp, src / d, 0).xyz;
+  let warm = textureSampleLevel(air, smp, p / d, 0).y; let below = textureSampleLevel(air, smp, (p - vec3f(0, 0.5, 0)) / d, 0).y;
+  v.y += 9.8 * below / 300.0 * u.dt;
+  v += eddy(p) * u.dt;
+  let edge = min(min(min(p.x, d.x - p.x), min(p.z, d.z - p.z)), d.y - p.y);
+  let hold = mix(1.0 / 2.0, 1.0 / 300.0, smoothstep(1.0, 9.0, edge)) * mix(1.0, 0.25, clamp(warm * 0.5, 0.0, 1.0));
+  let want = ambient(p);
+  return want + (v - want) * exp(-hold * u.dt);
+}
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = vec3i(id); let p = vec3f(id);
-  var v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u));
+  var v: vec3f;
+  if (thin) { v = all_(p + 0.5); } else { v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u)); }
   let here = solid(c);
   if (here || solid(c - vec3i(1, 0, 0))) { v.x = 0.0; }
   if (here || solid(c - vec3i(0, 1, 0))) { v.y = 0.0; }
@@ -279,6 +293,18 @@ fn worley(p: vec3f, n: f32) -> f32 {
 
   // Flames: a thin ragged sheet standing on the line where the ground is catching now, leaning with wind and slope.
   flames: { io: { depth: "u2", high: "t2", lit: "u2", look: "u2", roofs: "t2", wind: "t2", source: "u2", outFlame: "s2", outAt: "s2" }, group: [8, 8, 1], code: /* wgsl */ `
+/** Noise on a flat map that slowly changes, for half the work of the solid kind. A phone uses it where only patches are wanted. */
+fn patches(p: vec2f, t: f32) -> f32 {
+  if (!thin) { return vnoise(vec3f(p, t)); }
+  let q = p + vec2f(0.7, 0.4) * t; let i = floor(q); let f = fract(q); let w = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash3(vec3f(i, 0)), hash3(vec3f(i + vec2f(1, 0), 0)), w.x), mix(hash3(vec3f(i + vec2f(0, 1), 0)), hash3(vec3f(i + 1.0, 0)), w.x), w.y);
+}
+/** How far the wind's small swirls push a flame aside at this spot, -0.5 to 0.5 each way. */
+fn sway(p: vec2f) -> vec2f {
+  if (!thin) { return vec2f(vnoise(vec3f(p * 0.05, u.look * 0.5)), vnoise(vec3f(p.yx * 0.05 + 31.0, u.look * 0.5))) - 0.5; }
+  let t = u.look * 1.1; let q = p * 0.13;
+  return 0.25 * vec2f(sin(q.x + 0.7 * q.y + t) + 0.6 * sin(1.7 * q.y - 0.4 * q.x - 1.3 * t), sin(q.y - 0.6 * q.x + 1.2 * t) + 0.6 * sin(1.6 * q.x + 0.5 * q.y - t));
+}
 fn groundAt(xz: vec2f) -> f32 { let h = textureSampleLevel(high, smp, (xz - u.org.xz) / (u.dim.xz * u.cell), 0); return h.x + h.y; }
 /** At a spot on the ground: flame height now, m; how long it has burned as a share of its flaming time; strength 0..1. */
 fn burning(xz: vec2f) -> vec3f {
@@ -297,13 +323,14 @@ fn burning(xz: vec2f) -> vec3f {
   // However slowly the fire creeps, its flames are a few metres deep.
   let age = (u.now - when) / max(L.z, length(slope) * n.x / (u.dim.x * u.cell) * (3.0 + 0.35 * L.x));
   // Behind the front, low flames linger in patches.
-  let linger = 0.4 * smoothstep(0.60, 0.80, vnoise(vec3f(xz * 0.16, u.look * 0.12))) * (1.0 - smoothstep(60.0, 260.0, u.now - when));
+  let linger = 0.4 * smoothstep(0.60, 0.80, patches(xz * 0.16, u.look * 0.12)) * (1.0 - smoothstep(60.0, 260.0, u.now - when));
   let on = smoothstep(0.0, 0.15, age) * max(1.0 - smoothstep(0.35, 1.0, age), linger);
   return vec3f(L.x * on, clamp(age, 0.0, 1.0), L.y);
 }
 /** Rising noise, s metres wide and three times as tall. */
 fn tongues(foot: vec2f, h: f32, s: f32, up: f32, ds: f32) -> f32 {
   let q = vec3f(foot.x / s, (h - up * u.look) / (s * 2.9), foot.y / s);
+  if (thin) { return vnoise(q) * 0.62 + vnoise(q * 2.3 + 11.0) * 0.32 + 0.03; }
   return vnoise(q) * 0.6 + vnoise(q * 2.3 + 11.0) * 0.28 + mix(0.5, vnoise(q * 4.7 + 29.0), smoothstep(3.0, 1.0, ds * 4.7 / s)) * 0.12;
 }
 fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
@@ -329,13 +356,17 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
     // source.w is the tallest flame within a cell of here, in cells.
     let spot = clamp(vec2i((p.xz - u.org.xz) / u.cell), vec2i(0), vec2i(u.dim.xz) - 1);
     let most = textureLoad(source, spot, 0).w * u.cell * 1.5 * taller; let over = h - most;
-    if (most <= 0.0 || over > 0.0) { t += max(select(over * 0.5, u.cell * 0.6, most <= 0.0), ds); first = true; continue; }
+    if (most <= 0.0 || over > 0.0) {
+      var hop = select(over * 0.5, u.cell * 0.6, most <= 0.0);
+      if (thin && most <= 0.0) { hop = max(hop, (h - 150.0) * 0.5); } // no flame stands that high
+      t += max(hop, ds); first = true; continue;
+    }
     if (first) { t += ds * jit; first = false; }
     let w = textureSampleLevel(wind, smp, (p.xz - u.org.xz) / (u.dim.xz * u.cell), 0);
     var H = max(h, 0.0);
     // Wind at flame height is about half of what it is higher up; a slope draws flames toward itself.
     let lean = w.xy * 0.5 / 8.5 + w.zw * 0.35;
-    let wob = (vec2f(vnoise(vec3f(p.xz * 0.05, u.look * 0.5)), vnoise(vec3f(p.zx * 0.05 + 31.0, u.look * 0.5))) - 0.5) * (3.0 + 9.0 * smoothstep(0.0, 30.0, H));
+    let wob = sway(p.xz) * (3.0 + 9.0 * smoothstep(0.0, 30.0, H));
     let foot = p.xz - lean * H + wob;
     var f = burning(foot);
     // On a burning home the flames stand on the roof: its walls already glow in the app's own picture.
@@ -353,7 +384,7 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
         if (big > 0.0) { n += big * tongues(foot, H, 4.2, 13.0, ds); }
       }
       if (afar > 0.0) { n = mix(n, tongues(foot, H, 9.0, 18.0, ds), afar); }
-      let patchy = vnoise(vec3f(foot * 0.09, u.look * 0.25));
+      let patchy = patches(foot * 0.09, u.look * 0.25);
       let reach = L * (0.45 + 1.5 * patchy * patchy);
       let x = H / reach;
       let body = n * 1.25 - 0.18 - x * 0.72 - 0.25 * f.y;
@@ -393,7 +424,8 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
   let ro = (u.eye - u.org) / u.cell; let a = -ro / rd; let b = (u.dim - ro) / rd; let t0 = min(a, b); let t1 = max(a, b);
   var t = max(max(t0.x, max(t0.y, t0.z)), 0.0); let end = min(min(t1.x, min(t1.y, t1.z)), fa.y / u.cell); let fireT = fa.x / u.cell;
   var L = vec3f(0); var T = 1.0; var fire = vec3f(0); var lit = false; var far = 0.0; var weight = 0.0;
-  let c = dot(rd, u.toSun);
+  // How each bounce of sunlight scatters depends only on the way this line looks, so it's worked out once.
+  let c = dot(rd, u.toSun); var phase = vec4f(0); { var ka = 1.0; var kc = 1.0; for (var o = 0; o < 4; o++) { phase[o] = ka * (0.72 * hg(c, 0.62 * kc) + 0.28 * hg(c, -0.28 * kc)); ka *= 0.62; kc *= 0.5; } }
   let jit = fract(52.9829189 * fract(dot(vec2f(id.xy), vec2f(0.06711056, 0.00583715))));
   let least = max((end - t) / (u.steps * 2.2), 0.22); t += least * jit;
   for (var k = 0; k < i32(u.steps * 2.0) && t < end; k++) {
@@ -407,9 +439,9 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
     if (s.z < 0.6) { t += max(1.6, least * 1.5); continue; }
     let ds = max(least, 0.5) * mix(1.9, 1.0, T);
     if (s.z > 0.6) {
-      let v = flow(p);
+      var v: vec3f; if (thin) { v = textureSampleLevel(vel, smp, q, 0).xyz; } else { v = flow(p); }
       let close = 1.0 - smoothstep(500.0, 2200.0, t * u.cell);
-      var tiny = 0.5; if (close > 0.01) { tiny = detail(p, v, 95.0).y; } let fine = detail(p + (tiny - 0.5) * 0.35, v, 230.0); let n = detail(p + (fine.xyx - 0.5) * 60.0 / u.cell, v, 560.0);
+      var tiny = 0.5; if (close > 0.01 && !thin) { tiny = detail(p, v, 95.0).y; } let fine = detail(p + (tiny - 0.5) * 0.35, v, 230.0); let n = detail(p + (fine.xyx - 0.5) * 60.0 / u.cell, v, 560.0);
       // Look the smoke up a little to one side, differently from place to place, so the grid's own cubes never show.
       let m = textureSampleLevel(air, smp, (p - v * u.since / u.cell + (vec3f(fine.xy, fine.x + tiny) * vec3f(2.0, 2.0, 1.0) - 1.0) * 0.75) / u.dim, 0);
       let thick = m.x * BLOCKS * u.cell; let full = clamp(m.x / (0.5 * s.z + 0.4), 0.0, 1.0);
@@ -423,11 +455,11 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
         let tau = ext * ds * u.cell; let soot = clamp(m.z / max(m.x, 0.01), 0.0, 1.0);
         let white = mix(vec3f(0.99, 0.985, 0.975), vec3f(0.66, 0.60, 0.545), soot);
         // Light that bounces many times gets deeper than light that bounces once (Wrenninge 2013).
-        var sun = 0.0; var ka = 1.0; var kb = 1.0; var kc = 1.0; 
+        let deep = vec4f(1.0, 0.36, 0.1296, 0.046656);
         // The billows shade each other: look a little way toward the sun through the same lumps.
-        var over = vec2f(0.45); if (T > 0.25) { over = detail(p + u.toSun * 55.0 / u.cell + (fine.xyx - 0.5) * 60.0 / u.cell, v, 560.0); }
+        var over = vec2f(0.45); if (T > select(0.25, 0.5, thin)) { over = detail(p + u.toSun * 55.0 / u.cell + (fine.xyx - 0.5) * 60.0 / u.cell, v, 560.0); }
         let ts = s.x + thick * 55.0 / u.cell * 2.6 * carve(full, over.x * 0.6 + over.y * 0.4) * smoothstep(0.0, 0.4, full);
-        for (var o = 0; o < 4; o++) { sun += ka * exp(-ts * kb) * (0.72 * hg(c, 0.62 * kc) + 0.28 * hg(c, -0.28 * kc)); ka *= 0.62; kb *= 0.36; kc *= 0.5; }
+        let sun = dot(phase, exp(-ts * deep));
         let warm = textureSampleLevel(glow, smp, q, 0).xyz;
         let light = u.sun * sun * 2.3 + u.sky * (0.05 + 0.17 * exp(-s.y * 0.6)) + u.bounce * 0.05 * exp(-s.y * 0.3) + warm;
         let pass_ = exp(-tau);
@@ -436,7 +468,7 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
         T *= pass_;
       }
     }
-    if (T < 0.025) { T = 0.0; break; }
+    if (T < select(0.025, 0.05, thin)) { T = 0.0; break; }
     t += ds;
   }
   if (!lit && fa.x < fa.y && T > 0.0) { fire = T * fl.rgb; T *= fl.a; }
@@ -451,7 +483,7 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
 @compute @workgroup_size(8, 8, 1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let top = vec2i(textureDimensions(src)) - 1; let c = vec2i(id.xy); if (any(c > top)) { return; }
   let own = textureLoad(src, c, 0); let here = textureLoad(far, c, 0).w;
-  if (own.w > 0.999) { textureStore(outTo, id.xy, own); return; }
+  if (own.w > 0.999 && !thin) { textureStore(outTo, id.xy, own); return; } // at a phone's few looks, thin smoke would be dots on the sky
   var sum = vec4f(0); var w = 0.0;
   for (var k = 0; k < 9; k++) {
     let at = clamp(c + vec2i(k % 3, k / 3) - 1, vec2i(0), top);
@@ -489,6 +521,28 @@ fn unfilm(d: vec3f) -> vec3f {
 }
 fn line(c: vec3f) -> vec3f { return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045)); }
 fn screen(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308)); }
+/** The sun's part of the light on the ground, and the sky's. */
+fn daylight() -> vec2f { return vec2f(max(0.0, dot(u.sun, vec3f(0.33))) * max(0.15, u.toSun.y), dot(u.sky, vec3f(0.33)) * 0.8 + 0.02); }
+/** Firelight on the land here, and how much of its daylight the smoke lets through. */
+fn shadow(rd: vec3f, dist: f32, share: f32) -> vec4f {
+  let sunPart = daylight().x; let skyPart = daylight().y; var keep = 1.0; var warm = vec3f(0);
+  if (share < 0.999) {
+    let p = (u.eye + rd * dist - u.org) / u.cell; let b = p / u.dim;
+    if (all(b.xz > vec2f(0)) && all(b.xz < vec2f(1)) && b.y < 1.0) {
+      let c = vec3f(b.x, max(b.y, 0.0) + 0.6 / u.dim.y, b.z); let sh = textureSampleLevel(shade, smp, c, 0); let edge = smoothstep(0.0, 0.05, min(min(b.x, 1.0 - b.x), min(b.z, 1.0 - b.z)));
+      // The smoke's shadow: the sun's part of the light fades, the sky's part less.
+      keep = mix(1.0, (sunPart * exp(-sh.x * 0.8) + skyPart * (0.4 + 0.6 * exp(-sh.y * 0.5))) / (sunPart + skyPart) * 0.8 + 0.2, edge);
+      warm = textureSampleLevel(glow, smp, c, 0).rgb * edge;
+    }
+  }
+  return vec4f(warm, keep);
+}
+/** The land, as bright as this on the screen, with all of it on top. */
+fn sum(raw: vec3f, s: vec4f, glare: vec3f, on: vec4f) -> vec3f {
+  var land = unfilm(line(raw));
+  land = land * on.w + land / max(0.25, daylight().x + daylight().y) * 2.7 * on.rgb;
+  return screen(film(land * s.w + s.rgb + glare * 0.07));
+}
 @fragment fn fs(@builtin(position) f: vec4f) -> @location(0) vec4f {
   let size = vec2f(textureDimensions(colour)); let px = vec2i(f.xy); let uv = f.xy / size;
   let raw = textureLoad(colour, px, 0).rgb;
@@ -504,22 +558,29 @@ fn screen(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 
   }
   s /= w;
   let glare = textureSampleLevel(glare, smp, uv, 0).rgb;
-  let still = s.w > 0.9995 && dot(glare, vec3f(1)) < 0.002; var keep = 1.0; var warm = vec3f(0);
-  let sunPart = max(0.0, dot(u.sun, vec3f(0.33))) * max(0.15, u.toSun.y); let skyPart = dot(u.sky, vec3f(0.33)) * 0.8 + 0.02;
-  if (share < 0.999) {
-    let p = (u.eye + rd * dist - u.org) / u.cell; let b = p / u.dim;
-    if (all(b.xz > vec2f(0)) && all(b.xz < vec2f(1)) && b.y < 1.0) {
-      let c = vec3f(b.x, max(b.y, 0.0) + 0.6 / u.dim.y, b.z); let sh = textureSampleLevel(shade, smp, c, 0); let edge = smoothstep(0.0, 0.05, min(min(b.x, 1.0 - b.x), min(b.z, 1.0 - b.z)));
-      // The smoke's shadow: the sun's part of the light fades, the sky's part less.
-      keep = mix(1.0, (sunPart * exp(-sh.x * 0.8) + skyPart * (0.4 + 0.6 * exp(-sh.y * 0.5))) / (sunPart + skyPart) * 0.8 + 0.2, edge);
-      warm = textureSampleLevel(glow, smp, c, 0).rgb * edge;
-    }
-  }
+  let still = s.w > 0.9995 && dot(glare, vec3f(1)) < 0.002; let on = shadow(rd, dist, share);
   // Where there's nothing to add, leave the app's own picture exactly as it was.
-  if (still && keep > 0.997 && dot(warm, vec3f(1)) < 0.003) { return vec4f(raw, 1); }
-  var land = unfilm(line(raw));
-  land = land * keep + land / max(0.25, sunPart + skyPart) * 2.7 * warm;
-  return vec4f(screen(film(land * s.w + s.rgb + glare * 0.07)), 1);
+  if (still && on.w > 0.997 && dot(on.rgb, vec3f(1)) < 0.003) { return vec4f(raw, 1); }
+  return vec4f(sum(raw, s, glare, on), 1);
+}`;
+/** For a phone: only what the smoke, flames and shadows change, as a small see-through picture over the land the app has already
+ * drawn. How much of the land shows through comes from how the full sum answers to a slightly brighter land, so the two
+ * agree wherever the land is about as bright as its small picture says. */
+export const THIN = /* wgsl */ `
+@fragment fn see(@builtin(position) f: vec4f) -> @location(0) vec4f {
+  let size = vec2f(textureDimensions(colour)); let px = vec2i(f.xy); let uv = f.xy / size;
+  let raw = textureLoad(colour, px, 0).rgb; let z = textureLoad(depth, px, 0).xyz * 255.0;
+  let e = u.toWorld * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.5, 1.0); let rd = normalize(e.xyz / e.w - u.eye);
+  let share = (z.x * 65536.0 + z.y * 256.0 + z.z) / 16777215.0; let dist = share * u.far / max(0.05, dot(rd, u.fwd));
+  let there = textureLoad(fire, px, 0); let s = textureLoad(smoke, px, 0) + vec4f(there.rgb, 0);
+  let glare = textureSampleLevel(glare, smp, uv, 0).rgb; let on = shadow(rd, dist, share);
+  if (s.w > 0.9995 && dot(glare, vec3f(1)) < 0.002 && on.w > 0.997 && dot(on.rgb, vec3f(1)) < 0.003) { return vec4f(0); }
+  let was = clamp(raw, vec3f(0.02), vec3f(0.98)); let d = 0.02;
+  let r = sum(was, s, glare, on); let more = sum(was + d, s, glare, on); let less = sum(was - d, s, glare, on);
+  var a = 1.0 - clamp(dot(more - less, vec3f(1.0 / 3.0)) / (2.0 * d), 0.0, 1.0);
+  // What's added may be neither below nothing nor more than the part it stands for.
+  let least = max((r - was) / (1.0 - was), 1.0 - r / was); a = clamp(max(a, max(least.x, max(least.y, least.z))), 0.0, 1.0);
+  return vec4f(clamp(r - was * (1.0 - a), vec3f(0), vec3f(a)), a);
 }`;
 /** What OVER reads, in binding order from 2. */
 export const OVER_IO: Kernel["io"] = { colour: "t2", depth: "t2", smoke: "t2", fire: "u2", glare: "t2", shade: "t3", glow: "t3" };

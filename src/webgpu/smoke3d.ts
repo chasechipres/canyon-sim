@@ -1,6 +1,6 @@
 // Runs the smoke and flames on the graphics card with WebGPU. Knows nothing about three.js: it's given the land as two
 // pictures (land.ts) and the fire as numbers (source.ts), and draws the two together.
-import { COMMON, KERNELS, OVER, OVER_IO, type Kernel } from "./shaders.ts";
+import { COMMON, KERNELS, OVER, OVER_IO, THIN, type Kernel } from "./shaders.ts";
 import { boxFor, suits, type Reach } from "./box.ts";
 import type { Air, Source } from "./source.ts";
 import { NEVER } from "../sim/messages.ts";
@@ -14,9 +14,11 @@ export interface Quality {
   /** Looks along each line of sight, and the share of full size the smoke is drawn at. */
   steps: number;
   scale: number;
+  /** Drawn thin, for a phone: a small see-through picture over the land's own, with less work in each line of sight. */
+  thin?: boolean;
 }
 export const QUALITY: Record<"phone" | "computer" | "still", Quality> = {
-  phone: { cell: 28, dim: [96, 40, 96], rounds: 9, steps: 34, scale: 0.4 },
+  phone: { cell: 34, dim: [80, 32, 80], rounds: 7, steps: 20, scale: 0.34, thin: true },
   computer: { cell: 20, dim: [128, 56, 128], rounds: 12, steps: 52, scale: 0.5 },
   still: { cell: 16, dim: [192, 88, 192], rounds: 30, steps: 150, scale: 1 }, // for pictures, not for playing
 };
@@ -99,7 +101,7 @@ export class Smoke3D {
   since = 0;
   /** Share of full size the smoke is drawn at now. */
   scale: number;
-  private drawnAt = 0;
+  private drawnFor = "";
   private roofsAt = NaN;
   private roofsSet = 0;
   private lookTime = 0;
@@ -131,7 +133,7 @@ export class Smoke3D {
 
   private declare(io: Kernel["io"], stage: number, extra = false): { code: string; layout: GPUBindGroupLayout } {
     const entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: stage, buffer: {} }, { binding: 1, visibility: stage, sampler: {} }];
-    let code = COMMON, b = 2;
+    let code = `const thin = ${!!this.quality.thin};\n${COMMON}`, b = 2;
     for (const [name, kind] of Object.entries(io)) {
       if (kind in SAMPLED) {
         const [sampleType, viewDimension, type] = SAMPLED[kind];
@@ -153,8 +155,8 @@ export class Smoke3D {
     this.kernels[name] = { pipe, layout, group: k.group };
   }
   private async buildOver(format: GPUTextureFormat) {
-    const { code, layout } = this.declare(OVER_IO, GPUShaderStage.FRAGMENT), module = this.device.createShaderModule({ label: "over", code: code + OVER });
-    this.over = { layout, pipe: await this.device.createRenderPipelineAsync({ layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }), vertex: { module }, fragment: { module, targets: [{ format }] } }) };
+    const { code, layout } = this.declare(OVER_IO, GPUShaderStage.FRAGMENT), module = this.device.createShaderModule({ label: "over", code: code + OVER + (this.quality.thin ? THIN : "") });
+    this.over = { layout, pipe: await this.device.createRenderPipelineAsync({ layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }), vertex: { module }, fragment: { module, entryPoint: this.quality.thin ? "see" : "fs", targets: [{ format }] } }) };
   }
 
   private make(name: string, size: number[], format: GPUTextureFormat, dimension: "2d" | "3d" = "2d", extra = 0) {
@@ -181,7 +183,7 @@ export class Smoke3D {
     this.make("lumps", [64, 64, 64], "rgba16float", "3d", w);
     for (const n of ["ground", "wind", "source"]) this.make(n, [dim[0], dim[2]], "rgba16float");
   }
-  private write(name: string, data: Uint16Array<ArrayBuffer> | Float32Array<ArrayBuffer>, w: number, h: number, x = 0, y = 0) {
+  private write(name: string, data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer> | Float32Array<ArrayBuffer>, w: number, h: number, x = 0, y = 0) {
     this.device.queue.writeTexture({ texture: this.tex[name], origin: [x, y] }, data, { bytesPerRow: data.byteLength / h }, [w, h]);
   }
 
@@ -364,43 +366,62 @@ export class Smoke3D {
     [this.tex[a], this.tex[b]] = [this.tex[b], this.tex[a]];
   }
 
-  /** Move the air on by dt seconds, with the fire burning as it does at `at`. */
-  step(dt: number, at: number, light: Light) {
-    const D = this.quality.dim, S = D.map((n) => n / 2);
-    this.at = at;
-    this.airTime += dt;
-    this.since = 0;
-    this.setSource();
-    this.uniforms({ dt, light });
-    const enc = this.device.createCommandEncoder(), p = enc.beginComputePass(this.stamp(0));
-    this.run(p, "spin", ["velA", "spin"], D);
-    this.run(p, "push", ["velA", "airA", "spin", "ground", "wind", "velB"], D);
-    this.run(p, "gather", ["velB", "div"], D);
-    for (let k = 0; k < this.quality.rounds; k++) {
-      this.run(p, "press", ["prsA", "div", "ground", "prsB"], D);
-      this.swap("prsA", "prsB");
+  /** Move the air on by dt seconds, with the fire burning as it does at `at`. It can be done in three parts, on pictures that
+   * follow each other: what's drawn in between is the air of the last whole step, slid along with the wind. */
+  step(dt: number, at: number, light: Light, part?: 0 | 1 | 2) {
+    const D = this.quality.dim, S = D.map((n) => n / 2), all = part === undefined, enc = this.device.createCommandEncoder();
+    if (all || part === 2) {
+      this.at = at;
+      this.airTime += dt;
+      this.since = 0;
+      this.setSource();
     }
-    this.run(p, "even", ["velB", "prsA", "ground", "velA"], D);
-    this.run(p, "carry", ["velA", "airA", "airB"], D);
-    this.run(p, "settle", ["velA", "airA", "airB", "ground", "source", "airC"], D);
-    this.swap("airA", "airC");
-    this.run(p, "shade", ["airA", "ground", "shade"], S);
-    this.run(p, "blocks", ["shade", "blocks"], D.map((n) => n / 8));
-    for (let k = 0; k < 4; k++) {
-      this.run(p, "glow", ["glowA", "shade", "ground", "source", "glowB"], S);
-      this.swap("glowA", "glowB");
+    this.uniforms({ dt, light });
+    const p = enc.beginComputePass(this.stamp(0));
+    if (all || part === 0) {
+      this.run(p, "spin", ["velA", "spin"], D);
+      this.run(p, "push", ["velA", "airA", "spin", "ground", "wind", "velB"], D);
+      this.run(p, "gather", ["velB", "div"], D);
+    }
+    if (all || part === 1) {
+      for (let k = 0; k < this.quality.rounds; k++) {
+        this.run(p, "press", ["prsA", "div", "ground", "prsB"], D);
+        this.swap("prsA", "prsB");
+      }
+      this.run(p, "even", ["velB", "prsA", "ground", "velA"], D);
+    }
+    if (all || part === 2) {
+      this.run(p, "carry", ["velA", "airA", "airB"], D);
+      this.run(p, "settle", ["velA", "airA", "airB", "ground", "source", "airC"], D);
+      this.swap("airA", "airC");
+      this.run(p, "shade", ["airA", "ground", "shade"], S);
+      this.run(p, "blocks", ["shade", "blocks"], D.map((n) => n / 8));
+      for (let k = 0; k < 4; k++) {
+        this.run(p, "glow", ["glowA", "shade", "ground", "source", "glowB"], S);
+        this.swap("glowA", "glowB");
+      }
     }
     p.end();
     this.device.queue.submit([enc.finish()]);
   }
 
+  /** The size the smoke is drawn at, for a view this big. */
+  small(w: number, h: number): [number, number] {
+    return [Math.max(8, Math.round(w * this.scale)), Math.max(8, Math.round(h * this.scale))];
+  }
+  /** The land's colours and distances at that size, one picture above the other, top row first. */
+  land(both: Uint8Array<ArrayBuffer>) {
+    const { width: w, height: h } = this.tex.flame;
+    this.write("colour", both.subarray(0, 4 * w * h), w, h);
+    this.write("depth", both.subarray(4 * w * h), w, h);
+  }
   /** The land's two pictures, to be filled in by whoever has them, at this size. */
   pictures(w: number, h: number): { colour: GPUTexture; depth: GPUTexture } {
-    const was = this.tex.colour;
-    if (!was || was.width !== w || was.height !== h || this.drawnAt !== this.scale) {
-      this.drawnAt = this.scale;
-      const s = GPUTextureUsage.STORAGE_BINDING, sw = Math.max(8, Math.round(w * this.scale)), sh = Math.max(8, Math.round(h * this.scale));
-      for (const n of ["colour", "depth"]) this.make(n, [w, h], "rgba8unorm", "2d", GPUTextureUsage.RENDER_ATTACHMENT);
+    const sizes = [w, h, ...this.small(w, h)].join();
+    if (this.drawnFor !== sizes) {
+      this.drawnFor = sizes;
+      const s = GPUTextureUsage.STORAGE_BINDING, [sw, sh] = this.small(w, h);
+      for (const n of ["colour", "depth"]) this.make(n, this.quality.thin ? [sw, sh] : [w, h], "rgba8unorm", "2d", GPUTextureUsage.RENDER_ATTACHMENT);
       for (const n of ["flame", "flameAt", "rough", "smoke", "fire"]) this.make(n, [sw, sh], "rgba16float", "2d", s);
       this.levels = 5;
       for (let k = 1; k <= this.levels; k++) for (const n of ["down", "up"]) this.make(n + k, [Math.max(1, sw >> k), Math.max(1, sh >> k)], "rgba16float", "2d", s);

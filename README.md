@@ -60,6 +60,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
 | `BROWSER=webkit node scripts/memory-check.mjs` | Fly over the canyon at a phone's size and add up what the page holds in memory |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
+| `npm run speed`, or `?speed` in the address | [Find out what's slow](#what-makes-it-slow) on this device |
 
 ## Exploring
 
@@ -285,7 +286,9 @@ npm run demo                                         # the small demo, in dist-d
   does. A box of up to 900,000 cells of air sits over the fire. Every burning cell and home warms it and fills it with
   smoke, the simulated wind blows through it, and the sun and the flames light it. Flames stand on the line where the
   ground is catching, and on the roofs of burning homes. It's a layer on top (`src/webgpu/`): the land is still drawn as
-  before, then its colours and distances are handed over. Everyone else gets the simple smoke, and so does a device that
+  before, then its colours and distances are handed over. A phone gets a lighter kind: fewer and bigger cells of air, and a
+  small see-through picture laid over the land, because handing over the whole picture takes Safari longer than drawing it.
+  Everyone else gets the simple smoke, and so does a device that
   can't keep up. `?smoke=simple` always picks the simple one. How much heat rises, how much smoke a fuel gives and how
   a home burns are estimates, marked in `src/webgpu/source.ts`.
 - The simulation runs in a worker, about ten seconds of watching ahead of the picture. It sends only the cells that caught
@@ -296,6 +299,8 @@ npm run demo                                         # the small demo, in dist-d
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too, and everything about a fire once you ask for one.
+  A phone also gets the drawing code for near trees, brush and house parts ready then (`src/scene/ready.ts`), so coming close to the
+  first ones doesn't stop the picture.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
@@ -398,6 +403,21 @@ New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs
 or `webgpu` to check the simple smoke in Chrome.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
+
+## What makes it slow
+
+Add `?speed` to the address, on a phone or a computer, and leave the page alone for a few minutes. The test (`src/speed/`, fetched
+only then) ends with its results on one screen. It sends nothing. `npm run speed` does the same in Chrome, at a computer's size and a phone's.
+
+- It stands at fixed views, turns one part off at a time and times what's left, waiting for the graphics card to finish each
+  picture. What a part costs is the difference.
+- It flies one fixed route and notes which part of the app had the page's time in each slow picture.
+- It times the fuller smoke against the simple smoke and none, the firefighters, the drone's heat picture, and the fire itself.
+- Each part is written down as it ends. If a phone closes the page, opening it again says in which part and goes on with the
+  next. The flight comes last, because it moves the most in and out of memory.
+- This copy compares kinds of smoke on a phone instead (`src/speed/smoke.ts`): each one's time, where it goes, and a fire playing with it.
+- `?speed=quick` only checks that it works.
+- Sharpness is held still meanwhile. The app lowers it by itself when it's slow, which would hide the slow part.
 
 ## The map
 

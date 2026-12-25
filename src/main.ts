@@ -6,6 +6,7 @@ import { shell } from "./app/shell.ts";
 import type { Wildfire } from "./app/wildfire.ts";
 import type { Exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
+import { SPEED } from "./map/files.ts";
 import { loadFirst } from "./map/load.ts";
 import { View } from "./scene/view.ts";
 
@@ -71,6 +72,7 @@ async function main() {
 
   await calm.begin();
   loading.classList.add("done");
+  performance.mark("canyon");
   if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold Shift and drag to turn and tilt.", 10);
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
@@ -81,7 +83,9 @@ async function main() {
   await view.sharpen();
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();
+  await view.prepare().catch((e) => console.warn(`couldn't get ready ahead: ${e.message}`)); // then it's done on the way
   document.body.dataset.sharp = "yes";
+  if (SPEED || new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
   out = (await import("./explore/open.ts")).exploring(view, first.meta, page.say, row, calm.still);
 }
 

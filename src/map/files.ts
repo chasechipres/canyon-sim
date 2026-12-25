@@ -1,10 +1,12 @@
 // Where the map's files come from. Normally each is a file of its own. The small demo (scripts/demo_map.py) carries a part of
 // the map in a few dozen files instead of thousands, up to 16 tiles to a pack.
-declare const __DEMO__: boolean, __PACKED__: boolean;
+declare const __DEMO__: boolean, __PACKED__: boolean, __SPEED__: boolean;
 /** True in the live site and the small demo, which open with a fire of their own (vite.config.ts). */
 export const DEMO = typeof __DEMO__ !== "undefined" && __DEMO__;
 /** True in the small demo only. */
 const PACKED = typeof __PACKED__ !== "undefined" && __PACKED__;
+/** True in a copy of the small demo made for the speed test, which runs it by itself (src/speed/page.ts). */
+export const SPEED = typeof __SPEED__ !== "undefined" && __SPEED__;
 /** What its photos were saved as. */
 export const PHOTO = PACKED ? "webp" : "avif";
 
