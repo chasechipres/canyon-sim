@@ -58,7 +58,8 @@ function phone(at: [number, number, number], aim: [number, number, number]) {
   let first = -1;
   const send = (type: string, id: number, x: number, y: number) => {
     if (type === "pointerdown" && first < 0) first = id;
-    canvas.dispatchEvent(Object.assign(new Event(type), { pointerType: "touch", pointerId: id, isPrimary: id === first, clientX: x, clientY: y }));
+    const e = Object.assign(new Event(type), { pointerType: "touch", pointerId: id, isPrimary: id === first, clientX: x, clientY: y });
+    canvas.dispatchEvent(Object.defineProperty(e, "timeStamp", { value: clock }));
     if (type === "pointerup" || type === "pointercancel") first = -1;
   };
   /** Fingers go down, along their paths and up. */

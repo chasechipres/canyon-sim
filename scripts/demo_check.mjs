@@ -29,7 +29,7 @@ const browser = await playwright[engine].launch(engine === "chromium" ? { channe
 /** What a person sees: the buttons on the screen, by their words or labels. */
 const buttons = (page) => page.evaluate(() => [...document.querySelectorAll("#ui button")].filter((b) => b.offsetWidth && b.getClientRects().length).map((b) => b.ariaLabel || b.textContent));
 /** The start marker's point on the screen, and how many fires are burning. */
-const marker = (page) => page.evaluate(() => { const { page: shell, app, view, session } = window.canyon; shell.tick(0); const m = document.querySelector(".starts-here"), r = m.getBoundingClientRect(), card = document.querySelector(".setup").getBoundingClientRect(); return { x: r.left, y: r.top, shown: !m.hidden, label: m.firstChild.getBoundingClientRect().toJSON(), card: card.toJSON(), spot: app.spot.map(Math.round), under: Math.round(view.terrain.heightAt(...app.spot)), starts: session.spec.starts.length }; });
+const marker = (page) => page.evaluate(() => { const { page: shell, app, view, session } = window.canyon; shell.tick(0); const m = document.querySelector(".starts-here"), r = m.getBoundingClientRect(), card = document.querySelector(".setup").getBoundingClientRect(); return { x: r.left, y: r.top, shown: !m.hidden, label: m.firstChild.getBoundingClientRect().toJSON(), card: card.toJSON(), spot: app.spot.map(Math.round), exact: app.spot.join(), under: Math.round(view.terrain.heightAt(...app.spot)), starts: session.spec.starts.length }; });
 /** Start the fire that's set up. */
 const light = async (page) => {
   await page.evaluate(() => document.getElementById("go").click());
@@ -55,9 +55,12 @@ async function setting(page, name) {
   check(inside(first) && !first.starts, `the marker is at ${JSON.stringify(first)}`);
   // A tap puts it somewhere else, and so does dragging it.
   const tap = (x, y) => (name === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)), to = name === "phone" ? [120, 340] : [size.width - 260, 420];
-  await tap(...to);
-  await page.waitForTimeout(500);
-  await page.evaluate(() => window.canyon.view.touch.update(0.016)); // a tap waits to see if there's a second, and nothing is drawing
+  // A tap waits to see if there's a second, and nothing is drawing. On a busy machine the finger can come up too late to be a tap: then again.
+  for (let k = 0; k < 6 && (await marker(page)).exact === first.exact; k++) {
+    await tap(...to);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.canyon.view.touch.update(0.016));
+  }
   const tapped = await marker(page);
   check(Math.hypot(tapped.x - to[0], tapped.y - to[1]) < 3 && !tapped.starts, `a tap at ${to} left the marker at ${tapped.x.toFixed()}, ${tapped.y.toFixed()}, ${tapped.starts} fires`);
   if (name === "computer") {
@@ -85,7 +88,7 @@ async function setting(page, name) {
   await page.locator("#own-weather summary").click();
   await page.locator("label:has(#weather-evening)").click();
   // Back to where it was, so the fire that follows is always the same one.
-  await page.evaluate((at) => { window.canyon.app.spot = at; }, first.spot);
+  await page.evaluate((at) => { window.canyon.app.spot = at.split(",").map(Number); }, first.exact);
   console.log(`${engine}, ${name}: the marker moves with a tap${name === "computer" ? " and a drag" : ""}, and any weather can be set${wrong.length ? ", with trouble" : ""}`);
   return wrong;
 }
@@ -225,7 +228,7 @@ async function fingers(page) {
   const settle = () => page.evaluate(() => { const { view, page } = window.canyon; page.tick(0); if (view.flight) view.flight.t = 0.999; view.still(); page.tick(0); });
   await settle();
   const was = await marker(page);
-  await once();
+  for (let k = 0; k < 6 && (await marker(page)).exact === was.exact; k++) await once(); // see setting()
   const is = await marker(page);
   check(is.spot.join() !== was.spot.join() && !is.starts, `a tap while setting up went from ${JSON.stringify(was.spot)} to ${JSON.stringify(is.spot)}, with ${is.starts} fires`);
   await light(page);

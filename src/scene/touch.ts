@@ -180,7 +180,7 @@ export class Touch {
     if (this.fingers.size >= 2) return; // a third is a palm or a mistake
     (document.activeElement as HTMLElement | null)?.blur?.(); // the browser would, but for preventDefault
     this.glide = this.leap = null;
-    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now() });
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: e.timeStamp });
     const was = this.tapped;
     if (this.fingers.size === 2) {
       this.tapped = null;
@@ -212,7 +212,7 @@ export class Touch {
     Object.assign(f, { x: e.clientX, y: e.clientY });
     this.step();
     this.fingers.delete(e.pointerId);
-    const now = performance.now(), quick = now - f.at < LONGEST;
+    const now = performance.now(), quick = e.timeStamp - f.at < LONGEST; // by the finger's own clock: a busy page hears of it late
     if (this.mode === "tap" && quick) this.tapped = { x: f.x, y: f.y, at: now };
     else if (this.mode === "again" && quick) {
       this.hold(f.x, f.y);
