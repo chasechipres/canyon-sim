@@ -21,7 +21,7 @@ export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolea
   side.prepend(grip);
 
   let drag: { x: number; y: number; head: boolean; on: boolean; from: number; stops: number[]; last: number; at: number; speed: number } | null = null;
-  let settling = 0, finish = () => {};
+  let held = new AbortController(), settling = 0, finish = () => {};
   const land = () => {
     clearTimeout(settling);
     finish();
@@ -63,8 +63,15 @@ export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolea
     // Pulled down from inside, it folds only when there's nothing left to scroll back to. Sliders keep their finger.
     if (!head && (body.scrollTop > 0 || on.closest('input[type="range"]'))) return;
     drag = { x: t.clientX, y: t.clientY, head, on: false, from: 0, stops: [], last: t.clientY, at: e.timeStamp, speed: 0 };
+    // New results can replace what's under the finger. What it does from then on is told to the old piece only.
+    held.abort();
+    held = new AbortController();
+    const { signal } = held, orphan = (f: (e: TouchEvent) => void) => (e: TouchEvent) => on.isConnected || f(e);
+    on.addEventListener("touchmove", orphan(move), { passive: false, signal });
+    on.addEventListener("touchend", orphan(end), { signal });
+    on.addEventListener("touchcancel", orphan(cancel), { signal });
   }, { passive: true });
-  side.addEventListener("touchmove", (e) => {
+  const move = (e: TouchEvent) => {
     if (!drag) return;
     const t = e.touches[0], down = t.clientY - drag.y;
     if (!drag.on) {
@@ -82,15 +89,18 @@ export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolea
     drag.at = e.timeStamp;
     const { stops } = drag;
     side.style.height = `${Math.max(stops[0], Math.min(stops[stops.length - 1], drag.from - down))}px`;
-  }, { passive: false });
-  side.addEventListener("touchend", (e) => {
+  };
+  const end = (e: TouchEvent) => {
     if (drag?.on) settle(restAt(drag.stops, drag.from, side.offsetHeight, e.timeStamp - drag.at > 80 ? 0 : drag.speed));
     drag = null;
-  });
-  side.addEventListener("touchcancel", () => {
+  };
+  const cancel = () => {
     if (drag?.on) settle(drag.from); // the phone took the finger for something of its own
     drag = null;
-  });
+  };
+  side.addEventListener("touchmove", move, { passive: false });
+  side.addEventListener("touchend", end);
+  side.addEventListener("touchcancel", cancel);
   side.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !phone.matches || !isOpen()) return;
     open(false);

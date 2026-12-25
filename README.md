@@ -70,7 +70,8 @@ npm run dev        # then open http://127.0.0.1:5173
   space; drag to thin brush or cut a fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your
   plan, and a switch on the Fire tab shows it without. Your plan joins the comparison.
 - **On a phone** the panel is a sheet along the bottom. Pull it up or down by its handle or tabs, or pull down on what's in it
-  when it's scrolled to the top. A tap on the handle works too, and so do Enter and Escape on a keyboard.
+  when it's scrolled to the top. A tap on the handle works too, and so do Enter and Escape on a keyboard. `npm run demo:check`
+  tries all of that, and the button (`src/app/sheet.ts`).
 - **Settings:** all 32 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
   Changes are kept in your browser until you press "Back to normal".
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
@@ -117,9 +118,8 @@ npm run demo                                         # needs python3 with pillow
   burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
 - The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
   view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
-- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`), asks what protects
-  homes best, and pulls the panel up and down (`src/app/sheet.ts`). Chrome gets real touches; in Safari's engine all but the taps are
-  made up by the page.
+- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
+  touches; in Safari's engine all but the taps are made up by the page.
 - `src/app/demo.ts` has the fire, the weather and the camera. It burns about 66 acres in the first hour, and `npm run demo:check`
   fails if it's under 40. To change where it burns, change `ONLY` in
   `scripts/demo_map.py` too.
