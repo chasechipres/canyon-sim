@@ -272,7 +272,7 @@ varying vec3 vAt;
 varying vec2 vTileAt;
 uniform sampler2D uPhoto, uSlope, uOverlay;
 uniform float uSnow, uWet, uCorners;
-uniform vec4 uBrush, uEdge;
+uniform vec4 uBrush, uEdge, uBurned;
 uniform vec3 uBrushColor;
 ${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
         .replace("#include <map_fragment>", `
@@ -292,13 +292,15 @@ if (near > 0.0) {
   up = normalize(up + loud * soft * 0.5 * vec3(noise(vAt.xz * 5.0) - 0.5, 0.0, noise(vAt.zx * 5.0 + 9.0) - 0.5));
 }
 ground *= 1.0 - 0.3 * uWet;
-float ragged = fbm(vAt.xz * 0.06);
-ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (ragged - 0.5)));
-// Ragged edges: look the fire up a few metres off, differently from place to place.
-vec2 wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
-vec4 fire = fireAt(mapAt + wobble);
-vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
-ground = mix(ground, ash, fire.z * 0.93);
+if (uSnow > 0.0) ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (fbm(vAt.xz * 0.06) - 0.5)));
+// Working out noise is most of what the ground costs, so only where something burns or has burned.
+vec4 fire = vec4(0.0);
+if (all(greaterThan(mapAt, uBurned.xy)) && all(lessThan(mapAt, uBurned.zw))) {
+  // Ragged edges: look the fire up a few metres off, differently from place to place.
+  vec2 wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
+  fire = fireAt(mapAt + wobble);
+  if (fire.z > 0.0) ground = mix(ground, mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14))), fire.z * 0.93);
+}
 vec4 over = texture2D(uOverlay, mapAt);
 ground = mix(ground, over.rgb, over.a * step(max(abs(mapAt.x - 0.5), abs(mapAt.y - 0.5)), 0.5));
 if (uBrush.w > 0.0) {
@@ -308,10 +310,8 @@ if (uBrush.w > 0.0) {
 diffuseColor.rgb = ground;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);")
         .replace("#include <emissivemap_fragment>", `
-float flick = fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2));
-totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * flick);
-float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));
-totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
+if (fire.x > 0.0) totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2)));
+if (fire.w > 0.0) totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03)) * 0.9;`);
       this.finish?.(s);
     };
     return mat;
