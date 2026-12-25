@@ -30,7 +30,7 @@ function burn(w = hotDay, force: Force = { engines: 5, crews: 2, dozers: 1, airc
   f.ignite(60, 100);
   f.advance(9000);
   const land: Land = {
-    cell, start: world(605, 995), roads: new Roads(roads, S, world), water: { x: -800, z: -800, y: 0 }, calm: () => 0, height: () => 0, built: () => false,
+    cell, start: world(605, 995), roads: new Roads(roads, S, S, world), water: { x: -800, z: -800, y: 0 }, calm: () => 0, height: () => 0, built: () => false,
     at: (c, r) => world((c + 0.5) * cell, S - (r + 0.5) * cell),
     litAt: (x, z) => {
       const c = Math.floor((x + H) / cell), r = Math.floor((z + H) / cell);
@@ -141,7 +141,7 @@ test("a circle is joined without a jolt, clockwise", () => {
 });
 
 test("the ground flights are measured from has no steps and stays above the hills", () => {
-  const hill = (x: number, z: number) => 300 * Math.exp(-(x * x + z * z) / 90000), over = calmGround(hill, -1000, -1000, 2000);
+  const hill = (x: number, z: number) => 300 * Math.exp(-(x * x + z * z) / 90000), over = calmGround(hill, -1000, -1000, 2000, 2000);
   for (let x = -900; x < 900; x += 7) {
     assert.ok(over(x, 30) > hill(x, 30) - 12);
     assert.ok(Math.abs(over(x + 1, 30) - over(x, 30)) < 1.6);

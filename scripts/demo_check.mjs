@@ -133,27 +133,34 @@ async function fingers(page) {
 async function crews(page) {
   const wrong = [], check = (ok, what) => ok || wrong.push(`firefighters: ${what}`);
   const press = (what) => page.evaluate((q) => document.querySelector(q).click(), what), draw = () => page.evaluate(() => window.canyon.view.still());
-  await draw();
+  /** Nothing moves by itself while the view is held, so step it along until something is there. */
+  const until = async (what) => {
+    for (let k = 0; k < 400; k++) {
+      if (await page.evaluate((q) => { window.canyon.view.onFrame(0.05); return !!document.querySelector(q); }, what)) return;
+      await page.waitForTimeout(100);
+    }
+    throw new Error(`${what} never came`);
+  };
+  await until("#watch-crews:not([hidden])");
   await press("#watch-crews");
-  await page.waitForSelector("#watch-send");
+  await until("#watch-send");
   await press("#watch-send");
   await page.evaluate(() => { const s = window.canyon.session; s.send({ type: "until", t: 3600 }); });
   await page.waitForFunction(() => { const s = window.canyon.session; return !s.catchingUp && s.shifts.length > 6; }, null, { polling: 500 });
-  await draw();
-  await draw();
+  await until(".kind[data-craft=engine]");
   await press(".kind[data-craft=engine]");
   for (let k = 0; k < 40; k++) await page.evaluate(() => window.canyon.view.onFrame(0.05));
   const near = await page.evaluate(() => { const { view, session } = window.canyon; return { far: view.camera.position.distanceTo(view.controls.target), says: document.querySelector(".watch .doing").textContent, speed: session.speed }; });
   check(near.far < 90 && near.says.length > 5, `following an engine from ${near.far.toFixed()} m, "${near.says}"`);
   await press("#watch-drone");
-  for (let k = 0; k < 10; k++) await page.evaluate(() => window.canyon.view.onFrame(0.05));
+  await until(".hot");
   await draw();
   const hot = await page.evaluate(() => ({ spots: document.querySelectorAll(".hot").length, lens: !!window.canyon.view.lens }));
   check(hot.spots > 0 && hot.lens, `the drone marks ${hot.spots} hot places${hot.lens ? "" : " and shows no heat"}`);
   await press("#watch-drone");
-  await draw();
+  await page.evaluate(() => window.canyon.view.onFrame(0.05));
   check(await page.evaluate(() => !window.canyon.view.lens && document.querySelector(".watch").hidden), "the drone stayed on");
-  await page.evaluate(() => { window.canyon.app.setNumbers({}); window.canyon.view.flyHome(); for (let k = 0; k < 40; k++) window.canyon.view.still(); });
+  await page.evaluate(() => { const { app, view } = window.canyon; app.setNumbers({}); view.flyHome(); view.flight.t = 0.999; view.still(); });
   await page.waitForFunction(() => !window.canyon.session.catchingUp, null, { polling: 500 });
   console.log(`${engine}: an engine was followed ("${near.says}") and ${hot.spots} hot places marked${wrong.length ? ", with trouble" : ""}`);
   return wrong;
