@@ -11,7 +11,7 @@ createServer((q, r) => {
 }).listen(4175, "127.0.0.1");
 const b = await playwright[phone ? "webkit" : "chromium"].launch(phone ? {} : { channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const p = await b.newPage(phone ? { viewport: { width: 393, height: 700 }, deviceScaleFactor: 1, hasTouch: true } : { viewport: { width: 1280, height: 720 } });
-p.setDefaultTimeout(600_000);
+p.setDefaultTimeout(300_000);
 let bad = 0;
 p.on("pageerror", (e) => { bad++; console.error(`crash: ${e.message}`); });
 p.on("console", (m) => m.type() === "error" && (bad++, console.log(`error: ${m.text().slice(0, 300)}`)));
@@ -23,6 +23,7 @@ await p.evaluate(async () => {
   document.getElementById("spot").click();
 });
 await p.waitForFunction(() => window.canyon.session.spec.starts.length === 1 && window.canyon.session.frame && !window.canyon.session.catchingUp, null, { polling: 250 });
+await p.evaluate(() => window.canyon.view.onFrame(0.02)); // the bar comes with the next picture, and drawing is held
 await p.selectOption("#speed", "3600"); // the control a person uses
 console.log("speed from its menu:", await p.evaluate(() => window.canyon.session.speed));
 const held = () => execSync("ps -eo rss,args").toString().split("\n").filter((l) => /WebKitWebProcess|WPEWebProcess|WebProcess|type=renderer/.test(l)).reduce((a, l) => a + parseInt(l) / 1e3, 0);
