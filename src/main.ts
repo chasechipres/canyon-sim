@@ -13,7 +13,7 @@ import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
 import { timeline } from "./app/timeline.ts";
 import { cloudOf, weatherPanel } from "./app/weatherPanel.ts";
-import { DEMO } from "./map/files.ts";
+import { DEMO, SPEED } from "./map/files.ts";
 import { dataUrl, loadFirst } from "./map/load.ts";
 import { TAG_KINDS } from "./map/scenario.ts";
 import { inWindow } from "./map/window.ts";
@@ -122,6 +122,7 @@ async function main() {
   const card = h("div", { className: "card", hidden: true });
   document.getElementById("ui")!.append(side, top, hint, card, bar.el);
   loading.classList.add("done");
+  performance.mark("canyon");
 
   let note = "";
   app.onNotice = (t) => {
@@ -297,5 +298,6 @@ async function main() {
   if (again) await app.openReplay(again);
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app, get watch() { return crews.watch; } } }); // for scripts/screenshots.mjs
+  if (SPEED || new URLSearchParams(location.search).has("speed")) void import("./speed/page.ts").then((m) => m.begin());
 }
 void main();

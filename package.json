@@ -22,7 +22,8 @@
     "replay": "node scripts/replay.ts",
     "settings": "node scripts/settings.ts > docs/SETTINGS.md",
     "screenshots": "node scripts/screenshots.mjs",
-    "budget": "node scripts/budget.mjs"
+    "budget": "node scripts/budget.mjs",
+    "speed": "node scripts/speed.mjs"
   },
   "engines": {
     "node": ">=22.18"

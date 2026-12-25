@@ -1,0 +1,36 @@
+name: speed
+
+# Checks that the speed test works, in software. Temporary.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  speed:
+    if: github.event.label.name == 'speed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        which: [demo, site]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: npm ci
+      - run: npm run map ${{ matrix.which == 'demo' && '-- --list data/demo-map.json' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: matrix.which == 'demo'
+        run: pip install "pillow>=11.3" && npm run demo && mv dist-demo dist
+      - if: matrix.which == 'site'
+        run: npm run site && mv dist-site dist
+      - env:
+          SOFTWARE: 1
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/speed.mjs

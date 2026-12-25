@@ -43,6 +43,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run demo`, `npm run demo:check` | The same for the small demo |
 | `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
+| `npm run speed`, or `?speed` in the address | [Find out what's slow](#what-makes-it-slow) on this device |
 
 ## Using the app
 
@@ -265,6 +266,17 @@ New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs
 or `webgpu` to check the simple smoke in Chrome.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
+
+## What makes it slow
+
+Add `?speed` to the address, on a phone or a computer, and leave the page alone for a few minutes. The test (`src/speed/`, fetched
+only then) ends with its results on one screen. It sends nothing. `npm run speed` does the same in Chrome, at a computer's size and a phone's.
+
+- It stands at fixed views, turns one part off at a time and times what's left, waiting for the graphics card to finish each
+  picture. What a part costs is the difference.
+- It flies one fixed route and notes which part of the app had the page's time in each slow picture.
+- It times the fuller smoke against the simple smoke and none, the firefighters, the drone's heat picture, and the fire itself.
+- Sharpness is held still meanwhile. The app lowers it by itself when it's slow, which would hide the slow part.
 
 ## The map
 
