@@ -5,7 +5,7 @@ import { burnedOn, edges, plantsBefore, windsOn } from "../src/map/pastFire.ts";
 import { readMap } from "../src/map/readFiles.ts";
 import { cellAt } from "../src/map/scenario.ts";
 import { inWindow, windowAt } from "../src/map/window.ts";
-import { PAST_FIRES, replaysOn, shareAt } from "../src/app/replay.ts";
+import { PAST_FIRES, replaysOn } from "../src/app/replay.ts";
 import { fuelModel } from "../src/sim/fuelModels.ts";
 import { forceOnRecord } from "../src/sim/response.ts";
 import { Rig } from "../src/sim/rig.ts";
@@ -48,16 +48,6 @@ test("the plants are from before the fire, and nothing that can't burn now is ma
     if (real[i] && before.fuel[i] !== map.grids.fuel[i]) changed++;
   }
   assert.ok(changed > 1000);
-});
-
-test("the heat seen from space only grows", () => {
-  let last = 0;
-  for (let t = 0; t < 13 * 3600; t += 600) {
-    const s = shareAt(past, t);
-    assert.ok(s >= last && s <= 1);
-    last = s;
-  }
-  assert.equal(last, 1);
 });
 
 test("replayed as the app does it, the fire is about as big and in about the place the scores say", () => {

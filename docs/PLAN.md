@@ -13,7 +13,8 @@ Keep:
 
 - Rothermel's surface fire model, checked against BehavePlus on 351 cases.
 - Spread by travel time over 16 directions, so fronts keep their shape on a grid.
-- Private tags held only in the browser, with the commit hook and site check that keep them out of the repo.
+- Private tags held only in the browser, with the commit hook and site check that keep them out of the repo. (Taken out of the app in
+  Dec 2026; the hook and the check stay.)
 - The data script's free, keyless sources, run on GitHub's machines.
 
 Fix:
@@ -59,14 +60,14 @@ All free, public and without keys. New sources were tested on 2026-12-22.
    stream. Two plans then face the same gusts and the same embers, so the difference between them is the plan.
 
 **Protect homes.** Was here until Dec 2026: comparing kinds of work on homes and ground over many fires. Taken out to keep the app
-simple; it's in the history before then.
+simple; it's in the history before then. So are private tags for tanks and woodpiles, the sliders for the fire's numbers, and the wind and fuel maps.
 
 **View** (`src/scene/`). The canyon in its real surroundings, every tree in place and burning with the fire, sun where
-it would be at that hour, smoke that follows the solved wind, and a wind view. A timeline to go back through the fire.
+it would be at that hour, smoke that follows the solved wind. A timeline to go back through the fire.
 
-**Test-fire bot** (`scripts/testfires.ts`). Lights hundreds of random fires in random weather with random plans and
+**Test-fire bot** (`scripts/testfires.ts`). Lights hundreds of random fires in random weather and
 checks things that must always hold: no broken numbers, nothing burns on rock or water, burned area never shrinks, the
-same seed gives the same fire, more protection doesn't lose more homes overall. It prints the seed of any fire that breaks a rule.
+same seed gives the same fire. It prints the seed of any fire that breaks a rule.
 
 **Load time.** A first view from small files, details after. A check fails the build if the download grows past budget.
 
@@ -88,7 +89,7 @@ Each is small, builds on the one before and passes its checks alone. Merge in or
 ## Limits
 
 - **Private.** The repo stays private and nothing is published. Going public is the owner's call, made separately.
-- **Tags stay in the browser.** Never committed, uploaded, logged, or put in a picture.
+- **Tag files stay private.** Never committed, uploaded, logged, or put in a picture.
 - **Free only:** tools, data and hosting.
 - **Honest numbers.** Published formulas are cited. Rules made up for this project are marked "estimate" in the code
   and listed in the README. This is for learning and planning, not a forecast.

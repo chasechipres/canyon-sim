@@ -1,7 +1,7 @@
 // Puts the pieces together on the real map: used by the tests, the bot and the workers alike.
 import type { Features, Grids, Meta } from "../map/decode.ts";
 import { plantsBefore, type PastFire } from "../map/pastFire.ts";
-import { baseStructures, compose, roadCells, type Base, type Tag } from "../map/scenario.ts";
+import { baseStructures, compose, roadCells, type Base } from "../map/scenario.ts";
 import { infoOf, shiftBetween, type Window } from "../map/window.ts";
 import { Fire, type FireInput } from "./fire.ts";
 import { Land } from "./land.ts";
@@ -34,16 +34,15 @@ export class Rig {
     this.base = { info, grids: past ? plantsBefore(past.fire, past.window, info, map.grids, roads) : map.grids, structures: baseStructures(map.features, info), roads };
   }
 
-  fire(run: Run, tags: Tag[] = []): Fire {
-    return new Fire(this.input(run, tags));
+  fire(run: Run): Fire {
+    return new Fire(this.input(run));
   }
-  /** Carry on here with a fire from the smaller window this one grew from. The run and tags are this window's. */
-  grow(fire: Fire, from: Rig, run: Run, tags: Tag[] = []): Fire {
+  /** Carry on here with a fire from the smaller window this one grew from. The run is this window's. */
+  grow(fire: Fire, from: Rig, run: Run): Fire {
     const { dc, dr } = shiftBetween(this.meta, from.window, this.window);
-    return fire.grown(this.input(run, tags), dc, dr);
+    return fire.grown(this.input(run), dc, dr);
   }
-  private input(run: Run, tags: Tag[]): FireInput {
-    const { hazards, ...ground } = compose(this.base, tags);
-    return { ...run, ...ground, hazards, land: this.land };
+  private input(run: Run): FireInput {
+    return { ...run, ...compose(this.base), hazards: [], land: this.land };
   }
 }

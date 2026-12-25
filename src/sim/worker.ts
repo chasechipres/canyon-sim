@@ -90,7 +90,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   };
   const grow = async (m: Extract<ToSim, { type: "grow" }>) => {
     const next = await bigger.get([m.window.x, m.window.y, m.window.wide, m.window.tall].join())!, s = (spec = m.spec);
-    if (fire) fire = next.grow(fire, rig!, asRun(s), s.tags);
+    if (fire) fire = next.grow(fire, rig!, asRun(s));
     rig = next;
     place = m.window;
     grown++;
@@ -102,7 +102,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     go();
   };
 
-  const asRun = (s: RunSpec) => ({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers, settings: s.settings, winds: windsOf(s), force: forceOf(s) });
+  const asRun = (s: RunSpec) => ({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, settings: s.settings, winds: windsOf(s), force: forceOf(s) });
 
   const begin = (r: number, s: RunSpec) => {
     held = stay = false;
@@ -111,7 +111,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     until = 0;
     startsDone = eventsSent = shiftsSent = 0;
     windSent = "";
-    fire = rig!.fire(asRun(s), s.tags);
+    fire = rig!.fire(asRun(s));
     light();
     stats = [fire.stats()];
     send();
@@ -139,8 +139,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     }
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
     const structLit = never(f.structLitAt);
-    const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
-    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, tankAt, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [lit.buffer, look.buffer] as Transferable[]);
+    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [lit.buffer, look.buffer] as Transferable[]);
     eventsSent = f.events.length;
     shiftsSent = f.shifts.length;
     stats = [];
@@ -183,7 +182,6 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
         case "until": until = Math.max(until, m.t); go(); break;
         case "grow": await grow(m); break;
         case "stay": goOn(); break;
-        case "inspect": if (fire) post({ type: "inspect", ask: m.ask, spot: fire.inspect(m.col, m.row) }); break;
       }
     } catch (err) {
       post({ type: "failed", why: (err as Error).message });

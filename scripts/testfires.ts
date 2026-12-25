@@ -3,7 +3,6 @@
 //   npm run testfires -- --from 31 --fires 1   run fire 31 again
 // Every fire is worked out from its number, so a failure can always be repeated.
 import { readMap } from "../src/map/readFiles.ts";
-import type { Tag } from "../src/map/scenario.ts";
 import { BURNING, type Fire } from "../src/sim/fire.ts";
 import { luck } from "../src/sim/luck.ts";
 import { Rig } from "../src/sim/rig.ts";
@@ -67,10 +66,8 @@ for (; id < from + fires && performance.now() - began < seconds * 1000; id++) {
   const col = Math.floor(r(1) < 0.5 ? r(2) * m.n : Math.min(m.n - 1, Math.max(0, near.col + 40 * (r(2) - 0.5))));
   const row = Math.floor(r(1) < 0.5 ? r(3) * m.rows : Math.min(m.rows - 1, Math.max(0, near.row + 40 * (r(3) - 0.5))));
   const weather = randomWeather(id), start = Date.parse("2026-01-01T00:00Z") + Math.floor(r(4) * 365 * 24) * 3600e3;
-  const kinds: Tag["kind"][] = ["propane", "fuel-tank", "woodpile", "hay", "vehicle", "shed", "water", "lawn"];
-  const tags = kinds.map((kind, k): Tag => ({ id: kind, kind, x: Math.min(m.wide, (col + 12 * (r(20 + k) - 0.5)) * m.cell), y: m.tall - row * m.cell, note: "", created: "" }));
   const go = () => {
-    const f = rig.fire({ seed: id, start, weather }, tags);
+    const f = rig.fire({ seed: id, start, weather });
     return f.ignite(col, row) < 0 ? null : f;
   };
   try {

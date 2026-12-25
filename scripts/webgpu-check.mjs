@@ -32,10 +32,8 @@ async function run(name, quality, options, views) {
     await page.evaluate(async ({ soft }) => {
       const { app, session, view } = window.canyon;
       if (soft) view.hold(true);
-      const [x, z] = app.world(2105, 595);
-      await app.reach(x, z, true);
-      while (!session.ready) await new Promise((ok) => setTimeout(ok, 50));
-      session.ignite(...app.cell(x, z));
+      app.spot = app.world(2105, 595);
+      await app.start(async () => {});
       session.send({ type: "until", t: 2160 });
       session.playing = false;
       while (session.ahead < 2160) await new Promise((ok) => setTimeout(ok, 50));

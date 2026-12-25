@@ -201,7 +201,6 @@ export class Buildings {
   private missing = 0;
   // The buildings in the fire window, in the simulation's order.
   private centers: [number, number, number][] = [];
-  private slots: Slot[] = [];
   /** Where each square's buildings start in that order. */
   private readonly first = new Map<string, number>();
   private burning: Float32Array = new Float32Array(0);
@@ -222,7 +221,6 @@ export class Buildings {
 
   /** The fire window moved: these are its buildings now, in metres from its south-west corner. */
   setWindow(list: Building[], slots: Slot[], corner: Window) {
-    this.slots = slots;
     this.centers = list.map((b) => {
       const ax = longAxis(b.ring);
       return [ax.cx + corner.x - this.half, this.half - ax.cy - corner.y, Math.hypot(ax.half, ax.wide) + 4];
@@ -456,13 +454,6 @@ if (vAge > 0.0) {
     this.burning = at;
     this.blocks.forEach((q) => this.show(q));
     this.houses?.burn();
-  }
-
-  /** How a building's roof is known, in a few words. */
-  roofFrom(k: number): string {
-    const s = this.slots[k], r = this.blocks.find((q) => q.name === s?.square)?.roofs.get(s.k);
-    if (!r) return "A guess";
-    return `${r.simple ? "Plain shape fitted" : "Measured"}, within ${Math.max(1, Math.round(r.off * 39.37))} in`;
   }
 
   /** The building in the fire window at world x, z, or -1. */

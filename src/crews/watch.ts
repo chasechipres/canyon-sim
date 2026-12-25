@@ -250,7 +250,6 @@ export class Watch {
   /** Build the card when what it's about changes, then only fill in the numbers. */
   private say() {
     const { card, mode, unit, roster } = this, { session: s } = this.app, there = this.there();
-    document.body.toggleAttribute("data-watch", mode !== "closed");
     for (const [id, on] of [["watch-crews", mode === "crews" || mode === "follow"], ["watch-drone", mode === "drone"]] as const) document.getElementById(id)?.setAttribute("aria-pressed", String(on));
     card.hidden = mode === "closed";
     if (card.hidden) return;

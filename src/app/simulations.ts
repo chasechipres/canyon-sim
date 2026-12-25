@@ -1,21 +1,9 @@
-// What can be simulated on the canyon, and what each simulation gives the page (shell.ts) so they all open the same way:
-// one question to start with, then what's happening, then its controls one step at a time. A new one is a file like
+// What can be simulated on the canyon, and what each simulation gives the page (shell.ts) so they all open the same way: one
+// small card to set it up, one button to begin, then the canyon with a few numbers and a clock over it. A new one is a file like
 // wildfire.ts and a line in SIMULATIONS. Its code and data are only fetched when somebody picks it.
 import type { Vector3 } from "three";
 import type { FirstLook } from "../map/load.ts";
 import type { View } from "../scene/view.ts";
-
-/** Something to change or look into, offered once the simulation is running, in this order and one at a time. */
-export interface Step {
-  id: string;
-  title: string;
-  /** What the button that brings it in says it will do: "Next: change the weather". */
-  next: string;
-  el: HTMLElement;
-  tick?(): void;
-  /** It was opened or closed. */
-  shown?(open: boolean): void;
-}
 
 /** What a tap on the canyon does. */
 export interface Hands {
@@ -24,24 +12,30 @@ export interface Hands {
   down?(): void;
 }
 
+/** A round button at the top while it runs, and what opens under it. For the one or two choices that can't wait until next time. */
+export interface Tool {
+  id: string;
+  label: string;
+  el: HTMLElement;
+}
+
 export interface Running {
-  /** What's asked first: where or how it starts. */
-  place: HTMLElement;
-  /** A word for what's happening, on the tab beside the steps'. */
-  now: string;
-  /** What happened so far, in place of the question once it has started. */
-  watch: HTMLElement;
+  /** What there is to choose before it begins. As little as possible, with everything already chosen. */
+  setup: HTMLElement;
+  /** The words on the button that begins it, and what that does. */
+  go: string;
+  start(): Promise<void>;
   started(): boolean;
-  /** The same in a few words, for the phone's folded panel. */
-  headline(): string;
-  steps: Step[];
+  /** What matters most while it runs, in a few big words over the canyon. */
+  tally: HTMLElement;
+  /** Back to the card, with the same choices. */
+  again(): void;
+  tools: Tool[];
   /** The clock along the edge of the screen, which hides itself until there's something to play. */
   bar: HTMLElement;
   /** Anything else it lays over the canyon. */
   over: HTMLElement[];
   hands: Hands;
-  /** Told what to do right now, as in "Tap where it starts". Empty for nothing. */
-  hint(): string;
   key?(e: KeyboardEvent): void;
   /** It's on the page: just loaded, or opened again after it was closed. */
   begin(): void;
@@ -59,8 +53,8 @@ export interface Stage {
   say(text: string, seconds?: number): void;
   /** Something changed that the page shows. */
   changed(): void;
-  /** Fold the phone's panel away, to see or touch the canyon. */
-  clear(): void;
+  /** The part of the screen with nothing over it: left, top, right, bottom. */
+  free(): [number, number, number, number];
 }
 
 export interface Simulation {

@@ -6,9 +6,10 @@ is prepared by `scripts/prep_data.py` (Python) into `public/data/`. See README.m
 design and the order of work.
 
 - `src/sim/`: the simulation. No browser, DOM or three.js here, so tests and scripts run the same code as the app.
-- `src/app/shell.ts` is the page and knows no simulation: a bare first screen, then one step at a time. Each simulation plugs in
-  through `src/app/simulations.ts` and is only fetched when picked. Keep new controls out of the first screen: give them a step.
-- `src/map/`: map files, private tags. `src/weather/`: live and past weather.
+- `src/app/shell.ts` is the page and knows no simulation: a bare first screen, one small card to set a simulation up, then the canyon with a few
+  words over it. Each simulation plugs in through `src/app/simulations.ts` and is only fetched when picked. Fewer controls win: start with everything
+  chosen, and add one only if people can't do without it.
+- `src/map/`: map files. `src/weather/`: live and past weather.
 - Random draws in the simulation go through `luck()` in `src/sim/luck.ts`, keyed by what they're for. Never use
   `Math.random()` there: comparing two runs depends on both facing the same luck.
 
@@ -32,9 +33,8 @@ design and the order of work.
   hand or from a pull request label, never on every push, and never on a Mac. Delete it when you're done with it.
 - **Keep it free.** Only free data sources and free hosting (GitHub Pages, GitHub Actions, the owner's Oracle
   VMs for heavy prep). No paid APIs, no API keys in the browser.
-- **Map tags stay private.** Tags added in the app (propane tanks, woodpiles and the like) can describe real
-  people's homes. They live in the browser's local storage; never commit them, never send them anywhere, and
-  never add them to the public site. `*.tags.json` and `private/` are git-ignored and refused by the hook.
+- **Map tags stay private.** Until December 2026 people could tag tanks, woodpiles and the like in the app and export them. Those
+  files can describe real people's homes: never commit them, never send them anywhere, and never add them to the public site. `*.tags.json` and `private/` are git-ignored and refused by the hook.
 - Fire model numbers come from published sources (Rothermel 1972, Albini 1976, Scott & Burgan 2005, Anderson
   1983). Cite the source next to any constant you add, or mark it "estimate" and list it in the README. Keep
   `tests/` checking the model against BehavePlus values.

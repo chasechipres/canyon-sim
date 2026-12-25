@@ -28,6 +28,6 @@ export async function widen(app: App, to: Window): Promise<void> {
   app.settle();
   app.conditions = { ...app.conditions, winds: shiftWinds(app.conditions.winds, dc, dr) };
   app.view.widen(first);
-  session.grow(to, by, { tags: app.simTags });
+  session.grow(to, by);
   app.changed();
 }
