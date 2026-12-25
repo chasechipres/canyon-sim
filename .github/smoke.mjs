@@ -79,6 +79,24 @@ for (const hours of (process.env.HOURS ?? "1,6").split(",").map(Number)) {
         const sm = layer.smoke, time = async (f) => { const a = performance.now(); f(); await device.queue.onSubmittedWorkDone(); return Math.round(performance.now() - a); };
         await device.queue.onSubmittedWorkDone();
         const light = layer.land.light(), eye = layer.land.eye(), out = device.createTexture({ size: [layer.canvas.width, layer.canvas.height], format: navigator.gpu.getPreferredCanvasFormat(), usage: 16 });
+        const list = {}, was = sm.run;
+        for (const f of [() => sm.draw(out.createView(), light, eye, 5), () => sm.step(2, t, light)]) {
+          const calls = [];
+          sm.run = (q, name, names, size) => { calls.push([name, names.map((n) => sm.tex[n]), size]); was.call(sm, q, name, names, size); };
+          f();
+          sm.run = was;
+          await device.queue.onSubmittedWorkDone();
+          for (const [name, tex, size] of calls) {
+            const enc = device.createCommandEncoder(), q = enc.beginComputePass(), k = sm.kernels[name], keep = sm.view;
+            let at = 0;
+            sm.view = () => tex[at++].createView();
+            q.setPipeline(k.pipe); q.setBindGroup(0, sm.bind(k.layout, tex.map(String), name === "smoke")); q.dispatchWorkgroups(Math.ceil(size[0] / k.group[0]), Math.ceil(size[1] / k.group[1]), Math.ceil((size[2] ?? 1) / k.group[2]));
+            q.end(); sm.view = keep;
+            const a = performance.now(); device.queue.submit([enc.finish()]); await device.queue.onSubmittedWorkDone();
+            list[name] = (list[name] ?? 0) + performance.now() - a;
+          }
+        }
+        said.push(Object.entries(list).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${Math.round(v)}`).join(" "));
         said.push(`drawing ${await time(() => sm.draw(out.createView(), light, eye, 5))} ms, a step ${await time(() => sm.step(2, t, light))} ms, on this machine without a graphics card; canvas ${layer.canvas.width} x ${layer.canvas.height}`);
       }
       view.draw(0.001);
