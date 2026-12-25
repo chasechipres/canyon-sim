@@ -4,6 +4,7 @@ import type { PastHere } from "../map/loadPast.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import { loadPlan, loadSettings, loadTags, savePlan, saveSettings, saveTags, type PlanMap } from "../map/storage.ts";
 import { AS_IS, CLEARED, MOWED, THINNED, baseStructures, cellAt, defend, emptyPlan, paint, roadCells, type Base, type Plan, type Tag, type TagKind } from "../map/scenario.ts";
+import type { Subject } from "../scene/drift.ts";
 import type { View } from "../scene/view.ts";
 import type { Box, WindField } from "../sim/messages.ts";
 import type { Settings } from "../sim/settings.ts";
@@ -55,6 +56,8 @@ export class App {
   wind: WindField | null = null;
   /** The real fire being replayed. */
   past: PastFire | null = null;
+  /** Where that fire burned, to keep in sight. */
+  replayed: Subject | null = null;
   here: PastHere | null = null;
   private pick: PastPick | null = null;
   /** In a replay: whether the crews that really came come, or the ones in the settings. */
@@ -134,8 +137,8 @@ export class App {
       Object.assign(this, { past, here: placed(past, window, this.land.info), pick, record: true, usePlan: false }); // as it happened, without anyone's plan
       this.view.setWindow(this.first);
       await this.view.setEdge(this.here!.edge.map((ring) => ring.map(([e, n]) => this.world(e, n))));
-      this.startReplay(true);
       this.flyToReplay();
+      this.startReplay(true);
       this.notice("The blue line is where the real fire ended");
     } catch (err) {
       this.notice(`Couldn't load that fire: ${(err as Error).message}. Try again.`);
@@ -173,13 +176,16 @@ export class App {
   /** From the north, over I-80, looking up the slope it burned, with room on the east for a fire that goes too far. */
   private flyToReplay() {
     const { burned } = this.past!.layer, { x, y, size, px } = this.past!, k = size / px;
-    let e = 0, n = 0, count = 0;
-    burned.forEach((v, i) => {
-      if (!v) return;
-      e += x + ((i % px) + 0.5) * k;
-      n += y + size - (((i / px) | 0) + 0.5) * k;
+    let e = 0, n = 0, count = 0, around = 0;
+    const each = (f: (ee: number, nn: number) => void) => burned.forEach((v, i) => v && f(x + ((i % px) + 0.5) * k, y + size - (((i / px) | 0) + 0.5) * k));
+    each((ee, nn) => {
+      e += ee;
+      n += nn;
       count++;
     });
+    each((ee, nn) => (around = Math.max(around, Math.hypot(ee - e / count, nn - n / count))));
+    const [mx, mz] = this.world(e / count, n / count);
+    this.replayed = { x: mx, z: mz, radius: around };
     const tall = innerWidth < innerHeight ? 1.5 : 1, stand = (ee: number, nn: number, up: number) => {
       const [wx, wz] = this.world(ee, nn);
       return this.view.camera.position.clone().set(wx, this.view.terrain.heightAt(wx, wz) + up, wz);
@@ -209,7 +215,7 @@ export class App {
   /** The replay is over: today's weather and plan again. */
   private forget() {
     if (!this.past) return;
-    this.past = this.here = this.pick = null;
+    this.past = this.here = this.pick = this.replayed = null;
     void this.view.setEdge([]);
     if (this.was) {
       this.conditions = { ...this.was.conditions, winds: undefined };

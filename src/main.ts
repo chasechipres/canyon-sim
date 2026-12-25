@@ -61,14 +61,14 @@ async function main() {
   } }, "Detailed trees and homes");
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
   const film = filmSwitch(view), calm = explore(view, first.meta);
-  const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [], { ...calm, back: calm.light });
+  const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [], { still: calm.still, back: calm.light });
   view.onFrame = page.tick;
   view.onTrouble = page.say;
-  view.touch.onTwo = () => keep(HANDS, "yes");
+  view.controls.onTwo = () => keep(HANDS, "yes");
 
   await calm.begin();
   loading.classList.add("done");
-  if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to look around. Scroll to zoom.", 8);
+  if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold Shift and drag to turn and tilt.", 10);
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
   const fire = () => page.running() as Wildfire | null;

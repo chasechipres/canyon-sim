@@ -91,7 +91,8 @@ export class Chase {
       this.fingers.clear();
     }
     this.view.stopFlight();
-    this.view.touch.stop();
+    controls.stop();
+    controls.busy = true;
     this.on = true;
     this.from.at.copy(camera.position);
     this.from.aim.copy(controls.target);
@@ -102,7 +103,6 @@ export class Chase {
   hold(aim: THREE.Vector3, ahead: number, dt: number) {
     if (!this.on) return;
     const { camera, controls } = this.view, a = ahead + this.yaw, level = Math.cos(this.pitch) * this.far;
-    controls.autoRotate = false;
     camera.position.set(aim.x - Math.cos(a) * level, aim.y + Math.sin(this.pitch) * this.far, aim.z + Math.sin(a) * level);
     controls.target.copy(aim);
     if (innerHeight > innerWidth) {
@@ -120,7 +120,7 @@ export class Chase {
   /** Back to the view from before. */
   end() {
     if (!this.on) return;
-    this.on = false;
+    this.on = this.view.controls.busy = false;
     this.fingers.clear();
     this.view.flyTo(this.was.at, this.was.aim, matchMedia("(prefers-reduced-motion: reduce)").matches);
   }

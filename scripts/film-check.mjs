@@ -74,7 +74,7 @@ try {
     const n = soft ? 1 : 90, warm = soft ? 1 : 20;
     const views = { road: [4215, 1735, 5, 4270, 1700, 3], woods: [2690, 1370, 28, 2800, 1465, 6], whole: null };
     for (const [where, at] of Object.entries(views)) {
-      const look = () => (at ? view.flyTo(spot(at[0], at[1], at[2]), spot(at[3], at[4], at[5]), true) : view.flyTo(view.home.at, view.home.aim, true));
+      const look = () => (at ? view.flyTo(spot(at[0], at[1], at[2]), spot(at[3], at[4], at[5]), true) : view.flyHome(true));
       look(); await view.arrive(); look(); await view.arrive();
       for (const kind of ["plain", "film"]) {
         await view.setFilm(kind === "film" ? {} : null);
