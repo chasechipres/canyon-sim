@@ -371,13 +371,13 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {
           all = false;
-          k.used = this.frame;
           if (!wanted) continue;
           // Big tiles first, then what's in view, then what's near.
           if (k.state === "new" || (k.state === "failed" && performance.now() > k.retry)) this.wanted.push({ tile: k, rank: k.level * 1e5 + (seen(k) ? 0 : 3e5) + this.distance(k, camera.position) });
         }
+        // What would be asked for again isn't dropped.
+        if (wanted) for (const k of kids) k.used = this.frame;
         if (all) return kids.forEach(visit);
-        for (const k of kids) if (k.state === "ready" && wanted) k.used = this.frame;
       }
       if (t.mesh) t.mesh.visible = true;
     };
