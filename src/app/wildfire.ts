@@ -189,6 +189,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     },
     begin() {
       open = true;
+      app.left = false;
       skyAt = NaN;
       app.rest();
     },
@@ -197,10 +198,12 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
       if (wind.box.checked) wind.box.click();
       open = false;
       card.hidden = true;
-      if (app.past) void app.leaveReplay();
+      app.left = true;
+      const gone = () => watch.tick(0); // nobody's left to watch
+      if (app.past) void app.leaveReplay().then(gone);
       else session.clear();
       app.rest();
-      watch.tick(0); // nobody's left to watch
+      gone();
     },
   };
 }

@@ -306,7 +306,7 @@ async function crews(page) {
   return wrong;
 }
 
-/** On the whole map only: a fire that burns past the square it started in, then a real fire's replay and back. */
+/** On the whole map only: a fire that burns past the square it started in, then a real fire's replay, left halfway. */
 async function further(page) {
   const wrong = [], until = async (minutes) => {
     await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; window.until = m * 60; s.send({ type: "until", t: window.until }); }, minutes);
@@ -331,8 +331,17 @@ async function further(page) {
   if (!(await page.evaluate(() => document.getElementById("real-edge").checked && window.canyon.view.edgeShown))) wrong.push("the real fire's edge and its switch don't agree");
   if (!(replay.acres > 100)) wrong.push(`the replay burned only ${replay.acres} acres in 5 hours`);
   console.log(`${engine}: 5 hours into the replay ${replay.acres} acres`);
-  await page.evaluate(() => document.getElementById("replay-leave").click());
-  await page.waitForFunction(() => { const { app, session } = window.canyon; return !app.past && session.ready && !session.spec.starts.length; }, null, { polling: 500 });
+  // Leaving in the middle of it: its firefighters go too, and it's the canyon again.
+  await page.waitForSelector(".mark:not([hidden])", { state: "attached" });
+  if (await page.evaluate(() => window.canyon.app.tool) !== "none") wrong.push("a tap in the replay would light another fire");
+  await page.evaluate(() => { window.app = window.canyon.app; document.getElementById("leave").click(); });
+  await page.waitForFunction(() => !window.app.past && !window.app.moving, null, { polling: 500 });
+  await page.waitForTimeout(500);
+  const on = await buttons(page);
+  if (on.join() !== "View,Simulate a wildfire") wrong.push(`after leaving the replay, these buttons: ${on.join(", ")}`);
+  await page.evaluate(() => document.getElementById("simulate").click());
+  await page.waitForFunction(() => window.canyon.session?.ready && !window.canyon.session.spec.starts.length, null, { polling: 500 });
+  if (await page.evaluate(() => window.canyon.app.tool) !== "fire") wrong.push("after the replay a tap doesn't light a fire");
   await spot(page);
   if ((await look()).start !== before.start) wrong.push("after the replay the same spot was somewhere else");
   return wrong;

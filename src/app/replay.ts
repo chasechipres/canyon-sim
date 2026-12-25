@@ -41,10 +41,9 @@ export function replayBox(app: App): { pick: HTMLElement; box: HTMLElement; tick
         titled = past;
         title.textContent = `${past.name}, ${dayOf(past.start)}`;
       }
-      const f = s.frame, key = `${Math.floor(s.now / 60)}|${f?.t}|${s.spec.starts.length}|${Object.keys(app.numbers).length}`;
+      const { changedNumbers: changed } = app, f = s.frame, key = `${Math.floor(s.now / 60)}|${f?.t}|${s.spec.starts.length}|${changed}`;
       if (key === shown) return;
       shown = key;
-      const changed = Object.keys(app.numbers).length;
       mine.textContent = changed ? `${SAYS} It uses the ${plural(changed, "number")} you changed under Fine-tune.` : SAYS;
       let size = 0, both = 0, sim = 0;
       for (const v of real) size += v;

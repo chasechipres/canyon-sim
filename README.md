@@ -191,7 +191,7 @@ npm run demo                                         # the small demo, in dist-d
   squeezes JSON.
 - `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
   touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
-  in, and plays the replay. It starts on the first screen, checks that nothing is burning or fetched for a fire yet, and goes through every step.
+  in, plays the replay and leaves it halfway. It starts on the first screen, checks that nothing is burning or fetched for a fire yet, and goes through every step.
 - `src/app/explore.ts` has the first look and the spot "Pick a spot for me" uses. A fire there burns about 66 acres in the first
   hour, and `npm run demo:check` fails if it's under 40. To change the spot, change `ONLY` in `scripts/demo_map.py` too, for the small demo.
 - The **pages** workflow builds the live site, checks it in Chrome and in Safari's engine, and puts it on GitHub Pages with every

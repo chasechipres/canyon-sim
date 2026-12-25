@@ -171,8 +171,9 @@ export class Watch {
   /** Start over when the fire is run again, and take in what's new. */
   private listen() {
     const { session: s } = this.app, run = s.frame?.run ?? -1;
-    if (this.place && this.place.window !== this.app.first.window && this.roster) return; // the new place is on its way
-    if (!this.place || !s.spec.starts.length) {
+    const burning = s.spec.starts.length > 0;
+    if (burning && this.place && this.place.window !== this.app.first.window && this.roster) return; // the new place is on its way
+    if (!this.place || !burning) {
       if (this.roster) this.stage.clear();
       this.roster = null;
       this.poses.clear(); // or their marks would stay on the map

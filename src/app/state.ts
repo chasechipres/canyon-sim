@@ -57,6 +57,8 @@ export class App {
   past: PastFire | null = null;
   here: PastHere | null = null;
   private pick: PastPick | null = null;
+  /** They've gone back to just the canyon. */
+  left = false;
   /** In a replay: whether the crews that really came come, or the ones in the settings. */
   record = true;
   private readonly hearers = new Set<() => void>();
@@ -128,7 +130,9 @@ export class App {
     this.notice(`Getting the ${pick.name} ready…`);
     try {
       const { meta } = this.first, { loadPast, placed } = await import("../map/loadPast.ts"), past = await loadPast(pick.id, meta), window = windowAt(meta, past.starts[0].x, past.starts[0].y);
-      this.first = await loadWindow(meta, window);
+      const first = await loadWindow(meta, window);
+      if (this.left) return; // they didn't wait for it
+      this.first = first;
       this.settle();
       this.was = { conditions: this.conditions, usePlan: this.usePlan };
       Object.assign(this, { past, here: placed(past, window, this.land.info), pick, record: true, usePlan: false }); // as it happened, without anyone's plan
@@ -141,6 +145,7 @@ export class App {
       this.notice(`Couldn't load that fire: ${(err as Error).message}. Try again.`);
     } finally {
       this.moving = false;
+      if (this.left) void this.leaveReplay();
     }
   }
   /** Light the real fire again from the beginning, in its own weather. */
@@ -158,11 +163,16 @@ export class App {
       this.session.change(spec);
     }
     this.session.playing = true;
-    this.changed();
+    this.rest(); // or a tap would light another beside it
   }
   private get crews() {
     const p = this.past;
     return p && this.record ? { reports: p.reports, firstMinutes: p.crewMinutes, from: this.pick!.early * 60 } : undefined;
+  }
+  /** How many of the changed numbers this fire uses: not how many crews to send, when the ones on record come. */
+  get changedNumbers(): number {
+    const skip: readonly string[] = this.past && this.record ? RESPONSE_KEYS : [];
+    return Object.keys(this.numbers).filter((k) => !skip.includes(k)).length;
   }
   /** The crews on record, or the ones in the settings. */
   setRecord(on: boolean) {
@@ -199,7 +209,7 @@ export class App {
       this.view.setWindow(first);
       this.session.move(home, { start, weather, before, winds, plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length), tags: this.simTags });
       this.view.flyHome();
-      this.changed();
+      this.rest();
     } catch (err) {
       this.notice(`Couldn't go back: ${(err as Error).message}. Try again.`);
     } finally {
