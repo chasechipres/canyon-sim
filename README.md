@@ -11,8 +11,8 @@ southwest to Summit Park, Lambs Canyon and the ground the 2021 Parleys Canyon Fi
 | Simulation | What you can do | State |
 | --- | --- | --- |
 | **Wildfire** | Start one, or run a real one again. Give it real weather, send firefighters, and find out what protects homes best | Working |
-| **Heavy rain and floods** | See where water runs and what it cuts off, on burned ground too | Being built |
-| **Snow and avalanches**, **wind damage** | | Planned |
+| **Heavy rain and floods** | Pick how rare a storm and how long, watch the creeks rise, and see which roads go under | Working, with rough flood sizes |
+| **Floods on burned ground**, **snow and avalanches**, **wind damage** | | Planned |
 
 They all have the same two aims: to be as realistic as public data and published science allow, and to show which ways of
 protecting people and homes would really help. They share the map, the weather and the way they open, one step at a time.
@@ -23,6 +23,8 @@ protecting people and homes would really help. They share the map, the weather a
 | Up close | Comparing ways to protect homes |
 | --- | --- |
 | ![The edge of a burning hillside, with flames, smoke and embers](docs/screenshots/fire-close.webp) | ![The step that saves the most homes in this fire, and every other one beside it](docs/screenshots/compare.webp) |
+
+![An hour's rain that comes once in 100 years: the creek near the canyon's mouth runs over two roads, with a red sign at the flooded stretch](docs/screenshots/rain.webp)
 
 | Lewis Peak | Toward I-80 |
 | --- | --- |
@@ -70,7 +72,22 @@ burning, and a tap does nothing yet.
   - Slide two fingers up together to look toward the horizon, or down to look from above.
   - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
   - While a brush is on, one finger paints and two still move.
-- **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
+- **With a mouse, a trackpad or the keyboard** it works like Google Earth on a computer:
+
+  | To | Mouse or trackpad | Keys |
+  | --- | --- | --- |
+  | Move | Drag | Arrows |
+  | Zoom toward the pointer | Scroll or pinch, or drag down with the right button | Page Up, Page Down, `+`, `-` |
+  | Turn and tilt | Shift and drag, or drag with the middle button. Down is toward the horizon | Shift and arrows |
+  | Look around from one spot | Ctrl and drag | |
+  | Come closer, or go back | Double-click, or double-click with the right button | |
+  | North up, straight down, the whole canyon | | N, U, R |
+
+- **Angles:** the view looks down more steeply from further away and flatter again as you come closer, but straight down stays straight down.
+  Low over the ground it can look up at the hills. Flying to a place goes up and over what's in between, and stops where no hill hides it.
+- **Left alone**, the view sways slowly around what's in the middle, and stops the moment you move it. Around a fire it also keeps the
+  whole fire in sight, going back as it grows, until one of several days is wider than the furthest view. After a minute without a touch it sways again, around whatever you left it looking at.
+  Not if your device is set to reduce motion.
 - **How far out:** the view stops about where homes and flames stop reading, and the blurrier hills around the map stay mostly out of view. On
   the full map that's about 8 km from the ground in the middle; on the 12 km map of the small demo, 3.7 to 5.6 km. If you light a first fire from
   too far off to see its flames, the view comes closer.
@@ -110,7 +127,7 @@ the ground (about 500 KB).
 
 ## Simulating a wildfire
 
-**Simulate a wildfire** asks one thing: where does it start? Tap the canyon, let the app pick a spot, or run a real fire again.
+**Simulate something**, then **Wildfire**, asks one thing: where does it start? Tap the canyon, let the app pick a spot, or run a real fire again.
 Then you watch it, with the acres and homes lost, and a bar to play it, drag back and forth, or speed it up. Everything else
 comes one step at a time, with the button that starts "Next:". Each step stays as a tab once you've had it, only one is open at a
 time, and "Show every step" brings them all in at once. × goes back to exploring.
@@ -150,6 +167,17 @@ time, and "Show every step" brings them all in at once. × goes back to explorin
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
 them.
 
+## Simulating heavy rain
+
+**Simulate something**, then **Heavy rain**, asks how big a storm. One slider is how rare it is, once in 1 to 1,000 years, and the other how long
+it rains, 15 minutes to 24 hours. It shows how much rain that is, from NOAA's figures for this canyon, and how sure NOAA is of it. **Start the storm**
+does the rest: the creeks rise and go down again, with the rain so far, how much road is under water, and a bar to play, drag or speed up. Red signs
+stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to a creek running across one nearby, looking along the creek. Once it's worked out, it says how much
+road the storm floods in all, for how long at most, and how many homes the water reaches.
+
+**Flood sizes are rough**, and the app says so. [Below](#heavy-rain-and-floods) is why, and how it works.
+Like a fire, a storm falls on the 12 km square around what you're looking at, but that square doesn't grow.
+
 ## Adding a simulation
 
 `src/app/shell.ts` is the page: the first screen, the panel and its steps. It knows nothing about fire. A simulation is one file that gives it
@@ -157,10 +185,11 @@ the parts in `src/app/simulations.ts`, and a line in the list there:
 
 - `place`, what's asked first; `watch`, what matters most once it runs; and `steps`, its controls in the order people need them, each
   with the words for its "Next:" button. The simplest choice goes at the top of a step, and the rest under a line that opens.
+- `subject`, where it's happening and how far it reaches: left alone, the view sways around that and keeps all of it in sight.
 - `bar` for its clock, `hands` for what a tap or a brush does, `tick` for every picture, and `close`, which leaves the canyon as it was.
 - `load` fetches it. Nothing of a simulation, code or data, is fetched before someone picks it, and `npm run budget` checks the first view.
 
-`src/app/wildfire.ts` is the one to copy from. With two or more in the list, the button on the first screen opens a short choice.
+`src/app/storm.ts` is the short one to copy from, and `src/app/wildfire.ts` the full one. The button on the first screen opens a short choice of all of them.
 Simulation code itself stays in `src/sim/`, without a page, so tests and scripts can run it.
 
 ## Replaying the Parleys Canyon Fire
@@ -229,8 +258,8 @@ npm run demo                                         # the small demo, in dist-d
   photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
   squeezes JSON.
-- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
-  touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
+- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`), and with a mouse and
+  the keys on the computer's (`src/scene/mouse.ts`). Chrome gets real touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
   in, and plays the replay. It starts on the first screen, checks that nothing is burning or fetched for a fire yet, and goes through every step.
 - `src/app/explore.ts` has the first look and the spot "Pick a spot for me" uses. A fire there burns about 66 acres in the first
   hour, and `npm run demo:check` fails if it's under 40. To change the spot, change `ONLY` in `scripts/demo_map.py` too, for the small demo.
@@ -538,16 +567,21 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
 ## Heavy rain and floods
 
-The model, its checks and the drawing of the water are here (`src/sim/rain/`, `src/scene/floodwater.ts`,
-`src/scene/rainfall.ts`, `src/app/rain.ts`). **There's no way to start a storm in the app yet.** Nothing of it is downloaded
-until something asks for it, and then it's about 0.8 MB.
+The model is in `src/sim/rain/`, the picture of it in `src/scene/floodwater.ts` and `src/scene/rainfall.ts`, and its page in `src/app/storm.ts` and
+`src/app/rain.ts`. Nothing of it is downloaded until someone picks it, and then it's about 0.9 MB, with 3.8 MB of the ground around it, which a
+fire uses too. It runs in a worker, away from the picture.
 
 - **The storm** comes from [NOAA Atlas 14](https://hdsc.nws.noaa.gov/pfds/) for three places in the canyon: how much falls in 5
   minutes to 24 hours, once in 1 to 1,000 years, with NOAA's 90% range. An hour's rain that comes once in 100 years is 1.72 inches
   at the canyon's mouth (1.37 to 2.05). Long storms rain more higher up, 24% more in a day at the top. Between NOAA's own lengths
   and rarities the amount is filled in: along a straight line on log paper for the length, and along the logarithm of the years
-  for the rarity. `listed()` says which are NOAA's own. The heaviest 5 minutes, 10 minutes, hour and so on are nested around the
-  middle of the storm, so each is as rare as the whole.
+  for the rarity. `listed()` says which are NOAA's own. In storms up to 6 hours the heaviest 5 minutes, 10
+  minutes, hour and so on are nested around the middle of the storm, so each is as rare as the whole: a cloudburst.
+- **Longer storms** are spread out as NOAA found the biggest ones here to be ([Atlas 14's temporal distributions](https://hdsc.nws.noaa.gov/pfds/pfds_temporal.html)).
+  Its line between a "general" area and a "convective" one crosses the canyon. The convective tables are used, because the big storms behind them mostly came in the warm
+  season, as the storms here do. Of their storms with most rain in the first quarter of the time, the curve is the 20% one: one in
+  five was at least that bunched up. NOAA warns that the middle curves flatten a flood's peak. Which curve fits best is this project's
+  estimate, and a cool-season storm would be spread out more. In a day-long storm 63% of the rain is down after 2 hours.
 - **What soaks in** follows the US soil survey's curve numbers (TR-55), from the tables the Army Corps of Engineers gives for
   [HEC-HMS](https://www.hec.usace.army.mil/confluence/hmsdocs/hmstrm/cn-tables), for each 10 m cell. The soil group is the Web Soil
   Survey's (27% of the map is group B, 57% C, 16% D, by the share of each soil in a map unit). The ground cover is the fire's
@@ -568,35 +602,38 @@ until something asks for it, and then it's about 0.8 MB.
 - **Slope** comes in twice, for two different things. The tables have no slope in them, so steep ground gets a correction for *how
   much* runs off (Sharpley and Williams 1990, as in the SWAT model's manual, which takes the tables to be for 5%). *How fast* it
   runs is Manning's formula, with the slope of the lidar ground.
-- **Wetness:** a storm starts on dry ground unless told otherwise. The soil survey's old rule counted summer ground as dry with
+- **Wetness:** a storm in the app starts on dry ground. The soil survey's old rule counted summer ground as dry with
   under 1.4 inches of rain in the 5 days before, and here even 4 days rarely bring that much. The survey dropped the rule in 1993 as too
-  crude, so average and soaked ground can be picked too. It matters more than anything else: on average ground the same 3 hour
-  storm makes a flood over four times as big.
+  crude. It matters more than anything else: on ground of average wetness, which the model can do too, the same 3 hour storm makes a flood about four times
+  as big.
 - **Running water** goes from each cell to the next one down as a kinematic wave, about 100 feet as a sheet, then in rills and creeks, whose
   roughness is Jarrett's (1984). Not a drop is lost; a test checks it. Water doesn't back up behind anything or change course.
 - **Roads and homes:** which creek flow reaches each stretch of road and each home is worked out ahead from cross sections of the finest
-  lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service). Then the
-  roads that are left say who can still get out. Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
-- **What could help:** bigger pipes, or clogged ones; a road raised a foot where a creek can reach it; and small holding ponds in the side
-  gullies, an acre-foot each.
+  lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service). Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
+  Where a road runs along a creek, water crosses its surface faster than a creek's stones: Manning's n is 0.016 on asphalt (HEC-22) and 0.025 on
+  gravel (Chow 1959). Nobody lists which local roads are paved: county roads and streets with homes close together are taken to be.
+- **Drawing it:** within about 550 m the water is painted on the ground, wherever that lies lower than the nearest creek stands, so its shores are the
+  land's own. The ground is drawn in steps of 3 to 6 m, wider than many creek beds, so the bed and the roads worked out to be under are always painted wet.
+  Further off a creek is a line, drawn wider than it is to stay in sight.
 
 **How far off it is.** Nobody measures the canyon's creek, so the yardstick is the
 [USGS equations for the northern Wasatch](https://pubs.usgs.gov/sir/2007/5158/) and the Atlas 14 storm that's as rare. For the canyon's
 once-in-100-years flood they expect 66 cubic feet a second, and two floods in three between 41 and 106:
 
-| Storm, once in 100 years | At the canyon's mouth | 21 creeks here, on average against the USGS |
+| Storm, once in 100 years, on dry ground | At the canyon's mouth | 22 creeks here, on average against the USGS |
 | --- | --- | --- |
-| 1 hour | 66 cubic feet a second | 0.6 times |
-| 3 hours | 96 | 0.9 times |
-| 6 hours | 113 | 1.1 times |
-| 24 hours | 252 | 2.6 times |
+| 1 hour | 61 cubic feet a second | 0.6 times |
+| 3 hours | 89 | 0.9 times |
+| 6 hours | 110 | 1.1 times |
+| 12 hours | 109 | 1.3 times |
+| 24 hours | 99 | 1.2 times |
 
-One creek can be much further off than the average: only 7 to 9 of the 21 land inside the USGS range. Day-long storms come out too
-big. The method is known to do poorly in forest. **Treat flood sizes as rough, and never as a reason to think a place is safe.**
+One creek can be much further off than the average: only 8 to 11 of the 22 land inside the USGS range. Before long storms had NOAA's shape, the
+rarest hour sat inside the rarest day, on soaked ground, and day-long floods averaged 2.6 times the USGS's. The method is known to do poorly in forest. **Treat flood sizes as rough, and never as a reason to think a place is safe.**
 
 Estimates: how wide creeks are, how fast rills run, the shape of a storm, that pipes are 24 inches (nobody lists them; the canyon's
-road had a pair replaced in 2023), what a pond holds and lets out, which gullies suit one, gravel pits as group B, and that it rains
-evenly over the 12 km square. Not in it yet: burned ground, mud, hail, and creeks jumping their banks. The brown of the water
+road had a pair replaced in 2023), gravel pits as group B, and that it rains
+evenly over the 12 km square. Not in it yet: storm drains under village streets, burned ground, mud, hail, and creeks jumping their banks. The brown of the water
 and the size of the drops are for show.
 
 ## Workflow
@@ -610,6 +647,6 @@ and the size of the drops are for show.
 
 ## What's next
 
-[docs/PLAN.md](docs/PLAN.md) has the design and the order it was built in. After wildfire: rain and floods, which are
-being built, then floods on burned ground, snow and avalanches, and wind damage. Each opens the same way, from the same
+[docs/PLAN.md](docs/PLAN.md) has the design and the order it was built in. After wildfire, and heavy rain
+and floods: floods on burned ground, snow and avalanches, and wind damage. Each opens the same way, from the same
 first screen.

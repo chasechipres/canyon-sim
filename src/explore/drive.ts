@@ -35,7 +35,7 @@ export class Drive {
   private time = 0;
   private stuck = 0;
   private parked = false;
-  private readonly was = { near: 25, eyeUp: 4, fov: 40 };
+  private readonly was = { eyeUp: 4 };
   private readonly dash = { speed: h("b"), road: h("small") };
   private readonly how = h("p", { className: "how" });
   private readonly back = h("button", { hidden: true, onclick: () => this.right() }, "Back on the road");
@@ -153,8 +153,7 @@ export class Drive {
     this.behind = car.yaw;
     this.stuck = this.time = 0;
     this.handAt = -1e9;
-    Object.assign(this.was, { near: controls.minDistance, eyeUp: view.eyeUp, fov: camera.fov });
-    controls.minDistance = 1;
+    this.was.eyeUp = view.eyeUp;
     view.eyeUp = 0.9;
     this.chase.begin(0, DOWN, this.reach());
     this.el.hidden = false;
@@ -171,16 +170,15 @@ export class Drive {
   end(away = false) {
     if (away) this.parked = this.look.group.visible = false;
     if (!this.on) return;
-    const { land: { view }, car } = this, { camera, controls } = view;
+    const { land: { view }, car } = this, { camera } = view;
     this.on = false;
     car.speed = 0;
     this.letGo();
     this.el.hidden = true;
     delete document.body.dataset.driving;
     this.chase.end();
-    controls.minDistance = this.was.near;
     view.eyeUp = this.was.eyeUp;
-    camera.fov = innerWidth < innerHeight ? 55 : 40; // as view.ts has it
+    camera.fov = view.lensAngle;
     camera.near = 3;
     camera.updateProjectionMatrix();
     view.film?.keep.copy(NOTHING);
