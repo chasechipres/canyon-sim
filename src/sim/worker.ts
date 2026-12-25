@@ -126,19 +126,20 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   };
 
   const send = () => {
-    const f = fire!, cells = f.caughtFrom(cellsSent), lit = new Float32Array(cells.length), look = new Uint8Array(4 * cells.length);
+    const f = fire!, cells = f.caughtFrom(cellsSent), more = cells.length, lit = new Float32Array(cells.length), look = new Uint8Array(4 * cells.length);
     cells.forEach((i, k) => {
+      const own = cellsSent + k;
       lit[k] = f.litAt[i];
-      look[4 * k] = Math.min(255, 25.5 * Math.log2(1 + f.intensity[i] / 100));
-      look[4 * k + 1] = Math.min(255, Math.max(1, f.flamesFor[i] / 8));
-      look[4 * k + 2] = Math.min(255, f.glowFor[i] / 16);
-      look[4 * k + 3] = 85 * f.crowned[i];
+      look[4 * k] = Math.min(255, 25.5 * Math.log2(1 + f.intensity[own] / 100));
+      look[4 * k + 1] = Math.min(255, Math.max(1, f.flamesFor[own] / 8));
+      look[4 * k + 2] = Math.min(255, f.glowFor(i) / 16);
+      look[4 * k + 3] = 85 * f.crowned[own];
     });
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
     const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);
     const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
     post({ type: "step", run, grown, t: f.t, n: f.n, rows: f.rows, cells, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [cells.buffer, lit.buffer, look.buffer] as Transferable[]);
-    cellsSent += cells.length;
+    cellsSent += more; // the list itself has gone to the page: it's empty here now
     eventsSent = f.events.length;
     shiftsSent = f.shifts.length;
     stats = [];

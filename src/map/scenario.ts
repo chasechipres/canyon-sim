@@ -145,7 +145,9 @@ export interface Scene {
 
 export function compose(base: Base, plan: Plan, tags: Tag[]): Scene {
   const { info: m, grids } = base;
-  const fuel = grids.fuel.slice(), tallCover = grids.tallCover.slice(), canopyBase = grids.canopyBase.slice(), canopyDensity = grids.canopyDensity.slice();
+  // Only a plan changes the trees. Without one they're the map's own: a big window has no room to spare for a second copy.
+  const planned = plan.land.some((p) => p), own = <T extends Uint8Array | Float32Array>(a: T) => (planned ? (a.slice() as T) : a);
+  const fuel = grids.fuel.slice(), tallCover = own(grids.tallCover), canopyBase = own(grids.canopyBase), canopyDensity = own(grids.canopyDensity);
   for (let i = 0; i < fuel.length; i++) {
     if (base.roads[i]) fuel[i] = 91;
     const p = plan.land[i];

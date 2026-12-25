@@ -239,7 +239,8 @@ npm run demo                                         # the small demo, in dist-d
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture. The plan is looked through when it changes, not in every picture.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
-  A phone closes a page that holds too much.
+  A phone closes a page that holds too much. A fire keeps its working numbers for the ground it's on, not the whole map: three
+  days and 23,000 acres in, the page and the simulation hold about 460 MB between them, graphics not counted.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
@@ -460,10 +461,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 14% / 4% | 17% |
-  | Hardening | 31% / 14% | |
-  | Defensible space | 60% / 65% | |
-  | Hardening and defensible space | 71% / 75% | up to 52% |
+  | First 1.5 m cleared | 19% / 13% | 17% |
+  | Hardening | 33% / 25% | |
+  | Defensible space | 54% / 59% | |
+  | Hardening and defensible space | 71% / 70% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
