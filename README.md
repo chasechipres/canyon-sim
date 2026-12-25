@@ -34,6 +34,8 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm test`, `npm run typecheck` | Check the code, the map and the fire model |
 | `npm run map` | Download the map that goes with this version of the code |
 | `npm run data:check` | Compare the map with its sources |
+| `node scripts/wet_roads.ts` | Work out again which roads and homes the creeks can reach. Run it after the map changes |
+| `python3 scripts/rain_sources.py FOLDER` | Turn NOAA's rain amounts and the soil survey into the rain simulation's files |
 | `npm run testfires` | Light test fires and look for impossible results |
 | `npm run calibrate` | Compare protection with real fires |
 | `npm run replay` | Run real past fires and score the result against what burned |
@@ -420,6 +422,69 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Ready-made days** (`src/weather/presets.ts`): dry July afternoon, red flag afternoon, windy fall day, dry summer
   night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
 
+## Heavy rain and floods
+
+The model, its checks and the drawing of the water are here (`src/sim/rain/`, `src/scene/floodwater.ts`,
+`src/scene/rainfall.ts`, `src/app/rain.ts`). **There's no way to start a storm in the app yet.** Nothing of it is downloaded
+until something asks for it, and then it's about 0.8 MB.
+
+- **The storm** comes from [NOAA Atlas 14](https://hdsc.nws.noaa.gov/pfds/) for three places in the canyon: how much falls in 5
+  minutes to 24 hours, once in 1 to 1,000 years, with NOAA's 90% range. An hour's rain that comes once in 100 years is 1.72 inches
+  at the canyon's mouth (1.37 to 2.05). Long storms rain more higher up, 24% more in a day at the top. Between NOAA's own lengths
+  and rarities the amount is filled in: along a straight line on log paper for the length, and along the logarithm of the years
+  for the rarity. `listed()` says which are NOAA's own. The heaviest 5 minutes, 10 minutes, hour and so on are nested around the
+  middle of the storm, so each is as rare as the whole.
+- **What soaks in** follows the US soil survey's curve numbers (TR-55), from the tables the Army Corps of Engineers gives for
+  [HEC-HMS](https://www.hec.usace.army.mil/confluence/hmsdocs/hmstrm/cn-tables), for each 10 m cell. The soil group is the Web Soil
+  Survey's (27% of the map is group B, 57% C, 16% D, by the share of each soil in a map unit). The ground cover is the fire's
+  fuel map:
+
+  | Ground here | Row of the tables | B | C | D |
+  | --- | --- | --- | --- | --- |
+  | Oak brush, maple and aspen | Oak-aspen, good | 30 | 41 | 48 |
+  | Sagebrush and grass | Sagebrush with grass, fair | 51 | 63 | 70 |
+  | Grass | Herbaceous, fair | 71 | 81 | 89 |
+  | Evergreens | Woods, good | 55 | 70 | 77 |
+  | Paved roads (county roads and up) | Paved, open ditches | 89 | 92 | 93 |
+  | Other roads, taken for gravel | Gravel | 85 | 89 | 91 |
+  | Tracks, pits and bare ground | Dirt | 82 | 87 | 89 |
+  | Roofs | Roofs | 98 | 98 | 98 |
+
+  "Good" and "fair" are how much of the ground is covered: over 70%, and 30 to 70%. Which one fits is this project's estimate.
+- **Slope** comes in twice, for two different things. The tables have no slope in them, so steep ground gets a correction for *how
+  much* runs off (Sharpley and Williams 1990, as in the SWAT model's manual, which takes the tables to be for 5%). *How fast* it
+  runs is Manning's formula, with the slope of the lidar ground.
+- **Wetness:** a storm starts on dry ground unless told otherwise. The soil survey's old rule counted summer ground as dry with
+  under 1.4 inches of rain in the 5 days before, and here even 4 days rarely bring that much. The survey dropped the rule in 1993 as too
+  crude, so average and soaked ground can be picked too. It matters more than anything else: on average ground the same 3 hour
+  storm makes a flood over four times as big.
+- **Running water** goes from each cell to the next one down as a kinematic wave, about 100 feet as a sheet, then in rills and creeks, whose
+  roughness is Jarrett's (1984). Not a drop is lost; a test checks it. Water doesn't back up behind anything or change course.
+- **Roads and homes:** which creek flow reaches each stretch of road and each home is worked out ahead from cross sections of the finest
+  lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service). Then the
+  roads that are left say who can still get out. Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
+- **What could help:** bigger pipes, or clogged ones; a road raised a foot where a creek can reach it; and small holding ponds in the side
+  gullies, an acre-foot each.
+
+**How far off it is.** Nobody measures the canyon's creek, so the yardstick is the
+[USGS equations for the northern Wasatch](https://pubs.usgs.gov/sir/2007/5158/) and the Atlas 14 storm that's as rare. For the canyon's
+once-in-100-years flood they expect 66 cubic feet a second, and two floods in three between 41 and 106:
+
+| Storm, once in 100 years | At the canyon's mouth | 21 creeks here, on average against the USGS |
+| --- | --- | --- |
+| 1 hour | 66 cubic feet a second | 0.6 times |
+| 3 hours | 96 | 0.9 times |
+| 6 hours | 113 | 1.1 times |
+| 24 hours | 252 | 2.6 times |
+
+One creek can be much further off than the average: only 7 to 9 of the 21 land inside the USGS range. Day-long storms come out too
+big. The method is known to do poorly in forest. **Treat flood sizes as rough, and never as a reason to think a place is safe.**
+
+Estimates: how wide creeks are, how fast rills run, the shape of a storm, that pipes are 24 inches (nobody lists them; the canyon's
+road had a pair replaced in 2023), what a pond holds and lets out, which gullies suit one, gravel pits as group B, and that it rains
+evenly over the 12 km square. Not in it yet: burned ground, mud, hail, and creeks jumping their banks. The brown of the water
+and the size of the drops are for show.
+
 ## Workflow
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
@@ -431,5 +496,5 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
 ## What's next
 
-[docs/PLAN.md](docs/PLAN.md) has the design and the order it was built in. After wildfire: rain and flash floods, which
-are worse on burned ground, then snow and avalanches, and wind damage.
+[docs/PLAN.md](docs/PLAN.md) has the design and the order it was built in. After wildfire: rain and floods, which are
+being built, then floods on burned ground, snow and avalanches, and wind damage.

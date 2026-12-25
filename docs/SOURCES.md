@@ -19,6 +19,15 @@ Park and Lambs Canyon.
 | More buildings | [Overture Maps](https://overturemaps.org/), which adds Microsoft's and Google's | ODbL | Release 2026-12-16 | 7,615 more here | Outlines |
 | Hills around the map | USGS 3D Elevation Program, and NAIP | Public domain | Various | All of it | The view only |
 
+For rain and floods, fetched 2026-12-24. `scripts/rain_sources.py` turns the first two into `data/atlas14.json`, `data/soil.json` and
+`data/soil.png`. It reads a folder with `noaa-atlas14/mouth.csv`, `middle.csv` and `highest.csv`, and `usda-soils/shapes.json` and `horizons.json`.
+
+| What | Source | Licence | Covers | Used for |
+| --- | --- | --- | --- | --- |
+| Rain amounts by length and rarity | [NOAA Atlas 14](https://hdsc.nws.noaa.gov/pfds/), Volume 1 Version 5, partial duration series, in inches | Public domain | Three points: 40.77660, -111.46838 (the canyon's mouth); 40.79092, -111.49064; 40.81029, -111.51106 (its highest ground) | Storms |
+| Soil, 1:24,000 | [USDA NRCS SSURGO](https://sdmdataaccess.sc.egov.usda.gov/), the Web Soil Survey's data | Public domain | All of it: 119 map units from the Summit, Morgan and Salt Lake surveys | How much rain soaks in |
+| Flood sizes | [USGS SIR 2007-5158](https://pubs.usgs.gov/sir/2007/5158/), region 2 | Public domain | Creeks of 2 to 84 square miles | Checking |
+
 ## Checked and not used
 
 | Source | Licence, cost | Date, coverage here | Why not |
