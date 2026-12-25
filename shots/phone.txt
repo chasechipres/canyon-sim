@@ -1,0 +1,13 @@
+12 s open
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+page.waitForFunction: Timeout 200000ms exceeded.
+    at burn (/home/runner/work/canyon-sim/canyon-sim/scripts/watch-shots.mjs:16:14)
+    at async file:///home/runner/work/canyon-sim/canyon-sim/scripts/watch-shots.mjs:31:1 {
+  log: [],
+  name: 'TimeoutError'
+}
+
+Node.js v22.24.0
