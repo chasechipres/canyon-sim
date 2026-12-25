@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
 import type { Ground } from "../map/load.worker.ts";
+import { RELIEF } from "../map/tiles.ts";
 import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
 
 export type TileLoader = (level: number, x: number, y: number) => Promise<{ ground: Ground; photo: ImageBitmap }>;
@@ -227,7 +228,7 @@ export class Terrain {
     geo.setIndex(this.index);
     const mid = new THREE.Vector3(t.left + t.side / 2, (low + high) / 2, t.top + t.side / 2);
     geo.boundingSphere = new THREE.Sphere(mid, Math.hypot(t.side * 0.71, (high - low) / 2 + 5));
-    t.mesh = new THREE.Mesh(geo, this.material(photoTexture(photo), slopeTexture(g), g.px));
+    t.mesh = new THREE.Mesh(geo, this.material(photoTexture(photo), slopeTexture(g), g, t.side));
     t.mesh.receiveShadow = t.mesh.castShadow = true;
     t.mesh.visible = false;
     t.mesh.matrixAutoUpdate = false;
@@ -243,12 +244,15 @@ export class Terrain {
     for (const t of this.alive) (t.mesh!.material as THREE.Material).needsUpdate = true;
   }
 
-  private material(photo: THREE.Texture, slope: THREE.Texture, px: number): THREE.Material {
+  private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, side: number): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
-    mat.userData = { photo, slope };
+    const relief = new THREE.DataTexture((g.relief ?? new Uint8Array(4).fill(128)) as Uint8Array<ArrayBuffer>, g.relief ? RELIEF : 1, g.relief ? RELIEF : 1);
+    relief.magFilter = relief.minFilter = THREE.LinearFilter;
+    relief.needsUpdate = true;
+    mat.userData = { photo, slope, relief };
     mat.customProgramCacheKey = () => `ground ${[...this.finish.keys()].sort()}`;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: px }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
+      Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nvarying vec2 vTileAt;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;\nvTileAt = uv;");
@@ -261,7 +265,7 @@ uniform float uSnow, uWet, uCorners;
 uniform vec4 uBrush, uEdge;
 uniform vec3 uBrushColor;
 ${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
-        // Snow, ash and embers take the most work here, so only ground that has them does it.
+        // Snow, fire, ash and embers take the most work here, so only ground that has them does it.
         .replace("#include <map_fragment>", `
 if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
 vec2 mapAt = fireUv(vAt.xz);
@@ -281,8 +285,12 @@ if (near > 0.0) {
 ground *= 1.0 - 0.3 * uWet;
 if (uSnow > 0.0) ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (fbm(vAt.xz * 0.06) - 0.5)));
 // Ragged edges: look the fire up a few metres off, differently from place to place.
-vec2 wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
-vec4 fire = fireAt(mapAt + wobble);
+vec2 wobble = vec2(0.0), cellAt = mapAt * uCells;
+vec4 fire = vec4(0.0);
+if (all(greaterThan(cellAt, uBurnt.xy)) && all(lessThan(cellAt, uBurnt.zw))) {
+  wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
+  fire = fireAt(mapAt + wobble);
+}
 if (fire.z > 0.0) {
   vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
   ground = mix(ground, ash, fire.z * 0.93);
@@ -317,6 +325,7 @@ if (fire.w > 0.0) {
     (m.userData.photo as THREE.Texture).dispose();
     ((m.userData.photo as THREE.Texture).image as ImageBitmap).close?.();
     (m.userData.slope as THREE.Texture).dispose();
+    (m.userData.relief as THREE.Texture).dispose();
     m.dispose();
     this.alive.delete(t);
     this.pixels.delete(t);

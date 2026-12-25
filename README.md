@@ -248,9 +248,10 @@ view. It's light only: the photo, the measured ground and the simulated fire don
   500 m they're true to size.
 - **Haze** in the film look is a third as thick from 700 m up as on the ground, the hills' shadows reach up to twice as far, and
   a high sun gets more contrast.
-- **What it costs:** four looks at the slope for each pixel of ground on a phone, eight on a computer, and nine at the fire's edge.
-  To pay for it, ground with no snow, ash, flames or embers on it no longer works out what they'd look like. The hills'
-  shadows are drawn anew half as often from high up, with about 8% more to draw each time.
+- **What it costs:** how the land bends is worked out once, as each tile of ground loads and away from the page, so a pixel only
+  needs two more looks at a picture, and nine at the fire's edge. To pay for that, ground with no snow, fire, ash or embers on it no
+  longer works out what they'd look like. It takes about 3 MB more on a phone. The hills' shadows are drawn anew half as often from high
+  up, with about 8% more to draw each time.
 
 ### The film look
 

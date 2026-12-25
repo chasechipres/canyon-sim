@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tileNormals } from "../src/map/tiles.ts";
+import { FROM, RELIEF, tileNormals, tileRelief } from "../src/map/tiles.ts";
 import { faces, longAxis } from "../src/scene/buildings.ts";
 import { treeShapes } from "../src/scene/treeModels.ts";
 
@@ -40,4 +40,19 @@ test("tree crowns stay inside their size, and the trunk doesn't poke out of the 
     assert.ok(wood < leaf - 0.05, `shape ${k}: trunk to ${wood}, leaves to ${leaf}`);
     assert.ok(leaf > 0.9 && leaf < 1.1 && wide > 0.8 && wide < 1.4, `shape ${k}: ${leaf} tall, ${wide} wide`);
   });
+});
+
+test("shading from afar tells ridges from hollows, and leaves even slopes alone", () => {
+  const px = 256, w = px + 3, mid = (px + 2) / 2, middle = 4 * ((RELIEF >> 1) * RELIEF + (RELIEF >> 1));
+  const at = (height: (c: number, r: number) => number) => {
+    const out = tileRelief(px, tileNormals({ px, height: Float32Array.from({ length: w * w }, (_, k) => height(k % w, (k / w) | 0)) }, px));
+    return [...out.slice(middle, middle + 4)];
+  };
+  assert.deepEqual(at((c, r) => 0.4 * c - 0.2 * r), [128, 128, 128, 128]);
+  assert.ok(at((c) => -0.5 * Math.abs(c - mid)).every((v) => v > 160));
+  assert.ok(at((c, r) => 0.3 * Math.hypot(c - mid, r - mid)).every((v) => v < 100));
+  // A bowl bends the same everywhere: by how much the slope turns in a corner's width, times twice how wide the look is.
+  const bowl = at((c, r) => 0.0025 * ((c - mid) ** 2 + (r - mid) ** 2)), wide = 0.011 * FROM * px;
+  assert.ok(Math.abs(bowl[0] - 128 + 127.5 * 2 * wide * 0.01) < 1.5, String(bowl));
+  assert.ok(Math.abs(bowl[1] - 128 + 127.5 * 4 * wide * 0.01) < 2, String(bowl));
 });

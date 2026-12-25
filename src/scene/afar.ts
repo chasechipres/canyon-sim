@@ -4,25 +4,22 @@
 // smoulders evenly where single embers would be smaller than a pixel. It's light only: the photo's colours, the measured
 // ground and the simulated fire stay what they are. It loads after the first view, and fades in with distance.
 import * as THREE from "three";
+import { FROM, RELIEF } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 import type { View } from "./view.ts";
 
 /** Laid over the ground after its colour and slope are known, and before anything burns on it. */
-const RELIEF = /* glsl */ `
+const SHAPE = /* glsl */ `
 float grain_ = length(fwidth(vAt.xz)); // metres of ground a pixel covers, about
 float afar = smoothstep(350.0, 1800.0, far), open_ = 1.0, blurred = smoothstep(0.7, 2.6, grain_);
 if (afar > 0.0) {
-  // How the slope changes across a share of the view: the same on the screen at any distance.
-  float metres = length(dFdx(vAt.xz)) / max(length(dFdx(vTileAt)), 1e-9);
-  vec2 all_ = vec2(0.0), at0 = vTileAt;
-  float bend = 0.0;
-  for (int k = 0; k < RELIEF_SIZES; k++) {
-    float wide = far * (k == 0 ? 0.011 : 0.04) / metres, lod = log2(max(1.0, wide * uCorners * 0.9));
-    vec2 e = clamp(at0 + vec2(wide, 0.0), 0.0, 1.0), w = clamp(at0 - vec2(wide, 0.0), 0.0, 1.0), s = clamp(at0 + vec2(0.0, wide), 0.0, 1.0), n = clamp(at0 - vec2(0.0, wide), 0.0, 1.0);
-    vec2 se = textureLod(uSlope, e, lod).xy * 2.0 - 1.0, sw = textureLod(uSlope, w, lod).xy * 2.0 - 1.0, ss = textureLod(uSlope, s, lod).xy * 2.0 - 1.0, sn = textureLod(uSlope, n, lod).xy * 2.0 - 1.0;
-    bend += ((se.x - sw.x) * 2.0 * wide / max(e.x - w.x, 1e-6) + (ss.y - sn.y) * 2.0 * wide / max(s.y - n.y, 1e-6)) * (k == 0 ? 1.0 : 0.8);
-    if (k == 0) all_ = (se + sw + ss + sn) * 0.25;
-  }
+  // How the land bends across a share of the view: the same on the screen at any distance. Worked out for each tile as it
+  // loads (tileRelief), at the nearest and the furthest it's drawn from.
+  vec4 bent = textureLod(uRelief, (vTileAt * RELIEF_STEPS + 0.5) / (RELIEF_STEPS + 1.0), 0.0);
+  vec2 pair = RELIEF_SIZES > 1 ? bent.ba : bent.rg;
+  float bend = mix(pair.x, pair.y, clamp(log2(far / (uSide * RELIEF_FROM)), 0.0, 1.0)) * 2.0 - 1.0;
+  // And the slope averaged over about as much.
+  vec2 all_ = textureLod(uSlope, vTileAt, log2(max(1.0, far * 0.022 / uSide * uCorners))).xy * 2.0 - 1.0;
   // Ridges bend one way and hollows the other. Hollows see less sky, and that's most of what shapes the land when a high
   // sun lights every slope alike (by eye).
   float noon = 0.0;
@@ -67,8 +64,8 @@ export function clear(terrain: Terrain, light: boolean) {
       if (!s.fragmentShader.includes(from)) throw new Error("the ground's shader has changed: afar.ts needs another look");
       s.fragmentShader = s.fragmentShader.replace(from, to);
     };
-    change("void main() {", `#define RELIEF_SIZES ${light ? 1 : 2}\n${EDGE}\nvoid main() {`);
-    change("ground *= 1.0 - 0.3 * uWet;", `${RELIEF}ground *= 1.0 - 0.3 * uWet;`);
+    change("void main() {", `#define RELIEF_SIZES ${light ? 1 : 2}\n#define RELIEF_STEPS ${RELIEF - 1}.0\n#define RELIEF_FROM ${FROM.toFixed(1)}\nuniform sampler2D uRelief;\nuniform float uSide;\n${EDGE}\nvoid main() {`);
+    change("ground *= 1.0 - 0.3 * uWet;", `${SHAPE}ground *= 1.0 - 0.3 * uWet;`);
       // Patches of ash and single embers are finer than a pixel from here, and would only glitter: their average, in slow
       // patches, with a little of what grew there still showing.
     change("ground = mix(ground, ash, fire.z * 0.93);", `
