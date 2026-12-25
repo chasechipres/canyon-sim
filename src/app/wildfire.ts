@@ -1,8 +1,9 @@
 // The wildfire: the fire itself, what a tap does to it, and the steps its controls come in (simulations.ts). All of it is
 // fetched when somebody asks for a wildfire, with the ground it burns on.
-import { dataUrl } from "../map/load.ts";
+import { watching } from "../crews/open.ts";
+import { dataUrl, loadWindow } from "../map/load.ts";
 import { TAG_KINDS } from "../map/scenario.ts";
-import { inWindow } from "../map/window.ts";
+import { inWindow, windowAt } from "../map/window.ts";
 import { NEVER, litAt } from "../sim/messages.ts";
 import { weatherAt } from "../weather/feeds.ts";
 import { EVENING } from "../weather/presets.ts";
@@ -20,8 +21,11 @@ import { timeline } from "./timeline.ts";
 import { weatherPanel } from "./weatherPanel.ts";
 
 export async function wildfire(stage: Stage): Promise<Wildfire> {
-  const { first, view } = stage, { label: _, ...begin } = presetConditions(EVENING.id);
-  const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
+  const { first: { meta }, view } = stage, { label: _, ...begin } = presetConditions(EVENING.id), { x, z } = view.controls.target, half = meta.size_m / 2;
+  // The ground to burn is what they're looking at, so a tap there needn't wait for more of it.
+  const first = await loadWindow(meta, windowAt(meta, x + half, half - z));
+  view.setWindow(first);
+  const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
   session.spec = { ...session.spec, plan: app.plan, tags: app.simTags, settings: app.numbers };
   session.speed = 60; // slow enough to watch
@@ -41,7 +45,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
   const wind = toggle("wind", "Show the wind", "Lines that move with it over the ground", () => false, (on) => (view.windShown = on));
   const fuel = toggle("fuel", "Fuel map", "What there is to burn", () => false, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); });
   const fire = firePanel(app), card = h("div", { className: "card", hidden: true }), bar = timeline(app);
-  const crews = crewsPanel(app), weather = weatherPanel(app), protect = protectPanel(app), closer = closerPanel(app, look.row, wind.row, fuel.row, key), fine = finePanel(app);
+  const watch = watching(app), crews = crewsPanel(app, watch.el), weather = weatherPanel(app), protect = protectPanel(app), closer = closerPanel(app, look.row, wind.row, fuel.row, key), fine = finePanel(app);
   const done = { shown: (on: boolean) => { if (!on) app.rest(); } }; // a tool goes back when its step is closed
   const steps: Step[] = [
     { id: "weather", title: "Weather", next: "change the weather", ...weather },
@@ -99,7 +103,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     if (five !== skyAt) {
       skyAt = five;
       const { weather } = app.conditions, w = Array.isArray(weather) ? weatherAt(weather, new Date(at)) : weather;
-      view.setTime(new Date(at), cloudOf(first.meta, w, at));
+      view.setTime(new Date(at), cloudOf(meta, w, at));
       view.setWeather(w);
     }
     if (Math.floor(session.now / 60) !== marksAt) {
@@ -118,6 +122,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     tell("edge", burning && !!session.stats?.leftMap, "The fire has reached the edge of the map and stops there. The real one would keep going.");
     fire.tick();
     bar.tick();
+    watch.tick(dt);
   };
 
   // ---------------------------------------------------------------- a finger or a mouse on the canyon
@@ -168,7 +173,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
 
   if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   return {
-    app, session, steps, bar: bar.el, over: [card], hands, tick,
+    app, session, watching: watch, steps, bar: bar.el, over: [card], hands, tick,
     now: "Fire", place: fire.place, watch: fire.watch, headline: fire.headline,
     started: () => session.spec.starts.length > 0 || !!app.past,
     hint: () => (app.tool === "tag" ? `Tap where the ${TAG_KINDS[app.tagKind].label.toLowerCase()} is` : app.tool === "look" ? "Tap anywhere to see how fire would behave there" : app.tool === "fire" && session.spec.starts.length ? "Tap where the next one starts" : TOOLS.find((t) => t.tool === app.tool)?.hint ?? ""),
@@ -179,7 +184,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
       } else if (e.key === "Escape") app.rest();
     },
     async replay(id) {
-      const again = replaysOn(first.meta).find((f) => f.id === id);
+      const again = replaysOn(meta).find((f) => f.id === id);
       if (again) await app.openReplay(again);
     },
     begin() {
@@ -195,6 +200,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
       if (app.past) void app.leaveReplay();
       else session.clear();
       app.rest();
+      watch.tick(0); // nobody's left to watch
     },
   };
 }
@@ -202,6 +208,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
 export interface Wildfire extends Running {
   app: App;
   session: Session;
+  watching: ReturnType<typeof watching>;
   /** Light a real fire again. */
   replay(id: string | null): Promise<void>;
 }

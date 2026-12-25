@@ -1,6 +1,6 @@
 import "./style.css";
 import { h } from "./app/dom.ts";
-import { START, explore } from "./app/explore.ts";
+import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { shell } from "./app/shell.ts";
 import type { Wildfire } from "./app/wildfire.ts";
@@ -29,7 +29,7 @@ async function main() {
   const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
   let first;
   try {
-    first = await loadFirst(START);
+    first = await loadFirst();
   } catch (e) {
     say.textContent = `Couldn't load the map: ${(e as Error).message}. Check your connection and reload the page.`;
     return;
@@ -71,16 +71,10 @@ async function main() {
   if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to look around. Scroll to zoom.", 8);
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
-  const canyon = { view, first, page, app: undefined as Wildfire["app"] | undefined, session: undefined as Wildfire["session"] | undefined, open: async (replay: string | null = null) => {
-    const fire = (await page.open("wildfire")) as Wildfire | null;
-    if (!fire) return;
-    canyon.app = fire.app;
-    canyon.session = fire.session;
-    if (replay) await fire.replay(replay);
-  } };
-  Object.assign(window, { canyon });
+  const fire = () => page.running() as Wildfire | null;
+  Object.assign(window, { canyon: { view, first, page, get app() { return fire()?.app; }, get session() { return fire()?.session; }, get watch() { return fire()?.watching.watch; } } });
   const again = new URLSearchParams(location.search).get("replay");
-  if (again) await canyon.open(again);
+  if (again) await ((await page.open("wildfire")) as Wildfire | null)?.replay(again);
   await view.sharpen();
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();

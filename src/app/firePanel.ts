@@ -41,7 +41,7 @@ export function firePanel(app: App): { place: HTMLElement; watch: HTMLElement; h
   const another = h("button", { id: "another", onclick: () => app.setTool(app.tool === "fire" ? "none" : "fire") }, "Start another");
   const over = h("button", { id: "clear", onclick: () => { s.clear(); app.rest(); } }, "Start over");
   const actions = h("div", { className: "row" }, another, over);
-  const watch = h("section", { className: "watch" }, replays.box, big, cut, warning, windRow, actions);
+  const watch = h("section", {}, replays.box, big, cut, warning, windRow, actions);
 
   let said = "", blown = "";
   return {
@@ -81,8 +81,8 @@ export function firePanel(app: App): { place: HTMLElement; watch: HTMLElement; h
 
 const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
 
-/** Who comes to fight it. */
-export function crewsPanel(app: App): Part {
+/** Who comes to fight it. `watch` is the way in to seeing them at work (crews/open.ts). */
+export function crewsPanel(app: App, watch: HTMLElement): Part {
   const KEYS = Object.keys(RESPONSES[0].sends) as (keyof (typeof RESPONSES)[0]["sends"])[];
   const set = (k: keyof Settings) => app.numbers[k] ?? SETTINGS[k].value;
   const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 || one === "aircraft" ? "" : "s"}`] : []);
@@ -121,7 +121,7 @@ export function crewsPanel(app: App): Part {
   app.on(sync);
   sync();
   return {
-    el: h("section", {}, h("div", { className: "choose", role: "radiogroup", ariaLabel: "Firefighters" }, ...all.map((c) => c.row)), when, facts),
+    el: h("section", {}, h("div", { className: "choose", role: "radiogroup", ariaLabel: "Firefighters" }, ...all.map((c) => c.row)), watch, when, facts),
     tick() {
       const st = app.session.stats;
       fill(facts, ...(st?.line ? [...fact("Fire line built", st.line < 800 ? feet(st.line) : `${(st.line / 1609.34).toFixed(1)} miles`), ...fact("Edge held by crews", `${Math.round(100 * st.contained)}%`)] : []));

@@ -26,7 +26,9 @@ async function run(name, quality, options, views) {
   try {
     await page.goto(`${url}?quality=${quality}`);
     await page.waitForSelector("body[data-sharp]", { state: "attached" });
-    await page.waitForFunction(() => window.canyon?.session.ready);
+    await page.waitForFunction(() => window.canyon);
+    await page.click("#simulate");
+    await page.waitForFunction(() => window.canyon.session?.ready);
     await page.evaluate(async ({ soft }) => {
       const { app, session, view } = window.canyon;
       if (soft) view.hold(true);

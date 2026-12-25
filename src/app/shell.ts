@@ -107,6 +107,13 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
 
   const draw = () => {
     const on = !!running, started = !!running?.started();
+    if (on && started !== was) {
+      was = started;
+      folded = started && phone.matches; // now there's something to see
+      body.scrollTop = 0;
+      shown?.shown?.(false);
+      shown = null;
+    }
     title.hidden = start.hidden = on;
     side.hidden = !on;
     document.body.toggleAttribute("data-running", on);
@@ -115,13 +122,6 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
     pull.sync();
     drawHint();
     if (!running) return;
-    if (started !== was) {
-      was = started;
-      folded = started && phone.matches; // now there's something to see
-      body.scrollTop = 0;
-      shown?.shown?.(false);
-      shown = null;
-    }
     running.place.hidden = started;
     pages.forEach(({ step, tab, page }, k) => {
       const on = step === shown;

@@ -1,11 +1,13 @@
 # CLAUDE.md
 
-canyon-sim: Tollgate Canyon (near Park City, Utah) in 3D from real public map data, with a wildfire spread
-simulation that runs in the browser. Vite + TypeScript + three.js; the fire model runs in Web Workers. Map data
+canyon-sim: Tollgate Canyon (near Park City, Utah) in 3D from real public map data, to explore and run simulations on, in the
+browser. Wildfire is the first; rain and others follow. Vite + TypeScript + three.js; simulations run in Web Workers. Map data
 is prepared by `scripts/prep_data.py` (Python) into `public/data/`. See README.md for setup and docs/PLAN.md for the
 design and the order of work.
 
 - `src/sim/`: the simulation. No browser, DOM or three.js here, so tests and scripts run the same code as the app.
+- `src/app/shell.ts` is the page and knows no simulation: a bare first screen, then one step at a time. Each simulation plugs in
+  through `src/app/simulations.ts` and is only fetched when picked. Keep new controls out of the first screen: give them a step.
 - `src/map/`: map files, protection plans, private tags. `src/weather/`: live and past weather.
 - Random draws in the simulation go through `luck()` in `src/sim/luck.ts`, keyed by what they're for. Never use
   `Math.random()` there: comparing plans depends on every plan facing the same luck.

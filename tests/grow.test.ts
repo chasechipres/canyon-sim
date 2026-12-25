@@ -57,9 +57,10 @@ test("a fire near the edge of its window carries on past it, as if the room had 
 });
 
 test("what's on screen stays put when the window grows", () => {
-  const f = { type: "frame", run: 1, grown: 0, t: 60, box: { c: 5, r: 6, w: 1, h: 1 }, structLit: new Float32Array([10, 20]), cutOffAt: new Float32Array([NEVER, 30]), events: [{ t: 0, kind: "start", text: "", col: 5, row: 6 }] } as unknown as Frame;
+  const f = { type: "frame", run: 1, grown: 0, t: 60, box: { c: 5, r: 6, w: 1, h: 1 }, structLit: new Float32Array([10, 20]), cutOffAt: new Float32Array([NEVER, 30]), events: [{ t: 0, kind: "start", text: "", col: 5, row: 6 }], shifts: [{ t: 300, there: { engines: 1, crews: 0, dozers: 0, aircraft: 0 }, day: true, open: true, stuck: [], built: [0, 5, 6] }] } as unknown as Frame;
   const g = shifted(f, { dc: 300, dr: 0, building: [2, 0], of: 4 });
   assert.deepEqual([g.box.c, g.box.r, g.events[0].col, g.events[0].row], [305, 6, 305, 6]);
+  assert.deepEqual(g.shifts[0].built, [0, 305, 6]);
   assert.deepEqual([...g.structLit], [20, NEVER, 10, NEVER].map(Math.fround));
   const winds = { times: [0], fields: [{ cols: 2, rows: 2, place: [1, 0.01, 0.002, 2, 0.003, 0.01] as [number, number, number, number, number, number], speed: [], gust: [], fromDeg: [] }] };
   const [a, b, c, d, e, h] = shiftWinds(winds, 300, 100).fields[0].place, spot = (p: number[], col: number, row: number) => [p[0] + p[1] * col + p[2] * row, p[3] + p[4] * col + p[5] * row];
