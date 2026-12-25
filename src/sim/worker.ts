@@ -21,7 +21,7 @@ export const ROOM = 200;
 if (typeof document === "undefined" && typeof self !== "undefined" && "postMessage" in self) {
   const post = (m: FromSim, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
   let rig: Rig | null = null, fire: Fire | null = null, spec: RunSpec | null = null;
-  let run = 0, until = 0, startsDone = 0, eventsSent = 0, windSent = "", job = 0, looping = false;
+  let run = 0, until = 0, startsDone = 0, eventsSent = 0, shiftsSent = 0, windSent = "", job = 0, looping = false;
   let stats: Stats[] = [];
   /** Where on the map the fire window is, and how many times it has grown. */
   let place: Window = { x: 0, y: 0 }, grown = 0;
@@ -110,7 +110,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     spec = s;
     run = r;
     until = 0;
-    startsDone = eventsSent = 0;
+    startsDone = eventsSent = shiftsSent = 0;
     windSent = "";
     fire = rig!.fire(asRun(s), s.plan, s.tags);
     light();
@@ -141,8 +141,9 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
     const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);
     const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
-    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent) }, [lit.buffer, look.buffer] as Transferable[]);
+    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [lit.buffer, look.buffer] as Transferable[]);
     eventsSent = f.events.length;
+    shiftsSent = f.shifts.length;
     stats = [];
     // The drawn wind follows the steady wind, not every gust: gusts come and go faster than anyone can read arrows.
     const w = f.weather, key = `${w.windSpeed.toFixed(1)} ${Math.round(w.windFromDeg / 5)} ${Math.round(w.solar / 200)} ${spec!.winds ? Math.floor(f.t / 1800) : ""}`;

@@ -134,6 +134,44 @@ async function fingers(page) {
   return wrong;
 }
 
+/** Send firefighters, follow one, and look at the heat, with the buttons someone would press. */
+async function crews(page) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`firefighters: ${what}`);
+  const press = (what) => page.evaluate((q) => document.querySelector(q).click(), what), draw = () => page.evaluate(() => window.canyon.view.still());
+  /** Nothing moves by itself while the view is held, so step it along until something is there. */
+  const until = async (what) => {
+    for (let k = 0; k < 400; k++) {
+      if (await page.evaluate((q) => { window.canyon.view.onFrame(0.05); return !!document.querySelector(q); }, what)) return;
+      await page.waitForTimeout(100);
+    }
+    throw new Error(`${what} never came`);
+  };
+  const waits = await page.evaluate(() => document.querySelector("#watching").hidden);
+  check(waits, "the way in to the firefighters showed before any were sent");
+  await page.evaluate(() => { const list = document.querySelector("#crews"); list.value = "big"; list.dispatchEvent(new Event("change")); });
+  await until("#watching:not([hidden])");
+  await press("#watch-crews");
+  await page.evaluate(() => { const s = window.canyon.session; s.send({ type: "until", t: 3600 }); });
+  await page.waitForFunction(() => { const s = window.canyon.session; return !s.catchingUp && s.shifts.length > 6; }, null, { polling: 500 });
+  await until(".kind[data-craft=engine]");
+  await press(".kind[data-craft=engine]");
+  for (let k = 0; k < 40; k++) await page.evaluate(() => window.canyon.view.onFrame(0.05));
+  const near = await page.evaluate(() => { const { view, session } = window.canyon; return { far: view.camera.position.distanceTo(view.controls.target), says: document.querySelector(".watch .doing").textContent, speed: session.speed }; });
+  check(near.far < 90 && near.says.length > 5, `following an engine from ${near.far.toFixed()} m, "${near.says}"`);
+  await press("#watch-drone");
+  await until(".hot");
+  await draw();
+  const hot = await page.evaluate(() => ({ spots: document.querySelectorAll(".hot").length, lens: !!window.canyon.view.lens }));
+  check(hot.spots > 0 && hot.lens, `the drone marks ${hot.spots} hot places${hot.lens ? "" : " and shows no heat"}`);
+  await press("#watch-drone");
+  await page.evaluate(() => window.canyon.view.onFrame(0.05));
+  check(await page.evaluate(() => !window.canyon.view.lens && document.querySelector(".watch").hidden), "the drone stayed on");
+  await page.evaluate(() => { const { app, view } = window.canyon; app.setNumbers({}); view.flyHome(); view.flight.t = 0.999; view.still(); });
+  await page.waitForFunction(() => !window.canyon.session.catchingUp, null, { polling: 500 });
+  console.log(`${engine}: an engine was followed ("${near.says}") and ${hot.spots} hot places marked${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
 /** On the whole map only: a fire that burns past the square it started in, then a real fire's replay and back. */
 async function further(page) {
   const wrong = [], until = async (minutes) => {
@@ -209,6 +247,7 @@ async function visit(name, screen) {
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
   const [e, n, high] = FROM[name], up = await page.evaluate(([e, n]) => { const { app, view } = window.canyon; return view.camera.position.y - view.terrain.heightAt(...app.world(e, n)); }, [e, n]);
   if (Math.abs(up - high) > 20) wrong.push(`the first view is from ${up.toFixed(0)} m up, not ${high}`);
+  wrong.push(...await crews(page));
   if (screen.hasTouch) wrong.push(...await fingers(page));
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
   if (SITE) wrong.push(...await further(page));
