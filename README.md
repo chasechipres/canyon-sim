@@ -237,6 +237,7 @@ npm run demo                                         # the small demo, in dist-d
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture. The plan is looked through when it changes, not in every picture.
+- Everything is drawn from near to far, the sky last, so what a hill or a tree hides costs next to nothing.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
   A phone closes a page that holds too much.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;

@@ -95,6 +95,9 @@ export class View {
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
+    // Near to far, so what a hill or a tree hides costs nothing: three.js goes by material first, and every piece of ground
+    // has its own. What always follows the camera, like the trees and homes close by, isn't culled, and comes before the rest.
+    r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(a.object.frustumCulled) - Number(b.object.frustumCulled) || a.z - b.z || a.id - b.id);
     this.canvas = r.domElement;
     this.canvas.addEventListener("webglcontextrestored", () => void repaint());
     host.appendChild(this.canvas);

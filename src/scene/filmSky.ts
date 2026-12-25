@@ -149,7 +149,7 @@ export class SkyPicture {
     this.plain = make("varying vec2 vUv; uniform vec3 uHue; void main() { gl_FragColor = vec4(uHue, 1.0); }", { uHue: { value: new THREE.Color() } });
     this.shrink = make("varying vec2 vUv; uniform sampler2D t; void main() { gl_FragColor = vec4(min(textureLod(t, vUv, 5.0).rgb, 20.0), 1.0); }", { t: this.now });
     this.dome = new THREE.ShaderMaterial({
-      uniforms: this.shown, side: THREE.BackSide, depthWrite: false, depthTest: false,
+      uniforms: this.shown, side: THREE.BackSide, depthWrite: false,
       vertexShader: `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
       fragmentShader: `
         varying vec3 vDir; uniform sampler2D uSky; uniform vec3 uToSun, uDisc; uniform float uNight;
