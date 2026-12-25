@@ -1,7 +1,9 @@
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { AGAIN, TILT, Touch, type Ground } from "../src/scene/touch.ts";
+import { TILT, type Ground } from "../src/scene/grip.ts";
+import { AGAIN, Mover } from "../src/scene/mover.ts";
+import { Touch } from "../src/scene/touch.ts";
 
 // Steep made-up hills, 0 to 500 m, with slopes up to about 38 degrees.
 const heightAt = (x: number, z: number) => 250 + 180 * Math.sin(x / 260) * Math.cos(z / 310) + 70 * Math.sin(z / 150);
@@ -40,14 +42,16 @@ afterEach(() => mock.restoreAll());
 
 function phone(at: [number, number, number], aim: [number, number, number]) {
   const canvas = Object.assign(new EventTarget(), { clientHeight: H, getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H }) }) as unknown as HTMLElement;
-  const camera = new THREE.PerspectiveCamera(55, W / H, 3, 40000), target = new THREE.Vector3(...aim), taps: [number, number][] = [];
+  const camera = new THREE.PerspectiveCamera(55, W / H, 3, 40000), taps: [number, number][] = [];
   camera.position.set(...at);
-  const touch = new Touch(canvas, camera, target, land, () => 4);
-  touch.onTap = (x, y) => taps.push([x, y]);
+  const mover = new Mover(canvas, camera, land, () => 4), touch = new Touch(mover), { target } = mover;
+  target.set(...aim);
+  mover.onTap = (x, y) => taps.push([x, y]);
   const frame = (n = 1) => {
     for (; n > 0; n--) {
       clock += 16;
-      touch.update(0.016);
+      touch.step();
+      mover.update(0.016);
       camera.lookAt(target);
       camera.updateMatrixWorld();
       assert.ok(camera.position.y >= heightAt(camera.position.x, camera.position.z) + 3.99, "under the ground");
@@ -86,7 +90,11 @@ function phone(at: [number, number, number], aim: [number, number, number]) {
     const d = target.clone().sub(camera.position);
     return { yaw: Math.atan2(d.x, -d.z), pitch: Math.atan2(-d.y, Math.hypot(d.x, d.z)) };
   };
-  return { camera, target, touch, taps, frame, send, swipe, under, seen, pose };
+  const stop = () => {
+    touch.stop();
+    mover.stop();
+  };
+  return { camera, target, mover, stop, taps, frame, send, swipe, under, seen, pose };
 }
 const HIGH: Parameters<typeof phone> = [[0, 1500, 1500], [0, 250, 0]], LOW: Parameters<typeof phone> = [[0, 700, 900], [0, 350, -300]];
 const near = (a: number, b: number, by: number, what = "") => assert.ok(Math.abs(a - b) <= by, `${what} ${a} is not within ${by} of ${b}`);
@@ -118,11 +126,13 @@ test("pinch: zooms toward the ground between the fingers, and back out to the sa
   p.send("pointerdown", 2, 300, 420);
   p.frame();
   for (let k = 1; k <= 10; k++) {
+    const at = p.camera.position.clone();
     p.send("pointermove", 1, 220 - k, 420);
     p.send("pointermove", 2, 300 + k, 420);
     p.frame();
+    assert.ok(p.camera.position.distanceTo(at) < 60, "it leapt as the pinch began");
   }
-  const start = p.camera.position.clone(), held = p.under(260, 420)!, far = held.distanceTo(start);
+  const start = p.camera.position.clone(), first = p.pose().pitch, held = p.under(260, 420)!, far = held.distanceTo(start);
   const to = (half: number) => {
     p.send("pointermove", 1, 260 - half, 420);
     p.send("pointermove", 2, 260 + half, 420);
@@ -132,9 +142,10 @@ test("pinch: zooms toward the ground between the fingers, and back out to the sa
   near(p.camera.position.distanceTo(held) / far, 0.5, 0.01, "twice as wide is half as far");
   p.seen(held).forEach((v, k) => near(v, [260, 420][k], 0.5));
   near(p.pose().yaw, before.yaw, 1e-6);
-  near(p.pose().pitch, before.pitch, 1e-6);
+  assert.ok(p.pose().pitch < before.pitch && p.pose().pitch > before.pitch - 0.15, "a little flatter, closer in");
   to(50);
   near(p.camera.position.distanceTo(start), 0, 0.5, "back where it was");
+  near(p.pose().pitch, first, 1e-6);
 });
 
 test("twist: turns the way the fingers do, about the ground between them", () => {
@@ -268,7 +279,7 @@ test("a touch the phone takes away does nothing, and the next one works", () => 
 
 test("while painting, one finger is the brush's and two still move", () => {
   const p = phone(...HIGH), at = p.camera.position.clone();
-  p.touch.painting = () => true;
+  p.mover.painting = () => true;
   p.swipe([[200, 300, 200, 500]]);
   p.frame(30);
   near(p.camera.position.distanceTo(at), 0, 1e-6);
@@ -287,12 +298,12 @@ test("near the ground, over hills, at the sky and past the map's edge: above gro
       const last = p.camera.position.clone(), up = Math.max(40, last.y - heightAt(last.x, last.z));
       p.swipe(Array.from({ length: fingers }, () => [x(), y(), x(), y()]), 12);
       p.frame(3);
-      p.touch.stop();
+      p.stop();
       p.frame(20);
       const level = Math.hypot(p.camera.position.x - last.x, p.camera.position.z - last.z);
       if (fingers === 1) assert.ok(level < 60 * up + 3000, `${level} m in one swipe from ${up} m up`);
       const { pitch } = p.pose();
-      assert.ok(pitch > 0.05 && pitch < 1.56, `pitch ${pitch}`);
+      assert.ok(pitch > TILT[0] - 0.01 && pitch < 1.56, `pitch ${pitch}`);
       const { x: cx, y: cy, z: cz } = p.camera.position, most = 6600 + 1.6 * (cy - heightAt(cx, cz));
       assert.ok(cy < 16600 && Math.abs(cx) < most && Math.abs(cz) < most, `standing at ${[cx, cy, cz]}`);
     }

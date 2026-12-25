@@ -1,6 +1,5 @@
 // The whole picture: canyon, sky, trees, homes and fire. Knows nothing about tools or panels.
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
@@ -10,6 +9,7 @@ import { photoTexture, repaint, unpack } from "./picture.ts";
 import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { infoOf } from "../map/window.ts";
 import { flameLength } from "../sim/crown.ts";
+import { FLAMES, after } from "../sim/frame.ts";
 import type { Frame, WindField } from "../sim/messages.ts";
 import { NEVER } from "../sim/messages.ts";
 import { sunPosition, type Weather } from "../sim/weather.ts";
@@ -24,6 +24,11 @@ import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
 import { Sky } from "./sky.ts";
 import { Breeze, Plume, WindLines, type Flame, type Where } from "./smoke.ts";
+import { Drift } from "./drift.ts";
+import { Flight } from "./flight.ts";
+import { clear, natural, stand } from "./grip.ts";
+import { Mouse } from "./mouse.ts";
+import { Mover } from "./mover.ts";
 import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
@@ -36,9 +41,12 @@ export type Lens = (r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Pe
 export class View {
   readonly terrain: Terrain;
   readonly buildings: Buildings;
-  /** Mouse and trackpad. */
-  readonly controls: OrbitControls;
-  readonly touch: Touch;
+  /** Whoever moves around does it through this. */
+  readonly controls: Mover;
+  /** What the camera does while nobody does. */
+  readonly drift: Drift;
+  private readonly touch: Touch;
+  private readonly mouse: Mouse;
   readonly camera: THREE.PerspectiveCamera;
   readonly canvas: HTMLCanvasElement;
   readonly markers = new THREE.Group();
@@ -56,11 +64,11 @@ export class View {
   /** What the composer does for the plain look. None on phones, which draw straight to the screen. */
   private readonly plainPasses: Pass[];
   private readonly fire: FireMap;
-  private readonly sky: Sky;
+  readonly sky: Sky;
   private readonly plume: Plume;
   private readonly breeze: Breeze;
   private readonly wind: WindLines;
-  private readonly forest: Forest;
+  readonly forest: Forest;
   private readonly brush: Brush;
   private readonly cover: Cover;
   private readonly season = makeSeason();
@@ -73,7 +81,7 @@ export class View {
   private pace = 0;
   private warm = false;
   private readonly meta: FirstLook["meta"];
-  private flight: { from: THREE.Vector3; to: THREE.Vector3; aimFrom: THREE.Vector3; aimTo: THREE.Vector3; t: number } | null = null;
+  private flight: Flight | null = null;
   /** Share of full sharpness, lowered while frames are slow. */
   private sharp = 1;
   private slow = 0;
@@ -81,7 +89,8 @@ export class View {
   private layer: Layer | null = null;
   private lastWind: WindField | null = null;
   private at: FirstLook;
-  private readonly home: { at: THREE.Vector3; aim: THREE.Vector3 };
+  /** The middle of the canyon: above its homes, looking up it. */
+  private readonly middle: THREE.Vector3;
 
   constructor(host: HTMLElement, first: FirstLook, light: boolean) {
     this.light = light;
@@ -99,12 +108,22 @@ export class View {
     host.appendChild(this.canvas);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
-    this.controls = new OrbitControls(this.camera, this.canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 25, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true, touches: { ONE: null, TWO: null } });
 
     this.fire = new FireMap(infoOf(first.meta, first.window));
     this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
-    this.touch = new Touch(this.canvas, this.camera, this.controls.target, this.terrain, () => this.eyeUp, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.controls = new Mover(this.canvas, this.camera, this.terrain, () => this.eyeUp, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.touch = new Touch(this.controls);
+    this.mouse = new Mouse(this.controls);
+    this.drift = new Drift(this);
+    this.controls.onHand = () => {
+      this.flight = null;
+      this.drift.still();
+    };
+    this.controls.onFly = (to) => {
+      if (to === "home") return this.flyHome();
+      const { pose, reach } = this.controls, aim = stand(pose, pose.yaw, pose.pitch, -reach), at = stand(aim, to === "north" ? 0 : pose.yaw, to === "down" ? 1.55 : pose.pitch, reach);
+      this.flyTo(new THREE.Vector3(at.x, at.y, at.z), new THREE.Vector3(aim.x, aim.y, aim.z));
+    };
     const roofs = (q: string) => loadRoofs(q).catch(() => {
       this.onTrouble("Some roof shapes didn't load. Showing simpler ones.");
       return [];
@@ -153,11 +172,7 @@ export class View {
 
     this.setWindow(first);
 
-    // Start above the homes of Tollgate Canyon, looking up it.
-    const aim = new THREE.Vector3(first.meta.focus[0] - S / 2, 0, S / 2 - first.meta.focus[1]);
-    this.home = { aim, at: new THREE.Vector3(aim.x - 1550, 1600, aim.z + 2900) };
-    this.camera.position.copy(this.home.at);
-    this.controls.target.copy(aim);
+    this.middle = new THREE.Vector3(first.meta.focus[0] - S / 2, 0, S / 2 - first.meta.focus[1]);
     this.setTime(new Date(), 0);
     this.resize();
     addEventListener("resize", () => this.resize());
@@ -169,10 +184,10 @@ export class View {
   }
   /** Fetch the first ground, then start drawing. */
   async begin(): Promise<void> {
-    await this.terrain.begin(this.home.aim.x, this.home.aim.z);
-    this.home.aim.y = this.terrain.heightAt(this.home.aim.x, this.home.aim.z);
-    this.home.at.y += this.home.aim.y;
-    this.flyTo(this.home.at, this.home.aim, true);
+    const { x, z } = this.middle;
+    await this.terrain.begin(x, z);
+    this.middle.y = this.terrain.heightAt(x, z);
+    this.flyHome(true);
     this.renderer.setAnimationLoop(this.loop);
   }
   private readonly loop: () => void;
@@ -309,11 +324,11 @@ export class View {
 
   /** The fire window in the world. */
   private where: Where = { x: 0, z: 0, wide: 1, tall: 1 };
-  /** The fire window moved: nothing burns there yet. */
   /** The part of the map a simulation has now. */
   get window(): FirstLook {
     return this.at;
   }
+  /** The fire window moved: nothing burns there yet. */
   setWindow(at: FirstLook) {
     this.frame = null;
     this.flames = [];
@@ -339,9 +354,9 @@ export class View {
   }
 
   /** The film look (film.ts). Off, everything is as it was. */
-  private film: Film | null = null;
+  film: Film | null = null;
   private filming = false;
-  private roadside: Roadside | null = null;
+  roadside: Roadside | null = null;
   private hour: [Date, number] = [new Date(), 0];
   /** The film look was turned on or off, by hand or because drawing was too slow. */
   onFilm: (on: boolean) => void = () => {};
@@ -431,19 +446,23 @@ export class View {
     this.wind.show(on, this.breeze, this.terrain);
   }
 
+  private flamesSet = 0;
   /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
   setMoment(t: number, pace: number) {
     const jumped = t < this.now || t > this.now + 900;
     this.now = this.fire.uniforms.uNow.value = t;
     this.pace = pace;
     if (jumped) this.warm = true;
-    if (!this.frame || (this.flamesAt >= 0 && Math.abs(t - this.flamesAt) < 20)) return;
+    const clock = performance.now();
+    if (!this.frame || (this.flamesAt >= 0 && !jumped && (Math.abs(t - this.flamesAt) < 20 || clock - this.flamesSet < 100))) return;
     this.flamesAt = t;
-    const { lit, look, box } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
+    this.flamesSet = clock;
+    const { lit, look, n, order } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
     this.flames = [];
-    for (let i = 0; i < lit.length; i++) {
-      if (lit[i] > t || t - lit[i] > look[4 * i + 1] * 8) continue;
-      const x = this.where.x + (box.c + (i % box.w) + 0.5) * cell - wide / 2, z = this.where.z + (box.r + ((i / box.w) | 0) + 0.5) * cell - tall / 2;
+    for (let q = after(this.frame, t - FLAMES), all = after(this.frame, t); q < all; q++) {
+      const i = order[q];
+      if (t - lit[i] > look[4 * i + 1] * 8) continue;
+      const x = this.where.x + ((i % n) + 0.5) * cell - wide / 2, z = this.where.z + (((i / n) | 0) + 0.5) * cell - tall / 2;
       const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
       this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
     }
@@ -499,33 +518,44 @@ export class View {
     return v.z > 1 ? null : [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
   }
 
-  flyHome() {
-    this.flyTo(this.home.at, this.home.aim);
+  /** The whole canyon. A tall screen shows less across, so it's from further back there. */
+  flyHome(now = false) {
+    const wide = this.camera.aspect, p = wide < 1 ? stand(this.middle, 0.49, 0.72, Math.min(6200, 4300 / Math.sqrt(wide))) : stand(this.middle, 0.49, 0.56, 3700);
+    this.flyTo(new THREE.Vector3(p.x, p.y, p.z), this.middle, now);
   }
-  /** Look at a spot from a given distance, keeping the current direction. */
+  /** Look at a spot from a given distance, keeping the current direction, and over any hill in between. */
   lookAt(x: number, z: number, distance: number) {
-    const aim = new THREE.Vector3(x, this.terrain.heightAt(x, z), z);
-    const back = this.camera.position.clone().sub(this.controls.target).setY(0).normalize().multiplyScalar(distance * 0.8);
-    this.flyTo(aim.clone().add(back).setY(aim.y + distance * 0.55), aim);
+    const aim = new THREE.Vector3(x, this.terrain.heightAt(x, z), z), { yaw } = this.controls.pose;
+    const at = stand(aim, yaw, clear(this.terrain, aim, yaw, Math.max(0.5, natural(distance)), distance), distance);
+    this.flyTo(new THREE.Vector3(at.x, at.y, at.z), aim);
   }
   /** Come close enough to a new fire to see its flames, if the view isn't already. */
   comeTo(x: number, z: number) {
     this.afar?.comeTo(this, x, z);
   }
   flyTo(at: THREE.Vector3, aim: THREE.Vector3, now = false) {
-    this.touch.stop();
-    if (now) {
+    this.drift.still();
+    for (const hand of [this.controls, this.touch, this.mouse]) hand.stop();
+    if (now || this.controls.calm()) {
       this.camera.position.copy(at);
       this.controls.target.copy(aim);
       this.flight = null;
       return;
     }
-    this.flight = { from: this.camera.position.clone(), to: at.clone(), aimFrom: this.controls.target.clone(), aimTo: aim.clone(), t: 0 };
+    this.flight = new Flight(this.camera.position, this.controls.target, at, aim);
   }
   stopFlight() {
     this.flight = null;
   }
+  get flying(): boolean {
+    return !!this.flight;
+  }
 
+  /** How much the lens takes in, top to bottom, in degrees. Tall phone screens would otherwise see a thin slice. In between, in
+   * between, so nothing jumps as a window is resized. */
+  get lensAngle(): number {
+    return THREE.MathUtils.clamp(55 - 25 * (innerWidth / innerHeight - 0.7), 40, 55);
+  }
   private resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.sharp);
@@ -533,8 +563,7 @@ export class View {
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
     this.camera.aspect = w / h;
-    // Tall phone screens would otherwise see a thin slice.
-    this.camera.fov = w < h ? 55 : 40;
+    this.camera.fov = this.lensAngle;
     this.camera.updateProjectionMatrix();
     this.plume.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
@@ -575,7 +604,7 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
-    if (this.detailed) this.cover.update(p);
+    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 60) this.cover.update(p); // nothing grows on roads
     this.brush.update(p);
     if (!this.wearing) return;
     const { roadside } = this;
@@ -598,23 +627,24 @@ export class View {
   }
   private readonly spot = new THREE.Vector3();
 
+  /** Move the camera on by dt seconds: flying, by hand, or by itself. */
+  steer(dt: number) {
+    if (this.flight?.step(dt, this.terrain, this.eyeUp, this.camera.position, this.controls.target)) this.flight = null;
+    this.touch.step();
+    this.mouse.step(dt);
+    this.controls.update(dt);
+    this.drift.tick(dt);
+    const p = this.camera.position;
+    this.afar?.limit(this);
+    if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
+    this.camera.lookAt(this.controls.target);
+  }
   private draw(dt: number) {
     if (document.body.dataset.sharp && !document.hidden) this.pacing(dt);
     this.onFrame(dt);
     this.fire.uniforms.uTime.value += dt;
-    if (this.flight) {
-      const f = this.flight;
-      f.t = Math.min(1, f.t + dt / 1.4);
-      const e = f.t * f.t * (3 - 2 * f.t);
-      this.camera.position.lerpVectors(f.from, f.to, e);
-      this.controls.target.lerpVectors(f.aimFrom, f.aimTo, e);
-      if (f.t >= 1) this.flight = null;
-    }
-    this.touch.update(dt);
-    this.controls.update();
+    this.steer(dt);
     const p = this.camera.position;
-    this.afar?.limit(this);
-    if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
     this.terrain.update(this.camera);
     this.forest.update(p);
     this.buildings.update(p);

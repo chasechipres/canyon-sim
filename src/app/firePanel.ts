@@ -1,6 +1,6 @@
 // What the wildfire's panel holds: where it starts, what it has done so far, and the steps about firefighters, a closer look
 // and the fire's numbers. The weather and the protection steps have files of their own.
-import { acreText, acres, clock, feet, fill, h, mph, plural } from "./dom.ts";
+import { acreText, acres, dayClock, feet, fill, h, mph, plural } from "./dom.ts";
 import { DEMO } from "../map/files.ts";
 import { emptyPlan } from "../map/scenario.ts";
 import { RESPONSES } from "../sim/response.ts";
@@ -152,7 +152,7 @@ export function closerPanel(app: App, ...overlays: HTMLElement[]): Part {
       if (key === shownEvents) return;
       shownEvents = key;
       fill(log, ...past.slice(-40).reverse().map((e) =>
-        h("li", { className: e.kind }, h("time", {}, clock(s.spec.start + e.t * 1000)),
+        h("li", { className: e.kind }, h("time", {}, dayClock(s.spec.start + e.t * 1000)),
           e.col === undefined || e.row === undefined ? h("span", {}, e.text)
             : h("button", { className: "link", onclick: () => app.view.lookAt(...app.cellWorld(e.col!, e.row!), 500) }, e.text))));
     },

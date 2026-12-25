@@ -1,0 +1,50 @@
+# For this branch only, while the storm's screens are being tried: pictures of them, small enough to read back from the log.
+name: try
+on:
+  push:
+    branches: [feat/storm-screens]
+permissions:
+  contents: read
+concurrency:
+  group: try
+  cancel-in-progress: true
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [computer, phone]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npx vite build
+      - name: Pictures
+        run: |
+          pip install pillow > /dev/null
+          python3 - <<'P'
+          import re
+          s = open("scripts/screenshots.mjs").read()
+          a, b = s.index("// Full quality, one picture"), s.index("/** A storm on both screens")
+          s = s[:a] + s[b:]
+          s = "\n".join(l for l in s.split("\n") if not l.startswith('await storm("') or l.startswith('await storm("${{ matrix.part }}"'))
+          open("scripts/try.mjs", "w").write(s)
+          P
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/try.mjs || true
+          python3 - <<'P'
+          import base64, glob, io, os, textwrap
+          from PIL import Image
+          for f in sorted(glob.glob("pictures/*.png")):
+              out = io.BytesIO(); Image.open(f).convert("RGB").save(out, "JPEG", quality=78)
+              print("@@", os.path.basename(f)[:-4]); print("\n".join(textwrap.wrap(base64.b64encode(out.getvalue()).decode(), 30000))); print("@@ end")
+          P

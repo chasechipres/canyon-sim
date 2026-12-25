@@ -63,7 +63,8 @@ npm run dev        # then open http://127.0.0.1:5173
 
 ## Exploring
 
-You arrive with the canyon, its name and one button. Nothing is burning, and a tap does nothing yet.
+You arrive with the canyon, its name and one big button. Over it are two small ones, for [a car and animals](#a-car-and-animals). Nothing is
+burning, and a tap does nothing yet.
 
 - **Moving around by touch** works like Google Earth. The ground stays under your fingers, on slopes too.
   - One finger moves, and a flick carries on.
@@ -71,12 +72,58 @@ You arrive with the canyon, its name and one button. Nothing is burning, and a t
   - Slide two fingers up together to look toward the horizon, or down to look from above.
   - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
   - While a brush is on, one finger paints and two still move.
-- **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
+- **With a mouse, a trackpad or the keyboard** it works like Google Earth on a computer:
+
+  | To | Mouse or trackpad | Keys |
+  | --- | --- | --- |
+  | Move | Drag | Arrows |
+  | Zoom toward the pointer | Scroll or pinch, or drag down with the right button | Page Up, Page Down, `+`, `-` |
+  | Turn and tilt | Shift and drag, or drag with the middle button. Down is toward the horizon | Shift and arrows |
+  | Look around from one spot | Ctrl and drag | |
+  | Come closer, or go back | Double-click, or double-click with the right button | |
+  | North up, straight down, the whole canyon | | N, U, R |
+
+- **Angles:** the view looks down more steeply from further away and flatter again as you come closer, but straight down stays straight down.
+  Low over the ground it can look up at the hills. Flying to a place goes up and over what's in between, and stops where no hill hides it.
+- **Left alone**, the view sways slowly around what's in the middle, and stops the moment you move it. Around a fire it also keeps the
+  whole fire in sight, going back as it grows, until one of several days is wider than the furthest view. After a minute without a touch it sways again, around whatever you left it looking at.
+  Not if your device is set to reduce motion.
 - **How far out:** the view stops about where homes and flames stop reading, and the blurrier hills around the map stay mostly out of view. On
   the full map that's about 8 km from the ground in the middle; on the 12 km map of the small demo, 3.7 to 5.6 km. If you light a first fire from
   too far off to see its flames, the view comes closer.
 - **The round button** at the top right is for the picture: the whole canyon at once, [the film look](#the-film-look), detailed or
   simple trees and homes, and where the map comes from.
+
+### A car and animals
+
+**Drive** puts you in a car on the road you're looking at, and **Find animals** takes you to elk, mule deer or moose. Both go away when a
+simulation opens. Nothing of them is fetched until it's wanted: the car when you get in (about 250 KB), the animals when you come down near
+the ground (about 500 KB).
+
+![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
+
+- **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around.
+  It starts on the road nearest to what you're looking at, or at the mouth of Tollgate Canyon from high up. "Back on the road" helps
+  if you get stuck.
+- The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
+  one, and grips less on dirt. How it drives is by feel, not a model of a real car.
+- It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.
+- **Animals:** the three big ones that live on this side of I-80, going by the
+  [elk](https://wildlife.utah.gov/pdf/bg/plans/elk_05.pdf) and [mule deer](https://wildlife.utah.gov/pdf/bg/plans/deer_05_2023.pdf) plans for
+  Utah's East Canyon unit and the state's [moose plan](https://wildlife.utah.gov/pdf/bg/moose_plan.pdf).
+  **They're made up, not sightings.** `src/explore/habitat.ts` puts them where the plants, the slope and the water would suit, away from
+  roads and homes: elk on high meadows in summer and lower down in winter, deer in brush, moose by streams.
+- There are about as many as the agency counts on average (2,900 elk in 2023 and 2,700 deer in 2024, over the unit). The number of moose, the size of herds
+  and everything they do are guesses.
+- They graze, wander, look up when you come near, and move off if you come too close. They never go on a road, so the car can't hit one.
+
+  ![A made-up herd of elk on a meadow](docs/screenshots/elk.webp)
+
+- Antlers grow and drop with the date, by the National Park Service's months for [elk](https://www.nps.gov/yell/learn/nature/elk.htm),
+  [mule deer](https://www.nps.gov/yell/learn/nature/mule-deer.htm) and [moose](https://www.nps.gov/yell/learn/nature/moose.htm) in Yellowstone.
+- The shapes are made by [models/car.py and models/animals.py](models/). The car is no real make.
+- `src/explore/open.ts` is the way in. It knows nothing about simulations: `main.ts` gives it a row over the big button, calls `tick` while
+  exploring and `away` when a simulation opens.
 
 ## Simulating a wildfire
 
@@ -85,7 +132,7 @@ Then you watch it, with the acres and homes lost, and a bar to play it, drag bac
 comes one step at a time, with the button that starts "Next:". Each step stays as a tab once you've had it, only one is open at a
 time, and "Show every step" brings them all in at once. × goes back to exploring.
 
-1. **Weather:** ready-made days first. Under them, real weather (now and the next two days, or any day since 1940) or your own. Live weather
+1. **Weather:** ready-made days first. Under them, real weather (now and the next nine days, or any day since 1940) or your own. Live weather
    has a different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off. It follows the square
    being simulated: start a fire somewhere else on the map and it gets that place's wind.
 2. **Crews:** nobody (the normal setting), a typical or a big first response, or your own from Fine-tune: how many engines, crews,
@@ -109,8 +156,11 @@ time, and "Show every step" brings them all in at once. × goes back to explorin
 - A fire is simulated in a 12 km square around where it starts, which grows as the fire does: when it comes within 2 km of a
   side, the next 3 km of map is added there and the same fire carries on. Tap further away, with nothing burning, and the
   square moves there. Your plan and tags stay where you put them.
-- A fire stops only at the edge of the whole map, or after 24 hours. The app says so when it happens, and from the edge on its
-  size is a minimum, because the real one would keep going.
+- A fire burns for up to a week, through real days and nights: it lies down in the cool and calm of the night and gets up again
+  the next afternoon. The bar shades the nights. It stops sooner if it goes out by itself, and the app says when it does. In
+  live or past weather it stops where the hours run out.
+- At the edge of the whole map it stops too. The app says so, and from then on its size is a minimum, because the real one
+  would keep going.
 - Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
 
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
@@ -135,6 +185,7 @@ the parts in `src/app/simulations.ts`, and a line in the list there:
 
 - `place`, what's asked first; `watch`, what matters most once it runs; and `steps`, its controls in the order people need them, each
   with the words for its "Next:" button. The simplest choice goes at the top of a step, and the rest under a line that opens.
+- `subject`, where it's happening and how far it reaches: left alone, the view sways around that and keeps all of it in sight.
 - `bar` for its clock, `hands` for what a tap or a brush does, `tick` for every picture, and `close`, which leaves the canyon as it was.
 - `load` fetches it. Nothing of a simulation, code or data, is fetched before someone picks it, and `npm run budget` checks the first view.
 
@@ -207,8 +258,8 @@ npm run demo                                         # the small demo, in dist-d
   photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
   squeezes JSON.
-- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
-  touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
+- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`), and with a mouse and
+  the keys on the computer's (`src/scene/mouse.ts`). Chrome gets real touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
   in, and plays the replay. It starts on the first screen, checks that nothing is burning or fetched for a fire yet, and goes through every step.
 - `src/app/explore.ts` has the first look and the spot "Pick a spot for me" uses. A fire there burns about 66 acres in the first
   hour, and `npm run demo:check` fails if it's under 40. To change the spot, change `ONLY` in `scripts/demo_map.py` too, for the small demo.
@@ -237,8 +288,11 @@ npm run demo                                         # the small demo, in dist-d
   before, then its colours and distances are handed over. Everyone else gets the simple smoke, and so does a device that
   can't keep up. `?smoke=simple` always picks the simple one. How much heat rises, how much smoke a fuel gives and how
   a home burns are estimates, marked in `src/webgpu/source.ts`.
-- The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
-  going back through a fire only changes the clock.
+- The simulation runs in a worker, about ten seconds of watching ahead of the picture. It sends only the cells that caught
+  since the last time, and the ground and the smoke take only those (`src/sim/frame.ts`), so a day-old fire costs no more
+  to follow than a new one. The graphics card gets the time each cell caught, so going back through a fire only changes
+  the clock. When a very big fire can't be worked out as fast as it's played, playing slows down instead of stopping and
+  starting.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too, and everything about a fire once you ask for one.
@@ -248,7 +302,8 @@ npm run demo                                         # the small demo, in dist-d
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture. The plan is looked through when it changes, not in every picture.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
-  A phone closes a page that holds too much.
+  A phone closes a page that holds too much. A fire keeps its working numbers for the ground it's on, not the whole map: three
+  days and 23,000 acres in, the page and the simulation hold about 460 MB between them, graphics not counted.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
@@ -418,7 +473,12 @@ under Fine-tune, on the last step.
 **The fire** (`src/sim/fire.ts`) runs on 10 m cells:
 
 - **Spread:** fire moves along 16 directions at the elliptical rate for each, so fronts keep their shape. A gust only
-  speeds the fire up while it blows. Fire can't outrun the wind at flame height (Andrews, Cruz and Rothermel 2013). A road or cleared line one cell wide holds surface fire, but embers can cross it.
+  speeds the fire up while it blows. Fire can't outrun the wind at flame height (Andrews, Cruz and Rothermel 2013). A cleared line one cell wide holds surface fire.
+- **Across roads** (`gaps.ts`): a cell with a paved or graded road in it never burns, but a fire can get over it, from how strong
+  the front is there, how wide the road really is, and whether there are trees or tall brush beside it to throw burning bits. The
+  chance is from 113 grass fires lit against firebreaks in Australia (Wilson 1988), the way CSIRO's Spark uses it for roads
+  (Swedosh and others 2021). Fire a hand-dug line would hold, under 4 ft of flame, never crosses. Before this a driveway stopped any fire,
+  and four fifths of a fire's edge ended up along roads. Embers cross too. Dirt tracks don't stop a fire.
 - **Embers** land ahead in a lognormal pattern (Sardoy and others 2008) and can light spot fires and homes.
 - **Homes** catch from flames, embers and burning neighbours within 30 m, then light the ground around them.
 - **Firefighters** (`src/sim/response.ts`), when you send some: they start at the part of the edge that has burned longest and
@@ -464,10 +524,10 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
   | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
   | --- | --- | --- |
-  | First 1.5 m cleared | 14% / 4% | 17% |
-  | Hardening | 31% / 14% | |
-  | Defensible space | 60% / 65% | |
-  | Hardening and defensible space | 71% / 75% | up to 52% |
+  | First 1.5 m cleared | 19% / 13% | 17% |
+  | Hardening | 33% / 25% | |
+  | Defensible space | 54% / 59% | |
+  | Hardening and defensible space | 71% / 70% | up to 52% |
 
   **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
   studied, which may explain some of that, but treat those results as optimistic.
@@ -488,7 +548,7 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Real weather** (`src/weather/feeds.ts`), fetched by your browser, free and without keys. Only the
   middle of the first 12 km fire square is sent, never where you tapped or tagged. The square moves in 3 km steps, so its middle
   gives a rough idea of the part of the map you're looking at.
-  - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
+  - Open-Meteo: now, the next nine days and any past day since 1940, with the three weeks before it and the week after so the fuel starts
     as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.
   - National Weather Service: the nearest station's latest reading and any warnings in force.
 - **Wind that differs across the map** (`src/weather/hrrr.ts`): reads NOAA's 3 km weather model (HRRR), a new run every
@@ -497,7 +557,11 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   each part of the map (`src/sim/windField.ts`) and then bends each one around the terrain. If it can't be had, the
   fire uses one wind for the whole map and the Weather step says so. Try it on a real fire with `npm run replay -- --winds model`.
 - **Ready-made days** (`src/weather/presets.ts`): red flag evening (what you start with), dry July afternoon, red flag afternoon, windy fall day, dry summer
-  night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
+  night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby. All are real: each starts on a day that
+  had that weather and carries on through the week that followed, hour by hour, from NOAA's 3 km model
+  (`scripts/prep_days.py` writes `src/weather/days.ts`). The red flag evening is 4 August 2025, the start of the hottest, driest and
+  windiest run of days here from 2019 to 2026, with a cold front on the fourth day. **Your own** weather is laid over the same
+  week: ask for 10 mph more and every hour gets it, so nights stay calmer than days.
 
 ## Heavy rain and floods
 
