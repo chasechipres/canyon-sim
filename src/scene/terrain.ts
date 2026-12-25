@@ -363,10 +363,11 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
     for (const t of this.alive) t.mesh!.visible = false;
     const seen = (t: Tile) => frustum.intersectsBox(box.set(new THREE.Vector3(t.left, t.low - 10, t.top), new THREE.Vector3(t.left + t.side, t.high + 40, t.top + t.side)));
     const visit = (t: Tile) => {
-      t.used = this.frame;
-      const d = this.distance(t, camera.position);
+      const d = this.distance(t, camera.position), wanted = d < CLOSE || seen(t);
+      // Fine ground behind the camera stays only while there's room.
+      if (wanted || t.level < 2) t.used = this.frame;
       if (this.finer(t) && d < this.reach * t.side) {
-        const kids = this.kids(t), wanted = d < CLOSE || seen(t);
+        const kids = this.kids(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {
           all = false;
@@ -376,7 +377,7 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
           if (k.state === "new" || (k.state === "failed" && performance.now() > k.retry)) this.wanted.push({ tile: k, rank: k.level * 1e5 + (seen(k) ? 0 : 3e5) + this.distance(k, camera.position) });
         }
         if (all) return kids.forEach(visit);
-        for (const k of kids) if (k.state === "ready") k.used = this.frame;
+        for (const k of kids) if (k.state === "ready" && wanted) k.used = this.frame;
       }
       if (t.mesh) t.mesh.visible = true;
     };
