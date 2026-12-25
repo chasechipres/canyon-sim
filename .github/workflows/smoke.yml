@@ -32,4 +32,4 @@ jobs:
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
-          DEBUG=pw:browser node scripts/smoke.mjs 2> >(grep -vE 'dbus|DEP0169|gcm|\\[pid=[0-9]+\\] <ws' | cut -c1-400 >&2)
+          node scripts/smoke.mjs

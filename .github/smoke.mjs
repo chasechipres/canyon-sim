@@ -1,6 +1,6 @@
 // Temporary: the same moments of a fire at a phone's size with the smoke as it is on main, the lighter one and the simple one.
 import { chromium } from "playwright-core";
-const b = await chromium.launch({ channel: "chrome", args: ["--disable-gpu-watchdog", "--enable-logging=stderr", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan,WebGPU"] });
+const b = await chromium.launch({ channel: "chrome", args: ["--disable-gpu-watchdog", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan,WebGPU"] });
 const p = await b.newPage({ viewport: { width: 440, height: 820 }, deviceScaleFactor: 2 });
 p.setDefaultTimeout(1_500_000);
 p.on("pageerror", (e) => console.error(`crash: ${e.message}`));
@@ -54,6 +54,15 @@ for (const hours of (process.env.HOURS ?? "1,6").split(",").map(Number)) {
       view.setMoment(t, 1);
       view.sharp = 0.2;
       view.resize();
+      if (layer && !layer.faked) {
+        // This Chrome can't show WebGPU on a page without a graphics card, so draw into a texture and read that.
+        layer.faked = true;
+        layer.screen = { getCurrentTexture: () => {
+          const { width, height } = layer.canvas;
+          if (window.shown?.width !== width || window.shown?.height !== height) window.shown = device.createTexture({ size: [width, height], format: navigator.gpu.getPreferredCanvasFormat(), usage: 1 | 16 });
+          return window.shown;
+        } };
+      }
       view.layer = null;
       for (let k = 0; k < 2; k++) { view.flyTo(spot(v[0], v[1], v[2]), spot(v[3], v[4], v[5]), true); await view.arrive(); view.still(); await wait(1000); }
       console.log('smoke: in place');
@@ -76,7 +85,21 @@ for (const hours of (process.env.HOURS ?? "1,6").split(",").map(Number)) {
       const c = Object.assign(document.createElement("canvas"), { width: view.canvas.width, height: view.canvas.height }), g = c.getContext("2d");
       g.imageSmoothingQuality = "medium";
       g.drawImage(view.canvas, 0, 0);
-      if (kind === "full" && !layer.canvas.hidden) g.drawImage(layer.canvas, 0, 0, c.width, c.height);
+      if (kind === "full" && !layer.canvas.hidden) {
+        const { width: w, height: h, format } = window.shown, row = Math.ceil((4 * w) / 256) * 256, buf = device.createBuffer({ size: row * h, usage: 1 | 8 }), enc = device.createCommandEncoder();
+        enc.copyTextureToBuffer({ texture: window.shown }, { buffer: buf, bytesPerRow: row }, [w, h]);
+        device.queue.submit([enc.finish()]);
+        await buf.mapAsync(1);
+        const raw = new Uint8Array(buf.getMappedRange()), img = new ImageData(w, h), bgr = format.startsWith("bgra"), thin = !!layer.smoke.quality.thin;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = y * row + 4 * x, o = 4 * (y * w + x), a = thin ? raw[i + 3] : 255;
+          for (let k = 0; k < 3; k++) img.data[o + k] = a ? Math.min(255, (raw[i + (bgr ? 2 - k : k)] * 255) / a) : 0;
+          img.data[o + 3] = a;
+        }
+        const small = Object.assign(document.createElement("canvas"), { width: w, height: h });
+        small.getContext("2d").putImageData(img, 0, 0);
+        g.drawImage(small, 0, 0, c.width, c.height);
+      }
       view.layer = layer;
       return { said: said.join(), jpg: c.toDataURL("image/jpeg", 0.8) };
     }, [v, kind, hours * 3600]);
