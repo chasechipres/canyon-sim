@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# One run at a time per pull request: a newer push cancels the older run, and so does a second run of the same commit,
+# which GitHub sometimes starts. A cancelled run sends no failure email. Runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: test

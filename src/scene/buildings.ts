@@ -7,7 +7,7 @@ import type { Building, Meta, Road, Roof } from "../map/decode.ts";
 import type { Pond, Slot, Window } from "../map/window.ts";
 import type { RoadLine } from "./cover.ts";
 import type { Shell as Walls } from "./houseLayout.ts";
-import { Houses, tidy, type Dressed } from "./houses.ts";
+import type { Dressed, Houses } from "./houses.ts";
 import type { Models } from "./models.ts";
 import { NEVER } from "../sim/messages.ts";
 import type { Terrain } from "./terrain.ts";
@@ -194,6 +194,7 @@ export class Buildings {
   private readonly reach: number;
   private readonly light: boolean;
   private houses: Houses | null = null;
+  private tidy: Models["house"]["tidy"] | null = null;
   private busy = 0;
   private missing = 0;
   // The buildings in the fire window, in the simulation's order.
@@ -374,7 +375,8 @@ if (vAge > 0.0) {
         q.dressed = null;
       }
     }
-    this.houses = models && new Houses(models.house, { ...sky, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow }, (x, z) => this.terrain.heightAt(x, z), (x, z) => this.nearestRoad(x, z), this.light);
+    this.tidy = models && models.house.tidy;
+    this.houses = models && new models.house.Houses(models.house, { ...sky, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow }, (x, z) => this.terrain.heightAt(x, z), (x, z) => this.nearestRoad(x, z), this.light);
     if (this.houses) {
       this.houses.onBuilt = () => this.onBuilt();
       this.group.add(this.houses.group);
@@ -396,7 +398,7 @@ if (vAge > 0.0) {
       const a = longAxis(b.ring);
       return [a.cx - this.half, this.half - a.cy];
     });
-    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(tidy), middle, when: q.when!, marks: q.marks! });
+    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(this.tidy!), middle, when: q.when!, marks: q.marks! });
     this.houses.surface(q.mesh.material as THREE.Material, q.dressed);
   }
   /** Every road in the squares that have loaded. */

@@ -1,6 +1,7 @@
 // The fire being watched: its settings, the worker running it, and the moment on screen. The simulation runs a little
 // ahead of the picture, so going back is instant. Any change runs the fire again from the start with the same luck.
 import type { FireEvent, Stats } from "../sim/fire.ts";
+import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
 import type { Frame, FromSim, Inspection, RunSpec, ToSim, WindField } from "../sim/messages.ts";
 
@@ -47,14 +48,15 @@ export class Session {
     this.worker.onmessage = (e: MessageEvent<FromSim>) => this.hear(e.data);
     this.send({ type: "load", dir, window });
   }
-  /** Simulate somewhere else on the map, with no fire yet. */
-  move(window: Window, c: Pick<RunSpec, "plan" | "tags">) {
-    this.spec = { ...this.spec, ...c, starts: [] };
+  /** Simulate somewhere else on the map, with no fire yet unless `c` has one. With a past fire, on the plants from
+   * before it. */
+  move(window: Window, c: Pick<RunSpec, "plan" | "tags"> & Partial<RunSpec>, past?: PastFire) {
+    this.spec = { ...this.spec, winds: undefined, crews: undefined, starts: [], ...c };
     this.now = 0;
     this.playing = this.ready = false;
     this.coming = null;
     this.shown = blank(++this.runs); // whatever the old place still sends is ignored
-    this.send({ type: "load", dir: this.dir, window });
+    this.send({ type: "load", dir: this.dir, window, past });
   }
   private send(m: ToSim) {
     this.worker.postMessage(m);

@@ -12,7 +12,8 @@ let bad = 0;
 const watch = (page, who) => {
   page.setDefaultTimeout(150_000);
   page.on("console", (m) => {
-    if (m.type() === "error") bad++;
+    // The app looks for NOAA's newest weather run, and the browser notes each one that isn't there yet. That's expected.
+    if (m.type() === "error" && !/hrrrzarr/.test(m.location().url)) bad++;
     if (m.type() !== "debug") log.push(`[${who} ${m.type()}] ${m.text()}`);
   });
   page.on("pageerror", (e) => {
@@ -132,6 +133,15 @@ await step("fire close", async () => {
   await page.waitForTimeout(2500);
   await snap(page, "fire-close");
 });
+await step("firefighters", async () => {
+  await page.click("#tab-Fire");
+  await page.selectOption("#crews", "typical");
+  await burn(page, 90);
+  await page.waitForFunction(() => /Edge held by crews/.test(document.querySelector(".side").textContent));
+  log.push(`firefighters: ${await page.evaluate(() => { const s = window.canyon.session.stats; return `${Math.round(s.line)} m of line, ${Math.round(100 * s.contained)}% held`; })}`);
+  await snap(page, "firefighters");
+  await page.selectOption("#crews", "none");
+});
 await step("weather and wind", async () => {
   await home(page);
   await page.click("#tab-Weather");
@@ -143,9 +153,17 @@ await step("weather and wind", async () => {
 await step("live weather", async () => {
   await page.click("#live");
   await page.waitForFunction(() => window.canyon.app.conditions.label === "Right now");
+  log.push(`fine wind: ${await page.textContent("label:has(#fine-wind) small")}`);
   await page.waitForTimeout(2500);
   await snap(page, "live");
   await page.selectOption("#preset", "redflag");
+});
+await step("settings", async () => {
+  await page.click("#tab-Settings");
+  await page.evaluate(() => { const i = document.querySelector("#set-spreadRate"); i.value = "1.2"; i.dispatchEvent(new Event("change")); });
+  await page.waitForTimeout(1500);
+  await snap(page, "settings");
+  await page.click("#reset-settings");
 });
 await step("compare", async () => {
   await page.click("#tab-Protect");
@@ -170,6 +188,25 @@ await step("tags", async () => {
   await snap(page, "tags");
 });
 await page.close();
+
+// The replay of a real fire, from its button to its last hour and back.
+const past = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+watch(past, "replay");
+await step("replay", async () => {
+  await open(past, "low");
+  await past.click("#replay-parleys-canyon-2021");
+  await past.waitForFunction(() => window.canyon.app.past && window.canyon.session.ready && window.canyon.session.spec.starts.length === 2);
+  await burn(past, 300);
+  await past.waitForFunction(() => /Of the real burn, also burned here/.test(document.querySelector(".past").textContent));
+  log.push(`replay after 5 h: ${await past.evaluate(() => document.querySelector(".past dl").innerText.replaceAll("\n", " "))}`);
+  if (await past.evaluate(() => document.querySelector("#crews").value) !== "record") throw new Error("the crews on record didn't come");
+  await snap(past, "replay");
+  await past.uncheck("#real-edge");
+  if (await past.evaluate(() => window.canyon.view.edgeShown)) throw new Error("the real edge didn't go away");
+  await past.click("#replay-leave");
+  await past.waitForFunction(() => !window.canyon.app.past && window.canyon.session.ready && !window.canyon.session.spec.starts.length);
+});
+await past.close();
 
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 watch(phone, "phone");

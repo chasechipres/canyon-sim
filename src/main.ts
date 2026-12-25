@@ -2,11 +2,14 @@ import "./style.css";
 import { demo, evening } from "./app/demo.ts";
 import { SMOKE_TEST, smokeTest } from "./app/smokeTest.ts";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
+import { filmSwitch } from "./app/filmSwitch.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
 import { TOOLS, protectPanel } from "./app/protectPanel.ts";
 import { Session } from "./app/session.ts";
+import { replaysOn } from "./app/replay.ts";
+import { settingsPanel } from "./app/settingsPanel.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
 import { timeline } from "./app/timeline.ts";
@@ -35,6 +38,9 @@ const keep = (key: string, value: string) => {
   } catch { /* it's only a preference */ }
 };
 
+/** Kept once they've used two fingers, so the hint about them isn't shown again. */
+const HANDS = "canyon.hands";
+
 async function main() {
   const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
   let first;
@@ -62,7 +68,7 @@ async function main() {
   const begin = DEMO ? evening : presetConditions(PRESETS[1].id);
   const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(first.meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
-  session.spec = { ...session.spec, plan: app.plan, tags: app.tags };
+  session.spec = { ...session.spec, plan: app.plan, tags: app.simTags, settings: app.numbers };
   if (DEMO) {
     app.conditions = evening;
     document.body.dataset.demo = "yes"; // fewer buttons on a phone, see style.css
@@ -70,17 +76,16 @@ async function main() {
   const shared = DEMO ? demo(app, view) : null, test = SMOKE_TEST ? smokeTest(view) : null;
 
   // ---------------------------------------------------------------- page
-  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app) };
+  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
   type Tab = keyof typeof panels;
-  session.spec.tags = app.simTags; // only the ones in the fire window
   let tab: Tab = "Fire", open = !DEMO || innerWidth > 720;
   const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
   const body = h("div", { className: "body" });
   const show = (t: Tab) => {
     open = t === tab ? !open || innerWidth > 720 : true; // on a phone, tapping the open tab folds the sheet
     tab = t;
-    const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag" };
-    if (t !== "Weather") app.tool = natural[t];
+    const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag", Settings: app.tool };
+    if (t !== "Weather" && t !== "Settings") app.tool = natural[t];
     app.changed();
   };
   for (const t of Object.keys(panels) as Tab[]) if (!DEMO || t !== "Tags") tabs.append(h("button", { role: "tab", id: `tab-${t}`, onclick: () => show(t) }, t));
@@ -108,9 +113,10 @@ async function main() {
     void view.setDetail(on);
   });
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
+  const film = filmSwitch(view);
   const top = h("div", { className: "top" }, shared?.tally, test?.panel, windChip, h("div", { className: "row" }, shared?.button,
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
-    detail,
+    detail, film.button,
     toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
     look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")), key);
   const card = h("div", { className: "card", hidden: true });
@@ -192,19 +198,25 @@ async function main() {
 
   // ---------------------------------------------------------------- touch and mouse
   const c = view.canvas;
-  let down: { x: number; y: number; painting: boolean } | null = null, fingers = 0;
+  let down: { x: number; y: number; painting: boolean } | null = null, fingers = 0, before: Uint8Array | null = null;
   const strokeAt = (e: PointerEvent) => {
     const p = view.pick(e.clientX, e.clientY);
     if (!p) return;
     drawGround(app, app.stroke(p.x, p.z));
   };
   c.addEventListener("pointerdown", (e) => {
-    fingers++;
+    fingers = e.isPrimary ? 1 : fingers + 1;
     view.stopFlight();
     card.hidden = true;
+    if (down?.painting && fingers > 1 && before) {
+      // A second finger: they're moving the canyon, not painting. Take back the first one's dab.
+      app.plan.land.set(before);
+      drawGround(app);
+    }
     down = fingers === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, painting: BRUSHES.has(app.tool) } : null;
     if (!down?.painting) return;
     view.controls.enabled = false;
+    before = app.plan.land.slice();
     const p = view.pick(e.clientX, e.clientY);
     if (p && inWindow(app.first.meta, app.first.window, ...app.place(p.x, p.z))) return strokeAt(e);
     down = null; // painting somewhere new: get it ready first, then they can paint
@@ -223,12 +235,18 @@ async function main() {
     view.controls.enabled = true;
     if (!was) return;
     if (was.painting) return app.setPlan(app.plan);
-    if (cancelled || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 7) return;
-    const p = view.pick(e.clientX, e.clientY);
+    if (e.pointerType === "touch" || cancelled || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 7) return;
+    tapAt(e.clientX, e.clientY);
+  };
+  const tapAt = (x: number, y: number) => {
+    const p = view.pick(x, y);
     if (!p) return;
-    if (app.tool === "look") void inspect(p.x, p.z, e.clientX, e.clientY);
+    if (app.tool === "look") void inspect(p.x, p.z, x, y);
     else void app.tap(p.x, p.z);
   };
+  view.touch.painting = () => BRUSHES.has(app.tool);
+  view.touch.onTap = tapAt;
+  view.touch.onTwo = () => keep(HANDS, "yes");
   c.addEventListener("pointerup", (e) => lift(e, false));
   c.addEventListener("pointercancel", (e) => lift(e, true));
   window.addEventListener("keydown", (e) => {
@@ -260,10 +278,14 @@ async function main() {
 
   view.onTrouble = (m) => app.notice(m);
   if (shared) await shared.begin();
+  if (matchMedia("(pointer: coarse)").matches && !recall(HANDS)) app.notice("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt. Tap to start a fire.", 12);
   await view.sharpen();
   if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   drawPins(app);
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
+  await film.begin();
+  const again = replaysOn(first.meta).find((f) => f.id === new URLSearchParams(location.search).get("replay"));
+  if (again) await app.openReplay(again);
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }

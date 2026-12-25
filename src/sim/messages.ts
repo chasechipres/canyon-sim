@@ -1,10 +1,14 @@
 // What the page and the simulation worker say to each other.
 import type { Plan, Tag } from "../map/scenario.ts";
+import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
 import type { Hour } from "../weather/feeds.ts";
 import type { PlanResult } from "./compare.ts";
 import type { Fire, FireEvent, Stats } from "./fire.ts";
+import type { Report } from "./response.ts";
+import type { Settings } from "./settings.ts";
 import type { Weather } from "./weather.ts";
+import type { HourlyWinds } from "./windField.ts";
 
 export interface RunSpec {
   seed: number;
@@ -13,6 +17,13 @@ export interface RunSpec {
   /** One unchanging weather, or hour by hour. */
   weather: Weather | Hour[];
   before: Hour[];
+  /** A wind for each part of the map, for the hours it covers. */
+  winds?: HourlyWinds;
+  /** The fire's own numbers that differ from normal. */
+  settings?: Partial<Settings>;
+  /** Replaying a real fire: the crews its reports counted come instead of the ones in the settings. `from` is when it was
+   * reported, seconds after `start`. */
+  crews?: { reports: Report[]; firstMinutes?: number; from: number };
   embers: boolean;
   starts: { t: number; col: number; row: number }[];
   plan: Plan;
@@ -69,8 +80,8 @@ export type FromSim =
   | { type: "inspect"; ask: number; spot: Inspection }
   | { type: "progress"; done: number; of: number; results: PlanResult[] };
 export type ToSim =
-  /** Fetch the map for a fire window. Asked again when the window moves. */
-  | { type: "load"; dir: string; window: Window }
+  /** Fetch the map for a fire window, as it was before a past fire if there is one. Asked again when the window moves. */
+  | { type: "load"; dir: string; window: Window; past?: PastFire }
   | { type: "run"; run: number; spec: RunSpec }
   | { type: "until"; t: number }
   | { type: "inspect"; ask: number; col: number; row: number }

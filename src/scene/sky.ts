@@ -11,11 +11,23 @@ const mix = (stops: [number, number][], deg: number) => {
 
 export class Sky {
   readonly dome: THREE.Mesh;
+  /** The dome's own look, for going back to after another. */
+  readonly plain: THREE.Material;
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly fill = new THREE.HemisphereLight(0xffffff, 0x554a3c, 1);
   readonly fog = new THREE.FogExp2(0xffffff, 0.00004);
   readonly toSun = new THREE.Vector3(0, 1, 0);
   readonly horizon = new THREE.Color();
+  /** What stands in for the sun at night. */
+  readonly moon = { color: new THREE.Color(0xc9d6f5), intensity: 0.35 };
+  /** How smoke gets the sun: how far its colour is evened out (0 to 1), and the share of it that the simple smoke gets, whose
+   * exposure goes up and down with the land's. */
+  readonly onSmoke = { grey: 0, share: 1 };
+  /** The sun's light as smoke gets it. Light that has bounced around in it isn't as red as a low sun. */
+  smokeSun(out = new THREE.Color()): THREE.Color {
+    const { color: c, intensity } = this.sun, { grey } = this.onSmoke, even = 0.3 * c.r + 0.6 * c.g + 0.1 * c.b;
+    return out.setRGB(even, even, even).lerp(c, 1 - grey).multiplyScalar(intensity);
+  }
   readonly uniforms = {
     uTop: { value: new THREE.Color() }, uHorizon: { value: this.horizon }, uSun: { value: new THREE.Color() },
     uToSun: { value: this.toSun }, uNight: { value: 0 },
@@ -43,6 +55,7 @@ export class Sky {
           }`,
       }),
     );
+    this.plain = this.dome.material as THREE.Material;
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
     const s = this.sun.shadow;
@@ -92,8 +105,8 @@ export class Sky {
     this.uniforms.uSun.value.copy(warm).multiplyScalar(day * (1 - cloud));
     // At night the light stands in for the moon: high, blue and dim.
     if (deg < -1) this.toSun.set(0.35, 0.85, 0.4).normalize();
-    this.sun.color.copy(deg < -1 ? new THREE.Color(0xc9d6f5) : warm);
-    this.sun.intensity = deg < -1 ? 0.35 : 4.1 * THREE.MathUtils.smoothstep(deg, -1, 14) * (1 - 0.8 * cloud) + 0.05;
+    this.sun.color.copy(deg < -1 ? this.moon.color : warm);
+    this.sun.intensity = deg < -1 ? this.moon.intensity : 4.1 * THREE.MathUtils.smoothstep(deg, -1, 14) * (1 - 0.8 * cloud) + 0.05;
     this.shine(this.lit.x, this.lit.y, this.lit.z, this.lit.w);
     this.fill.color.copy(top).lerp(low, 0.35).lerp(new THREE.Color(0xffffff), 0.35 * day);
     this.fill.groundColor.set(0x5d5140);

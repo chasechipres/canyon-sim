@@ -6,7 +6,10 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); overscroll-behavior: none; }
-#view { position: fixed; inset: 0; }
+/* A page zoomed or scrolled by a stray finger couldn't be put back: the canyon takes every touch. Lists still scroll. */
+html, body { touch-action: pan-y; }
+#view { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.top, .tabs, .timeline { touch-action: none; -webkit-user-select: none; user-select: none; }
 #view canvas { display: block; touch-action: none; }
 #view canvas.smoke { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); transition: opacity 0.7s; padding: 24px; }
@@ -50,6 +53,11 @@ section { padding: 14px 16px 18px; display: grid; gap: 12px; }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .check { display: flex; gap: 10px; }
+.replays, .past { display: grid; gap: 10px; }
+.replay { width: 100%; text-align: left; }
+.past { background: #6fd8ff14; border: 1px solid #6fd8ff3a; border-radius: 9px; padding: 11px 12px; }
+.past .edge { display: inline-block; width: 20px; height: 3px; border-radius: 2px; background: #6fd8ff; vertical-align: 4px; margin-right: 8px; }
+.pick { display: flex; gap: 10px; justify-content: space-between; align-items: start; }
 .warn, .alert { background: #f08a4526; border-radius: 7px; padding: 8px 10px; font-size: 14px; }
 .private { background: #a9c49a22; border-radius: 7px; padding: 8px 10px; font-size: 14px; }
 .log { list-style: none; display: grid; gap: 6px; font-size: 13.5px; }
@@ -57,6 +65,7 @@ section { padding: 14px 16px 18px; display: grid; gap: 12px; }
 .log time { color: var(--dim); font-variant-numeric: tabular-nums; }
 .log .structure, .log .tank { color: var(--lost); }
 .log .road { color: var(--cut); }
+.log .crew { color: var(--sage); }
 .now { display: grid; gap: 2px; }
 .arrow { display: inline-block; font-style: normal; margin-right: 7px; line-height: 1; }
 .slide { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 14px; }
@@ -66,6 +75,9 @@ details { display: grid; gap: 10px; }
 details[open] summary { margin-bottom: 10px; }
 summary { cursor: pointer; font-weight: 600; font-size: 14px; }
 details .slide { margin-bottom: 8px; }
+.setting { margin-bottom: 14px; }
+.setting .slide { margin-bottom: 2px; }
+output.changed { color: var(--ember); }
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .kinds button { text-align: left; display: flex; gap: 8px; align-items: center; font-size: 13px; line-height: 1.2; padding: 6px 8px; }
@@ -87,17 +99,12 @@ details .slide { margin-bottom: 8px; }
 
 .top { position: fixed; top: 16px; right: 16px; display: grid; gap: 8px; justify-items: end; }
 .top .row { justify-content: flex-end; }
+.top, .top > * { pointer-events: none; } /* the gaps between the buttons are canyon */
+.top button { pointer-events: auto; }
 .top button { background: var(--card); }
 .top button[aria-pressed="true"] { background: var(--text); }
 .chip { padding: 7px 12px; font-size: 14px; }
 .chip:empty { display: none; }
-/* Only on the page for trying the new smoke. */
-.smoke-test { display: grid; gap: 6px; max-width: 250px; }
-.smoke-test b { display: block; font-weight: 600; }
-.smoke-test .on { color: var(--sage); }
-.smoke-test .off { color: var(--ember); }
-.smoke-test small { display: block; font-variant-numeric: tabular-nums; }
-.smoke-test button { min-height: 40px; width: 100%; }
 .tally { font-weight: 600; font-variant-numeric: tabular-nums; }
 .about p { font-size: 14px; }
 .about p + p { margin-top: 8px; font-size: 12.5px; }
@@ -115,7 +122,9 @@ details .slide { margin-bottom: 8px; }
 .track input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: ew-resize; }
 .track:focus-within { outline: 2px solid var(--ember); outline-offset: 2px; border-radius: 6px; }
 
-@media (max-width: 1100px) and (min-width: 721px) { .hint { top: 104px; left: auto; right: 16px; transform: none; max-width: 340px; } }
+/* The buttons wrap beside the panel instead of running over it, so what's said for a moment moves down out of their way. */
+@media (min-width: 721px) { .top { max-width: calc(100vw - 392px); } }
+@media (max-width: 1100px) and (min-width: 721px) { .hint { top: auto; bottom: 100px; left: auto; right: 16px; transform: none; max-width: min(340px, calc(100vw - 392px)); } }
 @media (max-width: 720px) {
   .side { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 46dvh; border-radius: 14px 14px 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .side header { display: none; }
@@ -129,5 +138,13 @@ details .slide { margin-bottom: 8px; }
   .top button, .chip { font-size: 13px; padding: 6px 9px; }
   .hint { top: calc(166px + env(safe-area-inset-top)); left: 8px; right: 8px; transform: none; max-width: none; }
 }
-@media (max-width: 720px) { [data-demo] :is(#wind, #detail, #fuel, #look, .chip:not(.tally, .smoke-test)) { display: none; } }
+/* Only on the page for trying the new smoke. */
+.smoke-test { display: grid; gap: 6px; max-width: 250px; }
+.smoke-test b { display: block; font-weight: 600; }
+.smoke-test .on { color: var(--sage); }
+.smoke-test .off { color: var(--ember); }
+.smoke-test small { display: block; font-variant-numeric: tabular-nums; }
+.smoke-test button { min-height: 40px; width: 100%; }
+@media (max-width: 720px) { [data-demo] :is(#wind, #detail, #fuel, #look, #film, .chip:not(.tally, .smoke-test)) { display: none; } }
+@media (pointer: coarse) { select, input[type="text"], input[type="date"] { font-size: 16px; } } /* any smaller and iPhones zoom the page in on them */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

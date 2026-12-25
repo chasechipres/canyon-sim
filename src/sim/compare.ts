@@ -4,7 +4,7 @@ import type { Plan, Tag } from "../map/scenario.ts";
 import type { FireInput } from "./fire.ts";
 import type { Rig } from "./rig.ts";
 
-export interface CompareInput extends Pick<FireInput, "start" | "weather" | "before"> {
+export interface CompareInput extends Pick<FireInput, "start" | "weather" | "before" | "settings" | "winds" | "force"> {
   /** Where the fire starts, in cells. */
   starts: [number, number][];
   hours: number;
@@ -49,7 +49,7 @@ export function* compare(rig: Rig, o: CompareInput): Generator<{ done: number; o
   let done = 0;
   for (let run = 1; run <= o.runs; run++) {
     for (let p = 0; p < o.plans.length; p++) {
-      const f = rig.fire({ seed: run, start: o.start, weather: o.weather, before: o.before }, o.plans[p].plan, o.tags);
+      const f = rig.fire({ seed: run, start: o.start, weather: o.weather, before: o.before, settings: o.settings, winds: o.winds, force: o.force }, o.plans[p].plan, o.tags);
       for (const [c, r] of o.starts) f.ignite(c, r);
       f.advance(o.hours * 3600);
       const s = f.stats(), out = results[p];
