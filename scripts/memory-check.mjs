@@ -91,8 +91,7 @@ const note = async (when) => {
 await page.goto(`${url}?quality=low&smoke=simple`);
 await page.waitForSelector("body[data-sharp]", { state: "attached" });
 await page.evaluate(async () => {
-  const { view, session } = window.canyon;
-  session.playing = false;
+  const { view } = window.canyon;
   delete document.body.dataset.sharp;
   view.hold(true);
   await view.arrive();
@@ -104,10 +103,10 @@ const ROUTE = [[0, 1450, 150, 330, 2650, 1450, 0], [5, 2300, 700, 200, 2750, 150
   [19, 4000, 1700, 20, 4300, 1720, 5], [24, 4600, 2600, 120, 4400, 3600, 20], [30, 4300, 5600, 420, 4000, 8000, 50], [36, 4300, 9300, 260, 3840, 10500, 0]];
 for (const lap of [1, 2]) for (let s = 0; s < 36; s += 3) {
   await page.evaluate(async ([ROUTE, s, lap]) => {
-    const { app, view } = window.canyon;
+    const { view } = window.canyon, S = view.meta.size_m;
     for (let q = 0; q < 6; q++) {
       const t = lap === 1 ? s + q / 2 : 36 - s - q / 2, k = Math.max(1, ROUTE.findIndex((r) => r[0] >= t)), a = ROUTE[k - 1], b = ROUTE[k], f = (t - a[0]) / (b[0] - a[0]), v = a.map((n, i) => n + (b[i] - n) * f);
-      const spot = (e, n, up) => { const [x, z] = app.world(e, n); return view.camera.position.clone().set(x, view.terrain.heightAt(x, z) + up, z); };
+      const spot = (e, n, up) => { const x = e - S / 2, z = S / 2 - n; return view.camera.position.clone().set(x, view.terrain.heightAt(x, z) + up, z); };
       view.flyTo(spot(v[1], v[2], v[3]), spot(v[4], v[5], v[6]), true);
       view.still();
       await new Promise((ok) => setTimeout(ok, 120));
