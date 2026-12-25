@@ -87,3 +87,7 @@
   .layers { position: fixed; left: 0; right: 0; bottom: calc(47px + env(safe-area-inset-bottom)); width: auto; max-height: 38dvh; border-radius: 14px 14px 0 0; border-width: 1px 0 0; }
   .layer, .layer label { min-height: 40px; }
 }
+/* The firefighters' card (crews/watch.css) stands where the layers do: beside them if there's room, otherwise out of sight until they close. */
+@media (min-width: 1101px) { :has(.layers:not([hidden])) > .watch { right: 344px; } }
+@media (max-width: 720px) { [data-watch] .layers { bottom: 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); } }
+@media (max-width: 1100px) { :has(.layers:not([hidden])) > .watch { display: none; } }

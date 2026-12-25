@@ -29,6 +29,9 @@ import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
 import type { Layer } from "../webgpu/layer.ts";
 
+/** Draws the scene its own way. `hide` is what the usual picture has in the air, for lenses that see through it. */
+export type Lens = (r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, fire: FireMap["uniforms"], hide: THREE.Object3D[], dt: number) => void;
+
 export class View {
   readonly terrain: Terrain;
   readonly buildings: Buildings;
@@ -43,6 +46,8 @@ export class View {
   onGround: () => void = () => {};
   /** How close to the ground the camera may come, m. */
   eyeUp = 4;
+  /** Draws the picture instead of the view, while there is one. */
+  lens: Lens | null = null;
   /** Simple shapes and small shadows, for phones and slow computers. */
   readonly light: boolean;
   /** Every frame, with seconds since the last. */
@@ -468,6 +473,10 @@ export class View {
     if (this.edge) this.edge.group.visible = on;
   }
 
+  /** Put something more on the canyon. */
+  add(o: THREE.Object3D) {
+    this.scene.add(o);
+  }
   burst(x: number, z: number) {
     this.plume.burst(x, this.terrain.heightAt(x, z), z);
   }
@@ -595,6 +604,12 @@ export class View {
     this.brush.update(p);
     if (this.wearing) this.brief(p, dt);
     if (!this.wearing || !this.film!.parts.shadows) this.sky.follow(p, this.controls.target);
+    if (this.lens) {
+      this.layer?.show(false);
+      this.warm = true;
+      this.lens(this.renderer, this.scene, this.camera, this.fire.uniforms, [this.plume.group, this.wind.lines, this.markers, this.drawn], dt);
+      return this.onDrawn();
+    }
     // A phone's film look has a picture of its own that the fuller smoke can't read, so the simple one is used there.
     const full = this.layer ? (this.light && this.wearing ? this.layer.show(false) : this.layer.wants(this.now)) : false;
     if (full !== this.drawnFull) {

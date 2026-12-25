@@ -11,7 +11,7 @@ import type { Land } from "./land.ts";
 import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
 import { DeadFuel, SITE_CLASSES, ignitionProbability, siteClass } from "./moisture.ts";
 import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH_TO_FT_PER_MIN } from "./rothermel.ts";
-import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, type Force, type Shift } from "./response.ts";
+import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, moveShift, type Force, type Shift } from "./response.ts";
 import { settle, type Settings } from "./settings.ts";
 import { TEN_M_TO_20_FT, compass, type Weather } from "./weather.ts";
 import { towardAngle, windAtFlames } from "./wind.ts";
@@ -321,6 +321,7 @@ export class Fire {
     }
     f.events.length = 0;
     f.events.push(...this.events.map((e) => (e.col === undefined ? e : { ...e, col: e.col + dc, row: e.row! + dr })));
+    f.shifts.push(...this.shifts.map((s) => moveShift(s, dc, dr)));
     const { c0, r0, c1, r1 } = this.touched;
     Object.assign(f.touched, { c0: c0 + dc, r0: r0 + dr, c1: c1 < 0 ? -1 : c1 + dc, r1: r1 < 0 ? -1 : r1 + dr });
     f.active = this.active.map(move);

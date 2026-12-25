@@ -11,6 +11,8 @@ const CREAM = "#ffe9c7", EMBER = "#f08a45", INK = "#191613", SAGE = "#c3e0b2";
 const FINE = 140;
 /** Cells of fire line that are checked together for hills in the way. */
 const BUNCH = 6;
+/** Metres from which the ground they dug is plain to see, without a line drawn on it. */
+const DUG = 700;
 
 /** A place on the ground, when the fire (or a crew) got there, and whether a hill hides it from here. */
 interface Spot {
@@ -109,6 +111,7 @@ export class Trace {
 
   /** A tap on one of the times goes there. False if it wasn't on one. */
   tap(px: number, py: number): boolean {
+    if (this.canvas.hidden) return false;
     const hit = this.hits.find((q) => px > q.x - 8 && px < q.x + q.w + 8 && py > q.y - 8 && py < q.y + q.h + 8);
     if (!hit) return false;
     this.app.session.playing = false;
@@ -170,7 +173,10 @@ export class Trace {
 
   tick() {
     this.catchUp();
-    const { view, session } = this.app, { now } = session, e = view.camera, at = performance.now();
+    const { view, session } = this.app;
+    this.canvas.hidden = !!view.lens; // the drone's heat picture is shown as it is
+    if (view.lens) return;
+    const { now } = session, e = view.camera, at = performance.now();
     if (this.note && Math.abs(now - this.note.t) > 600) this.unmark();
     const W = innerWidth, H = innerHeight, key = `${e.position.toArray().map((v) => v.toFixed(1))}|${e.quaternion.toArray().map((v) => v.toFixed(5))}|${e.fov}|${Math.floor(now / 10)}|${W}|${H}|${this.path}|${this.line}`;
     if (key === this.was && !this.dirty && at - this.looked < 1500) return;
@@ -211,7 +217,9 @@ export class Trace {
 
   /** Fire line: two strokes, so it shows on black ground and on pale grass. */
   private drawLine(W: number, H: number, now: number) {
-    const { g } = this, at = this.cuts.map((s) => (s.t <= now ? this.put(s.x, s.y, s.z, W, H) : null));
+    // From close by, the bare ground they dug shows by itself (crews/stage.ts).
+    const { g } = this, eye = this.app.view.camera.position, near = (s: Spot) => Math.hypot(s.x - eye.x, s.y - eye.y, s.z - eye.z) < DUG;
+    const at = this.cuts.map((s) => (s.t <= now && !near(s) ? this.put(s.x, s.y, s.z, W, H) : null));
     for (const [hidden, share] of [[true, 0.3], [false, 1]] as const) for (const [colour, wide] of [[INK, 6], [SAGE, 3]] as const) {
       g.beginPath();
       for (const [a, b] of this.links) {

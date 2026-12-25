@@ -55,6 +55,8 @@ export class App {
   fades = { fuel: 0.75, plan: 1 };
   /** What has happened in the fire, for the Fire tab's list and the timeline, which works it out. */
   moments: Moment[] = [];
+  /** Before the camera goes somewhere, for whatever is holding it. */
+  onGo: () => void = () => {};
   /** Go to a moment and its place. The timeline adds a note there. */
   showMoment: (m: Moment) => void = (m) => void this.goTo(m);
   conditions: Conditions;
@@ -268,6 +270,7 @@ export class App {
     this.session.playing = false;
     this.session.seek(Math.ceil(t / 60) * 60);
     if (col === undefined || row === undefined) return;
+    this.onGo();
     const at = this.cellWorld(col, row);
     await this.view.terrain.under(...at);
     this.view.lookAt(...at, 700);

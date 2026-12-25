@@ -3,7 +3,7 @@
 import type { FireEvent, Stats } from "../sim/fire.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
-import type { Shift } from "../sim/response.ts";
+import { moveShift, type Shift } from "../sim/response.ts";
 import type { Route } from "../sim/routes.ts";
 import { NEVER, type Frame, type FromSim, type Inspection, type RunSpec, type ToSim, type WindField } from "../sim/messages.ts";
 import { shiftWinds } from "../sim/windField.ts";
@@ -32,11 +32,9 @@ export function shifted(f: Frame, { dc, dr, building, of }: Grown): Frame {
     for (let k = 0; k < building.length; k++) out[building[k]] = a[k];
     return out;
   };
-  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), cutOffAt: each(f.cutOffAt), events: f.events.map((e) => moved(e, dc, dr)), shifts: f.shifts.map((s) => dug(s, dc, dr)) };
+  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), cutOffAt: each(f.cutOffAt), events: f.events.map((e) => moved(e, dc, dr)), shifts: f.shifts.map((s) => moveShift(s, dc, dr)) };
 }
 const moved = (e: FireEvent, dc: number, dr: number): FireEvent => (e.col === undefined || e.row === undefined ? e : { ...e, col: e.col + dc, row: e.row + dr });
-
-const dug = (s: Shift, dc: number, dr: number): Shift => ({ ...s, built: s.built.map((v, k) => v + [0, dc, dr][k % 3]) });
 
 const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [], shifts: [] });
 
@@ -104,7 +102,7 @@ export class Session {
     this.last = by;
     for (const t of [this.shown, this.coming]) if (t) {
       t.events = t.events.map((e) => moved(e, dc, dr));
-      t.shifts = t.shifts.map((s) => dug(s, dc, dr));
+      t.shifts = t.shifts.map((s) => moveShift(s, dc, dr));
       if (t.frame) t.frame = shifted(t.frame, by);
     }
     if (this.shown.frame) this.onFrame(this.shown.frame);

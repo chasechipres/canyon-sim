@@ -17,6 +17,7 @@ import { DEMO } from "./map/files.ts";
 import { dataUrl, loadFirst } from "./map/load.ts";
 import { TAG_KINDS } from "./map/scenario.ts";
 import { inWindow } from "./map/window.ts";
+import { watching } from "./crews/open.ts";
 import { View } from "./scene/view.ts";
 import { compass } from "./sim/weather.ts";
 import { NEVER, litAt } from "./sim/messages.ts";
@@ -75,7 +76,7 @@ async function main() {
   const shared = DEMO ? demo(app, view) : null;
 
   // ---------------------------------------------------------------- page
-  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
+  const crews = watching(app), panels = { Fire: firePanel(app, crews.el), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
   type Tab = keyof typeof panels;
   let tab: Tab = "Fire", open = !DEMO || innerWidth > 720;
   const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
@@ -200,6 +201,7 @@ async function main() {
     panels[tab].tick();
     shared?.tick(dt);
     more?.tick();
+    crews.tick(dt);
   };
 
   // ---------------------------------------------------------------- touch and mouse
@@ -306,6 +308,6 @@ async function main() {
   if (again) await app.openReplay(again);
   await explaining;
   document.body.dataset.sharp = "yes";
-  Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
+  Object.assign(window, { canyon: { session, view, app, get watch() { return crews.watch; } } }); // for scripts/screenshots.mjs
 }
 void main();
