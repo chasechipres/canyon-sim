@@ -261,6 +261,7 @@ uniform float uSnow, uWet, uCorners;
 uniform vec4 uBrush, uEdge;
 uniform vec3 uBrushColor;
 ${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
+        // Snow, ash and embers take the most work here, so only ground that has them does it.
         .replace("#include <map_fragment>", `
 if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
 vec2 mapAt = fireUv(vAt.xz);
@@ -278,7 +279,6 @@ if (near > 0.0) {
   up = normalize(up + loud * soft * 0.5 * vec3(noise(vAt.xz * 5.0) - 0.5, 0.0, noise(vAt.zx * 5.0 + 9.0) - 0.5));
 }
 ground *= 1.0 - 0.3 * uWet;
-// Snow, ash and embers take the most work here, so only ground that has them does it.
 if (uSnow > 0.0) ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (fbm(vAt.xz * 0.06) - 0.5)));
 // Ragged edges: look the fire up a few metres off, differently from place to place.
 vec2 wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
