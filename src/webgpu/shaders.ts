@@ -141,7 +141,7 @@ fn all_(p: vec3f) -> vec3f {
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
   let c = vec3i(id); let p = vec3f(id);
   var v: vec3f;
-  if (thin) { v = all_(p + 0.5); } else { v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u)); }
+  if (thin && u.spare0 > 0.5) { v = all_(p + 0.5); } else { v = vec3f(one(p + vec3f(0, 0.5, 0.5), 0u), one(p + vec3f(0.5, 0, 0.5), 1u), one(p + vec3f(0.5, 0.5, 0), 2u)); }
   let here = solid(c);
   if (here || solid(c - vec3i(1, 0, 0))) { v.x = 0.0; }
   if (here || solid(c - vec3i(0, 1, 0))) { v.y = 0.0; }

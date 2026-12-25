@@ -32,7 +32,7 @@ await p.evaluate(async () => {
 const on = await p.evaluate(() => (window.canyon.view.layer ? "yes" : window.canyon.view.whySimple));
 console.log("fuller smoke:", on);
 const VIEWS = { opening: [1560, 60, 470, 2650, 1450, 0], near: [1750, 250, 160, 2150, 800, 0] };
-for (const hours of (process.env.HOURS ?? "1,6").split(",").map(Number)) {
+for (const cheap of [0, 1]) for (const hours of (process.env.HOURS ?? "6").split(",").map(Number)) {
   console.log(await p.evaluate(async (t) => {
     const { session: s, view } = window.canyon;
     s.send({ type: "until", t });
@@ -43,6 +43,7 @@ for (const hours of (process.env.HOURS ?? "1,6").split(",").map(Number)) {
     view.setTime(new Date("2026-08-20T17:00-06:00"), 0);
     return `${t / 3600} h: ${(s.stats.burnedHa * 2.471).toFixed(0)} acres`;
   }, hours * 3600));
+  await p.evaluate((cheap) => { const l = (window.kept ??= window.canyon.view.layer); l.smoke.numbers[58] = cheap; l.covered = false; l.lookedAt = NaN; }, cheap);
   for (const [name, v] of Object.entries(VIEWS)) for (const kind of ["full", "simple"]) {
     if (process.env.ONLY && process.env.ONLY !== kind) continue;
     const got = await p.evaluate(async ([v, kind, t]) => {
@@ -122,7 +123,7 @@ for (const hours of (process.env.HOURS ?? "1,6").split(",").map(Number)) {
       return { said: said.join(), jpg: c.toDataURL("image/jpeg", 0.8) };
     }, [v, kind, hours * 3600]);
     console.log(`${name} ${kind} ${hours} h: ${got.said}`);
-    if (got.jpg) console.log(`PIC ${name}-${kind}-${hours}h ${got.jpg.split(",")[1]}`);
+    if (got.jpg) console.log(`PIC ${name}-${kind}-${hours}h-${cheap} ${got.jpg.split(",")[1]}`);
   }
 }
 await b.close();
