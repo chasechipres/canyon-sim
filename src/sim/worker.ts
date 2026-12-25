@@ -126,7 +126,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   };
 
   const send = () => {
-    const f = fire!, cells = f.caughtFrom(cellsSent), more = cells.length, lit = new Float32Array(cells.length), look = new Uint8Array(4 * cells.length);
+    const f = fire!, cells = f.caughtFrom(cellsSent), more = cells.length, lit = new Float32Array(more), look = new Uint8Array(4 * more);
     cells.forEach((i, k) => {
       const own = cellsSent + k;
       lit[k] = f.litAt[i];
@@ -139,7 +139,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);
     const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
     post({ type: "step", run, grown, t: f.t, n: f.n, rows: f.rows, cells, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent), shifts: f.shifts.slice(shiftsSent) }, [cells.buffer, lit.buffer, look.buffer] as Transferable[]);
-    cellsSent += more; // the list itself has gone to the page: it's empty here now
+    cellsSent += more; // the page has the cells themselves now
     eventsSent = f.events.length;
     shiftsSent = f.shifts.length;
     stats = [];

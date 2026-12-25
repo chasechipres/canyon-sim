@@ -101,7 +101,7 @@ test("a fire that's heard of bit by bit is the same as one that's heard of at on
 });
 
 test("a browser without WebGPU never downloads any of it: the app only fetches it when asked", () => {
-  const files = [...["app", "map", "scene", "sim", "weather"].flatMap((dir) => readdirSync(`src/${dir}`).map((f) => `src/${dir}/${f}`)), "src/main.ts", "index.html"];
+  const files = [...["app", "map", "scene", "sim", "weather"].flatMap((dir) => readdirSync(`src/${dir}`, { recursive: true, encoding: "utf8" }).filter((f) => /\.\w+$/.test(f)).map((f) => `src/${dir}/${f}`)), "src/main.ts", "index.html"];
   for (const f of files) for (const line of readFileSync(f, "utf8").split("\n")) {
     if (line.includes("webgpu/")) assert.ok(/^import type |await import\(/.test(line.trim()) || line.includes("} = await import("), `${f}: ${line.trim()}`);
   }
