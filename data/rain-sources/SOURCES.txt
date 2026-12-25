@@ -27,6 +27,38 @@ Terms:   https://www.weather.gov/disclaimer : information on National Weather Se
          your own, imply NOAA endorses you, or change it and present it as official.
 
 
+1b. noaa-atlas14/temporal/  NOAA Atlas 14 Volume 1: how heavy rain is spread over time
+------------------------------------------------------------------------------------
+Downloaded 2026-12-24 (late evening, Mountain time; 2026-12-25 UTC).
+  sa_general_{6h,12h,24h,96h}_temporal.csv      General Precipitation Area (area 1)
+  sa_convective_{6h,12h,24h,96h}_temporal.csv   Convective Precipitation Area (area 2)
+  areas/Vol_1_Temporal_Regions.*                the two areas as a shapefile (NAD 83); its Region field is 1 or 2
+  areas/Vol1_Temporals_Map.png                  NOAA's small map of them
+
+Each table file has five tables: first, second, third and fourth quartile (the quarter of the time when most of the rain fell),
+then all cases. Across: percent of the duration. Down: 10% to 90% of cases. Inside: percent of the total rain fallen so far. The
+time steps aren't always even or the same from table to table (18.3 where you'd expect 16.7, say), so read each table's own first
+row. The files say Version 3.2; the current Volume 1 document (Version 5.0) still points to them.
+
+Which area is Tollgate Canyon in? Both. NOAA's line crosses it: of its 7.16 km2, 4.49 are in area 1 (general) and 2.67 in area 2
+(convective).
+  mouth     area 2, 1.7 km from the line
+  middle    area 2, 0.1 km from the line
+  highest   area 1, 1.2 km from the line
+  40.77, -111.40 (east of the mouth)   area 2, 7.2 km from the line
+The line is coarse: here it's one straight stretch 38 km long, so it can't really tell one end of the canyon from the other. NOAA
+says the biggest events were mostly in the cool season in the general area and in the warm season in the convective area.
+
+Tables:  https://hdsc.nws.noaa.gov/pub/hdsc/data/sa/sa_AREA_DURATION_temporal.csv (AREA general or convective, DURATION 6h, 12h,
+         24h or 96h), from the page https://hdsc.nws.noaa.gov/pfds/pfds_temporal.html
+Areas:   https://hdsc.nws.noaa.gov/pfds/shapefiles/Vol1_Temporals_Shapefiles.zip , unpacked. Its .shp.xml file is left out: it's
+         only a processing log, with a staff member's name in it.
+Map:     https://hdsc.nws.noaa.gov/pfds/images/Vol1_Temporals_Map.png
+Method:  Appendix A.1 (pages A.1-1 to A.1-14) of https://www.weather.gov/media/owp/oh/hdsc/docs/Atlas14_Volume1.pdf , not saved here
+         (6.8 MB). Table A.1.1 there counts the cases in each quartile. It names the areas; the numbers 1 and 2 are from the page.
+Terms:   as for part 1.
+
+
 2. usda-soils/  USDA NRCS soil survey (SSURGO), through Soil Data Access
 ------------------------------------------------------------------------
   shapes.json         667 map unit shapes as WKT, longitude and latitude (WGS 84). mukey ties them to the other files.
