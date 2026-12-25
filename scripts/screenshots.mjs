@@ -36,7 +36,7 @@ const snap = (page, name) => page.screenshot({ path: `pictures/${name}.png`, tim
 /** Stand somewhere and look somewhere. Metres east and north of the region's corner (data/region.json), and above the ground, so
  * the same numbers show the same view whatever the size of the map. */
 const look = (page, ...p) => page.evaluate(([x, y, up, tx, ty, tup]) => {
-  const { view, app } = window.canyon, S = app.land.info.size, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n];
+  const { view, app } = window.canyon, S = app.first.meta.size_m, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n];
   view.flyTo(view.camera.position.clone().set(...at(x, y, up)), view.controls.target.clone().set(...at(tx, ty, tup)), true);
 }, p);
 /** The views to compare from one version to the next. */
@@ -105,7 +105,7 @@ await step("fire at full quality", async () => {
   for (const [name, ...where] of [["fire-fine", 300, 200, 700, 2300, 1300, 0], ["fire-fine-close", 0, 0, 0, 0, 0, 0]]) {
     if (where[0]) await look(fine, ...where);
     else {
-      const at = await fine.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]), S = window.canyon.app.land.info.size; return [b.x + S / 2, S / 2 - b.z]; });
+      const at = await fine.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]), S = window.canyon.app.first.meta.size_m; return [b.x + S / 2, S / 2 - b.z]; });
       await look(fine, at[0] - 250, at[1] - 300, 110, at[0], at[1], 10);
     }
     await fine.evaluate(async () => { const { view } = window.canyon; await view.arrive(); view.fillSky(); for (let k = 0; k < 4; k++) view.still(); });
@@ -128,7 +128,7 @@ await step("fire", async () => {
   await snap(page, "fire");
 });
 await step("fire close", async () => {
-  const at = await page.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); const S = window.canyon.app.land.info.size; return [b.x + S / 2, S / 2 - b.z]; });
+  const at = await page.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); const S = window.canyon.app.first.meta.size_m; return [b.x + S / 2, S / 2 - b.z]; });
   await look(page, at[0] - 330, at[1] - 420, 150, at[0], at[1], 10);
   await page.waitForTimeout(2500);
   await snap(page, "fire-close");
@@ -246,6 +246,31 @@ await step("replay", async () => {
   await past.waitForFunction(() => !window.canyon.app.past && window.canyon.session.ready && !window.canyon.session.spec.starts.length);
 });
 await past.close();
+
+// A fire that outgrows the square it's simulated in: the square gets bigger, and what has burned stays where it was.
+const far = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+watch(far, "outgrown");
+await step("outgrown", async () => {
+  await open(far, "low");
+  await far.evaluate(() => {
+    const { app } = window.canyon, weather = { windSpeed: 13, windGust: 20, windFromDeg: 250, tempC: 33, rh: 8, solar: 500, rain: 0, snowDepth: 0, liveHerb: 30, liveWoody: 70 };
+    app.setConditions({ label: "A gale", start: Date.parse("2026-08-20T10:00-06:00"), weather, before: [] });
+  });
+  await light(far, 3500, 3000);
+  await burn(far, 60);
+  const look = () => far.evaluate(() => { const { app, session } = window.canyon, f = session.frame, w = app.first.window; return { from: [w.x, w.y, w.wide ?? 12000, w.tall ?? 12000], start: session.spec.starts.map((s) => app.cellWorld(s.col, s.row)), east: w.x + 10 * (f.box.c + f.box.w), acres: session.stats.burnedHa * 2.471, over: session.stats.leftMap }; });
+  const before = await look();
+  await burn(far, 480);
+  const after = await look();
+  log.push(`outgrown: ${JSON.stringify(before)}, then ${JSON.stringify(after)}`);
+  if (after.from[2] <= before.from[2]) throw new Error("the square didn't grow");
+  if (after.east <= before.from[0] + before.from[2]) throw new Error("the fire didn't pass the old edge");
+  if (String(after.start) !== String(before.start)) throw new Error("the fire's start moved");
+  await far.evaluate((e) => { const { app, view } = window.canyon; view.lookAt(...app.world(e - 1500, 4000), 5000); view.flight.t = 0.999; }, before.from[0] + before.from[2]);
+  await far.waitForTimeout(4000);
+  await snap(far, "outgrown");
+});
+await far.close();
 
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 watch(phone, "phone");

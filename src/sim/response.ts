@@ -30,6 +30,9 @@ export interface Shift {
   built: number[];
 }
 
+/** The same, with cells counted from a corner `dc` further west and `dr` further north. */
+export const moveShift = (s: Shift, dc: number, dr: number): Shift => ({ ...s, built: s.built.map((v, k) => (k % 3 === 1 ? v + dc : k % 3 === 2 ? v + dr : v)) });
+
 const CHAIN = 20.1168; // m
 /** Fuel sorted the way the line-building tables sort it. */
 export type Growth = "grass" | "grassUnderTrees" | "brush" | "heavyBrush" | "timber";

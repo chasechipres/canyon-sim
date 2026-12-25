@@ -47,6 +47,8 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
           h("small", {}, `${Math.round(x.low)} to ${Math.round(x.high)} homes lost, ${cut} cut off at some point`));
       }));
     const pick = results.find((r) => r.id === shownPlan);
+    const edge = results.reduce((a, r) => a + r.edge, 0);
+    if (edge) table.append(h("p", { className: "small" }, `${edge} of these fires reached the edge of the ground being compared and stopped there, so a real one could take more homes.`));
     if (!most?.lost.length || !pick?.lost.length || pick === most || most.lost.length !== pick.lost.length) return fill(helped);
     const list = homesHelped(base().structures, most, pick);
     fill(helped, h("h3", {}, `Homes ${shownPlan === "mine" ? "my plan" : `“${nameOf(shownPlan)}”`} helps most`),

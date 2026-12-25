@@ -1,7 +1,7 @@
 // What the firefighters' places are worked out from, taken from the app: roads, water, the ground and the fire so far.
 import type { App } from "../app/state.ts";
 import { loadSquare } from "../map/load.ts";
-import { squaresIn } from "../map/window.ts";
+import { infoOf, squaresIn } from "../map/window.ts";
 import { NEVER, litAt } from "../sim/messages.ts";
 import { calmGround, openWater } from "./ground.ts";
 import { Roads } from "./roads.ts";
@@ -18,7 +18,7 @@ export interface Place {
   ponds: { x: number; z: number; y: number }[];
 }
 export async function placeFor(app: App): Promise<Place> {
-  const { first, view: { terrain } } = app, { meta, window: w, features } = first, wide = meta.size_m, tall = meta.size_m;
+  const { first, view: { terrain } } = app, { meta, window: w, features } = first, { wide, tall } = infoOf(meta, w);
   const files = await Promise.all(squaresIn(meta, w).map(loadSquare)), ponds: Place["ponds"] = [];
   for (const f of files) for (const pond of f.water ?? []) {
     const at = pond.heights ? null : openWater(pond); // rivers here are too shallow to dip from

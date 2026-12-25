@@ -1,37 +1,52 @@
 // How burning ground looks at the moment being shown. The graphics card gets when each cell caught and how it burned,
 // and works out the rest from the clock, so playing, pausing and going back only change one number.
 import * as THREE from "three";
+import type { MapInfo } from "../map/scenario.ts";
 import { NEVER, type Box, type Frame } from "../sim/messages.ts";
 
 export class FireMap {
-  readonly lit: THREE.DataTexture;
-  readonly look: THREE.DataTexture;
-  readonly n: number;
+  private lit!: THREE.DataTexture;
+  private look!: THREE.DataTexture;
+  /** Cells east to west, and north to south. */
+  n = 0;
+  rows = 0;
   readonly uniforms: {
     uLit: { value: THREE.DataTexture };
     uLook: { value: THREE.DataTexture };
     uNow: { value: number };
     uTime: { value: number };
-    uCells: { value: number };
-    uSize: { value: number };
+    /** Cells across and down, and metres. */
+    uCells: { value: THREE.Vector2 };
+    uSize: { value: THREE.Vector2 };
     /** How far the window has moved from the middle of the world, east and south, m. */
     uWindow: { value: THREE.Vector2 };
   };
 
-  constructor(n: number, size: number) {
-    this.n = n;
-    this.lit = new THREE.DataTexture(new Float32Array(n * n).fill(NEVER), n, n, THREE.RedFormat, THREE.FloatType);
-    this.look = new THREE.DataTexture(new Uint8Array(4 * n * n), n, n, THREE.RGBAFormat);
+  constructor(info: MapInfo) {
+    const none = { value: null as unknown as THREE.DataTexture }, at = () => ({ value: new THREE.Vector2() });
+    this.uniforms = { uLit: { ...none }, uLook: { ...none }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: at(), uSize: at(), uWindow: at() };
+    this.fit(info);
+  }
+  /** Room for a window of this size, empty. */
+  private fit({ n, rows, wide, tall }: MapInfo) {
+    this.uniforms.uCells.value.set(n, rows);
+    this.uniforms.uSize.value.set(wide, tall);
+    if (n === this.n && rows === this.rows) return;
+    Object.assign(this, { n, rows, was: { c: 0, r: 0, w: 0, h: 0 } });
+    this.lit?.dispose();
+    this.look?.dispose();
+    this.lit = this.uniforms.uLit.value = new THREE.DataTexture(new Float32Array(n * rows).fill(NEVER), n, rows, THREE.RedFormat, THREE.FloatType);
+    this.look = this.uniforms.uLook.value = new THREE.DataTexture(new Uint8Array(4 * n * rows), n, rows, THREE.RGBAFormat);
     for (const t of [this.lit, this.look]) {
       t.magFilter = t.minFilter = THREE.NearestFilter;
       t.onUpdate = () => (t.userData.sent = true); // the first time, everything has to go
       t.needsUpdate = true;
     }
-    this.uniforms = { uLit: { value: this.lit }, uLook: { value: this.look }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: { value: n }, uSize: { value: size }, uWindow: { value: new THREE.Vector2() } };
   }
 
-  /** Put the window somewhere else, with nothing burning. */
-  move(east: number, south: number) {
+  /** Put the window somewhere else, with nothing burning. East and south are its middle's. */
+  move(info: MapInfo, east: number, south: number) {
+    this.fit(info);
     this.set({ box: { c: 0, r: 0, w: 0, h: 0 }, lit: new Float32Array(0), look: new Uint8Array(0) });
     this.uniforms.uWindow.value.set(east, south);
   }
@@ -46,12 +61,12 @@ export class FireMap {
       lit.set(f.lit.subarray(r * box.w, (r + 1) * box.w), at);
       look.set(f.look.subarray(4 * r * box.w, 4 * (r + 1) * box.w), 4 * at);
     }
-    const top = Math.min(was.h ? was.r : n, box.h ? box.r : n), end = Math.max(was.r + was.h, box.r + box.h);
+    const top = Math.min(was.h ? was.r : this.rows, box.h ? box.r : this.rows), end = Math.max(was.r + was.h, box.r + box.h);
     this.was = box;
     if (end <= top) return;
     for (const t of [this.lit, this.look]) {
       // three.js counts four numbers to a pixel here, whatever the format, and wants each row by itself.
-      if (t.userData.sent && end - top < n / 2) for (let r = top; r < end; r++) t.addUpdateRange(4 * r * n, 4 * n);
+      if (t.userData.sent && end - top < this.rows / 2) for (let r = top; r < end; r++) t.addUpdateRange(4 * r * n, 4 * n);
       else t.clearUpdateRanges();
       t.needsUpdate = true;
     }
@@ -71,12 +86,12 @@ float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a
 export const FIRE_GLSL = /* glsl */ `
 uniform highp sampler2D uLit;
 uniform sampler2D uLook;
-uniform float uNow, uTime, uCells, uSize;
-uniform vec2 uWindow;
+uniform float uNow, uTime;
+uniform vec2 uCells, uSize, uWindow;
 /** World x and z to 0..1 across the fire window. */
 vec2 fireUv(vec2 p) { return (p - uWindow) / uSize + 0.5; }
 vec4 fireCell(ivec2 c) {
-  if (min(c.x, c.y) < 0 || max(c.x, c.y) >= int(uCells)) return vec4(0.0);
+  if (min(c.x, c.y) < 0 || any(greaterThanEqual(c, ivec2(uCells)))) return vec4(0.0);
   float age = uNow - texelFetch(uLit, c, 0).r;
   if (age < 0.0) return vec4(0.0);
   vec4 look = texelFetch(uLook, c, 0);
