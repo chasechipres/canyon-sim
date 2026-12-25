@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { RoadLine } from "./cover.ts";
 import { NOISE_GLSL } from "./fireGlsl.ts";
+import { reaches, type Patch } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 
 const dice = (a: number, b: number, k: number) => {
@@ -69,8 +70,9 @@ export class Roadside {
   set ground(t: THREE.DataArrayTexture) {
     this.uniforms.uGround.value = t;
   }
-  again() {
-    this.stale = true;
+  /** Finer ground or photos arrived in a square, or, without one, more roads. */
+  again(where?: Patch) {
+    this.stale ||= !where || reaches(where, this.at.x, this.at.z, FAR + 5);
   }
 
   private sway<M extends THREE.Material>(mat: M, key: string, more: (s: THREE.WebGLProgramParametersWithUniforms) => void = () => {}): M {

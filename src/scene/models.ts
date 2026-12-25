@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mapFetch } from "../map/files.ts";
 import { Houses, tidy } from "./houses.ts";
+import { onCardOnly } from "./picture.ts";
 import type { SHAPES } from "./treeModels.ts";
 
 export type TreeKind = (typeof SHAPES)[number];
@@ -42,11 +43,12 @@ export const fromSite: Pictures = {
 };
 
 async function texture(from: Pictures, file: string, across?: number): Promise<THREE.Texture> {
-  const t = new THREE.Texture((await from.picture(file, across)) as HTMLImageElement);
+  const get = () => from.picture(file, across) as Promise<ImageBitmap>, t = new THREE.Texture(await get());
   t.flipY = false;
   t.anisotropy = 8;
   t.premultiplyAlpha = false;
   t.needsUpdate = true;
+  onCardOnly(t, get);
   return t;
 }
 

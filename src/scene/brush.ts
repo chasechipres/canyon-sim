@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { FIRE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
 import type { Plants } from "./models.ts";
 import { BUMP } from "./treeModels.ts";
+import { reaches, type Patch } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 
 /** Repeatable per-spot dice, 0..1. */
@@ -227,9 +228,9 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4,
     this.stale = true;
   }
 
-  /** Finer ground or a finer photo arrived. */
-  again() {
-    this.stale = true;
+  /** Finer ground or a finer photo arrived in a square: plant again if any of these stand there. */
+  again(where: Patch) {
+    this.stale ||= reaches(where, this.last.x, this.last.z, this.reach + 5);
   }
 
   update(p: THREE.Vector3) {

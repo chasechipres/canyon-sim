@@ -40,6 +40,11 @@ export function firePanel(app: App, watch: HTMLElement): { el: HTMLElement; tick
   };
   app.on(syncCrews);
   syncCrews();
+  const syncPlan = () => {
+    planRow.hidden = app.planEmpty;
+  };
+  app.on(syncPlan);
+  syncPlan();
   const actions = h("div", { className: "row" },
     h("button", { id: "luck", onclick: () => { s.change({ seed: s.spec.seed + 1 }); app.notice("Same fire start, different gusts and embers"); } }, "Different luck"),
     h("button", { id: "clear", onclick: () => { s.clear(); app.setTool("fire"); } }, "Put it out"));
@@ -55,7 +60,6 @@ export function firePanel(app: App, watch: HTMLElement): { el: HTMLElement; tick
       const st = s.stats, on = s.spec.starts.length > 0 && st !== null;
       intro.hidden = on;
       for (const x of [big, more, actions, log]) x.hidden = !on;
-      planRow.hidden = app.planEmpty;
       planBox.checked = app.usePlan;
       if (!on || !st) return;
       const at = Math.floor(s.now / 60);

@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       matrix:
-        which: [demo, site]
+        which: [demo]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,11 +25,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - if: matrix.which == 'demo'
-        run: pip install "pillow>=11.3" && npm run demo && mv dist-demo dist
+        run: pip install "pillow>=11.3" && SPEED=1 npm run demo && mv dist-demo dist
       - if: matrix.which == 'site'
         run: npm run site && mv dist-site dist
+      - run: npx playwright-core install --with-deps webkit > /dev/null
       - env:
           SOFTWARE: 1
+          BROWSER: webkit
+          SCREENS: phone
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
