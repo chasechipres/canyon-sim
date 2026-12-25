@@ -12,7 +12,7 @@ import { PRESETS } from "../src/weather/presets.ts";
 const rig = new Rig(readMap());
 const { info: m, structures } = rig.base;
 const plan = (edge: boolean, hard: boolean, space: boolean) => {
-  const p = emptyPlan(m.n ** 2);
+  const p = emptyPlan(m.n * m.rows);
   structures.forEach((s, k) => {
     if (s.kind !== "home") return;
     if (edge) p.clearEdge.add(k);

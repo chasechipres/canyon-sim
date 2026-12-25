@@ -71,7 +71,7 @@ export async function loadFirst(): Promise<FirstLook> {
 }
 /** Fuel, cover and heights for a fire window. The simulation worker fetches its own; this is for the fuel map. */
 export async function loadGrids(meta: Meta, window: Window) {
-  return joinGrids(meta, await Promise.all(squaresIn(meta, window).map((q) => fireSquare(meta, q))));
+  return joinGrids(meta, window, await Promise.all(squaresIn(meta, window).map((q) => fireSquare(meta, q))));
 }
 async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
   const r = await mapFetch(dataUrl(`fire/${name}.bin`));

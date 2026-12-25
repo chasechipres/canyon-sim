@@ -5,7 +5,7 @@ import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, ty
 import type { liveWinds } from "../weather/live.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
 import { DEMO } from "../map/files.ts";
-import { middle } from "../map/window.ts";
+import { homeOf, middle } from "../map/window.ts";
 import { canyonTime, clock, dayOf, degF, fill, h, mph } from "./dom.ts";
 import { hourConditions, presetConditions, type App } from "./state.ts";
 
@@ -13,10 +13,10 @@ const FINE = "From NOAA's weather model, a new run every hour. About 6 MB.";
 
 export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
   // Weather is for the middle of the fire window, never for where someone tapped.
-  let place = app.first.window, { lat, lon } = middle(app.first.meta, place);
+  let place = homeOf(app.first.window), { lat, lon } = middle(app.first.meta, place);
   app.on(() => {
-    if (app.first.window === place) return;
-    place = app.first.window;
+    if (homeOf(app.first.window) === place) return; // the same one, grown or not
+    place = homeOf(app.first.window);
     ({ lat, lon } = middle(app.first.meta, place));
     forecast = model = null;
     if (isLive()) void live(Number(ahead.value)); // the live weather there, and its winds

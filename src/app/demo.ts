@@ -65,7 +65,7 @@ export function demo(app: App, view: View): { button: HTMLElement; tally: HTMLEl
         view.controls.autoRotate = true;
         view.controls.autoRotateSpeed = 0.28 * Math.cos((swing * 2 * Math.PI) / 90);
       }
-      const st = s.stats, text = s.spec.starts.length && st ? `${acreText(st.burnedHa)} burned, ${plural(st.homesLost, "home")} lost` : "";
+      const st = s.stats, text = s.spec.starts.length && st ? `${st.leftMap ? "At least " : ""}${acreText(st.burnedHa)} burned, ${plural(st.homesLost, "home")} lost` : "";
       if (text !== shown) tally.textContent = shown = text;
     },
   };

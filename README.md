@@ -69,8 +69,11 @@ npm run dev        # then open http://127.0.0.1:5173
 - **Settings:** all 32 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
   Changes are kept in your browser until you press "Back to normal".
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
-- A fire is simulated in a 12 km square around where it starts. Tap further away, with nothing burning, and the square
-  moves there. Your plan and tags stay where you put them.
+- A fire is simulated in a 12 km square around where it starts, which grows as the fire does: when it comes within 2 km of a
+  side, the next 3 km of map is added there and the same fire carries on. Tap further away, with nothing burning, and the
+  square moves there. Your plan and tags stay where you put them.
+- A fire stops only at the edge of the whole map, or after 24 hours. The app says so when it happens, and from the edge on its
+  size is a minimum, because the real one would keep going.
 - Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
 
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
@@ -220,7 +223,7 @@ New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs
 
 ![Four places added in the southwest and east](docs/screenshots/new-ground.webp)
 
-`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there,
+`npm run screenshots` takes pictures in a real browser, and checks a fire that outgrows its square. On GitHub, label a pull request `pictures` to run it there,
 or `webgpu` to check the simple smoke in Chrome.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
@@ -310,6 +313,10 @@ on the Settings tab.
   and "Big" (12 engines, 2 crews, 2 bulldozers, 8 aircraft) are the middle and the top tenth of what the first reports counted
   on 84 real fires. Embers can still cross the line. What an aircraft adds is an estimate. It doesn't model burnouts, crews guarding homes, water supply or night shifts.
 - **Tanks** you've tagged vent burning gas or burst.
+- **Room to grow** (`Fire.grown`, `src/map/window.ts`, `src/app/widen.ts`): nothing burns in the outermost cells of the square being
+  simulated, so it gets bigger before the fire arrives. The wind already solved is kept and only the new ground is worked out,
+  and luck goes by place on the map, so the fire is exactly what it would have been with that room from the start. A test
+  checks that. "Compare plans" doesn't add ground; it says how many of its fires reached the edge.
 - **Roads out** (`access.ts`): a road is closed while flames over 4 ft stand next to it. The simulation reports which
   homes have no way out. It doesn't model traffic, smoke, gates or police closures.
 - **Luck repeats** (`luck.ts`): the same seed gives the same gusts and embers whatever the protection plan, so a
@@ -362,7 +369,7 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   it against the published speed-up over a ridge. Slopes also get daytime upslope and night-time downslope breezes.
   It doesn't model rotors or the fire's own wind. The shelter behind steep ridges is an estimate.
 - **Real weather** (`src/weather/feeds.ts`), fetched by your browser, free and without keys. Only the
-  middle of the 12 km fire square is sent, never where you tapped or tagged. The square moves in 3 km steps, so its middle
+  middle of the first 12 km fire square is sent, never where you tapped or tagged. The square moves in 3 km steps, so its middle
   gives a rough idea of the part of the map you're looking at.
   - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
     as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.

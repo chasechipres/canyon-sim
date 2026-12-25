@@ -17,7 +17,7 @@ const from = arg("from", 1), fires = arg("fires", 1000), seconds = arg("seconds"
 
 const rig = new Rig(readMap());
 const { info: m, structures } = rig.base;
-const full = emptyPlan(m.n ** 2);
+const full = emptyPlan(m.n * m.rows);
 structures.forEach((s, k) => {
   if (s.kind !== "home") return;
   defend(m, full, s);
@@ -73,11 +73,11 @@ for (; id < from + fires && performance.now() - began < seconds * 1000; id++) {
   // Half the fires start near a home, where it matters; the rest anywhere, edges and corners included.
   const near = structures[Math.floor(r(0) * structures.length)];
   const col = Math.floor(r(1) < 0.5 ? r(2) * m.n : Math.min(m.n - 1, Math.max(0, near.col + 40 * (r(2) - 0.5))));
-  const row = Math.floor(r(1) < 0.5 ? r(3) * m.n : Math.min(m.n - 1, Math.max(0, near.row + 40 * (r(3) - 0.5))));
+  const row = Math.floor(r(1) < 0.5 ? r(3) * m.rows : Math.min(m.rows - 1, Math.max(0, near.row + 40 * (r(3) - 0.5))));
   const weather = randomWeather(id), start = Date.parse("2026-01-01T00:00Z") + Math.floor(r(4) * 365 * 24) * 3600e3;
   const kinds: Tag["kind"][] = ["propane", "fuel-tank", "woodpile", "hay", "vehicle", "shed", "water", "lawn"];
-  const tags = kinds.map((kind, k): Tag => ({ id: kind, kind, x: Math.min(m.size, (col + 12 * (r(20 + k) - 0.5)) * m.cell), y: m.size - row * m.cell, note: "", created: "" }));
-  const go = (plan = emptyPlan(m.n ** 2)) => {
+  const tags = kinds.map((kind, k): Tag => ({ id: kind, kind, x: Math.min(m.wide, (col + 12 * (r(20 + k) - 0.5)) * m.cell), y: m.tall - row * m.cell, note: "", created: "" }));
+  const go = (plan = emptyPlan(m.n * m.rows)) => {
     const f = rig.fire({ seed: id, start, weather }, plan, tags);
     return f.ignite(col, row) < 0 ? null : f;
   };
