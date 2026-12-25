@@ -1,30 +1,39 @@
 // Flames, smoke and drifting wind lines. For show: they follow the fire and the solved wind but never feed back.
 import * as THREE from "three";
 import { NOISE_GLSL } from "./fireGlsl.ts";
+import type { WindField } from "../sim/messages.ts";
 import type { Terrain } from "./terrain.ts";
+
+/** Where a fire window is: its middle in the world and its size, m. */
+export interface Where {
+  x: number;
+  z: number;
+  wide: number;
+  tall: number;
+}
 
 /** The solved wind near the ground, looked up anywhere. */
 export class Breeze {
   private m = 1;
+  private rows = 1;
   private field = new Float32Array(2);
   speed = 0;
   toward = 0;
-  /** Middle of the fire window in the world, and its side. */
+  /** Middle of the fire window in the world, and its size, m. */
   x = 0;
   z = 0;
-  readonly size: number;
-  constructor(size: number) {
-    this.size = size;
+  wide = 1;
+  tall = 1;
+  /** The fire window moved: no wind is known there yet. */
+  move(at: Where) {
+    this.set(at, { m: 1, rows: 1, field: new Float32Array(2), speed: this.speed, toward: this.toward });
   }
-  move(x: number, z: number) {
-    Object.assign(this, { x, z, m: 1, field: new Float32Array(2) });
-  }
-  set(m: number, field: Float32Array, speed: number, toward: number) {
-    Object.assign(this, { m, field, speed, toward });
+  set({ x, z, wide, tall }: Where, { m, rows, field, speed, toward }: Pick<WindField, "m" | "rows" | "field" | "speed" | "toward">) {
+    Object.assign(this, { x, z, wide, tall, m, rows, field, speed, toward });
   }
   /** East and south, m/s, at world x, z and a height above ground. Higher up the hills matter less. */
   at(x: number, z: number, above: number, out: THREE.Vector2): THREE.Vector2 {
-    const c = Math.min(this.m - 1, Math.max(0, (((x - this.x) / this.size + 0.5) * this.m) | 0)), r = Math.min(this.m - 1, Math.max(0, (((z - this.z) / this.size + 0.5) * this.m) | 0));
+    const c = Math.min(this.m - 1, Math.max(0, (((x - this.x) / this.wide + 0.5) * this.m) | 0)), r = Math.min(this.rows - 1, Math.max(0, (((z - this.z) / this.tall + 0.5) * this.rows) | 0));
     const k = 2 * (r * this.m + c), free = Math.min(1, above / 300), gain = 1 + 0.5 * free;
     const u = this.field[k] * (1 - free) + Math.cos(this.toward) * this.speed * free, v = this.field[k + 1] * (1 - free) + Math.sin(this.toward) * this.speed * free;
     return out.set(u * gain, -v * gain);
@@ -262,14 +271,14 @@ export class WindLines {
     this.since += dt;
     const keep = this.since > 0.07;
     if (keep) this.since = 0;
-    const T = WindLines.TAIL, S = breeze.size, w = new THREE.Vector2(), h = this.head, slow = new THREE.Color(0x9fd3ff), fast = new THREE.Color(0xfff2b0), c = new THREE.Color();
+    const T = WindLines.TAIL, { wide, tall } = breeze, w = new THREE.Vector2(), h = this.head, slow = new THREE.Color(0x9fd3ff), fast = new THREE.Color(0xfff2b0), c = new THREE.Color();
     for (let i = 0; i < this.count; i++) {
       const o = 3 * i * (T + 1);
       let x = h[o], z = h[o + 2];
       this.left[i] -= dt;
-      if (this.left[i] <= 0 || Math.abs(x - breeze.x) > S / 2 || Math.abs(z - breeze.z) > S / 2) {
-        x = breeze.x + (Math.random() - 0.5) * S;
-        z = breeze.z + (Math.random() - 0.5) * S;
+      if (this.left[i] <= 0 || Math.abs(x - breeze.x) > wide / 2 || Math.abs(z - breeze.z) > tall / 2) {
+        x = breeze.x + (Math.random() - 0.5) * wide;
+        z = breeze.z + (Math.random() - 0.5) * tall;
         const y = terrain.heightAt(x, z) + 14;
         for (let k = 0; k <= T; k++) h.set([x, y, z], o + 3 * k);
         this.left[i] = 2 + 4 * Math.random();

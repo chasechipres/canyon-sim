@@ -63,12 +63,12 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
         shownAt = at;
         fill(big,
           h("div", {}, h("b", {}, acres(st.burnedHa)), acreText(st.burnedHa).endsWith("acre") ? " acre burned" : " acres burned"),
-          h("div", { className: st.homesLost ? "bad" : "" }, h("b", {}, String(st.homesLost)), ` of ${st.homes} homes lost`),
+          h("div", { className: st.homesLost ? "bad" : "" }, h("b", {}, String(st.homesLost)), ` of ${app.homes.toLocaleString()} homes lost`),
           h("div", { className: st.homesCutOff ? "cut" : "" }, h("b", {}, String(st.homesCutOff)), " with no road out"));
         const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
         fill(more, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()), ...(st.line ? [...fact("Fire line built", st.line < 800 ? feet(st.line) : `${(st.line / 1609.34).toFixed(1)} miles`), ...fact("Edge held by crews", `${Math.round(100 * st.contained)}%`)] : []));
         warning.hidden = !st.leftMap;
-        warning.textContent = "The fire has reached the edge of the area being simulated. The real one would be bigger.";
+        warning.textContent = "The fire has reached the edge of the map and stops there. The real one would keep going, so all of this is at least that much.";
       }
       // Everything seen so far. Going back leaves what comes after in the list, fainter.
       const events = app.moments.filter((e) => e.t <= s.seen), key = `${s.shownRun}|${events.length}|${at}`;

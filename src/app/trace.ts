@@ -52,7 +52,7 @@ export function smooth(r: Route, world: (col: number, row: number) => [number, n
 export class Trace {
   readonly canvas = h("canvas", { className: "trace", "aria-hidden": "true" });
   /** How strongly the path and the fire line are drawn, 0..1. */
-  path = 1;
+  path = 0;
   line = 1;
   private readonly g = this.canvas.getContext("2d")!;
   private routes: Spot[][] = [];

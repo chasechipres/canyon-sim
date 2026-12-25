@@ -39,7 +39,8 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run replay` | Run real past fires and score the result against what burned |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser |
-| `npm run demo`, `npm run demo:check` | Build [the demo](#the-demo) and check it in a real browser |
+| `npm run site`, `WHICH=site npm run demo:check` | Build [the live site](#the-live-site-and-the-demo) and check it in a real browser |
+| `npm run demo`, `npm run demo:check` | The same for the small demo |
 | `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
 
@@ -57,11 +58,11 @@ npm run dev        # then open http://127.0.0.1:5173
   **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
   engines, crews, bulldozers and aircraft, how soon, and how fast they work. The tab then shows the line they've built and
   how much of the edge it holds.
-- **Timeline:** key moments are marked over the bar. Tap one to go to that time and place. **Charts** opens acres burned, spread
-  speed and the list of moments. The way the front came is drawn on the map, with times you can tap. See
-  [below](#the-timeline-and-the-fires-path).
+- **Timeline:** drag the bar to go back and forth. **Charts** opens acres burned and spread speed. From there, **Key moments** marks
+  them over the bar and lists them, each a tap to its time and place, and **Path on the map** draws the way the front came,
+  with times you can tap. See [below](#the-timeline-and-the-fires-path).
 - **Layers:** show, hide or fade what's on the map: the fire's path, when each part burned, burned ground, smoke, the firefighters'
-  line, wind, the fuel map, homes, roads, your plan, pins, trees and the aerial photo. Your choices stay in your browser.
+  line, wind, the fuel map, homes, roads, your plan, pins, trees and the aerial photo. Your choices, all but the path, stay in your browser.
 - **Replay a real fire:** the Fire tab can replay the 2021 Parleys Canyon Fire. A blue line shows where the real one ended, and
   the tab compares the two as the clock runs. See [below](#replaying-the-parleys-canyon-fire).
 - **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own. Live weather has a
@@ -74,8 +75,11 @@ npm run dev        # then open http://127.0.0.1:5173
 - **Settings:** all 32 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
   Changes are kept in your browser until you press "Back to normal".
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
-- A fire is simulated in a 12 km square around where it starts. Tap further away, with nothing burning, and the square
-  moves there. Your plan and tags stay where you put them.
+- A fire is simulated in a 12 km square around where it starts, which grows as the fire does: when it comes within 2 km of a
+  side, the next 3 km of map is added there and the same fire carries on. Tap further away, with nothing burning, and the
+  square moves there. Your plan and tags stay where you put them.
+- A fire stops only at the edge of the whole map, or after 24 hours. The app says so when it happens, and from the edge on its
+  size is a minimum, because the real one would keep going.
 - Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
 
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
@@ -95,7 +99,9 @@ them.
   tens of metres. Each start gets its own. When burning homes or tanks light the ground, the fire doesn't note what lit them,
   so the path goes on from the nearest place already burned.
 - **When it burned** colours the ground by time, six steps from light to dark.
-- It's all fetched after the first view, about 11 KB, so the first look isn't held up (`src/app/explain.ts`).
+- **Every part starts closed** and opens when asked for: `charts`, `moments`, `path` and `layers` in `src/app/explain.ts`, where
+  `open(part, true)` opens one from anywhere in the app. It's all fetched after the first view, about 12 KB, so the first look
+  isn't held up.
 
 ## Replaying the Parleys Canyon Fire
 
@@ -115,30 +121,40 @@ weather and wind, on the plants from before it, against the engines, crews, bull
 - The picture shows today's ground: the 2024 photo and the trees the lidar saw in 2020. Only the fire runs on the older plants.
 - It reads the same files as `npm run replay -- --on-map`, about 1.4 MB, fetched when you ask for it (`src/map/pastFire.ts`,
   `src/map/loadPast.ts`). A test checks that the app's fire comes out like the script's.
-- [The demo](#the-demo) doesn't have it: its small map stops short of Parleys Canyon.
+- It's on [the live site](https://chasechipres.github.io/canyon-sim/?replay=parleys-canyon-2021) too, but not in the small demo, whose map stops
+  short of Parleys Canyon.
 
-## The demo
+## The live site and the demo
 
-One fire on a red flag evening, for sharing with a link. It lights itself, burns until sunset, and works on a phone or a
-computer. It's the same app and the same simulation, so you can tap to start other fires, change the weather or add
-protection. Tags and live weather are left out, so it asks nothing of any other site.
+[The live site](https://chasechipres.github.io/canyon-sim/) opens with one fire on a red flag evening. It lights itself, burns until
+sunset, and works on a phone or a computer. It has the whole map and it's the same app and the same simulation, so you can tap to
+start other fires anywhere, replay the Parleys Canyon Fire, change the weather or add protection. Tags and live weather are left
+out, so it asks nothing of any other site.
 
 ```bash
+npm run map && npm run site                          # the live site, in dist-site/
+
 npm run map -- --list data/demo-map.json --replace   # the 12 km map around the canyon; replaces the one in public/data/
-npm run demo                                         # needs python3 with pillow 11.3 or newer; the site is in dist-demo/
+npm run demo                                         # the small demo, in dist-demo/; needs python3 with pillow 11.3 or newer
 ```
 
-- `scripts/demo_map.py` cuts that map down: coarse ground and photos for the whole 12 km, the finest only where the fire
-  burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
-- The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
-  view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
+- The live site is about 460 MB of the 1 GB GitHub Pages takes, in some 9,600 files, and nobody downloads it all: ground, photos, trees
+  and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn. A visit
+  that watches the first hour downloads about 25 MB on a computer or a phone, and more as you look around. `npm run demo:check` says
+  how much, and fails over 32 MB of files on a phone or 40 on a computer.
+- **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts a 12 km map down: coarse ground and
+  photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
+  files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
+  squeezes JSON.
+- Homes with no road out are counted in both but not painted purple.
 - `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
-  touches; in Safari's engine all but the taps are made up by the page.
+  touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
+  in, and plays the replay.
 - `src/app/demo.ts` has the fire, the weather and the camera. It burns about 66 acres in the first hour, and `npm run demo:check`
   fails if it's under 40. To change where it burns, change `ONLY` in
-  `scripts/demo_map.py` too.
-- The **pages** workflow builds it, checks it in Chrome and in Safari's engine, and puts it on GitHub Pages with every push to `main`,
-  once Pages is turned on (Settings > Pages > Source: GitHub Actions). Pages is free only for public repositories.
+  `scripts/demo_map.py` too, for the small demo.
+- The **pages** workflow builds the live site, checks it in Chrome and in Safari's engine, and puts it on GitHub Pages with every
+  push to `main`, once Pages is turned on (Settings > Pages > Source: GitHub Actions). It builds and checks the small demo too. Pages is free only for public repositories.
 
 ## The view
 
@@ -164,7 +180,7 @@ npm run demo                                         # needs python3 with pillow
   a home burns are estimates, marked in `src/webgpu/source.ts`.
 - The simulation runs in a worker, a little ahead of the picture. The graphics card gets the time each cell caught, so
   going back through a fire only changes the clock.
-- **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
+- **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
@@ -240,7 +256,7 @@ New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs
 
 ![Four places added in the southwest and east](docs/screenshots/new-ground.webp)
 
-`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there,
+`npm run screenshots` takes pictures in a real browser, and checks a fire that outgrows its square. On GitHub, label a pull request `pictures` to run it there,
 or `webgpu` to check the simple smoke in Chrome.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
@@ -268,7 +284,7 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
   few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
   `scripts/guesses.py` sets their heights from what the measured homes around them show, about 1 m off on homes it was tried
   on. Homes no map has yet come from `data/traced.json`, outlines traced from the 2024 photo and checked by eye.
-  262 of those are on the map. The demo page has an older, smaller map without them. [docs/GAPS.md](docs/GAPS.md) says what else
+  262 of those are on the map. The small demo has an older map without them. [docs/GAPS.md](docs/GAPS.md) says what else
   the lidar misses.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
@@ -330,6 +346,10 @@ on the Settings tab.
   and "Big" (12 engines, 2 crews, 2 bulldozers, 8 aircraft) are the middle and the top tenth of what the first reports counted
   on 84 real fires. Embers can still cross the line. What an aircraft adds is an estimate. It doesn't model burnouts, crews guarding homes, water supply or night shifts.
 - **Tanks** you've tagged vent burning gas or burst.
+- **Room to grow** (`Fire.grown`, `src/map/window.ts`, `src/app/widen.ts`): nothing burns in the outermost cells of the square being
+  simulated, so it gets bigger before the fire arrives. The wind already solved is kept and only the new ground is worked out,
+  and luck goes by place on the map, so the fire is exactly what it would have been with that room from the start. A test
+  checks that. "Compare plans" doesn't add ground; it says how many of its fires reached the edge.
 - **Roads out** (`access.ts`): a road is closed while flames over 4 ft stand next to it. The simulation reports which
   homes have no way out. It doesn't model traffic, smoke, gates or police closures.
 - **Luck repeats** (`luck.ts`): the same seed gives the same gusts and embers whatever the protection plan, so a
@@ -382,7 +402,7 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   it against the published speed-up over a ridge. Slopes also get daytime upslope and night-time downslope breezes.
   It doesn't model rotors or the fire's own wind. The shelter behind steep ridges is an estimate.
 - **Real weather** (`src/weather/feeds.ts`), fetched by your browser, free and without keys. Only the
-  middle of the 12 km fire square is sent, never where you tapped or tagged. The square moves in 3 km steps, so its middle
+  middle of the first 12 km fire square is sent, never where you tapped or tagged. The square moves in 3 km steps, so its middle
   gives a rough idea of the part of the map you're looking at.
   - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
     as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.

@@ -1,5 +1,5 @@
 import "./style.css";
-import { demo, evening } from "./app/demo.ts";
+import { START, demo, evening } from "./app/demo.ts";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { firePanel } from "./app/firePanel.ts";
@@ -7,7 +7,7 @@ import { drawPins } from "./app/markers.ts";
 import type { Explain } from "./app/explain.ts";
 import { drawGround, fuelName, markHomes } from "./app/overlay.ts";
 import { TOOLS, protectPanel } from "./app/protectPanel.ts";
-import { Session } from "./app/session.ts";
+import { LONGEST, Session } from "./app/session.ts";
 import { replaysOn } from "./app/replay.ts";
 import { settingsPanel } from "./app/settingsPanel.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
@@ -44,7 +44,7 @@ async function main() {
   const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
   let first;
   try {
-    first = await loadFirst();
+    first = await loadFirst(DEMO ? START : undefined);
   } catch (e) {
     say.textContent = `Couldn't load the map: ${(e as Error).message}. Check your connection and reload the page.`;
     return;
@@ -83,7 +83,7 @@ async function main() {
   const show = (t: Tab) => {
     open = t === tab ? !open || innerWidth > 720 : true; // on a phone, tapping the open tab folds the sheet
     tab = t;
-    if (open && innerWidth <= 720 && more && !more.panel.hidden) layersButton.click(); // it stands where the sheet opens
+    if (open && innerWidth <= 720) more?.open("layers", false); // it stands where the sheet opens
     const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag", Settings: app.tool };
     if (t !== "Weather" && t !== "Settings") app.tool = natural[t];
     app.changed();
@@ -100,17 +100,9 @@ async function main() {
   const windChip = h("div", { className: "chip" });
   const toggle = (id: string, label: string, get: () => boolean, set: (on: boolean) => void) =>
     h("button", { id, "aria-pressed": String(get()), onclick: (e) => { set(!get()); (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(get())); } }, label);
-  /** The timeline, the fire's path and the layers, once they're here. */
+  /** The timeline, charts, key moments, the fire's path and the layers, once they're here (app/explain.ts). */
   let more: Explain | null = null;
-  const makeRoom = () => {
-    if (innerWidth > 720 || !open) return;
-    open = false;
-    app.changed();
-  };
-  const layersButton = toggle("layers", "Layers", () => !!more && !more.panel.hidden, (on) => {
-    more!.panel.hidden = !on;
-    if (on) makeRoom();
-  });
+  const layersButton = toggle("layers", "Layers", () => !!more?.isOpen("layers"), (on) => more?.open("layers", on));
   layersButton.hidden = true;
   const look = toggle("look", "What's here?", () => app.tool === "look", (on) => app.setTool(on ? "look" : "fire"));
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
@@ -168,6 +160,12 @@ async function main() {
   session.onFailed = (why) => app.notice(`The simulation hit a problem: ${why}. Reload the page to start again.`);
 
   let skyAt = NaN, marksAt = -1, lastNow = 0;
+  /** Why the fire can't go on, said once when it's reached. */
+  const told = { edge: false, day: false };
+  const tell = (why: keyof typeof told, on: boolean, text: string) => {
+    if (on && !told[why]) app.notice(text, 12);
+    told[why] = on;
+  };
   view.onFrame = (dt) => {
     session.tick(dt);
     view.setMoment(session.now, session.playing ? 1 : 0);
@@ -190,6 +188,9 @@ async function main() {
       if (tag) view.burst(...app.world(tag.x + w.x, tag.y + w.y));
     });
     lastNow = session.now;
+    const burning = session.spec.starts.length > 0;
+    tell("day", burning && session.now >= LONGEST, "That's 24 hours, as long as a fire runs here. Drag the bar to look back.");
+    tell("edge", burning && !!session.stats?.leftMap, "The fire has reached the edge of the map and stops there. The real one would keep going.");
     const arrow = windChip.querySelector<HTMLElement>(".arrow");
     if (arrow && app.wind) {
       // Point the arrow the way the wind blows on screen, whichever way the camera faces.
@@ -214,7 +215,7 @@ async function main() {
     view.stopFlight();
     card.hidden = true;
     more?.moved();
-    if (down?.painting && fingers > 1 && before) {
+    if (down?.painting && fingers > 1 && before?.length === app.plan.land.length) {
       // A second finger: they're moving the canyon, not painting. Take back the first one's dab.
       app.plan.land.set(before);
       drawGround(app);
@@ -284,7 +285,13 @@ async function main() {
 
   view.onTrouble = (m) => app.notice(m);
   const explaining = import("./app/explain.ts").then(({ explain }) => {
-    more = explain(app, document.getElementById("ui")!, makeRoom);
+    more = explain(app, document.getElementById("ui")!);
+    more.onOpen = (part, on) => {
+      if (part === "layers") layersButton.setAttribute("aria-pressed", String(on));
+      if (!on || innerWidth > 720 || (part !== "layers" && part !== "charts")) return;
+      open = false; // a phone has room for one of them
+      app.changed();
+    };
     top.append(more.panel);
     layersButton.hidden = false;
   }, () => app.notice("The timeline didn't load. Check your connection and reload the page.", 12));

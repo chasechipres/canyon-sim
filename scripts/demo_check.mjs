@@ -2,13 +2,18 @@
 // spreads, that fingers move the canyon on the phone's, that nothing on the page complains, that nothing is fetched from
 // anywhere else, and how much it downloads.
 // Run by .github/workflows/pages.yml before anything is published. To run it yourself: `npm run demo`, then this.
+// WHICH=site checks the live site instead (`npm run site`), and there also a fire that outgrows its square, and the replay.
 // BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import * as playwright from "playwright-core";
 
-const ROOT = new URL("../dist-demo", import.meta.url).pathname, MOST = { computer: 40, phone: 32 };
-const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", webp: "image/webp" };
+const SITE = process.env.WHICH === "site";
+const ROOT = new URL(SITE ? "../dist-site" : "../dist-demo", import.meta.url).pathname, MOST = { computer: 40, phone: 32 };
+/** Where the camera first stands (src/app/demo.ts): east, north and metres above the ground. */
+const FROM = { computer: [1450, 150, 330], phone: [1300, -300, 560] };
+const TYPES = { avif: "image/avif", html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", webp: "image/webp" };
 // The strictest host it has to work on: its own files and nothing else.
 const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:";
 // Under a folder, as on GitHub Pages.
@@ -129,6 +134,34 @@ async function fingers(page) {
   return wrong;
 }
 
+/** On the whole map only: a fire that burns past the square it started in, then a real fire's replay and back. */
+async function further(page) {
+  const wrong = [], until = async (minutes) => {
+    await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; window.until = m * 60; s.send({ type: "until", t: window.until }); }, minutes);
+    await page.waitForFunction(() => window.canyon.session.ahead >= window.until, null, { polling: 500 });
+    await page.evaluate(() => { window.canyon.session.seek(window.until); window.canyon.view.still(); });
+  };
+  const look = () => page.evaluate(() => { const { app, session } = window.canyon, w = app.first.window, { box } = session.frame, tall = w.tall ?? 12000; return { x: w.x, y: w.y, wide: w.wide ?? 12000, tall, north: w.y + tall - 10 * box.r, acres: Math.round(session.stats.burnedHa * 2.47105), start: app.cellWorld(session.spec.starts[0].col, session.spec.starts[0].row).join() }; });
+  await page.evaluate(() => document.getElementById("again").click());
+  await page.waitForFunction(() => window.canyon.session.spec.starts.length === 1 && window.canyon.session.frame, null, { polling: 500 });
+  const before = await look();
+  await until(600);
+  const after = await look();
+  if (after.tall <= before.tall || after.north <= before.y + before.tall) wrong.push(`the fire stopped at its square's edge: ${JSON.stringify([before, after])}`);
+  if (after.start !== before.start) wrong.push("the fire's start moved when its square grew");
+  console.log(`${engine}: after 10 hours ${after.acres} acres, ${((after.north - before.y - before.tall) / 1000).toFixed(1)} km past where the square ended, in ${after.wide / 1000} by ${after.tall / 1000} km`);
+  await page.evaluate(() => document.getElementById("replay-parleys-canyon-2021") && window.canyon.session.clear());
+  await page.evaluate(() => document.getElementById("replay-parleys-canyon-2021").click());
+  await page.waitForFunction(() => { const { app, session } = window.canyon; return app.past && session.ready && session.spec.starts.length === 2; }, null, { polling: 500 });
+  await until(300);
+  const replay = await look();
+  if (!(replay.acres > 100)) wrong.push(`the replay burned only ${replay.acres} acres in 5 hours`);
+  console.log(`${engine}: 5 hours into the replay ${replay.acres} acres`);
+  await page.evaluate(() => document.getElementById("again").click());
+  await page.waitForFunction((s) => { const { app, session } = window.canyon; return !app.past && session.ready && session.spec.starts.length === 1 && session.frame && app.cellWorld(session.spec.starts[0].col, session.spec.starts[0].row).join() === s; }, before.start, { polling: 500 });
+  return wrong;
+}
+
 /** Everything that went wrong, and the numbers. */
 async function visit(name, screen) {
   const page = await browser.newPage(screen), wrong = [];
@@ -139,9 +172,9 @@ async function visit(name, screen) {
   page.on("response", (r) => {
     if (r.url().startsWith("blob:") || r.url().startsWith("data:")) return;
     if (!r.url().startsWith(url)) wrong.push(`asked elsewhere: ${r.url()}`);
-    if (r.ok()) sizes.set(r.url(), statSync(ROOT + new URL(r.url()).pathname.replace("/canyon-sim", "").replace(/\/$/, "/index.html")).size);
+    if (r.ok()) sizes.set(r.url(), statSync(fileOf(r.url())).size);
   });
-  const sizes = new Map(), began = Date.now();
+  const sizes = new Map(), began = Date.now(), fileOf = (u) => ROOT + new URL(u).pathname.replace("/canyon-sim", "").replace(/\/$/, "/index.html");
   // Simple shading: there is no graphics card here. The phone picks it by itself.
   await page.goto(`${url}?quality=low`);
   await page.waitForFunction(() => /burned/.test(document.querySelector(".tally")?.textContent ?? ""), null, { polling: 500 });
@@ -170,11 +203,17 @@ async function visit(name, screen) {
     if (over.length) wrong.push(`${width} wide, these cover the panel: ${over.join(", ")}`);
   }
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
+  // GitHub Pages squeezes text on the way.
+  const sent = [...sizes].reduce((a, [u, n]) => a + (/\.(js|css|json|html)$|\/(\?.*)?$/.test(u) ? gzipSync(readFileSync(fileOf(u))).length : n), 0) / 1e6;
+  const files = sizes.size;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
+  const [e, n, high] = FROM[name], up = await page.evaluate(([e, n]) => { const { app, view } = window.canyon; return view.camera.position.y - view.terrain.heightAt(...app.world(e, n)); }, [e, n]);
+  if (Math.abs(up - high) > 20) wrong.push(`the first view is from ${up.toFixed(0)} m up, not ${high}`);
   if (screen.hasTouch) wrong.push(...await fingers(page));
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
+  if (SITE) wrong.push(...await further(page));
   await page.close();
-  console.log(`${engine}, ${name}: fire after ${lit.toFixed(0)} s, ${mb.toFixed(1)} MB in ${sizes.size} files; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);
+  console.log(`${engine}, ${name}: fire after ${lit.toFixed(0)} s, ${mb.toFixed(1)} MB in ${files} files, ${sent.toFixed(1)} MB as GitHub Pages sends it; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);
   return wrong.map((w) => `${name}: ${w}`);
 }
 

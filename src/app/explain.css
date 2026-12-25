@@ -10,8 +10,10 @@
 #more[aria-expanded="true"] { background: var(--text); color: var(--ink); border-color: var(--text); }
 #more[aria-expanded="true"]::after { content: "▾"; }
 
-.track { position: relative; height: 60px; min-width: 0; }
-.track canvas, .track input { position: absolute; left: 0; top: 20px; width: 100%; height: 40px; }
+.track { position: relative; height: 42px; min-width: 0; }
+.marked .track { height: 60px; } /* a lane over it for the key moments */
+.track canvas, .track input { position: absolute; left: 0; bottom: 0; width: 100%; height: 40px; }
+.timeline:not(.marked) .flags { display: none; }
 .track canvas { border-radius: 6px; background: #ffffff0d; }
 .track input { opacity: 0; cursor: ew-resize; }
 .track:has(input:focus-visible) canvas { outline: 2px solid var(--ember); outline-offset: 2px; }
@@ -27,7 +29,9 @@
 .flag.crew, .moments .crew { --tone: var(--sage); }
 .flag.weather, .moments .weather { --tone: #9fd3ff; }
 
-.drawer { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr minmax(250px, 1.1fr); gap: 22px; padding: 4px 0 12px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.drawer { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr minmax(250px, 1.1fr); gap: 12px 22px; padding: 4px 0 12px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.drawer:has(.key-moments[hidden]) { grid-template-columns: 1fr 1fr 1fr; }
+.opens { grid-column: 1 / -1; }
 .chart { margin: 0; display: grid; gap: 6px; align-content: start; min-width: 0; }
 .chart figcaption { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--dim); white-space: nowrap; }
 .chart figcaption b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -58,7 +62,7 @@
 .ramp i { height: 9px; border-radius: 2px; }
 #layers-normal { justify-self: start; margin-top: 10px; }
 
-@media (max-width: 1180px) { .climb { display: none !important; } .drawer { grid-template-columns: 1fr 1fr minmax(230px, 1.1fr); } }
+@media (max-width: 1180px) { .climb { display: none !important; } .drawer { grid-template-columns: 1fr 1fr minmax(230px, 1.1fr); } .drawer:has(.key-moments[hidden]) { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 720px) {
   .timeline { top: calc(8px + env(safe-area-inset-top)); bottom: auto; left: 8px; right: 8px; grid-template-columns: auto 1fr auto auto; gap: 6px 10px; padding: 8px 10px; }
   #play { min-width: 66px; padding: 7px 8px; }
@@ -67,8 +71,9 @@
   #more { padding: 7px 9px; }
   #more::after { content: "▾"; margin-left: 5px; }
   #more[aria-expanded="true"]::after { content: "▴"; }
-  .track { grid-column: 1 / -1; grid-row: 2; height: 62px; }
-  .track canvas, .track input { top: 26px; height: 36px; }
+  .track { grid-column: 1 / -1; grid-row: 2; height: 36px; }
+  .marked .track { height: 62px; }
+  .track canvas, .track input { height: 36px; }
   .flag { width: 32px; height: 28px; margin-left: -16px; place-items: center; }
   .flag i { width: 20px; height: 20px; }
   .flag::after { top: 24px; height: 38px; }
@@ -77,7 +82,7 @@
   .key-moments { grid-column: 1 / -1; }
   .moments { height: 132px; }
   .moments button { min-height: 36px; }
-  [data-charts] :is(.top, .hint) { display: none; }
+  [data-charts] :is(.top > :not(.layers), .hint) { display: none; }
   /* Low on the screen, over the folded sheet, so the fire above it can be seen changing. */
   .layers { position: fixed; left: 0; right: 0; bottom: calc(47px + env(safe-area-inset-bottom)); width: auto; max-height: 38dvh; border-radius: 14px 14px 0 0; border-width: 1px 0 0; }
   .layer, .layer label { min-height: 40px; }

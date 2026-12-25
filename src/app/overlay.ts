@@ -41,8 +41,8 @@ export async function needFuel(app: App): Promise<void> {
 /** Redraw the ground layers: all of them, or just the cells in a box. */
 export function drawGround(app: App, box?: Box) {
   if (app.fuelShown) void needFuel(app);
-  const tex = app.view.terrain.overlay, out = tex.image.data as Uint8Array, { land } = app.plan, { roads, info: { n } } = app.land;
-  const { c, r, w, h } = box ?? { c: 0, r: 0, w: n, h: n };
+  const tex = app.view.terrain.overlay, out = tex.image.data as Uint8Array, { land } = app.plan, { roads, info: { n, rows } } = app.land;
+  const { c, r, w, h } = box ?? { c: 0, r: 0, w: n, h: rows };
   for (let q = 0; q < w * h; q++) {
     const i = (r + ((q / w) | 0)) * n + c + (q % w);
     const o = 4 * i;

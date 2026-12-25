@@ -32,7 +32,7 @@ const swatches = (list: { name: string; color: readonly number[] }[]) => h("div"
 /** Seconds per colour, so that six cover the fire so far. */
 export const perColour = (t: number) => [10, 15, 30, 60, 120, 180, 240].map((m) => m * 60).find((s) => s * HOURS.length >= t) ?? 14400;
 
-export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => void } {
+export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => void; isOn: (id: string) => boolean; turn: (id: string, on: boolean) => void } {
   const { view, session } = app, show = view.terrain.uniforms.uShow.value, hours = h("div", { className: "hours" });
   let roads: RoadLines | null = null, homes: HomeDots | null = null, roadsNow = 0, homesNow = 0, fuelDraws = 0;
   const marks = () => import("../scene/landmarks.ts");
@@ -42,7 +42,7 @@ export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => v
     fuelDraws = requestAnimationFrame(() => drawGround(app));
   };
   const rows: [string, Row[]][] = [["The fire", [
-    { id: "path", name: "Path, with times", on: true, fade: 1, set: (v) => (trace.path = v) },
+    { id: "path", name: "Path, with times", on: false, fade: 1, set: (v) => (trace.path = v) },
     { id: "hours", name: "When it burned", on: false, fade: 0.9, set: (v) => (show.z = v), key: () => hours },
     { id: "burned", name: "Burned ground", on: true, fade: 1, set: (v) => (show.y = v) },
     { id: "smoke", name: "Smoke", on: true, fade: 1, set: (v) => (view.smokeFade = v) },
@@ -88,7 +88,7 @@ export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => v
     const kept = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, Partial<Choice>>;
     for (const r of all) {
       const k = kept[r.id];
-      if (r.id !== "real" && typeof k?.on === "boolean" && typeof k.fade === "number" && k.fade > 0 && k.fade <= 1) chosen.set(r.id, { on: k.on, fade: r.fade ? k.fade : 1 });
+      if (r.id !== "real" && r.id !== "path" && typeof k?.on === "boolean" && typeof k.fade === "number" && k.fade > 0 && k.fade <= 1) chosen.set(r.id, { on: k.on, fade: r.fade ? k.fade : 1 });
     }
   } catch { /* nothing kept, or not allowed to look */ }
   const keep = () => {
@@ -146,11 +146,20 @@ export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => v
     if (c.on !== r.on || (c.on && c.fade !== (r.fade ?? 1))) r.set(c.on ? c.fade : 0);
   }
 
+  const turn = (id: string, on: boolean) => {
+    const r = all.find((q) => q.id === id)!, c = chosen.get(id)!;
+    c.on = on;
+    r.set(on ? c.fade : 0);
+    sync.forEach((f) => f());
+  };
+
   let sharpened = false, since = 0;
   view.onGround = () => (sharpened = true);
   let hoursSay = "", open = false;
   return {
     el,
+    isOn: (id) => chosen.get(id)!.on,
+    turn,
     tick() {
       if (el.hidden === open) {
         open = !el.hidden;

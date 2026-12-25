@@ -1,18 +1,20 @@
-// The bar along the bottom (the top, on a phone): play, speed, the whole fire so far to drag through with its key moments
-// marked, and a drawer over it with charts and the list of those moments. Loaded after the first view, with the parts it uses.
+// The bar along the bottom (the top, on a phone): play, speed and the whole fire so far to drag through. A drawer over it has
+// charts, and the way in to the rest: key moments marked on the bar and listed, the fire's path, and the layers.
 import type { Moment } from "../sim/story.ts";
 import { moments, roundUp, speeds } from "../sim/story.ts";
 import { chart, type ChartData } from "./charts.ts";
 import { acres, clock, feet, fill, h, lasted } from "./dom.ts";
+import type { Explain } from "./explain.ts";
 import type { App } from "./state.ts";
 import type { Trace } from "./trace.ts";
 
 const SPEEDS: [number, string][] = [[10, "10 s/s"], [60, "1 min/s"], [300, "5 min/s"], [900, "15 min/s"], [3600, "1 h/s"]];
 /** The sign for each kind of moment. The colours are the ones the Fire tab's list has. */
-export const SIGNS: Record<Moment["kind"], string> = { start: "▲", spot: "✦", structure: "⌂", tank: "!", weather: "≈", road: "×", crew: "+", size: "◔", end: "■" };
+export const SIGNS: Record<Moment["kind"], string> = { start: "▲", spot: "✦", structure: "⌂", tank: "!", weather: "≈", road: "×", crew: "+", size: "◔", end: "■", edge: "→" };
 const ACRE = 0.404686, MPH = 2.237;
 
-export function timeline(app: App, trace: Trace, makeRoom: () => void): { el: HTMLElement; tick: () => void } {
+/** @param parts opens and closes the other parts, from the drawer's buttons */
+export function timeline(app: App, trace: Trace, parts: Pick<Explain, "isOpen" | "open">): { el: HTMLElement; tick: () => void; charts: (on: boolean) => void; moments: (on: boolean) => void } {
   const s = app.session, art = h("canvas", { "aria-hidden": "true" }), when = h("div", { className: "when" });
   const play = h("button", { id: "play", className: "primary", onclick: () => { s.playing = !s.playing; } });
   const speed = h("select", { id: "speed", ariaLabel: "Speed", onchange: () => { s.speed = Number(speed.value); } }, ...SPEEDS.map(([v, t]) => h("option", { value: String(v), selected: v === s.speed }, t)));
@@ -33,14 +35,11 @@ export function timeline(app: App, trace: Trace, makeRoom: () => void): { el: HT
   });
   climb.el.classList.add("climb");
   const list = h("ol", { className: "moments" });
-  const drawer = h("div", { className: "drawer", id: "charts", hidden: true }, burned.el, fast.el, climb.el, h("div", { className: "key-moments" }, h("strong", {}, "Key moments"), list));
-  const more = h("button", { id: "more", "aria-expanded": "false", "aria-controls": "charts", onclick: () => {
-    drawer.hidden = !drawer.hidden;
-    more.setAttribute("aria-expanded", String(!drawer.hidden));
-    document.body.toggleAttribute("data-charts", !drawer.hidden);
-    if (!drawer.hidden) makeRoom();
-    drawn = "";
-  } }, "Charts");
+  const keyed = h("div", { className: "key-moments", hidden: true }, h("strong", {}, "Key moments"), list);
+  const opens = (["moments", "path", "layers"] as const).map((part) => [part, h("button", { id: `open-${part}` }, { moments: "Key moments", path: "Path on the map", layers: "Layers" }[part])] as const);
+  const drawer = h("div", { className: "drawer", id: "charts", hidden: true }, burned.el, fast.el, climb.el, keyed,
+    h("div", { className: "row opens" }, ...opens.map(([part, b]) => ((b.onclick = () => parts.open(part, !parts.isOpen(part))), b))));
+  const more = h("button", { id: "more", "aria-expanded": "false", "aria-controls": "charts", onclick: () => parts.open("charts", !parts.isOpen("charts")) }, "Charts");
   const el = h("div", { className: "timeline", hidden: true }, drawer, play, when, h("div", { className: "track" }, art, at, marks), speed, more);
   // Whatever stands next to the bar keeps clear of it (style.css).
   new ResizeObserver(() => {
@@ -52,7 +51,7 @@ export function timeline(app: App, trace: Trace, makeRoom: () => void): { el: HT
   let drawn = "", marked = "", listed = "", known = "", story: Moment[] = [], speedy: Float32Array = new Float32Array(0), gone: Moment | null = null, size: Float32Array = new Float32Array(0), times: Float32Array = new Float32Array(0);
   const go = (m: Moment) => {
     gone = m;
-    app.goTo(m);
+    void app.goTo(m);
     if (m.col === undefined || m.row === undefined) trace.unmark();
     else trace.mark(...app.cellWorld(m.col, m.row), m.text);
   };
@@ -77,6 +76,15 @@ export function timeline(app: App, trace: Trace, makeRoom: () => void): { el: HT
 
   return {
     el,
+    charts(on) {
+      drawer.hidden = !on;
+      more.setAttribute("aria-expanded", String(on));
+      document.body.toggleAttribute("data-charts", on);
+    },
+    moments(on) {
+      el.classList.toggle("marked", on);
+      keyed.hidden = !on;
+    },
     tick() {
       el.hidden = !s.spec.starts.length;
       if (el.hidden) return;
@@ -97,11 +105,12 @@ export function timeline(app: App, trace: Trace, makeRoom: () => void): { el: HT
       }
       const w = art.clientWidth, H = art.clientHeight;
       if (!w) return;
-      if (`${w}|${data}` !== marked) {
+      const shown = parts.isOpen("moments");
+      if (shown && `${w}|${data}` !== marked) {
         marked = `${w}|${data}`;
         drawMarks(w, span);
       }
-      const key = `${w}|${s.ahead}|${Math.round((s.now / span) * w)}|${s.shownRun}|${hist.length}`;
+      const key = `${w}|${H}|${s.ahead}|${Math.round((s.now / span) * w)}|${s.shownRun}|${hist.length}`;
       if (key !== drawn) {
         drawn = key;
         const dpr = Math.min(2, devicePixelRatio), g = art.getContext("2d")!;
@@ -131,6 +140,7 @@ export function timeline(app: App, trace: Trace, makeRoom: () => void): { el: HT
         g.fillRect((s.now / span) * w - 1, 0, 2, H);
       }
       if (drawer.hidden || !end) return;
+      for (const [part, b] of opens) if (b.getAttribute("aria-pressed") !== String(parts.isOpen(part))) b.setAttribute("aria-pressed", String(parts.isOpen(part)));
       const over = (y: Float32Array, low: number, say: (v: number) => string): ChartData => {
         const high = roundUp(y.reduce((a, v) => Math.max(a, v), low));
         return { x: times, y, from: 0, to: span, low: 0, high, now: s.now, key: data, ends: [inClock(0), inClock(span)], top: say(high) };
@@ -144,6 +154,7 @@ export function timeline(app: App, trace: Trace, makeRoom: () => void): { el: HT
         climb.draw({ x: main.map((p) => p.far), y, from: 0, to: main.at(-1)!.far, low: low - room, high: top + room / 2, now: here, key: `${data}|${main.length}|${Math.round(top)}`, ends: ["Start", miles < 0.2 ? feet(miles * 1609.34) : `${miles.toFixed(1)} miles`], top: feet(top / 3.281) });
       } else climb.draw(null);
 
+      if (!shown) return;
       const keys = story.filter((m) => m.key && m.t <= s.seen);
       let here = -1;
       keys.forEach((m, k) => m.t <= s.now + 1 && (here = k));

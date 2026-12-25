@@ -5,7 +5,8 @@ import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
 import type { Shift } from "../sim/response.ts";
 import type { Route } from "../sim/routes.ts";
-import type { Frame, FromSim, Inspection, RunSpec, ToSim, WindField } from "../sim/messages.ts";
+import { NEVER, type Frame, type FromSim, type Inspection, type RunSpec, type ToSim, type WindField } from "../sim/messages.ts";
+import { shiftWinds } from "../sim/windField.ts";
 
 export const LONGEST = 24 * 3600;
 
@@ -16,6 +17,27 @@ interface Track {
   events: FireEvent[];
   shifts: Shift[];
 }
+/** How cells and buildings are counted after the window grew: how many further east and south, and each old building's new
+ * number, of so many. */
+export interface Grown {
+  dc: number;
+  dr: number;
+  building: ArrayLike<number>;
+  of: number;
+}
+/** A frame from before the window grew, as if it had been this big all along. */
+export function shifted(f: Frame, { dc, dr, building, of }: Grown): Frame {
+  const each = (a: Float32Array) => {
+    const out = new Float32Array(of).fill(NEVER);
+    for (let k = 0; k < building.length; k++) out[building[k]] = a[k];
+    return out;
+  };
+  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), cutOffAt: each(f.cutOffAt), events: f.events.map((e) => moved(e, dc, dr)), shifts: f.shifts.map((s) => dug(s, dc, dr)) };
+}
+const moved = (e: FireEvent, dc: number, dr: number): FireEvent => (e.col === undefined || e.row === undefined ? e : { ...e, col: e.col + dc, row: e.row + dr });
+
+const dug = (s: Shift, dc: number, dr: number): Shift => ({ ...s, built: s.built.map((v, k) => v + [0, dc, dr][k % 3]) });
+
 const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [], shifts: [] });
 
 export class Session {
@@ -44,6 +66,13 @@ export class Session {
   onFailed: (why: string) => void = () => {};
   /** The answer to askRoutes, unless the fire has been run again since. */
   onRoutes: (r: Route[]) => void = () => {};
+  /** The fire needs this bigger window. Answer with grow(), or stay() if it can't be had. */
+  onCramped: (to: Window) => void = () => {};
+  /** The land past the window's edge couldn't be fetched, so the fire stops there. */
+  onStuck: (why: string) => void = () => {};
+  /** Times the window has grown since the last move, and how it grew last. */
+  private times = 0;
+  private last: Grown | null = null;
 
   private readonly dir: string;
 
@@ -63,13 +92,38 @@ export class Session {
     this.playing = this.ready = false;
     this.coming = null;
     this.shown = blank(++this.runs); // whatever the old place still sends is ignored
+    this.times = 0;
+    this.last = null;
     this.send({ type: "load", dir: this.dir, window, past });
+  }
+  /** Carry on with the same fire in a bigger window. The plan and tags are the bigger window's. */
+  grow(window: Window, by: Grown, c: Pick<RunSpec, "plan" | "tags">) {
+    const { dc, dr } = by, { starts, winds } = this.spec;
+    this.spec = { ...this.spec, ...c, winds: shiftWinds(winds, dc, dr), starts: starts.map((s) => ({ ...s, col: s.col + dc, row: s.row + dr })) };
+    this.times++;
+    this.last = by;
+    for (const t of [this.shown, this.coming]) if (t) {
+      t.events = t.events.map((e) => moved(e, dc, dr));
+      t.shifts = t.shifts.map((s) => dug(s, dc, dr));
+      if (t.frame) t.frame = shifted(t.frame, by);
+    }
+    if (this.shown.frame) this.onFrame(this.shown.frame);
+    this.send({ type: "grow", window, spec: this.spec });
+  }
+  /** Which run this is: any change starts another. */
+  get run(): number {
+    return this.runs;
+  }
+  stay() {
+    this.send({ type: "stay" });
   }
   private send(m: ToSim) {
     this.worker.postMessage(m);
   }
 
-  private hear(m: FromSim) {
+  private hear(got: FromSim) {
+    let m = got;
+    if (m.type === "frame" && m.grown < this.times && this.last) m = shifted(m, this.last); // sent just before it heard
     switch (m.type) {
       case "ready":
         this.ready = true;
@@ -78,12 +132,14 @@ export class Session {
         this.onReady();
         break;
       case "failed": this.onFailed(m.why); break;
-      case "wind": if (m.run === this.runs) this.onWind(m); break;
+      case "wind": if (m.run === this.runs && m.grown === this.times) this.onWind(m); break;
+      case "cramped": if (m.run === this.runs) this.onCramped(m.window); break;
+      case "stuck": this.onStuck(m.why); break;
       case "inspect":
         this.answers.get(m.ask)?.(m.spot);
         this.answers.delete(m.ask);
         break;
-      case "routes": if (m.run === this.shown.run) this.onRoutes(m.routes); break;
+      case "routes": if (m.run === this.shown.run && m.grown === this.times) this.onRoutes(m.routes); break;
       case "frame": {
         const track = this.coming ?? this.shown;
         if (m.run !== track.run) return;

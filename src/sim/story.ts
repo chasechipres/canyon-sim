@@ -52,8 +52,6 @@ export function moments(events: readonly FireEvent[], stats: readonly Stats[]): 
   };
   passed(SIZES, (s) => s.burnedHa / ACRE, (v) => `${v.toLocaleString("en-US")} acres burned`, "size");
   passed(HOMES, (s) => s.homesLost, (v) => `${v} homes lost`, "structure");
-  const edge = events.some((e) => (e.kind as string) === "edge") ? undefined : stats.find((s) => s.leftMap);
-  if (edge) out.push({ t: edge.t, kind: "size", text: "Fire reached the edge of the simulated area", key: true });
   const end = stats.at(-1);
   if (end && end.burnedHa > 0 && !end.flamingCells) {
     let k = stats.length - 1;
