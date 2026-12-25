@@ -97,11 +97,13 @@ export class Drift {
   }
   private plan(s: Subject | null) {
     if (!s) return;
-    const { is, want, view: { terrain, camera, controls } } = this, need = Math.min(controls.furthest, fits(s.radius, camera.fov, camera.aspect));
+    const { is, want, view: { terrain, camera, controls } } = this, need = Math.min(1.2 * controls.furthest, fits(s.radius, camera.fov, camera.aspect)); // for a day's fire, a little past where a hand can go
     // Come closer once, if it's a dot from here. After that only further.
     if (!want.far) want.far = is.far > 1.5 * need ? need : is.far;
     want.far = Math.max(want.far, need);
-    Object.assign(want, { x: s.x, z: s.z });
+    // A little high in the picture: the clock, and on a phone the panel, cover the bottom.
+    const [dx, dz] = turned(is.yaw, 0, (camera.aspect < 1 ? -0.07 : -0.045) * want.far);
+    Object.assign(want, { x: s.x + dx, z: s.z + dz });
     want.pitch = clear(terrain, { x: s.x, y: terrain.heightAt(s.x, s.z), z: s.z }, is.yaw, Math.max(0.5, natural(want.far)), want.far);
   }
 }
