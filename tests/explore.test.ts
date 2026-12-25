@@ -44,6 +44,17 @@ test("it turns off where it's steered, and starts a dead end facing out", () => 
   assert.ok(car.heading[1] < -0.9);
 });
 
+test("where a road ends it turns round and drives back", () => {
+  for (const width of [4, 7]) {
+    const ways = new Ways();
+    ways.add("a", [road("residential", [[0, 0], [200, 0]], width)], same);
+    const car = new Car(ways, flat);
+    car.place(ways.near(80, 0, 50)!, [1, 0]);
+    drive(car, 30, { go: 1 });
+    assert.ok(car.x < 180 && car.on!.over < 0.5 && car.speed > 4, `${width} m wide: at ${car.x.toFixed()}, ${car.on!.over.toFixed(1)} m past the edge, ${car.speed.toFixed(1)} m/s`);
+  }
+});
+
 test("however it's steered, it stays out of yards, and driveways aren't roads", () => {
   const ways = new Ways();
   ways.add("a", [road("residential", [[0, 0], [2000, 0]]), road("service", [[300, 0], [300, 200]], 5)], same);

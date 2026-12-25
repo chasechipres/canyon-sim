@@ -45,27 +45,40 @@ const ROAD = 22, HOME = 60;
 /** Everything in metres from the square's south-west corner, as the map's squares have it. */
 export function readGround(side: number, cell: number, grids: Grids, elev: Float32Array, roads: Pick<Road, "line" | "width">[], buildings: { ring: Line }[], water: Line[]): Ground {
   const n = Math.round(side / cell), free = new Uint8Array(n * n).fill(1), wet = new Float32Array(n * n).fill(250);
-  const spread = (x: number, y: number, reach: number, each: (i: number, d: number) => void) => {
+  /** Keep animals off everything within reach of a spot. */
+  const bar = (x: number, y: number, reach: number) => {
     const c = x / cell, r = n - y / cell, q = Math.ceil(reach / cell);
     for (let j = Math.max(0, Math.floor(r) - q); j <= Math.min(n - 1, Math.floor(r) + q); j++) for (let i = Math.max(0, Math.floor(c) - q); i <= Math.min(n - 1, Math.floor(c) + q); i++) {
-      const d = Math.hypot(i + 0.5 - c, j + 0.5 - r) * cell;
-      if (d <= reach) each(j * n + i, d);
+      if (((i + 0.5 - c) ** 2 + (j + 0.5 - r) ** 2) * cell * cell <= reach * reach) free[j * n + i] = 0;
     }
   };
   const walk = (line: Line, step: number, each: (x: number, y: number) => void) => line.forEach(([x, y], k) => {
     const [a, b] = line[k + 1] ?? [x, y], far = Math.hypot(a - x, b - y), m = Math.max(1, Math.ceil(far / step));
     for (let s = 0; s < m; s++) each(x + ((a - x) * s) / m, y + ((b - y) * s) / m);
   });
-  for (const r of roads) walk(r.line, 8, (x, y) => spread(x, y, ROAD + r.width / 2, (i) => (free[i] = 0)));
-  for (const b of buildings) spread(...b.ring[0], HOME, (i) => (free[i] = 0));
-  for (const line of water) walk(line, 30, (x, y) => spread(x, y, 250, (i, d) => (wet[i] = Math.min(wet[i], d))));
+  for (const r of roads) walk(r.line, 14, (x, y) => bar(x, y, ROAD + r.width / 2));
+  for (const b of buildings) bar(...b.ring[0], HOME);
+  // Distance to water: 0 where it is, then handed on from cell to cell, once down the square and once back up. Good to about a tenth.
+  for (const line of water) walk(line, cell, (x, y) => {
+    const c = Math.floor(x / cell), r = Math.floor(n - y / cell);
+    if (c >= 0 && r >= 0 && c < n && r < n) wet[r * n + c] = 0;
+  });
+  const near = cell, across = cell * Math.SQRT2, from = (i: number, j: number, d: number) => { if (wet[j] + d < wet[i]) wet[i] = wet[j] + d; };
+  for (const s of [1, -1]) for (let k = 0; k < n * n; k++) {
+    const i = s > 0 ? k : n * n - 1 - k, c = i % n, r = (i - c) / n, back = c - s, up = r - s, side = c + s;
+    if (back >= 0 && back < n) from(i, i - s, near);
+    if (up < 0 || up >= n) continue;
+    from(i, i - s * n, near);
+    if (back >= 0 && back < n) from(i, i - s * n - s, across);
+    if (side >= 0 && side < n) from(i, i - s * n + s, across);
+  }
   const g: Ground = { n, cell, grids, elev, free, water: wet };
-  for (let i = 0; i < n * n; i++) if ([TOWN, WATER, BARE].includes(grids.fuel[i]) || slope(g, i) > 0.55) free[i] = 0;
+  for (let i = 0; i < n * n; i++) if (grids.fuel[i] === TOWN || grids.fuel[i] === WATER || grids.fuel[i] === BARE || slope(g, i) > 0.55) free[i] = 0;
   return g;
 }
 function slope({ n, cell, elev }: Ground, i: number): number {
   const c = i % n, r = (i / n) | 0, w = r * n + Math.max(0, c - 1), e = r * n + Math.min(n - 1, c + 1), a = Math.max(0, r - 1) * n + c, b = Math.min(n - 1, r + 1) * n + c;
-  return Math.hypot(elev[e] - elev[w], elev[b] - elev[a]) / (2 * cell);
+  return Math.sqrt((elev[e] - elev[w]) ** 2 + (elev[b] - elev[a]) ** 2) / (2 * cell);
 }
 
 const rise = (a: number, b: number, v: number) => {

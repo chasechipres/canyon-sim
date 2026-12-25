@@ -146,9 +146,13 @@ export class Wild {
     const { view } = this.land, { camera, terrain } = view, p = camera.position, over = p.y - terrain.heightAt(p.x, p.z), { group } = this.beasts;
     group.visible = over < LOW;
     if (!group.visible) return;
-    for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    // One square at a time, nearest first, so that never more than one is unpacked between two pictures.
+    if (![...this.squares.values()].includes("coming")) for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const s = this.spot(p.x + i * REACH * 0.7, p.z + j * REACH * 0.7);
-      if (s) void this.bring(s);
+      const was = s && this.squares.get(s.name);
+      if (!s || Array.isArray(was) || (was && was !== "coming" && performance.now() < was.again)) continue;
+      void this.bring(s);
+      break;
     }
     const { herds, day } = this, close = herds.filter((h) => Math.hypot(h.home[0] - p.x, h.home[1] - p.z) < REACH);
     // Someone hanging in the air close by is a small worry.

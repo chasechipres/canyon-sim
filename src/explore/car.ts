@@ -73,7 +73,8 @@ export class Car {
       // Follow the road from here, and ease off for what's coming.
       const near = this.ways.ahead(on, h, 5 + 0.75 * this.speed, steer), k = this.toward(near.x, near.z), far = this.ways.ahead(on, h, 8 + 1.5 * this.speed, steer);
       const facing = Math.abs(this.ways.along(on, h)[0] * h[0] + this.ways.along(on, h)[1] * h[1]);
-      bend = k * clamp((facing - 0.4) / 0.4, 0, 1);
+      const over = this.ways.ahead(on, h, 6).ends; // the road stops here: turn round in it
+      bend = over ? TIGHT : k * (on.over > -0.5 ? 1 : clamp((facing - 0.4) / 0.4, 0, 1));
       const sharp = Math.max(Math.abs(k), far.turn / (6 + 1.5 * this.speed));
       top = Math.min(top, Math.max(5, 1.15 * Math.sqrt(feel.grip / Math.max(sharp, 1e-3))));
       if (near.ends) top = Math.min(top, 5);
@@ -115,6 +116,8 @@ export class Car {
     const back = (on.over - SHOULDER) / on.off;
     this.x += (on.x - this.x) * back;
     this.z += (on.z - this.z) * back;
-    this.speed *= Math.exp(-5 * dt);
+    // Slower the more it pushes outward, never so slow that it can't turn away.
+    const [hx, hz] = this.heading, out = (hx * (this.x - on.x) + hz * (this.z - on.z)) / on.off * Math.sign(this.speed);
+    if (Math.abs(this.speed) > 3) this.speed *= Math.exp(-5 * Math.max(0, out) * dt);
   }
 }
