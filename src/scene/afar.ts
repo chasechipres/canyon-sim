@@ -10,7 +10,7 @@ import type { View } from "./view.ts";
 /** Laid over the ground after its colour and slope are known, and before anything burns on it. */
 const RELIEF = /* glsl */ `
 float grain_ = length(fwidth(vAt.xz)); // metres of ground a pixel covers, about
-float afar = smoothstep(350.0, 1800.0, far), open_ = 1.0;
+float afar = smoothstep(350.0, 1800.0, far), open_ = 1.0, blurred = smoothstep(0.7, 2.6, grain_);
 if (afar > 0.0) {
   // How the slope changes across a share of the view: the same on the screen at any distance.
   float metres = length(dFdx(vAt.xz)) / max(length(dFdx(vTileAt)), 1e-9);
@@ -72,16 +72,17 @@ export function clear(terrain: Terrain, light: boolean) {
       // Patches of ash and single embers are finer than a pixel from here, and would only glitter: their average, in slow
       // patches, with a little of what grew there still showing.
     change("ground = mix(ground, ash, fire.z * 0.93);", `
-float blurred = smoothstep(0.7, 2.6, grain_);
 ash = mix(ash, vec3(0.062, 0.052, 0.043) * (0.45 + 1.1 * noise(vAt.xz * 0.017)) + 0.10 * ground, blurred);
 ground = mix(ground, ash, fire.z * 0.95);`);
     change("float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));", `
-float seam = blurred < 1.0 ? smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03)) : 0.0;
-seam = mix(seam, 0.42 * smoothstep(0.3, 0.85, fbm(vAt.xz * 0.03 + uTime * 0.012)) * fire.w, blurred);
+  float seam = blurred < 1.0 ? smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03)) : 0.0;
+  seam = mix(seam, 0.42 * smoothstep(0.3, 0.85, fbm(vAt.xz * 0.03 + uTime * 0.012)) * fire.w, blurred);`);
+    change("if (fire.w > 0.0) {", `
 if (afar > 0.0 && fire.z > 0.0 && fire.z < 0.9995) {
   vec2 line = frontAt(mapAt + wobble, max(grain_ * 0.7, 0.5));
   totalEmissiveRadiance += afar * (vec3(1.0, 0.27, 0.035) * min(line.x, 1.4) * mix(4.2 * smoothstep(0.25, 0.75, fbm(vAt.xz * 0.16 + vec2(uTime * 0.9, -uTime * 0.7))), 5.0, smoothstep(2.5, 7.0, grain_)) + vec3(1.0, 0.13, 0.015) * min(line.y, 1.0) * 0.7);
-}`);
+}
+if (fire.w > 0.0) {`);
     change("totalEmissiveRadiance += mix(", "totalEmissiveRadiance += (1.0 - 0.8 * afar) * mix(");
     change("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= open_;");
   }, "afar");

@@ -278,13 +278,15 @@ if (near > 0.0) {
   up = normalize(up + loud * soft * 0.5 * vec3(noise(vAt.xz * 5.0) - 0.5, 0.0, noise(vAt.zx * 5.0 + 9.0) - 0.5));
 }
 ground *= 1.0 - 0.3 * uWet;
-float ragged = fbm(vAt.xz * 0.06);
-ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (ragged - 0.5)));
+// Snow, ash and embers take the most work here, so only ground that has them does it.
+if (uSnow > 0.0) ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (fbm(vAt.xz * 0.06) - 0.5)));
 // Ragged edges: look the fire up a few metres off, differently from place to place.
 vec2 wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
 vec4 fire = fireAt(mapAt + wobble);
-vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
-ground = mix(ground, ash, fire.z * 0.93);
+if (fire.z > 0.0) {
+  vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
+  ground = mix(ground, ash, fire.z * 0.93);
+}
 vec4 over = texture2D(uOverlay, mapAt);
 ground = mix(ground, over.rgb, over.a * step(max(abs(mapAt.x - 0.5), abs(mapAt.y - 0.5)), 0.5));
 if (uBrush.w > 0.0) {
@@ -294,10 +296,14 @@ if (uBrush.w > 0.0) {
 diffuseColor.rgb = ground;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);")
         .replace("#include <emissivemap_fragment>", `
-float flick = fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2));
-totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * flick);
-float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));
-totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
+if (fire.x > 0.0) {
+  float flick = fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2));
+  totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * flick);
+}
+if (fire.w > 0.0) {
+  float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));
+  totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;
+}`);
       this.finish.forEach((f) => f(s));
     };
     return mat;

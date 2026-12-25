@@ -27,7 +27,7 @@ test("a mouse can't turn the view about a spot off the map, and the camera moves
 
 test("the ground's shader still has every line the look from afar changes", () => {
   const read = (f: string) => readFileSync(new URL(`../src/scene/${f}`, import.meta.url), "utf8"), ground = read("terrain.ts"), lines = [...read("afar.ts").matchAll(/^ {4}change\("(.+?)", /gm)].map((m) => m[1]);
-  assert.equal(lines.length, 6);
+  assert.equal(lines.length, 7);
   for (const l of lines) assert.ok(l === "void main() {" || l === "#include <aomap_fragment>" || ground.includes(l), l);
   assert.ok(THREE.ShaderLib.physical.fragmentShader.includes("#include <aomap_fragment>"));
 });
