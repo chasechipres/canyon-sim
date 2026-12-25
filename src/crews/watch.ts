@@ -139,7 +139,7 @@ export class Watch {
   private send() {
     this.app.record = false;
     this.app.setNumbers({ ...this.app.numbers, ...BIG.sends });
-    this.app.notice("A big response is on its way. The same fire runs again, now with them in it.", 8);
+    this.app.notice("A big response is on its way", 6);
   }
   /** Run on until the first ones are there. */
   private skip() {
@@ -278,7 +278,6 @@ export class Watch {
       put("drops", String(u.drops.filter((d) => d.t <= t).length));
     } else if (mode === "drone") {
       put("up", feet(this.drone.up));
-      put("hot", this.drone.hottest ? feet(this.drone.hottest.tall) : "None now");
     }
   }
   private there(): Unit[] {
@@ -314,7 +313,7 @@ export class Watch {
     const go = (label: string, text: string, by: number) => h("button", { className: "x", ariaLabel: label, onclick: step(by) }, text), air = flies(u.craft);
     const doing = (this.live.doing = h("p", { className: "doing", role: "status" }));
     return [this.head(u.name, u.craft, go("The one before", "‹", -1), go("The next one", "›", 1)), doing,
-      h("dl", { className: "facts" }, ...this.fact("speed", "Speed"), ...(air ? [...this.fact("up", "Above the ground"), ...this.fact("load", u.craft === "tanker" ? "Retardant" : "Water"), ...this.fact("drops", "Drops so far")] : []), ...this.fact("built", air ? "Edge held by its drops" : "Line built")),
+      h("dl", { className: "facts" }, ...this.fact("speed", "Speed"), ...(air ? [...this.fact("up", "Height"), ...this.fact("load", u.craft === "tanker" ? "Retardant" : "Water"), ...this.fact("drops", "Drops")] : []), ...this.fact("built", air ? "Edge held" : "Line built")),
       h("small", {}, air ? "Its flights are a guess. The edge held by drops comes from the simulation." : "Its exact place is a guess. The line comes from the simulation.")];
   }
 
@@ -322,7 +321,7 @@ export class Watch {
     const { drone } = this, pick = (hot: boolean, label: string) => h("button", { "aria-pressed": String(drone.hot === hot), onclick: () => drone.setHot(hot) }, label);
     return [this.head("Drone"), h("div", { className: "row" }, pick(true, "Heat"), pick(false, "Plain"), drone.closeUp ? h("button", { onclick: () => drone.whole() }, "Whole fire") : null),
       ...(drone.hot ? [h("div", { className: "scale" }, h("i"), h("span", {}, "Coals"), h("span", {}, "Flames"), h("span", {}, "Strongest"))] : []),
-      h("dl", { className: "facts" }, ...this.fact("hot", "Tallest flames"), ...this.fact("up", "Height")),
+      h("dl", { className: "facts" }, ...this.fact("up", "Above the ground")),
       h("small", {}, `${drone.closeUp ? "Drag to swing round, pinch or scroll to go closer." : "The hottest places are numbered. Tap one to go closer."} ${drone.hot ? "Colours show the simulated flames and coals, not a measured temperature." : ""}`)];
   }
 }

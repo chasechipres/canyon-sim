@@ -11,8 +11,8 @@ export class Roads {
   /** For each corner, the next one toward the way out; -1 at the way out, -2 if none leads there. */
   private readonly next: Int32Array;
 
-  /** @param size side of the fire window, which the roads' metres count across  @param world its metres to the world's */
-  constructor(roads: Road[], size: number, world: (e: number, n: number) => Spot) {
+  /** @param wide size of the fire window, east to west, that the roads' metres count across  @param tall and south to north  @param world its metres to the world's */
+  constructor(roads: Road[], wide: number, tall: number, world: (e: number, n: number) => Spot) {
     const index = new Map<string, number>(), links: [number, number][][] = [], out: number[] = [];
     const node = ([x, y]: Spot) => {
       const key = `${Math.round(x)} ${Math.round(y)}`;
@@ -24,7 +24,7 @@ export class Roads {
       }
       return k;
     };
-    const inside = ([x, y]: Spot) => x >= 0 && y >= 0 && x < size && y < size;
+    const inside = ([x, y]: Spot) => x >= 0 && y >= 0 && x < wide && y < tall;
     for (const road of roads) {
       if (NOT_A_WAY_IN.has(road.kind)) continue;
       const exit = EXIT.has(road.kind);
