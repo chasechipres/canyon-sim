@@ -122,7 +122,7 @@ them.
 **Simulate something**, then **Heavy rain**, asks how big a storm. One slider is how rare it is, once in 1 to 1,000 years, and the other how long
 it rains, 15 minutes to 24 hours. It shows how much rain that is, from NOAA's figures for this canyon, and how sure NOAA is of it. **Start the storm**
 does the rest: the creeks rise and go down again, with the rain so far, how much road is under water, and a bar to play, drag or speed up. Red signs
-stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to a long one nearby, looking along its creek. Once it's worked out, it says how much
+stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to where the most water runs over one nearby, looking along its creek. Once it's worked out, it says how much
 road the storm floods in all, for how long at most, and how many homes the water reaches.
 
 **Flood sizes are rough**, and the app says so. [Below](#heavy-rain-and-floods) is why, and how it works.
@@ -543,8 +543,9 @@ fire uses too. It runs in a worker, away from the picture.
 - **Running water** goes from each cell to the next one down as a kinematic wave, about 100 feet as a sheet, then in rills and creeks, whose
   roughness is Jarrett's (1984). Not a drop is lost; a test checks it. Water doesn't back up behind anything or change course.
 - **Roads and homes:** which creek flow reaches each stretch of road and each home is worked out ahead from cross sections of the finest
-  lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service).  Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
-
+  lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service). Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
+  Where a road runs along a creek, water crosses its surface faster than a creek's stones: Manning's n is 0.016 on asphalt (HEC-22) and 0.025 on
+  gravel (Chow 1959). Nobody lists which local roads are paved: county roads and streets with homes close together are taken to be.
 - **Drawing it:** within about 550 m the water is painted on the ground, wherever that lies lower than the nearest creek stands, so its shores are the
   land's own. The ground is drawn in steps of 3 to 6 m, wider than many creek beds, so the bed and the roads worked out to be under are always painted wet.
   Further off a creek is a line, drawn wider than it is to stay in sight.
@@ -566,7 +567,7 @@ rarest hour sat inside the rarest day, on soaked ground, and day-long floods ave
 
 Estimates: how wide creeks are, how fast rills run, the shape of a storm, that pipes are 24 inches (nobody lists them; the canyon's
 road had a pair replaced in 2023), gravel pits as group B, and that it rains
-evenly over the 12 km square. Not in it yet: burned ground, mud, hail, and creeks jumping their banks. The brown of the water
+evenly over the 12 km square. Not in it yet: storm drains under village streets, burned ground, mud, hail, and creeks jumping their banks. The brown of the water
 and the size of the drops are for show.
 
 ## Workflow

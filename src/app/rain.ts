@@ -119,23 +119,22 @@ export class RainScene {
     const { window: w, meta: { size_m: S, grid: { cell_m: cell } } } = this.first, n = (w.wide ?? S) / cell;
     return [w.x + ((i % n) + 0.5) * cell - S / 2, S / 2 - (w.y + (w.tall ?? S) - (Math.floor(i / n) + 0.5) * cell)];
   }
-  /** Fly to a flooded road: the longest stretch, unless a shorter one is much nearer. Looking along its creek, trees hide less of it. */
+  /** Fly to a flooded road: where the most water goes over one, unless less does much nearer. Looking along its creek, trees hide
+   * less of it. */
   visit() {
     const { frame: f, lines: l, view } = this, { target } = view.controls, half = this.first.meta.size_m / 2;
     if (!f?.shut.length || !l) return;
-    const stretch = new Map<number, number[]>();
-    for (const i of f.shut) stretch.set(this.signOf.get(i)!, [...(stretch.get(this.signOf.get(i)!) ?? []), i]);
-    const worth = (s: number[]) => {
-      const [x, z] = this.spotOf(s[0]);
-      return s.length / (1 + Math.hypot(x - target.x, z - target.z) / 2000);
-    };
-    const best = [...stretch.values()].reduce((a, b) => (worth(b) > worth(a) ? b : a)), [x, z] = this.spotOf(best[best.length >> 1]);
-    // The creek beside it, and which way that runs over the next 50 m or so.
-    let k = 0, near = Infinity;
-    l.x.forEach((v, j) => {
-      const d = Math.hypot(v - half - x, half - l.y[j] - z);
-      if (d < near) [k, near] = [j, d];
+    const spots = Array.from(f.shut, (i) => {
+      const [x, z] = this.spotOf(i);
+      let k = 0, near = Infinity;
+      l.x.forEach((v, j) => {
+        const d = Math.hypot(v - half - x, half - l.y[j] - z);
+        if (d < near) [k, near] = [j, d];
+      });
+      return { x, z, k, worth: f.flow[k] / (1 + Math.hypot(x - target.x, z - target.z) / 2000) };
     });
+    const { x, z, k } = spots.reduce((a, b) => (b.worth > a.worth ? b : a));
+    // Which way the creek runs over the next 50 m or so.
     let to = k;
     for (let j = 0; j < 6 && l.next[to] >= 0; j++) to = l.next[to];
     const back = view.camera.position.clone().sub(target).setY(0), run = back.clone().set(l.x[to] - l.x[k], 0, l.y[k] - l.y[to]);

@@ -106,8 +106,8 @@ void flood(inout vec3 ground, inout vec3 up, inout float gloss, vec3 at, float f
   run /= max(0.05, length(run)); // downhill
   blot = silt(at.xz, run, 0.4);
   if (still > 0.0) fine = silt(at.xz + 70.0, run, 2.6);
-  vec3 mud = mix(vec3(0.125, 0.092, 0.054), vec3(0.205, 0.156, 0.096), smoothstep(0.25, 0.75, blot + 0.25 * (fine - 0.5) * still));
-  mud = mix(mud, vec3(0.36, 0.30, 0.21), 0.3 * still * smoothstep(0.62, 0.8, fine) * smoothstep(0.45, 0.65, blot)); // froth
+  vec3 mud = mix(vec3(0.142, 0.106, 0.063), vec3(0.182, 0.138, 0.085), smoothstep(0.1, 0.9, blot + 0.25 * (fine - 0.5) * still));
+  mud = mix(mud, vec3(0.33, 0.27, 0.19), 0.22 * still * smoothstep(0.62, 0.8, fine) * smoothstep(0.45, 0.65, blot)); // froth
   float low = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0); // the sky shows more the flatter it's looked across
   vec3 top = mix(mix(ground, mud, 0.55 + 0.43 * thick), vec3(0.27, 0.31, 0.34), 0.10 + 0.6 * low);
   ground = mix(ground, top, water);
