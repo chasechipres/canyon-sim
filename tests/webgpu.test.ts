@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { NEVER, type Frame } from "../src/sim/messages.ts";
+import { boxFor, room, suits } from "../src/webgpu/box.ts";
 import { Source } from "../src/webgpu/source.ts";
 
 /** A front 10 cells wide moving south at 0.5 m/s: each row of 10 m cells catches 20 s after the last. */
@@ -79,4 +80,18 @@ test("a browser without WebGPU never downloads any of it: the app only fetches i
   for (const f of files) for (const line of readFileSync(f, "utf8").split("\n")) {
     if (line.includes("webgpu/")) assert.ok(/^import type |await import\(/.test(line.trim()) || line.includes("} = await import("), `${f}: ${line.trim()}`);
   }
+});
+
+test("the box of air moves when a fire needs it to, not every time one is looked at", () => {
+  const wind: [number, number] = [8, -3], fire = (w: number, x = 0) => ({ x0: x - w / 2, x1: x + w / 2, z0: -w / 2, z1: w / 2 });
+  for (const w of [50, 800, 1600, 3000, 5000, 9000]) {
+    const e = fire(w), b = boxFor(e, wind, 2560);
+    assert.ok(b.side >= 2560 && b.side <= 10000 && b.side % 10 === 0);
+    if (w <= 5000) assert.ok(room(b, e) > 200, `${w} m wide has ${room(b, e)} m`);
+    assert.ok(suits(b, e, wind, 2560), `a new box suits a fire ${w} m wide`);
+    assert.ok(suits(b, fire(w + 40), wind, 2560), `and still does after a minute's growth at ${w} m`);
+  }
+  const b = boxFor(fire(1600), wind, 2560);
+  assert.ok(!suits(b, fire(1600, 1500), wind, 2560), "one that has run off needs another");
+  assert.ok(!suits(boxFor(fire(6000), wind, 2560), fire(200), wind, 2560), "and so does a small one in a huge box");
 });

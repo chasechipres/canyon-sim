@@ -4,9 +4,11 @@
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
 import type { Ground } from "../map/load.worker.ts";
+import type { Patch } from "../map/tiles.ts";
+import { photoTexture, unpack } from "./picture.ts";
 import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
 
-export type TileLoader = (level: number, x: number, y: number) => Promise<{ ground: Ground; photo: ImageBitmap }>;
+export type TileLoader = (level: number, x: number, y: number) => Promise<{ ground: Ground; photo: Blob }>;
 
 interface Tile {
   level: number;
@@ -20,6 +22,8 @@ interface Tile {
   /** When a failed tile may be tried again. */
   retry: number;
   ground: Ground | null;
+  /** Its photo as it was sent. */
+  photo: Blob | null;
   mesh: THREE.Mesh | null;
   low: number;
   high: number;
@@ -29,6 +33,15 @@ interface Tile {
 }
 
 const AT_ONCE = 8;
+/** Photos kept unpacked for planting by. Roads are coloured 260 m out, which can take in 16 of the finest. */
+const PHOTOS = 20;
+interface Pixels {
+  /** Its side, and the frame it was last looked at in. */
+  w: number;
+  used: number;
+  sharp: Uint8ClampedArray;
+  soft: Uint8ClampedArray;
+}
 /** What is out of view is not fetched, or its ground no finer than it is, unless it's this close, m: on the whole map that's over half of it. */
 const CLOSE = 400;
 
@@ -44,8 +57,8 @@ export class Terrain {
     uBrush: { value: THREE.Vector4 };
     uBrushColor: { value: THREE.Color };
   };
-  /** The ground got finer somewhere: shadows and anything standing on it may need another look. */
-  onSharper: () => void = () => {};
+  /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
+  onSharper: (where: Patch) => void = () => {};
   onFailed: () => void = () => {};
   private readonly levels: number;
   /** Height above sea level of world y = 0. */
@@ -141,7 +154,7 @@ export class Terrain {
   private tile(level: number, x: number, y: number, parent: Tile | null): Tile {
     const side = this.rootSide / 2 ** level;
     return {
-      level, x, y, side, left: this.edge.west + x * side, top: this.edge.north + y * side, state: "new", retry: 0, ground: null, mesh: null,
+      level, x, y, side, left: this.edge.west + x * side, top: this.edge.north + y * side, state: "new", retry: 0, ground: null, photo: null, mesh: null,
       low: parent?.low ?? 0, high: parent?.high ?? 1200, used: 0, kids: null, parent,
     };
   }
@@ -184,7 +197,9 @@ export class Terrain {
     this.busy++;
     try {
       const got = await this.load(t.level, t.x, t.y);
-      this.build(t, got.ground, got.photo);
+      const photo = await unpack(got.photo);
+      t.photo = got.photo;
+      this.build(t, got.ground, photoTexture(photo, got.photo));
       t.state = "ready";
       this.alive.add(t);
       const n = 2 ** (this.levels - 1 - t.level);
@@ -192,7 +207,7 @@ export class Terrain {
         const k = r * this.across + c, was = this.best[k];
         if (!was || was.level < t.level) this.best[k] = t;
       }
-      this.onSharper();
+      this.onSharper(t);
     } catch {
       t.state = "failed";
       t.retry = performance.now() + 15000;
@@ -202,7 +217,7 @@ export class Terrain {
     }
   }
 
-  private build(t: Tile, g: Ground, photo: ImageBitmap) {
+  private build(t: Tile, g: Ground, photo: THREE.Texture) {
     const n = this.segments, m = n + 1, w = g.px + 3, f = g.px / n, pos = new Float32Array(3 * (m * m + 4 * m));
     let low = Infinity, high = -Infinity;
     for (let j = 0, k = 0; j < m; j++) for (let i = 0; i < m; i++, k += 3) {
@@ -227,7 +242,7 @@ export class Terrain {
     geo.setIndex(this.index);
     const mid = new THREE.Vector3(t.left + t.side / 2, (low + high) / 2, t.top + t.side / 2);
     geo.boundingSphere = new THREE.Sphere(mid, Math.hypot(t.side * 0.71, (high - low) / 2 + 5));
-    t.mesh = new THREE.Mesh(geo, this.material(photoTexture(photo), slopeTexture(g), g.px));
+    t.mesh = new THREE.Mesh(geo, this.material(photo, slopeTexture(g), g.px));
     t.mesh.receiveShadow = t.mesh.castShadow = true;
     t.mesh.visible = false;
     t.mesh.matrixAutoUpdate = false;
@@ -308,12 +323,11 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
     disposeOwn(t.mesh.geometry, ["uv", "normal"]);
     const m = t.mesh.material as THREE.Material;
     (m.userData.photo as THREE.Texture).dispose();
-    ((m.userData.photo as THREE.Texture).image as ImageBitmap).close?.();
     (m.userData.slope as THREE.Texture).dispose();
     m.dispose();
     this.alive.delete(t);
     this.pixels.delete(t);
-    Object.assign(t, { mesh: null, ground: null, state: "new" });
+    Object.assign(t, { mesh: null, ground: null, photo: null, state: "new" });
     for (let k = 0; k < this.best.length; k++) if (this.best[k] === t) {
       let p = t.parent;
       while (p && p.state !== "ready") p = p.parent;
@@ -349,20 +363,21 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
     for (const t of this.alive) t.mesh!.visible = false;
     const seen = (t: Tile) => frustum.intersectsBox(box.set(new THREE.Vector3(t.left, t.low - 10, t.top), new THREE.Vector3(t.left + t.side, t.high + 40, t.top + t.side)));
     const visit = (t: Tile) => {
-      t.used = this.frame;
-      const d = this.distance(t, camera.position);
+      const d = this.distance(t, camera.position), wanted = d < CLOSE || seen(t);
+      // Fine ground behind the camera stays only while there's room.
+      if (wanted || t.level < 2) t.used = this.frame;
       if (this.finer(t) && d < this.reach * t.side) {
-        const kids = this.kids(t), wanted = d < CLOSE || seen(t);
+        const kids = this.kids(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {
           all = false;
-          k.used = this.frame;
           if (!wanted) continue;
           // Big tiles first, then what's in view, then what's near.
           if (k.state === "new" || (k.state === "failed" && performance.now() > k.retry)) this.wanted.push({ tile: k, rank: k.level * 1e5 + (seen(k) ? 0 : 3e5) + this.distance(k, camera.position) });
         }
+        // What would be asked for again isn't dropped.
+        if (wanted) for (const k of kids) k.used = this.frame;
         if (all) return kids.forEach(visit);
-        for (const k of kids) if (k.state === "ready") k.used = this.frame;
       }
       if (t.mesh) t.mesh.visible = true;
     };
@@ -382,30 +397,52 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
   }
   /** True when everything this view needs is on screen. */
   get settled(): boolean {
-    return this.busy === 0 && this.wanted.length === 0;
+    return this.busy === 0 && this.wanted.length === 0 && this.reading === 0;
   }
 
   /** Pixels of the finest photos near the camera, and the same blurred over about 5 m. */
-  private readonly pixels = new Map<Tile, { sharp: Uint8ClampedArray; soft: Uint8ClampedArray }>();
-  /** The photo's colour at world x, z and the average around it, 0..255. False if the finest photo isn't here yet. */
+  private readonly pixels = new Map<Tile, Pixels | null>();
+  private reading = 0;
+  /** The photo of a square can be read by photoAt from now on. */
+  onRead: (where: Patch) => void = () => {};
+  private readonly pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  /** Unpack a tile's photo once more, for the page to read. */
+  private async read(t: Tile) {
+    this.pixels.set(t, null);
+    this.reading++;
+    try {
+      const p = await unpack(t.photo!), { pen } = this, w = p.width;
+      const at = (px: number) => {
+        // One canvas for them all: browsers on phones run out of room for canvases before they clear old ones away.
+        if (pen.canvas.width !== px) pen.canvas.width = pen.canvas.height = px;
+        pen.imageSmoothingQuality = "high";
+        pen.drawImage(p, 0, 0, px, px);
+        return pen.getImageData(0, 0, px, px).data;
+      };
+      const got: Pixels = { w, sharp: at(w), soft: at(w / 8), used: this.frame };
+      p.close();
+      if (!this.pixels.has(t)) return; // dropped meanwhile
+      this.pixels.set(t, got);
+      const old = [...this.pixels].filter(([, q]) => q && q.used < this.frame - 60).sort(([, a], [, b]) => a!.used - b!.used);
+      for (const [q] of old.slice(0, Math.max(0, this.pixels.size - PHOTOS))) this.pixels.delete(q);
+      this.onRead(t);
+    } catch {
+      this.pixels.delete(t); // asked for again next time
+    } finally {
+      this.reading--;
+    }
+  }
+  /** The photo's colour at world x, z and the average around it, 0..255. False if the finest photo isn't here or read yet. */
   photoAt(x: number, z: number, out: number[], around: number[]): boolean {
     const c = ((x - this.edge.west) / this.fineSide) | 0, r = ((z - this.edge.north) / this.fineSide) | 0, t = this.best[r * this.across + c];
     if (!t?.mesh || t.level < this.levels - 1) return false;
-    let p = this.pixels.get(t);
-    const img = ((t.mesh.material as THREE.Material).userData.photo as THREE.Texture).image as ImageBitmap, w = img.width, s = w / 8;
+    const p = this.pixels.get(t);
     if (!p) {
-      const read = (px: number) => {
-        const cv = document.createElement("canvas");
-        cv.width = cv.height = px;
-        const g = cv.getContext("2d", { willReadFrequently: true })!;
-        g.imageSmoothingQuality = "high";
-        g.drawImage(img, 0, 0, px, px);
-        return g.getImageData(0, 0, px, px).data;
-      };
-      p = { sharp: read(w), soft: read(s) };
-      if (this.pixels.size > 8) this.pixels.delete(this.pixels.keys().next().value!);
-      this.pixels.set(t, p);
+      if (p === undefined) void this.read(t);
+      return false;
     }
+    p.used = this.frame;
+    const { w } = p, s = w / 8;
     const u = (x - t.left) / t.side, v = (z - t.top) / t.side, a = 4 * (Math.min(w - 1, (v * w) | 0) * w + Math.min(w - 1, (u * w) | 0)), b = 4 * (Math.min(s - 1, (v * s) | 0) * s + Math.min(s - 1, (u * s) | 0));
     for (let k = 0; k < 3; k++) {
       out[k] = p.sharp[a + k];
@@ -453,15 +490,6 @@ export function disposeOwn(g: THREE.BufferGeometry, shared: string[]) {
   for (const name of shared) g.deleteAttribute(name);
   g.setIndex(null);
   g.dispose();
-}
-
-export function photoTexture(p: ImageBitmap): THREE.Texture {
-  const t = new THREE.Texture(p);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.flipY = false;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
 }
 
 export function slopeTexture(g: Ground): THREE.DataTexture {
