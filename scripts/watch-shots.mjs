@@ -33,13 +33,13 @@ const stand = (...p) => page.evaluate(([x, y, up, tx, ty, tup]) => { const { vie
 await stand(...(phone ? [1500, -500, 700, 2300, 1000, 0] : [1500, -100, 420, 2250, 1000, 0]));
 await run(3);
 await press("#watch-crews");
-await page.waitForSelector("#watch-send", { state: "attached" }).catch(async () => { await run(3); });
-await run(3);
+const until = async (q) => { for (let k = 0; k < 300; k++) { await run(1); if (await page.evaluate((q) => !!document.querySelector(q), q)) return; await page.waitForTimeout(100); } throw new Error("never: " + q); };
+await until("#watch-send");
 await snap("ask");
 await press("#watch-send");
 await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8);
 await burn(125);
-for (let k = 0; k < 10; k++) { await run(2); await page.waitForTimeout(200); }
+await until(".kind[data-craft=tanker]");
 await snap("all");
 const follow = async (craft, name = craft, at) => {
   await page.evaluate(() => { if (document.querySelector(".watch").hidden) document.querySelector("#watch-crews").click(); });
