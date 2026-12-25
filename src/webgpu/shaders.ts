@@ -326,7 +326,9 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
     let ds = max(0.6, t * 0.0016);
     // source.w is the tallest flame within a cell of here, in cells.
     let spot = clamp(vec2i((p.xz - u.org.xz) / u.cell), vec2i(0), vec2i(u.dim.xz) - 1);
-    let most = textureLoad(source, spot, 0).w * u.cell * 1.5; let over = h - most;
+    // From far off, flames a few metres tall would be flat smears on the ground: draw them taller, in bigger tongues (by eye).
+    let afar = smoothstep(500.0, 2200.0, t); let taller = 1.0 + 1.3 * afar;
+    let most = textureLoad(source, spot, 0).w * u.cell * 1.5 * taller; let over = h - most;
     if (most <= 0.0 || over > 0.0) { t += max(select(over * 0.5, u.cell * 0.6, most <= 0.0), ds); first = true; continue; }
     if (first) { t += ds * jit; first = false; }
     let w = textureSampleLevel(wind, smp, (p.xz - u.org.xz) / (u.dim.xz * u.cell), 0);
@@ -340,14 +342,17 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
     let home = textureSampleLevel(roofs, smp, (p.xz - lean * max(0.0, H - 5.0) * 0.6 + wob * 0.3 - u.org.xz) / (u.dim.xz * u.cell), 0).xy;
     let above = H - home.x * 0.72;
     let tall = home.y * 1.35 - 6.0; // the height fades out over a cell: leave off its edge, which overhangs the walls
-    if (tall > 0.8 && above > -0.5) { f = vec3f(tall, 0.12, 0.45); H = max(0.0, above); }
+    if (tall > 0.8 && above > -0.5) { f = vec3f(tall / taller * (1.0 + 0.25 * afar), 0.12, 0.45); H = max(0.0, above); }
     if (f.x > 0.25) {
-      let L = f.x;
+      let L = f.x * taller;
       // Two sizes of tongue, blended by flame height. (The size itself mustn't vary from spot to spot: far from the
       // origin that would tear the pattern apart.)
       let big = smoothstep(2.0, 14.0, L); var n = 0.0;
-      if (big < 1.0) { n += (1.0 - big) * tongues(foot, H, 1.7, 6.5, ds); }
-      if (big > 0.0) { n += big * tongues(foot, H, 4.2, 13.0, ds); }
+      if (afar < 1.0) {
+        if (big < 1.0) { n += (1.0 - big) * tongues(foot, H, 1.7, 6.5, ds); }
+        if (big > 0.0) { n += big * tongues(foot, H, 4.2, 13.0, ds); }
+      }
+      if (afar > 0.0) { n = mix(n, tongues(foot, H, 9.0, 18.0, ds), afar); }
       let patchy = vnoise(vec3f(foot * 0.09, u.look * 0.25));
       let reach = L * (0.45 + 1.5 * patchy * patchy);
       let x = H / reach;

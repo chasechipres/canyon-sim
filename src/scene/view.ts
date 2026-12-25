@@ -188,6 +188,7 @@ export class View {
   onTrouble: (what: string) => void = () => {};
   /** Fetch the hills around the map. */
   async sharpen(): Promise<void> {
+    void this.lookAfar();
     try {
       const a = await loadAround(this.meta), { size_m: S, around } = this.meta;
       const mid = { x: around.center[0] - S / 2, z: S / 2 - around.center[1] };
@@ -195,6 +196,17 @@ export class View {
     } catch (e) {
       console.warn(`the hills around didn't load: ${(e as Error).message}`);
       this.onTrouble("The hills around the map didn't load.");
+    }
+  }
+
+  private afar: typeof import("./afar.ts") | null = null;
+  /** Clear light and fire from far away, and how far that is. */
+  private async lookAfar() {
+    try {
+      this.afar = await import("./afar.ts");
+      this.afar.clear(this.terrain, this.light);
+    } catch (e) {
+      console.warn(`the look from afar didn't load: ${(e as Error).message}`);
     }
   }
 
@@ -462,6 +474,11 @@ export class View {
     const back = this.camera.position.clone().sub(this.controls.target).setY(0).normalize().multiplyScalar(distance * 0.8);
     this.flyTo(aim.clone().add(back).setY(aim.y + distance * 0.55), aim);
   }
+  /** Come close enough to a new fire to see its flames, if the view isn't already. */
+  comeTo(x: number, z: number) {
+    const near = this.camera.aspect < 1 ? 2300 : 1700;
+    if (Math.hypot(this.camera.position.x - x, this.camera.position.z - z) > 1.5 * near) this.lookAt(x, z, near);
+  }
   flyTo(at: THREE.Vector3, aim: THREE.Vector3, now = false) {
     this.touch.stop();
     if (now) {
@@ -530,6 +547,7 @@ export class View {
       this.camera.near = near; // grass right beside a low camera
       this.camera.updateProjectionMatrix();
     }
+    film.up = up;
     const { roadside } = this;
     roadside!.group.visible = film.parts.roadside && this.detailed;
     if (roadside!.group.visible) roadside!.update(p, dt);
@@ -556,6 +574,10 @@ export class View {
     this.touch.update(dt);
     this.controls.update();
     const p = this.camera.position;
+    if (this.afar) {
+      this.afar.keepOn(this.terrain, this.controls.target, p);
+      this.controls.maxDistance = this.touch.furthest = this.afar.furthest(this.terrain, this.camera, this.controls.target);
+    }
     if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
     this.terrain.update(this.camera);
     this.forest.update(p);

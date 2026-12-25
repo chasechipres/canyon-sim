@@ -14,7 +14,7 @@ export const evening: Conditions = { label: "Red flag evening", start: Date.pars
 /** Where it starts, in metres east and north of the region's corner: open brush below the homes, not at one. */
 const START: [number, number] = [2105, 595];
 /** Where the camera stands and what it looks at: east, north, metres above the ground. */
-const VIEW = { wide: [1450, 150, 330, 2650, 1450, 0], tall: [1300, -300, 560, 2600, 1300, -150] };
+const VIEW = { wide: [1450, 150, 330, 2650, 1450, 0], tall: [1560, 60, 470, 2620, 1330, -90] };
 /** It holds here, at sunset. Play carries on. */
 const HOLD = 100 * 60;
 
