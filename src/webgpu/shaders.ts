@@ -293,6 +293,18 @@ fn worley(p: vec3f, n: f32) -> f32 {
 
   // Flames: a thin ragged sheet standing on the line where the ground is catching now, leaning with wind and slope.
   flames: { io: { depth: "u2", high: "t2", lit: "u2", look: "u2", roofs: "t2", wind: "t2", source: "u2", outFlame: "s2", outAt: "s2" }, group: [8, 8, 1], code: /* wgsl */ `
+/** Noise on a flat map that slowly changes, for half the work of the solid kind. A phone uses it where only patches are wanted. */
+fn patches(p: vec2f, t: f32) -> f32 {
+  if (!thin) { return vnoise(vec3f(p, t)); }
+  let q = p + vec2f(0.7, 0.4) * t; let i = floor(q); let f = fract(q); let w = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash3(vec3f(i, 0)), hash3(vec3f(i + vec2f(1, 0), 0)), w.x), mix(hash3(vec3f(i + vec2f(0, 1), 0)), hash3(vec3f(i + 1.0, 0)), w.x), w.y);
+}
+/** How far the wind's small swirls push a flame aside at this spot, -0.5 to 0.5 each way. */
+fn sway(p: vec2f) -> vec2f {
+  if (!thin) { return vec2f(vnoise(vec3f(p * 0.05, u.look * 0.5)), vnoise(vec3f(p.yx * 0.05 + 31.0, u.look * 0.5))) - 0.5; }
+  let t = u.look * 1.1; let q = p * 0.13;
+  return 0.25 * vec2f(sin(q.x + 0.7 * q.y + t) + 0.6 * sin(1.7 * q.y - 0.4 * q.x - 1.3 * t), sin(q.y - 0.6 * q.x + 1.2 * t) + 0.6 * sin(1.6 * q.x + 0.5 * q.y - t));
+}
 fn groundAt(xz: vec2f) -> f32 { let h = textureSampleLevel(high, smp, (xz - u.org.xz) / (u.dim.xz * u.cell), 0); return h.x + h.y; }
 /** At a spot on the ground: flame height now, m; how long it has burned as a share of its flaming time; strength 0..1. */
 fn burning(xz: vec2f) -> vec3f {
@@ -311,7 +323,7 @@ fn burning(xz: vec2f) -> vec3f {
   // However slowly the fire creeps, its flames are a few metres deep.
   let age = (u.now - when) / max(L.z, length(slope) * n.x / (u.dim.x * u.cell) * (3.0 + 0.35 * L.x));
   // Behind the front, low flames linger in patches.
-  let linger = 0.4 * smoothstep(0.60, 0.80, vnoise(vec3f(xz * 0.16, u.look * 0.12))) * (1.0 - smoothstep(60.0, 260.0, u.now - when));
+  let linger = 0.4 * smoothstep(0.60, 0.80, patches(xz * 0.16, u.look * 0.12)) * (1.0 - smoothstep(60.0, 260.0, u.now - when));
   let on = smoothstep(0.0, 0.15, age) * max(1.0 - smoothstep(0.35, 1.0, age), linger);
   return vec3f(L.x * on, clamp(age, 0.0, 1.0), L.y);
 }
@@ -354,7 +366,7 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
     var H = max(h, 0.0);
     // Wind at flame height is about half of what it is higher up; a slope draws flames toward itself.
     let lean = w.xy * 0.5 / 8.5 + w.zw * 0.35;
-    let wob = (vec2f(vnoise(vec3f(p.xz * 0.05, u.look * 0.5)), vnoise(vec3f(p.zx * 0.05 + 31.0, u.look * 0.5))) - 0.5) * (3.0 + 9.0 * smoothstep(0.0, 30.0, H));
+    let wob = sway(p.xz) * (3.0 + 9.0 * smoothstep(0.0, 30.0, H));
     let foot = p.xz - lean * H + wob;
     var f = burning(foot);
     // On a burning home the flames stand on the roof: its walls already glow in the app's own picture.
@@ -372,7 +384,7 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
         if (big > 0.0) { n += big * tongues(foot, H, 4.2, 13.0, ds); }
       }
       if (afar > 0.0) { n = mix(n, tongues(foot, H, 9.0, 18.0, ds), afar); }
-      let patchy = vnoise(vec3f(foot * 0.09, u.look * 0.25));
+      let patchy = patches(foot * 0.09, u.look * 0.25);
       let reach = L * (0.45 + 1.5 * patchy * patchy);
       let x = H / reach;
       let body = n * 1.25 - 0.18 - x * 0.72 - 0.25 * f.y;
