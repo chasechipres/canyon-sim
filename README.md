@@ -41,6 +41,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run screenshots` | Take pictures in a real browser |
 | `npm run site`, `WHICH=site npm run demo:check` | Build [the live site](#the-live-site-and-the-demo) and check it in a real browser |
 | `npm run demo`, `npm run demo:check` | The same for the small demo |
+| `npm run demo:whole`, `WHICH=whole npm run demo:check` | The same for the demo with the whole map |
 | `node scripts/webgpu-check.mjs` | Time the smoke in a real browser and take pictures of it, or check the fallback |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
 
@@ -148,10 +149,12 @@ npm run demo                                         # the small demo, in dist-d
   that watches the first hour downloads about 25 MB on a computer or a phone, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
 - **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts a 12 km map down: coarse ground and
-  photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
+  photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into about a hundred
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
   squeezes JSON.
-- Homes with no road out are counted in both but not painted purple.
+- **The demo with the whole map** (`npm run map && npm run demo:whole`) leaves nothing out, the Parleys Canyon Fire included. It packs
+  the map the same way, into some 840 files and 500 MB. It's to find out where that many files can go; the live site doesn't use it.
+- Homes with no road out are counted in all of them but not painted purple.
 - `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
   touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
   in, and plays the replay.

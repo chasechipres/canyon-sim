@@ -5,7 +5,7 @@ import { DEMO, fromBase64, packOf, type Pack } from "../src/map/files.ts";
 
 test("only the demo build reads packs, and the rule for what's in which stays put", () => {
   assert.equal(DEMO, false);
-  assert.deepEqual(["ground/5-13-27.bin", "photo/3-4-7.webp", "trees/3-5.bin", "fire/0-1.bin", "squares/2-2.json", "meta.json", "around-dem.png"].map(packOf), ["ground-5-3-6", "photo-3-1-1", "trees-1-2", "fire", "squares", null, null]);
+  assert.deepEqual(["ground/5-13-27.bin", "photo/3-4-7.webp", "trees/3-5.bin", "fire/0-1.bin", "squares/2-2.json", "meta.json", "around-dem.png"].map(packOf), ["ground-5-3-6", "photo-3-1-1", "trees-1-2", "fire-0-1", null, null, null]);
 });
 
 // After `npm run demo` only: what scripts/demo_map.py wrote is what files.ts will look for.
@@ -20,5 +20,5 @@ test("every packed file is in the pack it will be looked for in, whole", { skip:
       files++;
     }
   }
-  assert.ok(files > 300);
+  assert.ok(files > 280);
 });

@@ -1,10 +1,10 @@
-// Where the map's files come from. Normally each is a file of its own. The small demo (scripts/demo_map.py) carries a part of
-// the map in a few dozen files instead of thousands: up to 16 tiles of data to a pack, 16 photos to a sheet.
+// Where the map's files come from. Normally each is a file of its own. The demo (scripts/demo_map.py) carries the map, or a
+// part of it, in a tenth as many files: up to 16 tiles of data to a pack, 16 photos to a sheet.
 declare const __DEMO__: boolean, __PACKED__: boolean;
-/** True in the live site and the small demo, which open with a fire of their own (vite.config.ts). */
+/** True in the live site and the demo, which open with a fire of their own (vite.config.ts). */
 export const DEMO = typeof __DEMO__ !== "undefined" && __DEMO__;
-/** True in the small demo only. */
-const PACKED = typeof __PACKED__ !== "undefined" && __PACKED__;
+/** True in the demo only. */
+export const PACKED = typeof __PACKED__ !== "undefined" && __PACKED__;
 /** What its photos were saved as. */
 export const PHOTO = PACKED ? "webp" : "avif";
 
@@ -15,20 +15,27 @@ export function packOf(file: string): string | null {
   const n = name.split(".")[0].split("-").map(Number);
   if (kind === "ground" || kind === "photo") return `${kind}-${n[0]}-${n[1] >> 2}-${n[2] >> 2}`;
   if (kind === "trees") return `trees-${n[0] >> 1}-${n[1] >> 1}`;
-  return kind;
+  if (kind === "fire") return `fire-${n[0]}-${n[1]}`;
+  return kind === "replay" ? kind : null; // squares and roofs are JSON already
 }
 
 const loads = new Map<string, Promise<Response>>();
+/** Packs kept at hand, about 1 MB each. The browser may still have the others. */
+const KEPT = 24;
 /** Fetch once, and hand out copies. */
 async function once(url: string): Promise<Response> {
   let p = loads.get(url);
-  if (!p) {
+  if (p) {
+    loads.delete(url); // and back in at the end: the one used longest ago goes first
+    loads.set(url, p);
+  } else {
     p = fetch(url).then((r) => {
       if (!r.ok) throw new Error(`${url.split("/").pop()} didn't load (${r.status})`);
       return r;
     });
     p.catch(() => loads.delete(url)); // so it can be tried again
     loads.set(url, p);
+    if (loads.size > KEPT) loads.delete(loads.keys().next().value!);
   }
   return (await p).clone();
 }
@@ -44,8 +51,7 @@ export async function mapFetch(url: string): Promise<Response> {
   if (!name) return fetch(url);
   const got = ((await (await once(`${site}${folder}/${name}.json`)).json()) as Pack)[file];
   if (got === undefined) return new Response(null, { status: 404 });
-  const body = new Response(fromBase64(got)).body!;
-  return new Response(file.endsWith(".json") ? body.pipeThrough(new DecompressionStream("gzip")) : body);
+  return new Response(fromBase64(got));
 }
 
 export async function picture(url: string): Promise<ImageBitmap> {

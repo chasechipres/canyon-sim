@@ -14,6 +14,7 @@
     "map": "node scripts/map.mjs",
     "site": "SITE=1 vite build",
     "demo": "python3 scripts/demo_map.py && DEMO=1 vite build",
+    "demo:whole": "python3 scripts/demo_map.py --whole && DEMO=1 vite build",
     "demo:check": "node scripts/demo_check.mjs",
     "data": "python3 scripts/prep_data.py",
     "data:check": "python3 scripts/check_map.py",

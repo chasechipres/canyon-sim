@@ -41,6 +41,33 @@ jobs:
       - run: node --test tests/demo.test.ts
       - run: npm run demo:check
 
+  # The same with the whole map, for places that take some 800 files but not 10,000. Not published from here either.
+  whole:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      WHICH: whole
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - run: pip install "pillow>=11.3"
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run demo:whole
+      - run: node --test tests/demo.test.ts
+      - run: NET=50 npm run demo:check
+      - run: |
+          npx playwright-core install --with-deps webkit > /dev/null
+          BROWSER=webkit SCREENS=phone npm run demo:check
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -62,7 +89,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - run: npm run site
-      - run: npm run demo:check
+      - run: NET=50 npm run demo:check
       - name: The same on a phone's screen in Safari's engine, which every iPhone browser uses
         run: |
           npx playwright-core install --with-deps webkit > /dev/null

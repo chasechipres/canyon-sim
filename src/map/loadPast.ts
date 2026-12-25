@@ -1,6 +1,7 @@
 // Fetches a real past fire for the page to replay: the very files the scoring script reads, about 1.4 MB, only when asked for.
 import type { Meta } from "./decode.ts";
-import { mapFetch } from "./files.ts";
+import { PACKED, mapFetch } from "./files.ts";
+import { dataUrl } from "./load.ts";
 import { burnedOn, edges, pastFire, windsOn, type ModelWinds, type PastFire, type PastFiles, type Replay } from "./pastFire.ts";
 import type { MapInfo } from "./scenario.ts";
 import { unzip } from "./tiles.ts";
@@ -19,7 +20,7 @@ export const placed = (p: PastFire, w: Window, m: MapInfo): PastHere => ({ winds
 const FILES: Record<string, Record<"fire" | "ground" | "weather" | "winds" | "response" | "source", string>> = {
   "parleys-canyon-2021": {
     fire: new URL("../../replays/parleys-canyon-2021/fire.json", import.meta.url).href,
-    ground: new URL("../../replays/parleys-canyon-2021/ground.bin.gz", import.meta.url).href,
+    ground: PACKED ? dataUrl("replay/ground.bin.gz") : new URL("../../replays/parleys-canyon-2021/ground.bin.gz", import.meta.url).href,
     weather: new URL("../../replays/parleys-canyon-2021/weather.json", import.meta.url).href,
     winds: new URL("../../replays/parleys-canyon-2021/winds.json", import.meta.url).href,
     response: new URL("../../replays/parleys-canyon-2021/response.json", import.meta.url).href,

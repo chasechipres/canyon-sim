@@ -1,13 +1,15 @@
-"""Cuts the map down for the demo and packs it into a few dozen files, in .demo/data/, with the Blender models beside it.
+"""Cuts the map down for the demo and packs it into about a hundred files, in .demo/data/, with the Blender models beside it.
 
     npm run map -- --list data/demo-map.json   # the 12 km map around Tollgate Canyon, into public/data/
     python3 scripts/demo_map.py                # needs pillow 11.3 or newer, for AVIF
+
+    npm run map                                # or the whole map,
+    python3 scripts/demo_map.py --whole        # with nothing left out: some 800 files
 
 Coarse ground and photos cover the whole 12 km. The finest are kept only where the demo's fire burns, and trees only as far
 as the view shows them. src/map/files.ts takes the packs apart again, and has the same rule for what goes in which.
 Photos become WebP and the rest JSON, which every host serves as they are."""
 import base64
-import gzip
 import json
 import pathlib
 import shutil
@@ -19,7 +21,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, OUT = ROOT / "public/data", ROOT / ".demo/data"
 # West, south, east and north edge of what's kept of each tile level, in metres from the region's corner.
-ONLY = {"4": [0, 0, 9000, 6000], "5": [1500, 0, 6000, 4500], "trees": [0, 0, 9000, 9000]}
+WHOLE = "--whole" in sys.argv
+ONLY = {} if WHOLE else {"4": [0, 0, 9000, 6000], "5": [1500, 0, 6000, 4500], "trees": [0, 0, 9000, 9000]}
 QUALITY = 62
 
 
@@ -49,7 +52,7 @@ def sheet(job):
 
 def main():
     meta = json.loads((SRC / "meta.json").read_text())
-    if meta["whole"] != [0, 0, 12000, 12000]:
+    if not WHOLE and meta["whole"] != [0, 0, 12000, 12000]:
         sys.exit("The demo is cut from the 12 km map. Get it with: npm run map -- --list data/demo-map.json --replace")
     shutil.rmtree(ROOT / ".demo", ignore_errors=True)
     OUT.mkdir(parents=True)
@@ -69,14 +72,17 @@ def main():
             trees.setdefault(f"trees-{x >> 1}-{y >> 1}", {})[f"trees/{f.name}"] = f.read_bytes()
     for name, files in {**ground, **trees}.items():
         pack(name, files)
-    pack("fire", {f"fire/{f.name}": f.read_bytes() for f in (SRC / "fire").iterdir()})
+    for f in (SRC / "fire").iterdir():
+        pack(f"fire-{f.stem}", {f"fire/{f.name}": f.read_bytes()})
+    if WHOLE:
+        pack("replay", {"replay/ground.bin.gz": (ROOT / "replays/parleys-canyon-2021/ground.bin.gz").read_bytes()})
     for kind in ("squares", "roofs"):
-        pack(kind, {f"{kind}/{f.name}": gzip.compress(f.read_bytes(), 9, mtime=0) for f in (SRC / kind).iterdir()})
+        shutil.copytree(SRC / kind, OUT / kind)
     with ThreadPoolExecutor() as pool:
         list(pool.map(sheet, [(n, t, meta["photo"]["px"]) for n, t in photo.items()]))
     Image.open(SRC / "around-photo.avif").convert("RGB").save(OUT / "around-photo.webp", quality=QUALITY, method=6)
     shutil.copy(SRC / "around-dem.png", OUT)
-    (OUT / "meta.json").write_text(json.dumps({**meta, "only": ONLY}, separators=(",", ":")))
+    (OUT / "meta.json").write_text(json.dumps({**meta, **({"only": ONLY} if ONLY else {})}, separators=(",", ":")))
 
     files = [f for f in (ROOT / ".demo").rglob("*") if f.is_file()]
     print(f"{len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.1f} MB in .demo/")

@@ -3,24 +3,28 @@
 // anywhere else, and how much it downloads.
 // Run by .github/workflows/pages.yml before anything is published. To run it yourself: `npm run demo`, then this.
 // WHICH=site checks the live site instead (`npm run site`), and there also a fire that outgrows its square, and the replay.
+// WHICH=whole checks the same on the demo with the whole map (`npm run demo:whole`), and that every corner of the map loads.
+// NET=50 holds the first visit to 50 megabits a second, in Chrome.
 // BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import * as playwright from "playwright-core";
 
-const SITE = process.env.WHICH === "site";
-const ROOT = new URL(SITE ? "../dist-site" : "../dist-demo", import.meta.url).pathname, MOST = { computer: 40, phone: 32 };
+const WHOLE = process.env.WHICH === "whole", SITE = WHOLE || process.env.WHICH === "site";
+const ROOT = new URL(SITE && !WHOLE ? "../dist-site" : "../dist-demo", import.meta.url).pathname, MOST = { computer: 40, phone: 32 };
 /** Where the camera first stands (src/app/demo.ts): east, north and metres above the ground. */
 const FROM = { computer: [1450, 150, 330], phone: [1300, -300, 560] };
 const TYPES = { avif: "image/avif", html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", webp: "image/webp" };
 // The strictest host it has to work on: its own files and nothing else.
 const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:";
 // Under a folder, as on GitHub Pages.
+const squeezed = new Map(), squeeze = (f) => squeezed.get(f) ?? squeezed.set(f, gzipSync(readFileSync(f))).get(f);
 const server = createServer((q, r) => {
   const f = ROOT + new URL(q.url, "http://x").pathname.replace(/^\/canyon-sim/, "").replace(/\/$/, "/index.html");
   if (!q.url.startsWith("/canyon-sim/") || !existsSync(f) || !statSync(f).isFile()) return void r.writeHead(404).end();
-  r.writeHead(200, { "Content-Type": TYPES[f.split(".").pop()] ?? "application/octet-stream", "Content-Security-Policy": POLICY }).end(readFileSync(f));
+  const text = /\.(js|css|json|html)$/.test(f);
+  r.writeHead(200, { "Content-Type": TYPES[f.split(".").pop()] ?? "application/octet-stream", "Content-Security-Policy": POLICY, ...(text && { "Content-Encoding": "gzip" }) }).end(text ? squeeze(f) : readFileSync(f));
 }).listen(4175, "127.0.0.1");
 const url = "http://127.0.0.1:4175/canyon-sim/";
 const engine = process.env.BROWSER ?? "chromium";
@@ -200,6 +204,25 @@ async function further(page) {
   return wrong;
 }
 
+/** Every corner of the whole map, from up close: the finest ground there, trees and homes. */
+async function corners(page) {
+  const wrong = [];
+  for (const [e, n] of [[-14300, -5300], [-14300, 11300], [11300, 11300], [11300, -5300]]) {
+    const at = await page.evaluate(async ([e, n]) => {
+      const { app, view } = window.canyon, [x, z] = app.world(e, n), p = view.camera.position.clone();
+      await view.terrain.under(x, z);
+      const y = view.terrain.heightAt(x, z), [mx, mz] = app.world(-1500, 3000), k = 700 / Math.hypot(mx - x, mz - z);
+      view.flyTo(p.clone().set(x, y + 260, z), p.clone().set(x + (mx - x) * k, y, z + (mz - z) * k), true);
+      await view.arrive();
+      view.still();
+      return { inside: view.terrain.covers(x, z), y };
+    }, [e, n]).catch((err) => ({ trouble: err.message }));
+    if (at.trouble || !at.inside) wrong.push(`the corner at ${e}, ${n}: ${JSON.stringify(at)}`);
+  }
+  console.log(`${engine}: all four corners of the map load${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
 /** Everything that went wrong, and the numbers. */
 async function visit(name, screen) {
   const page = await browser.newPage(screen), wrong = [];
@@ -214,7 +237,14 @@ async function visit(name, screen) {
   });
   const sizes = new Map(), began = Date.now(), fileOf = (u) => ROOT + new URL(u).pathname.replace("/canyon-sim", "").replace(/\/$/, "/index.html");
   // Simple shading: there is no graphics card here. The phone picks it by itself.
+  if (process.env.NET && engine === "chromium") {
+    const net = await page.context().newCDPSession(page);
+    await net.send("Network.enable");
+    await net.send("Network.emulateNetworkConditions", { offline: false, latency: 40, downloadThroughput: process.env.NET * 125e3, uploadThroughput: 1e6 });
+  }
   await page.goto(`${url}?quality=low`);
+  await page.waitForSelector("#loading.done", { state: "attached" });
+  const seen = (Date.now() - began) / 1000;
   await page.waitForFunction(() => /burned/.test(document.querySelector(".tally")?.textContent ?? ""), null, { polling: 500 });
   const lit = (Date.now() - began) / 1000;
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
@@ -251,8 +281,9 @@ async function visit(name, screen) {
   if (screen.hasTouch) wrong.push(...await fingers(page));
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
   if (SITE) wrong.push(...await further(page));
+  if (WHOLE) wrong.push(...await corners(page));
   await page.close();
-  console.log(`${engine}, ${name}: fire after ${lit.toFixed(0)} s, ${mb.toFixed(1)} MB in ${files} files, ${sent.toFixed(1)} MB as GitHub Pages sends it; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);
+  console.log(`${engine}, ${name}: canyon after ${seen.toFixed(0)} s, fire after ${lit.toFixed(0)} s, ${mb.toFixed(1)} MB in ${files} files, ${sent.toFixed(1)} MB squeezed; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);
   return wrong.map((w) => `${name}: ${w}`);
 }
 
