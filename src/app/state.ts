@@ -11,13 +11,14 @@ import type { Moment } from "../sim/story.ts";
 import type { Weather } from "../sim/weather.ts";
 import type { HourlyWinds } from "../sim/windField.ts";
 import type { Hour } from "../weather/feeds.ts";
-import { PRESETS } from "../weather/presets.ts";
+import { EVENING, PRESETS } from "../weather/presets.ts";
 import type { PastPick } from "./replay.ts";
 import type { Session } from "./session.ts";
 import { loadWindow } from "../map/load.ts";
 import { infoOf, inWindow, wellInside, windowAt } from "../map/window.ts";
 
-export type Tool = "fire" | "look" | "harden" | "edge" | "space" | "thin" | "break" | "undo" | "tag";
+/** What a tap does. "none" just looks. */
+export type Tool = "none" | "fire" | "look" | "harden" | "edge" | "space" | "thin" | "break" | "undo" | "tag";
 export const BRUSHES: ReadonlySet<Tool> = new Set<Tool>(["thin", "break", "undo"]);
 
 export interface Conditions {
@@ -68,8 +69,7 @@ export class App {
   /** In a replay: whether the crews that really came come, or the ones in the settings. */
   record = true;
   private readonly hearers = new Set<() => void>();
-  private noticeEnds = 0;
-  onNotice: (text: string) => void = () => {};
+  onNotice: (text: string, seconds: number) => void = () => {};
 
   constructor(first: FirstLook, view: View, session: Session) {
     this.first = first;
@@ -83,7 +83,7 @@ export class App {
     session.onStuck = (why) => this.notice(`Couldn't get the land past here (${why}), so the fire stops at the edge.`, 10);
     this.tags = loadTags(first.meta.whole);
     this.numbers = loadSettings();
-    this.conditions = presetConditions(PRESETS[1].id);
+    this.conditions = presetConditions(EVENING.id);
   }
 
   /** Work out homes, roads and the saved plan for the window in `first`. */
@@ -253,16 +253,9 @@ export class App {
   changed() {
     this.hearers.forEach((f) => f());
   }
-  /** A short message near the top of the screen, for some seconds. */
+  /** A short message on the screen, for some seconds. */
   notice(text: string, seconds = 5) {
-    this.noticeEnds = performance.now() + seconds * 1000;
-    this.onNotice(text);
-  }
-  tickNotice() {
-    if (this.noticeEnds && performance.now() > this.noticeEnds) {
-      this.noticeEnds = 0;
-      this.onNotice("");
-    }
+    this.onNotice(text, seconds);
   }
 
   /** Hold the clock just after something happened, and look at where. */
@@ -276,6 +269,10 @@ export class App {
     this.view.lookAt(...at, 700);
   }
 
+  /** Put down whatever tool is in hand. With nothing burning yet, a tap starts a fire; after that it takes asking for one. */
+  rest() {
+    this.setTool(this.session.spec.starts.length ? "none" : "fire");
+  }
   setTool(t: Tool) {
     this.tool = t;
     this.changed();
@@ -344,7 +341,7 @@ export class App {
       case "fire": {
         const [c, r] = this.cell(x, z);
         this.session.ignite(c, r);
-        this.changed();
+        this.rest();
         return;
       }
       case "harden": case "edge": case "space": {
@@ -375,7 +372,7 @@ export class App {
 }
 
 export function presetConditions(id: string): Conditions {
-  const p = PRESETS.find((x) => x.id === id) ?? PRESETS[1];
+  const p = PRESETS.find((x) => x.id === id) ?? EVENING;
   return { label: p.label, start: Date.parse(p.date), weather: p.weather, before: [] };
 }
 

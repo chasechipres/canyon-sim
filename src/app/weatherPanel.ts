@@ -1,6 +1,6 @@
-// The Weather tab: live, forecast, any past day, ready-made days, or your own.
+// The weather step: ready-made days first, then live, forecast, any past day, ready-made days, or your own.
 import type { Weather } from "../sim/weather.ts";
-import { clearSky, compass, sunPosition } from "../sim/weather.ts";
+import { compass } from "../sim/weather.ts";
 import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, type Hour } from "../weather/feeds.ts";
 import type { liveWinds } from "../weather/live.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
@@ -37,7 +37,7 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
       await f();
       if (mine === busy) status.textContent = "";
     } catch (e) {
-      if (mine === busy) status.textContent = `Couldn't get ${what}: ${(e as Error).message}. Pick a ready-made day below, or try again.`;
+      if (mine === busy) status.textContent = `Couldn't get ${what}: ${(e as Error).message}. Pick a ready-made day, or try again.`;
     }
   };
 
@@ -121,13 +121,15 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
   own.append(...sliders.map((s) => s.row));
 
   // The demo has no live or past weather: it asks nothing of anyone.
-  const el = DEMO ? h("section", {}, now, h("h3", {}, "Ready-made"), ready, own) : h("section", {}, now, alerts, station, status,
-    h("h3", {}, "Live"), h("div", { className: "row" }, h("button", { id: "live", onclick: () => live(Number(ahead.value)) }, "Get live weather"), ahead),
-    h("label", { className: "check" }, fine, h("span", {}, "A different wind every 3 km", fineSays)),
-    h("h3", {}, "A past day"), h("div", { className: "row" }, day, hour, h("button", { id: "past", onclick: past }, "Load")),
-    h("p", { className: "small" }, ...PAST_DAYS.map((p) => h("button", { className: "link", onclick: () => { day.value = p.day; past(); } }, p.label))),
-    h("h3", {}, "Ready-made"), ready, own,
-    h("p", { className: "small" }, "From Open-Meteo, the National Weather Service and NOAA's 3 km weather model. At most the middle of the map is sent to them, never where you tap or what you tag."));
+  const pick = h("label", { className: "field" }, h("span", {}, "Pick a day"), ready);
+  const el = DEMO ? h("section", {}, now, pick, own) : h("section", {}, now, alerts, station, status, pick,
+    h("details", { id: "real-weather" }, h("summary", {}, "Use real weather"),
+      h("div", { className: "row" }, h("button", { id: "live", onclick: () => live(Number(ahead.value)) }, "Get live weather"), ahead),
+      h("label", { className: "check" }, fine, h("span", {}, "A different wind every 3 km", fineSays)),
+      h("h3", {}, "A past day"), h("div", { className: "row" }, day, hour, h("button", { id: "past", onclick: past }, "Load")),
+      h("p", { className: "small" }, ...PAST_DAYS.map((p) => h("button", { className: "link", onclick: () => { day.value = p.day; past(); } }, p.label))),
+      h("p", { className: "small" }, "From Open-Meteo, the National Weather Service and NOAA's 3 km weather model. At most the middle of the map is sent to them, never where you tap or what you tag.")),
+    own);
 
   let shown = "";
   return {
@@ -148,10 +150,3 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
 
 /** What reads NOAA's model. Fetched with the first live weather, so the first view needn't wait for it. */
 const reader = async () => ({ ...(await import("../weather/live.ts")), ...(await import("../weather/hrrr.ts")) });
-
-/** How cloudy it looks, from how much of a clear day's sunshine gets through. */
-export function cloudOf(app: App, w: Weather, at: number): number {
-  const { elevation } = sunPosition(new Date(at), app.first.meta.center.lat, app.first.meta.center.lon);
-  const clear = clearSky(elevation);
-  return clear < 60 ? Math.min(1, w.rain * 2) : Math.max(0, Math.min(1, 1.15 - w.solar / clear));
-}

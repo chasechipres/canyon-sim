@@ -1,5 +1,5 @@
 // The bar along the bottom (the top, on a phone): play, speed and the whole fire so far to drag through. A drawer over it has
-// charts, and the way in to the rest: key moments marked on the bar and listed, the fire's path, and the layers.
+// charts, and the way in to the key moments, marked on the bar and listed, and to the fire's path on the map.
 import type { Moment } from "../sim/story.ts";
 import { moments, roundUp, speeds } from "../sim/story.ts";
 import { chart, type ChartData } from "./charts.ts";
@@ -27,7 +27,7 @@ export function timeline(app: App, trace: Trace, parts: Pick<Explain, "isOpen" |
 
   // ---------------------------------------------------------------- the drawer
   const inClock = (t: number) => clock(s.spec.start + t * 1000);
-  const burned = chart("Burned", "#f08a45", true, (v, x, peeking) => `${acres(v * ACRE)} acres${peeking ? ` at ${inClock(x)}` : ""}`, seek);
+  const burned = chart("Burned", "#ff8c42", true, (v, x, peeking) => `${acres(v * ACRE)} acres${peeking ? ` at ${inClock(x)}` : ""}`, seek);
   const fast = chart("Spread speed", "#f3d9a4", false, (v, x, peeking) => `${v < 0.05 ? "under 0.1" : v.toFixed(1)} mph${peeking ? ` at ${inClock(x)}` : ""}`, seek);
   const climb = chart("Ground along its path", "#a9c49a", true, (v) => feet(v / 3.281), (far) => {
     const { main } = trace, k = main.findIndex((p) => p.far >= far);
@@ -36,10 +36,10 @@ export function timeline(app: App, trace: Trace, parts: Pick<Explain, "isOpen" |
   climb.el.classList.add("climb");
   const list = h("ol", { className: "moments" });
   const keyed = h("div", { className: "key-moments", hidden: true }, h("strong", {}, "Key moments"), list);
-  const opens = (["moments", "path", "layers"] as const).map((part) => [part, h("button", { id: `open-${part}` }, { moments: "Key moments", path: "Path on the map", layers: "Layers" }[part])] as const);
+  const opens = (["moments", "path"] as const).map((part) => [part, h("button", { id: `open-${part}` }, { moments: "Key moments", path: "Path on the map" }[part])] as const);
   const drawer = h("div", { className: "drawer", id: "charts", hidden: true }, burned.el, fast.el, climb.el, keyed,
     h("div", { className: "row opens" }, ...opens.map(([part, b]) => ((b.onclick = () => parts.open(part, !parts.isOpen(part))), b))));
-  const more = h("button", { id: "more", "aria-expanded": "false", "aria-controls": "charts", onclick: () => parts.open("charts", !parts.isOpen("charts")) }, "Charts");
+  const more = h("button", { id: "more", "aria-expanded": "false", "aria-controls": "charts", onclick: () => parts.open("charts", !parts.isOpen("charts")) }, h("span", {}, "Charts"));
   const el = h("div", { className: "timeline", hidden: true }, drawer, play, when, h("div", { className: "track" }, art, at, marks), speed, more);
   // Whatever stands next to the bar keeps clear of it (style.css).
   new ResizeObserver(() => {
@@ -78,8 +78,8 @@ export function timeline(app: App, trace: Trace, parts: Pick<Explain, "isOpen" |
     el,
     charts(on) {
       drawer.hidden = !on;
+      el.classList.toggle("open", on);
       more.setAttribute("aria-expanded", String(on));
-      document.body.toggleAttribute("data-charts", on);
     },
     moments(on) {
       el.classList.toggle("marked", on);
@@ -88,7 +88,8 @@ export function timeline(app: App, trace: Trace, parts: Pick<Explain, "isOpen" |
     tick() {
       el.hidden = !s.spec.starts.length;
       if (el.hidden) return;
-      play.textContent = s.playing ? "Pause" : "Play";
+      play.textContent = s.playing ? "Pause" : "Play"; // read out; what's drawn is a sign (style.css)
+      play.toggleAttribute("data-on", s.playing);
       if (document.activeElement !== speed) speed.value = String(s.speed);
       const span = Math.max(3600, s.ahead), hist = s.history, end = hist[hist.length - 1];
       at.max = String(span);

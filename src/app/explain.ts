@@ -1,22 +1,22 @@
-// What explains a fire, in parts that each open when they're asked for. All start closed. Fetched as one piece after the
-// first view, so it doesn't hold that up.
+// What explains a fire, in parts that each open when they're asked for. All start closed, and come with the wildfire
+// (wildfire.ts), so the first view doesn't wait for them.
 //
-//   charts   a drawer over the timeline: acres burned, spread speed, the ground along the path
+//   charts   a drawer on the timeline: acres burned, spread speed, the ground along the path
 //   moments  key moments marked on the timeline and listed in the drawer
 //   path     the way the fire's front came, on the map, with times
-//   layers   the panel that shows, hides and fades what's on the map. The only part that's of use without a fire.
 //
-// open(part, true) opens one from anywhere. The timeline itself shows up with the first fire, and has a button for charts;
-// the drawer has buttons for the rest. `panel` is the layers panel, to be put where the page wants it.
+// open(part, true) opens one from anywhere. The timeline shows up with the fire and has a button for charts; the drawer has
+// buttons for the rest. `layers` is the list that shows, hides and fades what's on the map, folded, for a step to hold.
 import "./explain.css";
 import { layers } from "./layers.ts";
 import type { App } from "./state.ts";
 import { timeline } from "./timeline.ts";
 import { Trace } from "./trace.ts";
 
-export type Part = "charts" | "moments" | "path" | "layers";
+export type Part = "charts" | "moments" | "path";
 export interface Explain {
-  panel: HTMLElement;
+  bar: HTMLElement;
+  layers: HTMLElement;
   isOpen(part: Part): boolean;
   open(part: Part, on: boolean): void;
   /** A part opened or closed, however that came about. */
@@ -26,17 +26,21 @@ export interface Explain {
   tap(x: number, y: number): boolean;
   /** The person took hold of the map. */
   moved(): void;
+  /** A wildfire is on the page: draw over the canyon, under everything else on `page`. */
+  begin(page: HTMLElement): void;
+  /** It's gone: everything closed, and the canyon as it was. */
+  close(): void;
 }
 
-export function explain(app: App, page: HTMLElement): Explain {
+export function explain(app: App): Explain {
   const opened = { charts: false, moments: false }, trace = new Trace(app), list = layers(app, trace);
   const it: Explain = {
-    panel: list.el,
-    isOpen: (part) => (part === "layers" ? !list.el.hidden : part === "path" ? list.isOn("path") : opened[part]),
+    get bar() { return bar.el; },
+    layers: list.el,
+    isOpen: (part) => (part === "path" ? list.isOn("path") : opened[part]),
     open(part, on) {
       if (it.isOpen(part) === on) return;
-      if (part === "layers") list.el.hidden = !on;
-      else if (part === "path") list.turn("path", on);
+      if (part === "path") list.turn("path", on);
       else bar[part]((opened[part] = on));
       it.onOpen(part, on);
     },
@@ -47,10 +51,19 @@ export function explain(app: App, page: HTMLElement): Explain {
     },
     tap: (x, y) => trace.tap(x, y),
     moved: () => trace.unmark(),
+    begin(page) {
+      page.prepend(trace.canvas);
+      app.view.onDrawn = () => trace.tick();
+      list.live(true);
+    },
+    close() {
+      for (const part of ["charts", "moments", "path"] as const) it.open(part, false);
+      list.live(false);
+      trace.unmark();
+      trace.canvas.remove();
+      app.view.onDrawn = () => {};
+    },
   };
   const bar = timeline(app, trace, it);
-  app.view.onDrawn = () => trace.tick();
-  page.prepend(trace.canvas);
-  page.append(bar.el);
   return it;
 }

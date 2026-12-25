@@ -1,4 +1,4 @@
-// The Layers panel: what to show on the map, and how strongly. Most rows fade something that's always drawn; roads, homes and
+// The list of layers, in the step for looking closer: what to show on the map, and how strongly. Most rows fade something that's always drawn; roads, homes and
 // the hours a fire burned are drawn only when they're asked for. Choices are kept in the browser.
 import { DEMO } from "../map/files.ts";
 import type { HomeDots, RoadLines } from "../scene/landmarks.ts";
@@ -32,14 +32,23 @@ const swatches = (list: { name: string; color: readonly number[] }[]) => h("div"
 /** Seconds per colour, so that six cover the fire so far. */
 export const perColour = (t: number) => [10, 15, 30, 60, 120, 180, 240].map((m) => m * 60).find((s) => s * HOURS.length >= t) ?? 14400;
 
-export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => void; isOn: (id: string) => boolean; turn: (id: string, on: boolean) => void } {
+export interface Layers {
+  el: HTMLElement;
+  tick(): void;
+  isOn(id: string): boolean;
+  turn(id: string, on: boolean): void;
+  /** Draw what was chosen, or go back to the plain canyon while nothing is simulated. */
+  live(on: boolean): void;
+}
+
+export function layers(app: App, trace: Trace): Layers {
   const { view, session } = app, show = view.terrain.uniforms.uShow.value, hours = h("div", { className: "hours" });
-  let roads: RoadLines | null = null, homes: HomeDots | null = null, roadsNow = 0, homesNow = 0, fuelDraws = 0;
+  let live = false, roads: RoadLines | null = null, homes: HomeDots | null = null, roadsNow = 0, homesNow = 0, fuelDraws = 0;
   const marks = () => import("../scene/landmarks.ts");
   const ground = () => {
     // A slider sends many of these: draw at most once a frame.
     cancelAnimationFrame(fuelDraws);
-    fuelDraws = requestAnimationFrame(() => drawGround(app));
+    fuelDraws = requestAnimationFrame(() => { if (live) drawGround(app); });
   };
   const rows: [string, Row[]][] = [["The fire", [
     { id: "path", name: "Path, with times", on: false, fade: 1, set: (v) => (trace.path = v) },
@@ -97,6 +106,13 @@ export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => v
     } catch { /* it's only a preference */ }
   };
 
+  /** How strongly each is drawn now. Only what differs is set, so nothing is drawn or fetched for the layers left alone. */
+  const drawn = new Map(all.map((r) => [r.id, r.on ? r.fade ?? 1 : 0]));
+  const put = (r: Row, v: number) => {
+    if (drawn.get(r.id) === v && r.id !== "real") return;
+    drawn.set(r.id, v);
+    r.set(v);
+  };
   const sync: (() => void)[] = [];
   const draw = (r: Row) => {
     const c = chosen.get(r.id)!, box = h("input", { type: "checkbox", id: `layer-${r.id}` }), many = h("output", {}), key = r.key?.();
@@ -105,66 +121,64 @@ export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => v
       box.checked = c.on;
       if (slide) {
         slide.value = String(Math.round(c.fade * 100));
-        slide.disabled = !c.on;
-        many.textContent = c.on ? `${slide.value}%` : "";
+        slide.hidden = many.hidden = !c.on;
+        many.textContent = `${slide.value}%`;
       }
       if (key) key.hidden = !c.on;
     };
     box.onchange = () => {
       c.on = box.checked;
-      r.set(c.on ? c.fade : 0);
+      put(r, c.on ? c.fade : 0);
       now();
       keep();
     };
     if (slide) slide.oninput = () => {
       c.fade = Number(slide.value) / 100;
-      r.set(c.fade);
+      put(r, c.fade);
       now();
       keep();
     };
     const el = h("div", { className: "layer" }, h("label", {}, box, h("span", {}, r.name)), slide, many, key);
     sync.push(() => {
       el.hidden = r.when ? !r.when() : false;
-      if (r.id === "real") c.on = view.edgeShown; // the Fire tab has a switch for it too
+      if (r.id === "real") c.on = view.edgeShown; // the replay has a switch for it too
       now();
     });
     return el;
   };
-  const el = h("div", { className: "layers", id: "layers-panel", role: "group", ariaLabel: "Layers", hidden: true },
+  const el = h("details", { id: "layers", ontoggle: () => { if (el.open) sync.forEach((f) => f()); } }, h("summary", {}, "Layers on the map"), h("div", { className: "layers" },
     ...rows.flatMap(([title, list]) => [h("h3", {}, title), ...list.map(draw)]),
     h("button", { id: "layers-normal", onclick: () => {
       for (const r of all) {
         Object.assign(chosen.get(r.id)!, { on: r.on, fade: r.fade ?? 1 });
-        r.set(r.on ? r.fade ?? 1 : 0);
+        put(r, r.on ? r.fade ?? 1 : 0);
       }
       sync.forEach((f) => f());
       keep();
-    } }, "Back to normal"));
-  // Only what differs from how things are drawn anyway, so the first look isn't held up.
-  for (const r of all) {
-    const c = chosen.get(r.id)!;
-    if (c.on !== r.on || (c.on && c.fade !== (r.fade ?? 1))) r.set(c.on ? c.fade : 0);
-  }
+    } }, "Back to normal")));
 
   const turn = (id: string, on: boolean) => {
     const r = all.find((q) => q.id === id)!, c = chosen.get(id)!;
     c.on = on;
-    r.set(on ? c.fade : 0);
+    put(r, on ? c.fade : 0);
     sync.forEach((f) => f());
   };
 
   let sharpened = false, since = 0;
   view.onGround = () => (sharpened = true);
-  let hoursSay = "", open = false;
+  let hoursSay = "";
   return {
     el,
     isOn: (id) => chosen.get(id)!.on,
     turn,
-    tick() {
-      if (el.hidden === open) {
-        open = !el.hidden;
-        if (open) sync.forEach((f) => f());
+    live(on) {
+      live = on;
+      for (const r of all) if (r.id !== "real") {
+        const c = on ? chosen.get(r.id)! : { on: r.on, fade: r.fade ?? 1 };
+        put(r, c.on ? c.fade : 0);
       }
+    },
+    tick() {
       if (sharpened && performance.now() - since > 1500) {
         since = performance.now();
         sharpened = false;
@@ -174,7 +188,7 @@ export function layers(app: App, trace: Trace): { el: HTMLElement; tick: () => v
         dotted = "";
       }
       show.w = perColour(session.ahead);
-      if (open && show.z > 0) {
+      if (el.open && show.z > 0) {
         const n = HOURS.length, say = `${session.spec.start}|${show.w}|${session.ahead > 0}`;
         if (say !== hoursSay) {
           hoursSay = say;

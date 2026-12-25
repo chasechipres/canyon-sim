@@ -174,7 +174,9 @@ export class Watch {
     const { session: s } = this.app, run = s.frame?.run ?? -1;
     if (this.place && this.place.window !== this.app.first.window && this.roster) return; // the new place is on its way
     if (!this.place || !s.spec.starts.length) {
+      if (this.roster) this.stage.clear();
       this.roster = null;
+      this.poses.clear(); // or their marks would stay on the map
       return;
     }
     if (s.shifts !== this.heard || run !== this.frameRun || !this.roster) {
