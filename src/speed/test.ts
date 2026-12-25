@@ -19,7 +19,15 @@ const ROUTE: [number, ...number[]][] = [
   [19, 4000, 1700, 20, 4300, 1720, 5], [24, 4600, 2600, 120, 4400, 3600, 20], [30, 4300, 5600, 420, 4000, 8000, 50], [36, 4300, 9300, 260, 3840, 10500, 0],
 ];
 const wait = (ms = 0) => new Promise((ok) => setTimeout(ok, ms));
-const screen = () => new Promise<number>((ok) => requestAnimationFrame(ok));
+/** The screen's next call for a picture, on a clock that stops while the page is out of sight. */
+let away = 0, lately = 0, hid = false;
+if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => (hid = true));
+const screen = () => new Promise<number>((ok) => requestAnimationFrame((ms) => {
+  if (hid && lately) away += Math.max(0, ms - lately - 16.7);
+  hid = false;
+  lately = ms;
+  ok(ms - away);
+}));
 
 export class SpeedTest {
   readonly v: Any;
@@ -258,6 +266,7 @@ export class SpeedTest {
     const { v } = this, books: Books = follow(this.canyon), gaps: number[] = [], page: number[] = [], card: number[] = [], sums: Record<string, number> = {}, late: Record<string, number> = {}, worst: Any[] = [], tasks: number[] = [];
     const watch = "PerformanceObserver" in window && PerformanceObserver.supportedEntryTypes?.includes("longtask") ? new PerformanceObserver((l) => l.getEntries().forEach((e) => tasks.push(e.duration))) : null;
     watch?.observe({ entryTypes: ["longtask"] });
+    lately = 0;
     const from = await screen();
     let last = from;
     books.take();
