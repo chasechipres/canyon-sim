@@ -29,7 +29,7 @@ interface Tile {
 }
 
 const AT_ONCE = 8;
-/** Ground out of view isn't fetched finer than it is, unless it's this close, m: on the whole map that's over half of it. */
+/** What is out of view is not fetched, or its ground no finer than it is, unless it's this close, m: on the whole map that's over half of it. */
 const CLOSE = 400;
 
 export class Terrain {
@@ -315,6 +315,19 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
   private distance(t: Tile, p: THREE.Vector3): number {
     const dx = Math.max(t.left - p.x, 0, p.x - t.left - t.side), dz = Math.max(t.top - p.z, 0, p.z - t.top - t.side), dy = Math.max(t.low - p.y, 0, p.y - t.high);
     return Math.hypot(dx, dy, dz);
+  }
+
+  /** Whether a square of the map is in the last view updated, or right by the camera. */
+  sees(left: number, top: number, side: number, p: THREE.Vector3): boolean {
+    if (Math.hypot(Math.max(left - p.x, 0, p.x - left - side), Math.max(top - p.z, 0, p.z - top - side)) < CLOSE) return true;
+    let low = Infinity, high = -Infinity;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const y = this.heightAt(left + (i / 3) * side, top + (j / 3) * side);
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+    }
+    // Peaks and gullies between those points, and trees.
+    return this.look.frustum.intersectsBox(this.look.box.set(new THREE.Vector3(left, low - 100, top), new THREE.Vector3(left + side, high + 140, top + side)));
   }
 
   /** Show the right tiles for this view, and ask for the ones it lacks. */

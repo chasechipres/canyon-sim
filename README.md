@@ -117,7 +117,7 @@ npm run demo                                         # the small demo, in dist-d
 ```
 
 - The live site is about 460 MB of the 1 GB GitHub Pages takes, in some 9,600 files, and nobody downloads it all: ground, photos, trees
-  and homes come in tiles as you look at them, and ground behind you stays coarse until you turn.
+  and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn.
 - **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts a 12 km map down: coarse ground and
   photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
