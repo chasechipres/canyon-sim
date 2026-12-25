@@ -19,6 +19,8 @@ export interface PlanResult {
   lost: number[];
   acres: number[];
   cutOff: number[];
+  /** Fires that reached the edge of the window, where they have to stop. */
+  edge: number;
   /** Times each of the map's buildings was lost. */
   timesLost: Uint16Array;
 }
@@ -44,7 +46,7 @@ export function range(values: number[]): Range {
 /** One step per fire, so a worker can report progress and stop between fires. Every plan gets run k before run k + 1. */
 export function* compare(rig: Rig, o: CompareInput): Generator<{ done: number; of: number; results: PlanResult[] }> {
   const buildings = rig.base.structures.length;
-  const results = o.plans.map((p): PlanResult => ({ id: p.id, lost: [], acres: [], cutOff: [], timesLost: new Uint16Array(buildings) }));
+  const results = o.plans.map((p): PlanResult => ({ id: p.id, lost: [], acres: [], cutOff: [], edge: 0, timesLost: new Uint16Array(buildings) }));
   const of = o.runs * o.plans.length;
   let done = 0;
   for (let run = 1; run <= o.runs; run++) {
@@ -55,6 +57,7 @@ export function* compare(rig: Rig, o: CompareInput): Generator<{ done: number; o
       const s = f.stats(), out = results[p];
       out.lost.push(s.homesLost);
       out.acres.push(s.burnedHa * 2.47105);
+      if (s.leftMap) out.edge++;
       out.cutOff.push(f.structures.filter((b, k) => b.kind === "home" && f.cutOffAt[k] < Infinity).length);
       for (let k = 0; k < buildings; k++) if (f.structLitAt[k] < Infinity) out.timesLost[k]++;
       yield { done: ++done, of, results };

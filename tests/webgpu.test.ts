@@ -12,10 +12,10 @@ const frame = (): Frame => {
     lit[i] = 20 * Math.floor(i / w);
     look.set([25.5 * Math.log2(1 + 5000 / 100), 60 / 8, 900 / 16, 0], 4 * i);
   }
-  return { type: "frame", run: 1, t: 200, box: { c: 595, r: 595, w, h }, lit, look, structLit: new Float32Array([NEVER, 0]), cutOffAt: new Float32Array(2), tankAt: new Float32Array(0), stats: [], events: [] };
+  return { type: "frame", run: 1, grown: 0, t: 200, box: { c: 595, r: 595, w, h }, lit, look, structLit: new Float32Array([NEVER, 0]), cutOffAt: new Float32Array(2), tankAt: new Float32Array(0), stats: [], events: [] };
 };
 /** The fire window's middle is the middle of the world here. */
-const where = { x: 0, z: 0, size: 12000, cell: 10 }, home = { x: 0, z: 0, roof: 6, wide: 7 };
+const where = { x: 0, z: 0, wide: 12000, tall: 12000, cell: 10 }, home = { x: 0, z: 0, roof: 6, wide: 7 };
 const air = { x: -400, z: -400, cell: 25, nx: 32, nz: 32 };
 
 test("all the heat and smoke of the fire goes into the air, wherever it burns", () => {

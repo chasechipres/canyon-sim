@@ -45,7 +45,7 @@ test("the same fires under two plans: everything together loses fewer homes, and
 });
 
 test("the answer names the best single step, not everything at once, and owns up when nothing helped", () => {
-  const r = (id: string, ...lost: number[]): PlanResult => ({ id, lost, acres: [], cutOff: [], timesLost: new Uint16Array(0) });
+  const r = (id: string, ...lost: number[]): PlanResult => ({ id, lost, acres: [], cutOff: [], edge: 0, timesLost: new Uint16Array(0) });
   const none = r("nothing", 7, 12, 8), all = r("all", 0, 2, 2);
   assert.deepEqual(answer([none, r("harden", 5, 4, 7), r("space", 2, 3, 3), all, r("mine", 0, 0, 0)]), { best: "space", before: 8, after: 3, all: 2 });
   assert.equal(answer([none, r("harden", 5, 9, 5), r("space", 5, 6, 5), all]).best, "space"); // a tie goes to the better average

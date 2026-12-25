@@ -4,7 +4,7 @@ import type { Building } from "../map/decode.ts";
 import type { Frame, WindField } from "../sim/messages.ts";
 import { Land, type Stage } from "./land.ts";
 import { QUALITY, Smoke3D } from "./smoke3d.ts";
-import { Source } from "./source.ts";
+import { Source, type Where } from "./source.ts";
 
 /** Seconds of air per second of watching, playing and paused: slow enough to follow by eye. */
 const PACE = { playing: 24, paused: 5 };
@@ -44,6 +44,7 @@ export class Layer {
   private frame: Frame | null = null;
   private source: Source | null = null;
   private list: Building[] = [];
+  private at: Where | null = null;
   private lookedAt = NaN;
   private lastFlame = NaN;
   private covered = false;
@@ -61,11 +62,16 @@ export class Layer {
   }
 
   /** The fire window moved: these are its buildings, and nothing burns there yet. */
-  setWindow(list: Building[]) {
-    this.list = list;
+  setWindow(list: Building[], at: Omit<Where, "cell">) {
+    this.widen(list, at);
     this.frame = this.source = null;
     this.lastFlame = NaN;
     this.covered = false;
+  }
+  /** It grew: the same fire, with its buildings and cells counted anew from the next frame on. */
+  widen(list: Building[], at: Omit<Where, "cell">) {
+    this.list = list;
+    this.at = { ...at, cell: this.stage.cell };
   }
   setFrame(f: Frame) {
     this.frame = f;
@@ -91,9 +97,8 @@ export class Layer {
     const { frame: f, wind: w } = this;
     if (!f || !w) return this.show(false);
     if (!this.source || this.source.run !== f.run || (now > this.source.t - 30 && f.t > this.source.t)) {
-      const { breeze } = this.stage;
       if (this.source?.run !== f.run) this.lastFlame = NaN; // another fire, or the same one under another plan
-      this.source = new Source(f, { x: breeze.x, z: breeze.z, size: breeze.size, cell: this.stage.cell }, (k) => this.home(k));
+      this.source = new Source(f, this.at!, (k) => this.home(k));
       if (this.covered) this.smoke.feed(this.source);
       this.lookedAt = NaN;
     }

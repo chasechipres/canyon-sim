@@ -12,11 +12,11 @@ const homes = (base: Base) => base.structures.flatMap((s, k) => (s.kind === "hom
 
 /** Thin a strip on both sides of every road, mowed right beside it. Keeps roads usable and gives crews a line to hold. */
 export function roadsideBreaks(base: Base, plan: Plan, width = 30) {
-  const { n, cell } = base.info, R = Math.round(width / cell);
+  const { n, rows, cell } = base.info, R = Math.round(width / cell);
   base.roads.forEach((road, i) => {
     if (!road) return;
     const c0 = i % n, r0 = (i / n) | 0;
-    for (let r = Math.max(0, r0 - R); r <= Math.min(n - 1, r0 + R); r++) {
+    for (let r = Math.max(0, r0 - R); r <= Math.min(rows - 1, r0 + R); r++) {
       for (let c = Math.max(0, c0 - R); c <= Math.min(n - 1, c0 + R); c++) {
         const d = Math.hypot(c - c0, r - r0), j = r * n + c;
         if (d > R || base.roads[j]) continue;
@@ -27,7 +27,7 @@ export function roadsideBreaks(base: Base, plan: Plan, width = 30) {
   });
 }
 
-const start = (base: Base) => emptyPlan(base.info.n ** 2);
+const start = (base: Base) => emptyPlan(base.info.n * base.info.rows);
 
 export const STRATEGIES: Strategy[] = [
   { id: "nothing", label: "As things are", what: "No protection work", build: start },

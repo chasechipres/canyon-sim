@@ -4,7 +4,7 @@ import type { Meta } from "../map/decode.ts";
 import { mapFetch } from "../map/files.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import { decodeFire, unzip } from "../map/tiles.ts";
-import { joinFeatures, joinGrids, squaresIn, type SquareFile, type Window } from "../map/window.ts";
+import { joinFeatures, joinGrids, squaresIn, widened, type SquareFile, type Window } from "../map/window.ts";
 import { weatherAt, type Hour } from "../weather/feeds.ts";
 import { compare } from "./compare.ts";
 import type { Fire, Stats } from "./fire.ts";
@@ -15,13 +15,21 @@ import { settle } from "./settings.ts";
 import type { Weather } from "./weather.ts";
 import { windsOver } from "./windField.ts";
 
+/** The window grows when the fire is this many cells from its edge: 2 km. Embers rarely fly further. */
+export const ROOM = 200;
+
 if (typeof document === "undefined" && typeof self !== "undefined" && "postMessage" in self) {
   const post = (m: FromSim, t: Transferable[] = []) => (self as unknown as Worker).postMessage(m, t);
   let rig: Rig | null = null, fire: Fire | null = null, spec: RunSpec | null = null;
   let run = 0, until = 0, startsDone = 0, eventsSent = 0, windSent = "", job = 0, looping = false;
   let stats: Stats[] = [];
-  /** Where on the map the fire window is. */
-  let place: Window = { x: 0, y: 0 };
+  /** Where on the map the fire window is, and how many times it has grown. */
+  let place: Window = { x: 0, y: 0 }, grown = 0;
+  let dir = "", meta: Meta, past: PastFire | undefined;
+  /** The fire has stopped at the window's edge until there's more room, and whether it has to do without. */
+  let held = false, stay = false;
+  /** Bigger windows being made or ready, by where they are. */
+  const bigger = new Map<string, Promise<Rig>>();
 
   const weatherOf = (s: RunSpec) => (Array.isArray(s.weather) ? (t: number) => weatherAt(s.weather as Hour[], new Date(s.start + t * 1000)) : () => s.weather as Weather);
 
@@ -33,29 +41,78 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     return force ? (t: number) => force(t - crews.from) : undefined;
   };
 
-  const load = async (dir: string, past?: PastFire) => {
-    const window = place;
-    const get = async (f: string) => {
-      const r = await mapFetch(dir + f);
-      if (!r.ok) throw new Error(`${f} didn't load (${r.status})`);
-      return r;
-    };
-    const meta = (await (await get("meta.json")).json()) as Meta, names = squaresIn(meta, window);
+  const get = async (f: string) => {
+    const r = await mapFetch(dir + f);
+    if (!r.ok) throw new Error(`${f} didn't load (${r.status})`);
+    return r;
+  };
+  /** The land of a window. One that grew is made the way it grew, so its wind is the same. */
+  const build = async (window: Window, from?: Rig): Promise<Rig> => {
+    from ??= window.from && (await build(window.from));
+    const names = squaresIn(meta, window);
     const [files, squares] = await Promise.all([
       Promise.all(names.map(async (q) => (await (await get(`squares/${q}.json`)).json()) as SquareFile)),
       Promise.all(names.map(async (q) => decodeFire(await unzip(await (await get(`fire/${q}.bin`)).arrayBuffer()), meta.elev.base_m, meta.elev.step_m))),
     ]);
-    rig = new Rig({ meta, features: joinFeatures(window, names, files).features, ...joinGrids(meta, squares) }, past && { fire: past, window });
+    return new Rig({ meta, window, features: joinFeatures(window, names, files).features, ...joinGrids(meta, window, squares) }, past && { fire: past, window }, from);
+  };
+  const load = async (m: Extract<ToSim, { type: "load" }>) => {
+    fire = null;
+    bigger.clear();
+    ({ dir, past, window: place } = m);
+    grown = 0;
+    meta = (await (await get("meta.json")).json()) as Meta;
+    rig = await build(place);
     post({ type: "ready" });
   };
 
+  /** Stop at the edge and get more land ready, if the map has any. False if there's nothing to wait for. */
+  const cramped = (): boolean => {
+    const to = stay ? null : widened(meta, place, fire!.nearEdge(ROOM));
+    if (!to) return false;
+    held = true;
+    const mine = run, from = place, key = [to.x, to.y, to.wide, to.tall].join();
+    let made = bigger.get(key);
+    if (!made) bigger.set(key, (made = build(to, rig!)));
+    made.then(() => {
+      if (mine === run && place === from) post({ type: "cramped", run, window: to });
+    }, (e: Error) => {
+      bigger.delete(key);
+      if (mine !== run || place !== from) return;
+      post({ type: "stuck", why: e.message });
+      goOn();
+    });
+    return true;
+  };
+  const goOn = () => {
+    stay = true;
+    held = false;
+    go();
+  };
+  const grow = async (m: Extract<ToSim, { type: "grow" }>) => {
+    const next = await bigger.get([m.window.x, m.window.y, m.window.wide, m.window.tall].join())!, s = (spec = m.spec);
+    if (fire) fire = next.grow(fire, rig!, asRun(s), s.plan, s.tags);
+    rig = next;
+    place = m.window;
+    grown++;
+    bigger.clear();
+    held = false;
+    windSent = "";
+    if (!fire) return;
+    send();
+    go();
+  };
+
+  const asRun = (s: RunSpec) => ({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers, settings: s.settings, winds: windsOf(s), force: forceOf(s) });
+
   const begin = (r: number, s: RunSpec) => {
+    held = stay = false;
     spec = s;
     run = r;
     until = 0;
     startsDone = eventsSent = 0;
     windSent = "";
-    fire = rig!.fire({ seed: s.seed, start: s.start, weather: weatherOf(s), before: s.before, embers: s.embers, settings: s.settings, winds: windsOf(s), force: forceOf(s) }, s.plan, s.tags);
+    fire = rig!.fire(asRun(s), s.plan, s.tags);
     light();
     stats = [fire.stats()];
     send();
@@ -84,7 +141,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
     const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);
     const tankAt = Float32Array.from(f.hazards, (h) => (h.state === 2 ? h.failsAt : NEVER));
-    post({ type: "frame", run, t: f.t, box, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent) }, [lit.buffer, look.buffer] as Transferable[]);
+    post({ type: "frame", run, grown, t: f.t, box, lit, look, structLit, cutOffAt, tankAt, stats, events: f.events.slice(eventsSent) }, [lit.buffer, look.buffer] as Transferable[]);
     eventsSent = f.events.length;
     stats = [];
     // The drawn wind follows the steady wind, not every gust: gusts come and go faster than anyone can read arrows.
@@ -93,15 +150,15 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
       windSent = key;
       const { speed, toward } = f.windNow();
       const field = f.windMap();
-      post({ type: "wind", run, t: f.t, weather: w, speed, toward, m: f.land.wind.m, field }, [field.buffer] as Transferable[]);
+      post({ type: "wind", run, grown, t: f.t, weather: w, speed, toward, m: f.land.wind.m, rows: f.land.wind.rows, field }, [field.buffer] as Transferable[]);
     }
   };
 
   const loop = () => {
     looping = false;
-    if (!fire || fire.t >= until) return;
+    if (!fire || held || fire.t >= until) return;
     const began = performance.now(), r = run;
-    while (fire.t < until && performance.now() - began < 90) {
+    while (fire.t < until && performance.now() - began < 90 && !cramped()) {
       fire.advance(60);
       light();
       stats.push(fire.stats());
@@ -110,7 +167,7 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     go();
   };
   const go = () => {
-    if (looping || !fire || fire.t >= until) return;
+    if (looping || held || !fire || fire.t >= until) return;
     looping = true;
     setTimeout(loop); // lets new messages in between chunks
   };
@@ -129,13 +186,17 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
     next();
   };
 
-  self.onmessage = async (e: MessageEvent<ToSim>) => {
-    const m = e.data;
+  /** One message at a time, in order: a run must wait for the land it's on. */
+  let line = Promise.resolve();
+  self.onmessage = (e: MessageEvent<ToSim>) => void (line = line.then(() => hear(e.data)));
+  const hear = async (m: ToSim) => {
     try {
       switch (m.type) {
-        case "load": fire = null; place = m.window; await load(m.dir, m.past); break;
+        case "load": await load(m); break;
         case "run": begin(m.run, m.spec); break;
         case "until": until = Math.max(until, m.t); go(); break;
+        case "grow": await grow(m); break;
+        case "stay": goOn(); break;
         case "inspect": if (fire) post({ type: "inspect", ask: m.ask, spot: fire.inspect(m.col, m.row) }); break;
         case "compare": runCompare(m); break;
         case "stop": job++; break;

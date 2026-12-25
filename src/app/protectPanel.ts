@@ -28,6 +28,8 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
   const hours = h("select", { id: "hours", ariaLabel: "How long each burns" }, ...[1, 2, 4, 8].map((n) => h("option", { value: String(n), selected: n === 2 }, `${n} h long`)));
   let worker: Worker | null = null, place: Window | null = null, running = false, shownPlan = "", results: PlanResult[] = [], next: ToSim | null = null;
   /** `waiting` for a fire to try the plans on; what's being tried now, and what the finished results are for. */
+  /** The homes when it started, and where they stand: a fire that needs more room renumbers them. */
+  let homes: { kind: string; at: [number, number] }[] = [];
   let waiting = false, trying = "", ranFor = "", ranHours = 0, drawn = "";
   const nameOf = (id: string) => (id === "mine" ? "My plan" : STRATEGIES.find((s) => s.id === id)?.label ?? id);
   /** The fire on screen, as far as the comparison goes. */
@@ -41,16 +43,16 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
     const x = range(r.lost), cut = Math.round(range(r.cutOff).middle), what = r.id === "mine" ? "The work you've added so far" : STRATEGIES.find((s) => s.id === r.id)?.what;
     const facts = h("p", { className: "small" }, `${what}. ${Math.round(x.low)} to ${Math.round(x.high)} homes lost from one fire to the next, and ${cut} with no road out at some point.`);
     if (r === most || !whole) return h("div", { className: "more" }, facts);
-    const list = homesHelped(base().structures, most, r);
+    const list = homesHelped(homes, most, r);
     return h("div", { className: "more" }, facts, h("h3", {}, "Homes it helps most"),
       list.length ? h("ol", { className: "helped" }, ...list.slice(0, 8).map((g) => h("li", {},
-        h("button", { className: "link", onclick: () => { const [x, z] = app.view.buildings.center(g.building); app.view.lookAt(x, z, 260); } }, `Home ${g.building + 1}`),
+        h("button", { className: "link", onclick: () => { app.view.lookAt(...homes[g.building].at, 260); } }, `Home ${g.building + 1}`),
         ` lost in ${Math.round(g.before * 100)}% of fires, down to ${Math.round(g.after * 100)}%`))) : h("p", { className: "small" }, "In these fires it saves no homes."));
   };
   const showResults = (done: number, of: number) => {
     // Only whole rounds: a plan that has had one fire more than the others can't be compared with them.
-    const rounds = Math.min(...results.map((r) => r.lost.length)), whole = done === of, key = `${rounds}${whole}${shownPlan}`;
-    far.textContent = whole ? `The middle of ${plural(rounds, "fire")} for each, ${ranHours} h long, all with the same gusts and embers. Tap one to see what it is and which homes it helps.` : `${done} of ${of} fires done`;
+    const rounds = Math.min(...results.map((r) => r.lost.length)), whole = done === of, edge = results.reduce((a, r) => a + r.edge, 0), key = `${rounds}${whole}${shownPlan}`;
+    far.textContent = whole ? `The middle of ${plural(rounds, "fire")} for each, ${ranHours} h long, all with the same gusts and embers. Tap one to see what it is and which homes it helps.${edge ? ` ${edge} of these fires reached the edge of the ground being compared and stopped there, so a real one could take more homes.` : ""}` : `${done} of ${of} fires done`;
     if (!rounds || key === drawn) return; // nothing new, and a button that's being pressed stays put
     drawn = key;
     const all = results.map((r) => ({ ...r, lost: r.lost.slice(0, rounds) })), most = all.find((r) => r.id === "nothing")!, a = answer(all);
@@ -86,6 +88,7 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void; com
     if (waiting) return fill(said, h("strong", {}, "Tap the canyon to start a fire"), h("p", {}, "Every way of protecting homes is then tried on it."));
     running = true;
     trying = fireNow();
+    homes = base().structures.map((s, k) => ({ kind: s.kind, at: app.view.buildings.center(k) }));
     ranHours = Number(hours.value);
     go.textContent = "Stop";
     fill(said);

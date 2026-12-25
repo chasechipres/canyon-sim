@@ -6,7 +6,7 @@ import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
 import { TOOLS, protect } from "./app/protect.ts";
-import { Session } from "./app/session.ts";
+import { LONGEST, Session } from "./app/session.ts";
 import { replaysOn } from "./app/replay.ts";
 import { settingsPanel } from "./app/settingsPanel.ts";
 import { sheet } from "./app/sheet.ts";
@@ -166,6 +166,12 @@ async function main() {
   session.onFailed = (why) => app.notice(`The simulation hit a problem: ${why}. Reload the page to start again.`);
 
   let skyAt = NaN, marksAt = -1, lastNow = 0;
+  /** Why the fire can't go on, said once when it's reached. */
+  const told = { edge: false, day: false };
+  const tell = (why: keyof typeof told, on: boolean, text: string) => {
+    if (on && !told[why]) app.notice(text, 12);
+    told[why] = on;
+  };
   view.onFrame = (dt) => {
     session.tick(dt);
     view.setMoment(session.now, session.playing ? 1 : 0);
@@ -188,6 +194,9 @@ async function main() {
       if (tag) view.burst(...app.world(tag.x + w.x, tag.y + w.y));
     });
     lastNow = session.now;
+    const burning = session.spec.starts.length > 0;
+    tell("day", burning && session.now >= LONGEST, "That's 24 hours, as long as a fire runs here. Drag the bar to look back.");
+    tell("edge", burning && !!session.stats?.leftMap, "The fire has reached the edge of the map and stops there. The real one would keep going.");
     const arrow = windChip.querySelector<HTMLElement>(".arrow");
     if (arrow && app.wind) {
       // Point the arrow the way the wind blows on screen, whichever way the camera faces.
@@ -211,7 +220,7 @@ async function main() {
     fingers = e.isPrimary ? 1 : fingers + 1;
     view.stopFlight();
     card.hidden = true;
-    if (down?.painting && fingers > 1 && before) {
+    if (down?.painting && fingers > 1 && before?.length === app.plan.land.length) {
       // A second finger: they're moving the canyon, not painting. Take back the first one's dab.
       app.plan.land.set(before);
       drawGround(app);
