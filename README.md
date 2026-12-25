@@ -24,6 +24,8 @@ protecting people and homes would really help. They share the map, the weather a
 | --- | --- |
 | ![The edge of a burning hillside, with flames, smoke and embers](docs/screenshots/fire-close.webp) | ![The step that saves the most homes in this fire, and every other one beside it](docs/screenshots/compare.webp) |
 
+![An hour's rain that comes once in 100 years: 2,200 feet of road is under water, with red signs over the flooded stretches](docs/screenshots/rain.webp)
+
 | Lewis Peak | Toward I-80 |
 | --- | --- |
 | ![Lewis Peak with aspen and brush on its slopes](docs/screenshots/lewis-peak.webp) | ![Fields and homes on the way to I-80](docs/screenshots/i80.webp) |
