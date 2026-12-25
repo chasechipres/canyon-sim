@@ -1,6 +1,6 @@
 // Temporary: the same moments of a fire at a phone's size with the smoke as it is on main, the lighter one and the simple one.
 import { chromium } from "playwright-core";
-const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan,WebGPU"] });
+const b = await chromium.launch({ channel: "chrome", args: ["--disable-gpu-watchdog", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan,WebGPU"] });
 const p = await b.newPage({ viewport: { width: 440, height: 820 }, deviceScaleFactor: 2 });
 p.setDefaultTimeout(1_500_000);
 p.on("pageerror", (e) => console.error(`crash: ${e.message}`));

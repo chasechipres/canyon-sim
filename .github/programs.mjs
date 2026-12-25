@@ -1,6 +1,6 @@
 // Temporary: which drawing code gets made when, along the speed test's flight, at a phone's settings.
 import { chromium } from "playwright-core";
-const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+const b = await chromium.launch({ channel: "chrome", args: ["--disable-gpu-watchdog", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
 const p = await b.newPage({ viewport: { width: 220, height: 410 }, deviceScaleFactor: 1 });
 p.setDefaultTimeout(1_500_000);
 p.on("pageerror", (e) => console.error(`crash: ${e.message}`));
