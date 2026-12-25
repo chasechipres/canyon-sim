@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readMap } from "../src/map/readFiles.ts";
 import { MOWED, THINNED } from "../src/map/scenario.ts";
-import { compare, homesHelped, range, type PlanResult } from "../src/sim/compare.ts";
+import { answer, compare, homesHelped, range, type PlanResult } from "../src/sim/compare.ts";
 import { Rig } from "../src/sim/rig.ts";
 import { STRATEGIES, combine, planSize } from "../src/sim/strategies.ts";
 import { PRESETS } from "../src/weather/presets.ts";
@@ -42,4 +42,13 @@ test("the same fires under two plans: everything together loses fewer homes, and
   const helped = homesHelped(rig.base.structures, none, all);
   assert.ok(helped.length > 0 && helped[0].before > helped[0].after);
   assert.ok(helped.every((h, k) => !k || h.before - h.after <= helped[k - 1].before - helped[k - 1].after));
+});
+
+test("the answer names the best single step, not everything at once, and owns up when nothing helped", () => {
+  const r = (id: string, ...lost: number[]): PlanResult => ({ id, lost, acres: [], cutOff: [], edge: 0, timesLost: new Uint16Array(0) });
+  const none = r("nothing", 7, 12, 8), all = r("all", 0, 2, 2);
+  assert.deepEqual(answer([none, r("harden", 5, 4, 7), r("space", 2, 3, 3), all, r("mine", 0, 0, 0)]), { best: "space", before: 8, after: 3, all: 2 });
+  assert.equal(answer([none, r("harden", 5, 9, 5), r("space", 5, 6, 5), all]).best, "space"); // a tie goes to the better average
+  assert.deepEqual(answer([none, r("harden", 7, 12, 8), all]), { best: null, before: 8, after: 8, all: 2 });
+  assert.equal(answer([r("nothing", 0, 0, 0), r("harden", 0, 0, 0)]).best, null);
 });
