@@ -36,6 +36,9 @@ const keep = (key: string, value: string) => {
   } catch { /* it's only a preference */ }
 };
 
+/** Kept once they've used two fingers, so the hint about them isn't shown again. */
+const HANDS = "canyon.hands";
+
 async function main() {
   const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
   let first;
@@ -192,19 +195,25 @@ async function main() {
 
   // ---------------------------------------------------------------- touch and mouse
   const c = view.canvas;
-  let down: { x: number; y: number; painting: boolean } | null = null, fingers = 0;
+  let down: { x: number; y: number; painting: boolean } | null = null, fingers = 0, before: Uint8Array | null = null;
   const strokeAt = (e: PointerEvent) => {
     const p = view.pick(e.clientX, e.clientY);
     if (!p) return;
     drawGround(app, app.stroke(p.x, p.z));
   };
   c.addEventListener("pointerdown", (e) => {
-    fingers++;
+    fingers = e.isPrimary ? 1 : fingers + 1;
     view.stopFlight();
     card.hidden = true;
+    if (down?.painting && fingers > 1 && before) {
+      // A second finger: they're moving the canyon, not painting. Take back the first one's dab.
+      app.plan.land.set(before);
+      drawGround(app);
+    }
     down = fingers === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, painting: BRUSHES.has(app.tool) } : null;
     if (!down?.painting) return;
     view.controls.enabled = false;
+    before = app.plan.land.slice();
     const p = view.pick(e.clientX, e.clientY);
     if (p && inWindow(app.first.meta, app.first.window, ...app.place(p.x, p.z))) return strokeAt(e);
     down = null; // painting somewhere new: get it ready first, then they can paint
@@ -223,12 +232,18 @@ async function main() {
     view.controls.enabled = true;
     if (!was) return;
     if (was.painting) return app.setPlan(app.plan);
-    if (cancelled || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 7) return;
-    const p = view.pick(e.clientX, e.clientY);
+    if (e.pointerType === "touch" || cancelled || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 7) return;
+    tapAt(e.clientX, e.clientY);
+  };
+  const tapAt = (x: number, y: number) => {
+    const p = view.pick(x, y);
     if (!p) return;
-    if (app.tool === "look") void inspect(p.x, p.z, e.clientX, e.clientY);
+    if (app.tool === "look") void inspect(p.x, p.z, x, y);
     else void app.tap(p.x, p.z);
   };
+  view.touch.painting = () => BRUSHES.has(app.tool);
+  view.touch.onTap = tapAt;
+  view.touch.onTwo = () => keep(HANDS, "yes");
   c.addEventListener("pointerup", (e) => lift(e, false));
   c.addEventListener("pointercancel", (e) => lift(e, true));
   window.addEventListener("keydown", (e) => {
@@ -260,6 +275,7 @@ async function main() {
 
   view.onTrouble = (m) => app.notice(m);
   if (shared) await shared.begin();
+  if (matchMedia("(pointer: coarse)").matches && !recall(HANDS)) app.notice("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt. Tap to start a fire.", 12);
   await view.sharpen();
   if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   drawPins(app);

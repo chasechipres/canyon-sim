@@ -45,6 +45,13 @@ npm run dev        # then open http://127.0.0.1:5173
 
 ## Using the app
 
+- **Moving around by touch** works like Google Earth. The ground stays under your fingers, on slopes too.
+  - One finger moves, and a flick carries on.
+  - Pinch to zoom toward the spot between your fingers, and twist to turn around it.
+  - Slide two fingers up together to look toward the horizon, or down to look from above.
+  - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
+  - While a brush is on, one finger paints and two still move.
+- **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
   **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
@@ -83,6 +90,8 @@ npm run demo                                         # needs python3 with pillow
   burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
 - The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
   view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
+- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
+  touches; in Safari's engine all but the taps are made up by the page.
 - `src/app/demo.ts` has the fire, the weather and the camera. It burns about 66 acres in the first hour, and `npm run demo:check`
   fails if it's under 40. To change where it burns, change `ONLY` in
   `scripts/demo_map.py` too.
@@ -100,8 +109,8 @@ npm run demo                                         # needs python3 with pillow
   fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
   guess laid on what was measured; the photo still sets the ground's colour. The Detail button, or `?detail=simple`,
   shows simpler shapes instead, and slow devices drop to those by themselves.
-- 8,166 of 10,249 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
-  Another 555 have a plain shape fitted to the lidar.
+- 8,206 of 10,499 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 560 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - Smoke and flames follow the simulated fire and wind, but are for show: they don't affect the fire.
 - **Fuller smoke:** browsers with WebGPU (Safari 26, iOS 26, recent Chrome, Edge and Firefox) get smoke that moves as air
@@ -115,7 +124,8 @@ npm run demo                                         # needs python3 with pillow
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
-  `npm run budget` fails the build if that grows. Slow devices drop to a softer picture.
+  Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too.
+  `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
@@ -155,7 +165,7 @@ phone has been timed yet:
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Everything finer than the 0.6 m photo: grass, stones, gravel, fallen leaves |
-| Homes | Outline, and for 8,721 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,528 roofs |
+| Homes | Outline, and for 8,766 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,733 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered, used by the fire | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -176,7 +186,7 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
   Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
   its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
   some of the same lidar, so the marks are the more independent check.
-- Of 10,249 buildings, 8,166 roofs are measured, 555 are plain shapes fitted to the lidar and 1,528 are guesses.
+- Of 10,499 buildings, 8,206 roofs are measured, 560 are plain shapes fitted to the lidar and 1,733 are guesses.
 - Mapped outlines sat about 2.6 m from the real roofs, so they were moved to fit.
 - Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
 
@@ -188,7 +198,8 @@ New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs
 
 ![Four places added in the southwest and east](docs/screenshots/new-ground.webp)
 
-`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there.
+`npm run screenshots` takes pictures in a real browser. On GitHub, label a pull request `pictures` to run it there,
+or `webgpu` to check the simple smoke in Chrome.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
 
@@ -213,6 +224,10 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
 - **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. No corner may stand higher
   than the lidar beside it, which is what used to make odd spikes. Where trees or clutter hide the faces, the best of a
   few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
+  `scripts/guesses.py` sets their heights from what the measured homes around them show, about 1 m off on homes it was tried
+  on. Homes no map has yet come from `data/traced.json`, outlines traced from the 2024 photo and checked by eye.
+  262 of those are on the map. The demo page has an older, smaller map without them. [docs/GAPS.md](docs/GAPS.md) says what else
+  the lidar misses.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
   where aspen and maple grow; the rest are oak. The limits are an estimate, checked against a November photo. Trees that
@@ -342,7 +357,8 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 
 - Every change goes through a pull request and is squash-merged; merged branches are deleted automatically.
 - `npm install` turns on the git hooks in `.githooks/`: no Claude attribution in commit messages, no secrets or
-  map tags committed, and README.md updated with every change to the app. See [CONTRIBUTING.md](CONTRIBUTING.md).
+  map tags committed, README.md updated with every change to the app, and the typecheck and tests before every push. See
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 - [CLAUDE.md](CLAUDE.md) has the same rules for Claude Code, plus how it should test, report progress and treat
   other agents.
 

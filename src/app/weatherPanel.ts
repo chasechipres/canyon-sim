@@ -2,8 +2,7 @@
 import type { Weather } from "../sim/weather.ts";
 import { clearSky, compass, sunPosition } from "../sim/weather.ts";
 import { fetchForecast, fetchPastDay, fetchStation, fetchWarnings, weatherAt, type Hour } from "../weather/feeds.ts";
-import { withModelWind } from "../weather/hrrr.ts";
-import { liveWinds } from "../weather/live.ts";
+import type { liveWinds } from "../weather/live.ts";
 import { PAST_DAYS, PRESETS } from "../weather/presets.ts";
 import { DEMO } from "../map/files.ts";
 import { middle } from "../map/window.ts";
@@ -54,6 +53,7 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
     fineSays.textContent = FINE;
     if (fine.checked) {
       try {
+        const { liveWinds, withModelWind } = await reader();
         const m = await (model ??= liveWinds(app.first.meta, app.first.window));
         const last = m.winds.times[m.winds.times.length - 1];
         if (start < last) {
@@ -145,6 +145,9 @@ export function weatherPanel(app: App): { el: HTMLElement; tick: () => void } {
     },
   };
 }
+
+/** What reads NOAA's model. Fetched with the first live weather, so the first view needn't wait for it. */
+const reader = async () => ({ ...(await import("../weather/live.ts")), ...(await import("../weather/hrrr.ts")) });
 
 /** How cloudy it looks, from how much of a clear day's sunshine gets through. */
 export function cloudOf(app: App, w: Weather, at: number): number {
