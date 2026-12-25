@@ -65,15 +65,15 @@ async function main() {
   const film = filmSwitch(view), calm = explore(view, first.meta), row = h("div", { className: "row" });
   let out: Exploring | null = null;
   const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row], {
-    tick: (dt) => { calm.tick(dt); out?.tick(dt); }, still: () => { calm.still(); out?.away(); }, back: calm.light });
+    tick: (dt) => out?.tick(dt), still: () => { calm.still(); out?.away(); }, back: calm.light });
   view.onFrame = page.tick;
   view.onTrouble = page.say;
-  view.touch.onTwo = () => keep(HANDS, "yes");
+  view.controls.onTwo = () => keep(HANDS, "yes");
 
   await calm.begin();
   loading.classList.add("done");
   performance.mark("canyon");
-  if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to look around. Scroll to zoom.", 8);
+  if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold Shift and drag to turn and tilt.", 10);
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
   const fire = () => page.running() as Wildfire | null;

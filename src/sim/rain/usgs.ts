@@ -29,3 +29,8 @@ export function expected(km2: number, years: number, inches = YEARLY_IN): Expect
   const s = Math.exp(Math.sqrt(Math.log(1 + e * e)));
   return { flow, low: flow / s, high: flow * s };
 }
+/** The other way round: the land, km², whose flood once in 100 years this is, m³/s. */
+export function areaOf(flow: number, inches = YEARLY_IN): number {
+  const [a, b, c] = REGION_2[100];
+  return ((flow * 35.3147) / (a * c ** inches)) ** (1 / b) * 2.58999;
+}
