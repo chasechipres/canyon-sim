@@ -1,9 +1,8 @@
 // What the page and the simulation worker say to each other.
-import type { Plan, Tag } from "../map/scenario.ts";
+import type { Tag } from "../map/scenario.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
 import type { Hour } from "../weather/feeds.ts";
-import type { PlanResult } from "./compare.ts";
 import type { Fire, FireEvent, Stats } from "./fire.ts";
 import type { Report, Shift } from "./response.ts";
 import type { Settings } from "./settings.ts";
@@ -26,7 +25,6 @@ export interface RunSpec {
   crews?: { reports: Report[]; firstMinutes?: number; from: number };
   embers: boolean;
   starts: { t: number; col: number; row: number }[];
-  plan: Plan;
   tags: Tag[];
 }
 
@@ -86,8 +84,7 @@ export type FromSim =
   /** It's near the edge, but the land beyond couldn't be fetched. */
   | { type: "stuck"; why: string }
   | { type: "failed"; why: string }
-  | { type: "inspect"; ask: number; spot: Inspection }
-  | { type: "progress"; done: number; of: number; results: PlanResult[] };
+  | { type: "inspect"; ask: number; spot: Inspection };
 export type ToSim =
   /** Fetch the map for a fire window, as it was before a past fire if there is one. Asked again when the window moves. */
   | { type: "load"; dir: string; window: Window; past?: PastFire }
@@ -97,8 +94,6 @@ export type ToSim =
   | { type: "grow"; window: Window; spec: RunSpec }
   /** Carry on without more room. */
   | { type: "stay" }
-  | { type: "inspect"; ask: number; col: number; row: number }
-  | { type: "compare"; spec: RunSpec; hours: number; runs: number; plans: { id: string; plan: Plan }[] }
-  | { type: "stop" };
+  | { type: "inspect"; ask: number; col: number; row: number };
 
 export const NEVER = 1e9;

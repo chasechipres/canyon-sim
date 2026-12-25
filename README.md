@@ -10,19 +10,16 @@ southwest to Summit Park, Lambs Canyon and the ground the 2021 Parleys Canyon Fi
 
 | Simulation | What you can do | State |
 | --- | --- | --- |
-| **Wildfire** | Start one, or run a real one again. Give it real weather, send firefighters, and find out what protects homes best | Working |
+| **Wildfire** | Start one, or run a real one again. Give it real weather, and send firefighters | Working |
 | **Heavy rain and floods** | See where water runs and what it cuts off, on burned ground too | Being built |
 | **Snow and avalanches**, **wind damage** | | Planned |
 
-They all have the same two aims: to be as realistic as public data and published science allow, and to show which ways of
-protecting people and homes would really help. They share the map, the weather and the way they open, one step at a time.
+They all have the same aim: to be as realistic as public data and published science allow. They share the map, the weather and the way they open, one step at a time.
 [Adding a simulation](#adding-a-simulation) says how.
 
 ![A fire an hour after it started in the canyon on a red flag evening](docs/screenshots/fire.webp)
 
-| Up close | Comparing ways to protect homes |
-| --- | --- |
-| ![The edge of a burning hillside, with flames, smoke and embers](docs/screenshots/fire-close.webp) | ![The step that saves the most homes in this fire, and every other one beside it](docs/screenshots/compare.webp) |
+![The edge of a burning hillside, with flames, smoke and embers](docs/screenshots/fire-close.webp)
 
 | Lewis Peak | Toward I-80 |
 | --- | --- |
@@ -47,7 +44,6 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run map` | Download the map that goes with this version of the code |
 | `npm run data:check` | Compare the map with its sources |
 | `npm run testfires` | Light test fires and look for impossible results |
-| `npm run calibrate` | Compare protection with real fires |
 | `npm run replay` | Run real past fires and score the result against what burned |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run screenshots` | Take pictures in a real browser, of every step too |
@@ -66,7 +62,6 @@ You arrive with the canyon, its name and one button. Nothing is burning, and a t
   - Pinch to zoom toward the spot between your fingers, and twist to turn around it.
   - Slide two fingers up together to look toward the horizon, or down to look from above.
   - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
-  - While a brush is on, one finger paints and two still move.
 - **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
 - **The round button** at the top right is for the picture: the whole canyon at once, [the film look](#the-film-look), detailed or
   simple trees and homes, and where the map comes from.
@@ -84,29 +79,24 @@ time, and "Show every step" brings them all in at once. × goes back to explorin
 2. **Crews:** nobody (the normal setting), a typical or a big first response, or your own from Fine-tune: how many engines, crews,
    bulldozers and aircraft, how soon, and how fast they work. It shows the line they've built and how much of the edge it holds.
    **Watch them** and **Drone view** come up once you've sent some. See [below](#watching-the-firefighters-and-the-drone).
-3. **Protect:** "What protects homes best?" tries every ready-made kind of work on your fire, five times each, and says which single step
-   saves the most homes. Under that are all of them, best first; tap one to see what it is and which homes it helps. "Show this fire
-   with that done" runs the fire on screen again with the work in place, and a switch shows it without.
-   Under "Make your own plan": tap homes to harden them, clear the first 5 feet or add defensible space, drag to
-   thin brush or cut a fuel break, or add a ready-made plan to the whole canyon. Your plan joins the comparison.
-4. **Look closer:** how fast, how tall and how far it threw embers, everything that has happened so far, "What's here?" to tap a spot and
+3. **Look closer:** how fast, how tall and how far it threw embers, everything that has happened so far, "What's here?" to tap a spot and
    see how fire would behave there, the wind over the ground, and the fuel map.
-5. **Fine-tune:** the same fire with different luck, embers on or off, all 32 numbers behind the fire with their sources, and tags for what the map doesn't know:
+4. **Fine-tune:** the same fire with different luck, embers on or off, all 28 numbers behind the fire with their sources, and tags for what the map doesn't know:
    propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
 
-- **What's kept:** your plan, tags and changed numbers stay in your browser for next time. The first step says when any of that is still in place, and "Start fresh"
-  puts the plan and the numbers back to normal.
+- **What's kept:** your tags and changed numbers stay in your browser for next time. The first step says when any numbers are still changed, and "Start fresh"
+  puts them back to normal.
 - **On a phone** the panel is a sheet along the bottom, folded as soon as the fire starts so you can see it. It stops folded, half way or tall. Pull it
   up or down by its handle, name or tabs, or pull down on what's in it when it's scrolled to the top. A tap on the handle works too, and so do Enter and
   Escape on a keyboard (`src/app/sheet.ts`).
 - A fire is simulated in a 12 km square around where it starts, which grows as the fire does: when it comes within 2 km of a
   side, the next 3 km of map is added there and the same fire carries on. Tap further away, with nothing burning, and the
-  square moves there. Your plan and tags stay where you put them.
+  square moves there. Your tags stay where you put them.
 - A fire stops only at the edge of the whole map, or after 24 hours. The app says so when it happens, and from the edge on its
   size is a minimum, because the real one would keep going.
-- Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
+- Purple homes have lost their road out.
 
-**Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
+**Tags are private.** They're kept in your browser only. The app never uploads them, and a test
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
 them.
 
@@ -117,7 +107,7 @@ the parts in `src/app/simulations.ts`, and a line in the list there:
 
 - `place`, what's asked first; `watch`, what matters most once it runs; and `steps`, its controls in the order people need them, each
   with the words for its "Next:" button. The simplest choice goes at the top of a step, and the rest under a line that opens.
-- `bar` for its clock, `hands` for what a tap or a brush does, `tick` for every picture, and `close`, which leaves the canyon as it was.
+- `bar` for its clock, `hands` for what a tap does, `tick` for every picture, and `close`, which leaves the canyon as it was.
 - `load` fetches it. Nothing of a simulation, code or data, is fetched before someone picks it, and `npm run budget` checks the first view.
 
 `src/app/wildfire.ts` is the one to copy from. With two or more in the list, the button on the first screen opens a short choice.
@@ -228,7 +218,7 @@ npm run demo                                         # the small demo, in dist-d
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
-  in each picture. The plan is looked through when it changes, not in every picture.
+  in each picture.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
   A phone closes a page that holds too much.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
@@ -394,46 +384,20 @@ under Fine-tune, on the last step.
 - **Room to grow** (`Fire.grown`, `src/map/window.ts`, `src/app/widen.ts`): nothing burns in the outermost cells of the square being
   simulated, so it gets bigger before the fire arrives. The wind already solved is kept and only the new ground is worked out,
   and luck goes by place on the map, so the fire is exactly what it would have been with that room from the start. A test
-  checks that. "Compare plans" doesn't add ground; it says how many of its fires reached the edge.
+  checks that.
 - **Roads out** (`access.ts`): a road is closed while flames over 4 ft stand next to it. The simulation reports which
   homes have no way out. It doesn't model traffic, smoke, gates or police closures.
-- **Luck repeats** (`luck.ts`): the same seed gives the same gusts and embers whatever the protection plan, so a
-  before-and-after comparison shows the plan and not chance.
+- **Luck repeats** (`luck.ts`): the same seed gives the same gusts and embers, so two runs with one thing changed show what it
+  does and not chance.
 
-Estimates, not published values: how many embers fly and how far, how gusts come and go, how quickly homes catch, how
-much hardening helps, and how often tanks burst. The result is good for comparing plans; the exact number of homes
-lost isn't a prediction.
-
-### Comparing ways to protect homes
-
-`src/sim/strategies.ts` has six plans for the whole canyon: nothing, clear the first 5 feet, harden homes, defensible
-space, fuel breaks along roads, and everything together. `src/sim/compare.ts` runs the same fire many times under each,
-and under your own plan. Run 1 has the same gusts and embers under every plan, and so does run 2, and so on. It reports:
-
-- the best single step (`answer`): "everything together" always does best, so what's worth knowing is where to start
-- homes lost as a range (the middle run, and what eight runs in ten fall between) and homes cut off
-- how big the job is: homes to work on and acres to thin
-- which homes each plan helps most
+Estimates, not published values: how many embers fly and how far, how gusts come and go, how quickly homes catch, and
+how often tanks burst. The exact number of homes lost isn't a prediction.
 
 ### Checking it
 
 - `npm run testfires` lights fires all over the canyon in every kind of weather and looks for impossible results:
-  burning water, ground that un-burns, numbers that aren't numbers, a fire that changes with how it's stepped, or
-  protection that doesn't protect. It prints the number of any fire that fails so it can be run again. Runs on every
+  burning water, ground that un-burns, numbers that aren't numbers, or a fire that changes with how it's stepped. It prints the number of any fire that fails so it can be run again. Runs on every
   pull request.
-- `npm run calibrate` compares protection here with a study of five real California fires
-  ([Zamanialaei and others 2025](https://doi.org/10.1038/s41467-025-63386-2)):
-
-  | Every home gets | Fewer homes lost here, 1 hour / 3 hours | In real fires |
-  | --- | --- | --- |
-  | First 1.5 m cleared | 14% / 4% | 17% |
-  | Hardening | 31% / 14% | |
-  | Defensible space | 60% / 65% | |
-  | Hardening and defensible space | 71% / 75% | up to 52% |
-
-  **Full protection looks better here than it has been in real fires.** Homes here are further apart than in the towns
-  studied, which may explain some of that, but treat those results as optimistic.
-
 - `npm run replay` runs 42 real fires in Utah, Idaho and Nevada with their own ground, start, hourly weather and the crews
   their own reports counted, and scores the result against what really burned (`--crews none` leaves the crews out). On nine
   fires kept aside from tuning, the average miss in final size is 4.5 times with those crews and 11 times with nobody there. **So treat a size

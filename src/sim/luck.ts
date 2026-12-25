@@ -1,6 +1,6 @@
 // Luck that repeats. Every random draw is worked out from the fire's seed and what the draw is for (this home, this
-// cell, this minute), not taken from a shared stream. Two runs with the same seed and different plans then face the
-// same gusts and embers, so the difference between them is the plan and not the dice.
+// cell, this minute), not taken from a shared stream. Two runs with the same seed and one thing changed then face the
+// same gusts and embers, so the difference between them is that change and not the dice.
 
 export const GUST = 1, TURN = 2, EMBER = 3, HOME = 4, TANK = 5, START = 6;
 

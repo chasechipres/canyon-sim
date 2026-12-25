@@ -89,10 +89,10 @@ function onItsOwnSquare(id: string, { fire, layer: g }: ReturnType<typeof readRe
 /** The same fire on the app's own map, in the window the app would open for it. The map shows what grows there now, after
  * the fire, so unless `today` it takes the plants from before the fire and keeps the map's own ground, roads and buildings. */
 async function onTheMap(id: string, today: boolean, { fire }: ReturnType<typeof readReplay>): Promise<Place> {
-  const { readMap } = await import("../src/map/readFiles.ts"), { windowAt } = await import("../src/map/window.ts"), { Rig } = await import("../src/sim/rig.ts"), { cellAt, compose, emptyPlan } = await import("../src/map/scenario.ts");
+  const { readMap } = await import("../src/map/readFiles.ts"), { windowAt } = await import("../src/map/window.ts"), { Rig } = await import("../src/sim/rig.ts"), { cellAt, compose } = await import("../src/map/scenario.ts");
   const past = readPast(id), window = windowAt(readMap().meta, past.starts[0].x, past.starts[0].y), rig = new Rig(readMap(window), today ? undefined : { fire: past, window }), { info } = rig.base;
   return {
-    n: info.n, cell: info.cell, real: burnedOn(past, window, info), ground: { ...compose(rig.base, emptyPlan(info.n * info.rows), []), land: rig.land },
+    n: info.n, cell: info.cell, real: burnedOn(past, window, info), ground: { ...compose(rig.base, []), land: rig.land },
     starts: past.starts.map((s, k) => {
       const [col, row] = cellAt(info, s.x - window.x, s.y - window.y);
       return { col, row, t: fire.ignitions[k].t };

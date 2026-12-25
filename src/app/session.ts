@@ -79,7 +79,7 @@ export class Session {
   }
   /** Simulate somewhere else on the map, with no fire yet unless `c` has one. With a past fire, on the plants from
    * before it. */
-  move(window: Window, c: Pick<RunSpec, "plan" | "tags"> & Partial<RunSpec>, past?: PastFire) {
+  move(window: Window, c: Pick<RunSpec, "tags"> & Partial<RunSpec>, past?: PastFire) {
     this.spec = { ...this.spec, winds: undefined, crews: undefined, starts: [], ...c };
     this.now = 0;
     this.playing = this.ready = false;
@@ -89,8 +89,8 @@ export class Session {
     this.last = null;
     this.send({ type: "load", dir: this.dir, window, past });
   }
-  /** Carry on with the same fire in a bigger window. The plan and tags are the bigger window's. */
-  grow(window: Window, by: Grown, c: Pick<RunSpec, "plan" | "tags">) {
+  /** Carry on with the same fire in a bigger window. The tags are the bigger window's. */
+  grow(window: Window, by: Grown, c: Pick<RunSpec, "tags">) {
     const { dc, dr } = by, { starts, winds } = this.spec;
     this.spec = { ...this.spec, ...c, winds: shiftWinds(winds, dc, dr), starts: starts.map((s) => ({ ...s, col: s.col + dc, row: s.row + dr })) };
     this.times++;

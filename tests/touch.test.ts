@@ -266,17 +266,6 @@ test("a touch the phone takes away does nothing, and the next one works", () => 
   assert.ok(p.camera.position.distanceTo(at) > 50);
 });
 
-test("while painting, one finger is the brush's and two still move", () => {
-  const p = phone(...HIGH), at = p.camera.position.clone();
-  p.touch.painting = () => true;
-  p.swipe([[200, 300, 200, 500]]);
-  p.frame(30);
-  near(p.camera.position.distanceTo(at), 0, 1e-6);
-  assert.equal(p.taps.length, 0);
-  p.swipe([[150, 400, 80, 400], [250, 400, 320, 400]]);
-  assert.ok(p.camera.position.distanceTo(at) > 200);
-});
-
 test("near the ground, over hills, at the sky and past the map's edge: above ground, on the map, and no leaps", () => {
   let n = 7;
   const luck = () => (n = (n * 48271) % 2147483647) / 2147483647;

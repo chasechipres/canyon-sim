@@ -124,15 +124,13 @@ function ahead(land: Ground, p: Pose, s: Screen): number {
 type Finger = { x: number; y: number; x0: number; y0: number; at: number };
 /** Where the fingers are: their middle in pixels, how far they've zoomed (a logarithm) and turned. */
 type Held = { x: number; y: number; zoom: number; twist: number };
-type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slide" | "rest" | "paint";
+type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slide" | "rest";
 
 export class Touch {
   /** A tap, in pixels on the page. */
   onTap: (x: number, y: number) => void = () => {};
   /** Someone used two fingers, so they know how. */
   onTwo: () => void = () => {};
-  /** One finger paints instead of moving; two still move. */
-  painting: () => boolean = () => false;
   private readonly canvas!: HTMLElement;
   private readonly camera!: THREE.PerspectiveCamera;
   /** What the camera looks at, shared with OrbitControls. */
@@ -172,7 +170,7 @@ export class Touch {
   /** Let go of everything: something else moves the camera now. */
   stop() {
     this.glide = this.leap = this.grip = null;
-    if (this.mode !== "paint") this.mode = "none";
+    this.mode = "none";
   }
 
   private down(e: PointerEvent) {
@@ -186,8 +184,7 @@ export class Touch {
       this.tapped = null;
       this.mode = "two";
       for (const f of this.fingers.values()) Object.assign(f, { x0: f.x, y0: f.y });
-    } else if (this.painting()) this.mode = "paint";
-    else if (was && Math.hypot(was.x - e.clientX, was.y - e.clientY) < 40) {
+    } else if (was && Math.hypot(was.x - e.clientX, was.y - e.clientY) < 40) {
       this.tapped = null;
       this.mode = "again";
     } else {

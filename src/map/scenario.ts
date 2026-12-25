@@ -1,7 +1,6 @@
-// Turns the base map, a protection plan and private tags into what the fire runs on.
+// Turns the base map and private tags into what the fire runs on.
 import type { Features, Grids } from "./decode.ts";
 import type { Hazard, Structure } from "../sim/fire.ts";
-import type { Box } from "../sim/messages.ts";
 
 export type TagKind = "propane" | "fuel-tank" | "woodpile" | "hay" | "vehicle" | "shed" | "water" | "lawn" | "note";
 
@@ -28,25 +27,6 @@ export const TAG_KINDS: Record<TagKind, { label: string; short: string; color: s
   note: { label: "Note", short: "i", color: "#b98ae0", effect: "Only a note; doesn't change the fire" },
 };
 
-export const AS_IS = 0;
-/** Cut to bare ground: a fuel break. */
-export const CLEARED = 1;
-/** Mowed, limbed up and spaced out. */
-export const THINNED = 2;
-/** Yard: short grass, no brush, trees limbed up high. */
-export const MOWED = 3;
-
-export interface Plan {
-  /** AS_IS, CLEARED, THINNED or MOWED per cell. */
-  land: Uint8Array;
-  /** Building numbers (index in features.buildings). */
-  hardened: Set<number>;
-  clearEdge: Set<number>;
-}
-
-export const emptyPlan = (cells: number): Plan => ({ land: new Uint8Array(cells), hardened: new Set(), clearEdge: new Set() });
-export const copyPlan = (p: Plan): Plan => ({ land: p.land.slice(), hardened: new Set(p.hardened), clearEdge: new Set(p.clearEdge) });
-
 /** The size of a fire window. */
 export interface MapInfo {
   /** East to west and north to south, m. */
@@ -61,16 +41,6 @@ export interface MapInfo {
 export function cellAt(m: MapInfo, x: number, y: number): [number, number] {
   const f = (v: number, most: number) => Math.min(most - 1, Math.max(0, Math.floor(v / m.cell)));
   return [f(x, m.n), f(m.tall - y, m.rows)];
-}
-
-/** The same fuel after thinning or limbing up: the lightest of its family. Cut brush becomes grass with low shrubs, as it grows back. */
-export function thinned(code: number): number {
-  if (code >= 101 && code <= 109) return 101;
-  if (code >= 121 && code <= 124) return 121;
-  if (code >= 142 && code <= 149) return 121;
-  if (code >= 161 && code <= 165) return 161;
-  if (code >= 181 && code <= 204) return 181;
-  return code;
 }
 
 function inside(x: number, y: number, ring: [number, number][]): boolean {
@@ -98,7 +68,7 @@ export function baseStructures(f: Features, m: MapInfo): Structure[] {
     if (!cells.length) cells.push(r * m.n + c);
     // The maps rarely say what a building is. Take anything the size of a small house or bigger for a home.
     const home = HOME_KINDS.has(b.kind) && b.area >= 70;
-    return { kind: home ? "home" as const : "outbuilding" as const, cells, col: cx / m.cell - 0.5, row: (m.tall - cy) / m.cell - 0.5, hardened: false, clearEdge: false };
+    return { kind: home ? "home" as const : "outbuilding" as const, cells, col: cx / m.cell - 0.5, row: (m.tall - cy) / m.cell - 0.5 };
   });
 }
 
@@ -143,29 +113,10 @@ export interface Scene {
   hazards: Hazard[];
 }
 
-export function compose(base: Base, plan: Plan, tags: Tag[]): Scene {
-  const { info: m, grids } = base;
-  const fuel = grids.fuel.slice(), tallCover = grids.tallCover.slice(), canopyBase = grids.canopyBase.slice(), canopyDensity = grids.canopyDensity.slice();
-  for (let i = 0; i < fuel.length; i++) {
-    if (base.roads[i]) fuel[i] = 91;
-    const p = plan.land[i];
-    if (p === CLEARED) {
-      fuel[i] = 99;
-      tallCover[i] = 0;
-      canopyDensity[i] = 0;
-    } else if (p === MOWED) {
-      if (fuel[i] > 101 || fuel[i] < 91) fuel[i] = 101;
-      tallCover[i] = Math.round(tallCover[i] * 0.5);
-      canopyDensity[i] = 0;
-    } else if (p === THINNED) {
-      // Trees spaced apart and limbed up: a crown fire drops to the ground (estimate: half the crown fuel, 2 m higher).
-      fuel[i] = thinned(fuel[i]);
-      tallCover[i] = Math.round(tallCover[i] * 0.6);
-      canopyDensity[i] *= 0.5;
-      canopyBase[i] += 2;
-    }
-  }
-  const structures: Structure[] = base.structures.map((s, k) => ({ ...s, hardened: plan.hardened.has(k), clearEdge: plan.clearEdge.has(k) }));
+export function compose(base: Base, tags: Tag[]): Scene {
+  const { info: m, grids: { tallCover, tallHeight, canopyBase, canopyDensity, ...grids } } = base, fuel = grids.fuel.slice();
+  for (let i = 0; i < fuel.length; i++) if (base.roads[i]) fuel[i] = 91;
+  const structures = [...base.structures];
   const hazards: Hazard[] = [];
   const under = new Set(structures.flatMap((s) => s.cells));
   const put = (x: number, y: number, radius: number, code: number) => {
@@ -188,39 +139,11 @@ export function compose(base: Base, plan: Plan, tags: Tag[]): Scene {
         const i = row * m.n + col;
         if (under.has(i)) break; // already part of a building
         under.add(i);
-        structures.push({ kind: t.kind === "vehicle" ? "vehicle" : "outbuilding", cells: [i], col, row, hardened: false, clearEdge: false });
+        structures.push({ kind: t.kind === "vehicle" ? "vehicle" : "outbuilding", cells: [i], col, row });
         break;
       }
       case "note": break;
     }
   }
-  return { fuel, tallCover, tallHeight: grids.tallHeight, canopyBase, canopyDensity, structures, hazards };
-}
-
-/** Paint a treatment in a circle around x, y. Returns the square of cells it's in. */
-export function paint(m: MapInfo, plan: Plan, x: number, y: number, radius: number, what: number): Box {
-  const [c0, r0] = cellAt(m, x, y), R = Math.ceil(radius / m.cell);
-  const left = Math.max(0, c0 - R), right = Math.min(m.n - 1, c0 + R), top = Math.max(0, r0 - R), bottom = Math.min(m.rows - 1, r0 + R);
-  for (let r = top; r <= bottom; r++) {
-    for (let c = left; c <= right; c++) {
-      if (Math.hypot(c - c0, r - r0) * m.cell <= radius) plan.land[r * m.n + c] = what;
-    }
-  }
-  return { c: left, r: top, w: right - left + 1, h: bottom - top + 1 };
-}
-
-/** Defensible space: mowed within 10 m of the walls, thinned to 30 m (Utah and NFPA home ignition zones). */
-export function defend(m: MapInfo, plan: Plan, s: Structure) {
-  const R = Math.ceil(30 / m.cell);
-  for (const i of s.cells) {
-    const c0 = i % m.n, r0 = Math.floor(i / m.n);
-    for (let r = Math.max(0, r0 - R); r <= Math.min(m.rows - 1, r0 + R); r++) {
-      for (let c = Math.max(0, c0 - R); c <= Math.min(m.n - 1, c0 + R); c++) {
-        const d = Math.hypot(c - c0, r - r0) * m.cell, j = r * m.n + c;
-        if (plan.land[j] === CLEARED) continue;
-        if (d <= 10) plan.land[j] = MOWED;
-        else if (d <= 30 && plan.land[j] !== MOWED) plan.land[j] = THINNED;
-      }
-    }
-  }
+  return { fuel, tallCover, tallHeight, canopyBase, canopyDensity, structures, hazards };
 }

@@ -1,8 +1,7 @@
 // What the wildfire's panel holds: where it starts, what it has done so far, and the steps about firefighters, a closer look
-// and the fire's numbers. The weather and the protection steps have files of their own.
+// and the fire's numbers. The weather step has a file of its own.
 import { acreText, acres, clock, feet, fill, h, mph, plural } from "./dom.ts";
 import { DEMO } from "../map/files.ts";
-import { emptyPlan } from "../map/scenario.ts";
 import { RESPONSES } from "../sim/response.ts";
 import { SETTINGS, type Settings } from "../sim/settings.ts";
 import { compass } from "../sim/weather.ts";
@@ -24,15 +23,12 @@ export function firePanel(app: App): { place: HTMLElement; watch: HTMLElement; h
     s.ignite(...app.cell(x, z));
     app.rest();
   } }, "Pick a spot for me");
-  // A plan or numbers changed on an earlier visit would otherwise quietly make this another fire.
+  // Numbers changed on an earlier visit would otherwise quietly make this another fire.
   const kept = h("p", { className: "small" });
-  const fresh = h("button", { className: "link", id: "fresh", onclick: () => {
-    app.setNumbers({});
-    app.setPlan(emptyPlan(app.plan.land.length));
-  } }, "Start fresh");
+  const fresh = h("button", { className: "link", id: "fresh", onclick: () => app.setNumbers({}) }, "Start fresh");
   app.on(() => {
-    const n = Object.keys(app.numbers).length, what = [...(app.planEmpty ? [] : ["your protection plan"]), ...(n ? [`${plural(n, "number")} you changed`] : [])];
-    fill(kept, what.length ? `Still in place: ${what.join(" and ")}. ` : null, what.length ? fresh : null);
+    const n = Object.keys(app.numbers).length;
+    fill(kept, n ? `Still in place: ${plural(n, "number")} you changed. ` : null, n ? fresh : null);
   });
   const place = h("section", { className: "place" }, h("h3", {}, "Where does it start?"), h("p", {}, matchMedia("(pointer: coarse)").matches ? "Tap anywhere in the canyon." : "Click anywhere in the canyon."), pick, day, kept, replays.pick);
 

@@ -17,19 +17,11 @@ export interface Step {
   shown?(open: boolean): void;
 }
 
-/** What a tap or a brush on the canyon does. */
+/** What a tap on the canyon does. */
 export interface Hands {
   tap(at: Vector3, x: number, y: number): void;
   /** A finger or button went down anywhere on the canyon. */
   down?(): void;
-  /** Whether one finger paints now, rather than moving the canyon. */
-  painting?(): boolean;
-  /** Where the brush is, or null off the map. `on` while painting. */
-  brush?(at: Vector3 | null, on: boolean): void;
-  /** A stroke is about to start. False if it can't, there or now. */
-  stroke?(at: Vector3): boolean;
-  /** It ended. `undo` when a second finger came down: they were moving the canyon. */
-  lift?(undo: boolean): void;
 }
 
 export interface Running {
@@ -83,7 +75,7 @@ export interface Simulation {
 
 export const SIMULATIONS: Simulation[] = [
   {
-    id: "wildfire", name: "Wildfire", ask: "Simulate a wildfire", about: "Start one, watch it spread, and find out what protects homes.",
+    id: "wildfire", name: "Wildfire", ask: "Simulate a wildfire", about: "Start one, then watch it spread.",
     load: async (stage) => (await import("./wildfire.ts")).wildfire(stage),
   },
 ];

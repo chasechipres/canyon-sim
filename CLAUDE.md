@@ -8,9 +8,9 @@ design and the order of work.
 - `src/sim/`: the simulation. No browser, DOM or three.js here, so tests and scripts run the same code as the app.
 - `src/app/shell.ts` is the page and knows no simulation: a bare first screen, then one step at a time. Each simulation plugs in
   through `src/app/simulations.ts` and is only fetched when picked. Keep new controls out of the first screen: give them a step.
-- `src/map/`: map files, protection plans, private tags. `src/weather/`: live and past weather.
+- `src/map/`: map files, private tags. `src/weather/`: live and past weather.
 - Random draws in the simulation go through `luck()` in `src/sim/luck.ts`, keyed by what they're for. Never use
-  `Math.random()` there: comparing plans depends on every plan facing the same luck.
+  `Math.random()` there: comparing two runs depends on both facing the same luck.
 
 ## Rules
 

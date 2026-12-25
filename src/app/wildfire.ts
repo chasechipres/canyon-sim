@@ -3,7 +3,7 @@
 import { watching } from "../crews/open.ts";
 import { dataUrl, loadWindow } from "../map/load.ts";
 import { TAG_KINDS } from "../map/scenario.ts";
-import { inWindow, windowAt } from "../map/window.ts";
+import { windowAt } from "../map/window.ts";
 import { NEVER, litAt } from "../sim/messages.ts";
 import { weatherAt } from "../weather/feeds.ts";
 import { EVENING } from "../weather/presets.ts";
@@ -12,11 +12,10 @@ import { cloudOf } from "./explore.ts";
 import { closerPanel, crewsPanel, finePanel, firePanel } from "./firePanel.ts";
 import { drawPins } from "./markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./overlay.ts";
-import { TOOLS, protectPanel } from "./protectPanel.ts";
 import { replaysOn } from "./replay.ts";
 import { LONGEST, Session } from "./session.ts";
 import type { Running, Stage, Step } from "./simulations.ts";
-import { App, BRUSHES, presetConditions } from "./state.ts";
+import { App, presetConditions } from "./state.ts";
 import { timeline } from "./timeline.ts";
 import { weatherPanel } from "./weatherPanel.ts";
 
@@ -25,9 +24,9 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
   // The ground to burn is what they're looking at, so a tap there needn't wait for more of it.
   const first = await loadWindow(meta, windowAt(meta, x + half, half - z));
   view.setWindow(first);
-  const session = new Session({ seed: 1, ...begin, embers: true, starts: [], plan: { land: new Uint8Array(meta.grid.px ** 2), hardened: new Set(), clearEdge: new Set() }, tags: [] }, dataUrl(""), first.window);
+  const session = new Session({ seed: 1, ...begin, embers: true, starts: [], tags: [] }, dataUrl(""), first.window);
   const app = new App(first, view, session);
-  session.spec = { ...session.spec, plan: app.plan, tags: app.simTags, settings: app.numbers };
+  session.spec = { ...session.spec, tags: app.simTags, settings: app.numbers };
   session.speed = 60; // slow enough to watch
   let open = false;
 
@@ -45,12 +44,11 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
   const wind = toggle("wind", "Show the wind", "Lines that move with it over the ground", () => false, (on) => (view.windShown = on));
   const fuel = toggle("fuel", "Fuel map", "What there is to burn", () => false, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); });
   const fire = firePanel(app), card = h("div", { className: "card", hidden: true }), bar = timeline(app);
-  const watch = watching(app), crews = crewsPanel(app, watch.el), weather = weatherPanel(app), protect = protectPanel(app), closer = closerPanel(app, look.row, wind.row, fuel.row, key), fine = finePanel(app);
+  const watch = watching(app), crews = crewsPanel(app, watch.el), weather = weatherPanel(app), closer = closerPanel(app, look.row, wind.row, fuel.row, key), fine = finePanel(app);
   const done = { shown: (on: boolean) => { if (!on) app.rest(); } }; // a tool goes back when its step is closed
   const steps: Step[] = [
     { id: "weather", title: "Weather", next: "change the weather", ...weather },
     { id: "crews", title: "Crews", next: "send firefighters", ...crews },
-    { id: "protect", title: "Protect", next: "protect the homes", ...protect, ...done },
     { id: "closer", title: "Look closer", next: "look closer", ...closer, ...done },
     { id: "fine", title: "Fine-tune", next: "fine-tune it", ...fine, ...done },
   ];
@@ -73,8 +71,6 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     markHomes(app);
     drawPins(app);
     card.hidden = true;
-    view.controls.enableRotate = !BRUSHES.has(app.tool);
-    view.terrain.uniforms.uBrush.value.w = 0;
     stage.changed();
   });
 
@@ -135,7 +131,6 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     fill(card, h("strong", {}, b >= 0 ? `${app.land.structures[b].kind === "home" ? "Home" : "Building"} ${b + 1}` : fuelName(s.fuel)),
       h("dl", { className: "facts" },
         ...(caught !== null ? line("Caught fire", clock(session.spec.start + caught * 1000)) : []),
-        ...(b >= 0 ? [...line("Hardened", app.plan.hardened.has(b) ? "Yes" : "No"), ...line("First 5 feet clear", app.plan.clearEdge.has(b) ? "Yes" : "No")] : []),
         ...(b >= 0 ? line("Roof shape", view.buildings.roofFrom(b)) : []),
         ...(s.rate > 0 ? [...line("Fire would spread", s.rate * 2.237 < 0.1 ? "very slowly" : `${(s.rate * 2.237).toFixed(1)} mph`), ...line("Flames", feet(s.flame)), ...line("In the treetops", s.crown ? "Yes" : "No")] : line("Fire", "won't spread here")),
         ...line("Slope", `${Math.round(s.slope * 100)}%`), ...line("Wind here", mph(s.wind)), ...line("Dead grass moisture", `${s.fineMoisture.toFixed(1)}%`)));
@@ -144,30 +139,11 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     card.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, px + 14))}px`;
     card.style.top = `${Math.max(8, Math.min(innerHeight - H - 8, py - H / 2))}px`;
   };
-  let before: Uint8Array | null = null;
   const hands: Running["hands"] = {
     down: () => (card.hidden = true),
     tap(p, x, y) {
       if (app.tool === "look") void inspect(p.x, p.z, x, y);
       else void app.tap(p.x, p.z);
-    },
-    painting: () => BRUSHES.has(app.tool),
-    stroke(p) {
-      before = app.plan.land.slice();
-      if (inWindow(app.first.meta, app.first.window, ...app.place(p.x, p.z))) return true;
-      // Painting somewhere new: get it ready first, then they can paint.
-      void app.reach(p.x, p.z).then((ok) => ok && app.notice("Ready. Drag to paint."));
-      return false;
-    },
-    brush(p, on) {
-      view.terrain.uniforms.uBrush.value.set(p?.x ?? 0, p?.z ?? 0, 0, p ? app.brush : 0);
-      if (on && p) drawGround(app, app.stroke(p.x, p.z));
-    },
-    lift(undo) {
-      if (!undo) return app.setPlan(app.plan);
-      if (before?.length !== app.plan.land.length) return;
-      app.plan.land.set(before);
-      drawGround(app);
     },
   };
 
@@ -176,7 +152,7 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     app, session, watching: watch, steps, bar: bar.el, over: [card], hands, tick,
     now: "Fire", place: fire.place, watch: fire.watch, headline: fire.headline,
     started: () => session.spec.starts.length > 0 || !!app.past,
-    hint: () => (app.tool === "tag" ? `Tap where the ${TAG_KINDS[app.tagKind].label.toLowerCase()} is` : app.tool === "look" ? "Tap anywhere to see how fire would behave there" : app.tool === "fire" && session.spec.starts.length ? "Tap where the next one starts" : TOOLS.find((t) => t.tool === app.tool)?.hint ?? ""),
+    hint: () => (app.tool === "tag" ? `Tap where the ${TAG_KINDS[app.tagKind].label.toLowerCase()} is` : app.tool === "look" ? "Tap anywhere to see how fire would behave there" : app.tool === "fire" && session.spec.starts.length ? "Tap where the next one starts" : ""),
     key(e) {
       if (e.key === " ") {
         e.preventDefault();

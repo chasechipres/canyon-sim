@@ -58,9 +58,8 @@ All free, public and without keys. New sources were tested on 2026-12-22.
 4. *Luck that repeats:* each cell and home draws its luck from the seed and its own number, not from a shared
    stream. Two plans then face the same gusts and the same embers, so the difference between them is the plan.
 
-**Protect homes.** Compare plans over many fires: do nothing, harden homes, clear the first 1.5 m, defensible space,
-fuel breaks along roads, thinning, everything, and your own. Report homes lost as a range, not one number, and list
-which homes gain most.
+**Protect homes.** Was here until Dec 2026: comparing kinds of work on homes and ground over many fires. Taken out to keep the app
+simple; it's in the history before then.
 
 **View** (`src/scene/`). The canyon in its real surroundings, every tree in place and burning with the fire, sun where
 it would be at that hour, smoke that follows the solved wind, and a wind view. A timeline to go back through the fire.

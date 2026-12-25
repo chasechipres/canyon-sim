@@ -4,7 +4,6 @@ import { Fire, UNBURNED, type FireInput, type Structure } from "../src/sim/fire.
 import { Access } from "../src/sim/access.ts";
 import { Land } from "../src/sim/land.ts";
 import type { Weather } from "../src/sim/weather.ts";
-import { thinned } from "../src/map/scenario.ts";
 import type { Road } from "../src/map/decode.ts";
 
 const n = 120, cell = 10, start = Date.parse("2026-08-20T21:00Z");
@@ -24,7 +23,7 @@ const reach = (f: Fire, c0: number, r0: number, dc: number, dr: number) => {
   while (f.state[(r0 + dr * (k + 1)) * n + c0 + dc * (k + 1)]) k++;
   return k * cell * Math.hypot(dc, dr);
 };
-const home = (col: number, row: number, o: Partial<Structure> = {}): Structure => ({ kind: "home", cells: [row * n + col], col, row, hardened: false, clearEdge: false, ...o });
+const home = (col: number, row: number, o: Partial<Structure> = {}): Structure => ({ kind: "home", cells: [row * n + col], col, row, ...o });
 
 test("no wind on level ground burns a circle at the Rothermel rate", () => {
   const f = make(calm);
@@ -127,26 +126,20 @@ test("dense conifers over burning brush crown; the same stand thinned doesn't", 
     f.advance(1800);
     return f.stats();
   };
-  const dense = run(165, 0.2, 0.5, 40), open = run(thinned(165), 0.1, 2.5, 24);
+  const dense = run(165, 0.2, 0.5, 40), open = run(161, 0.1, 2.5, 24);
   assert.ok(dense.crownHa > 0.5 * dense.burnedHa, `${dense.crownHa} of ${dense.burnedHa} ha`);
   assert.ok(open.crownHa < 0.1 * open.burnedHa, `${open.crownHa} of ${open.burnedHa} ha`);
 });
 
-test("homes in tall brush burn; hardened homes with cleared ground mostly stand", () => {
-  const run = (safe: boolean) => {
-    let lost = 0;
-    for (let seed = 1; seed <= 20; seed++) {
-      const fuel = all(145);
-      if (safe) for (let r = 57; r <= 63; r++) for (let c = 77; c <= 83; c++) fuel[r * n + c] = 99;
-      const f = make({ ...west, solar: 700 }, { fuel, seed, embers: true, structures: [home(80, 60, { hardened: safe, clearEdge: safe })] });
-      f.ignite(40, 60);
-      f.advance(2 * 3600);
-      lost += f.stats().homesLost;
-    }
-    return lost;
-  };
-  const bare = run(false), safe = run(true);
-  assert.ok(bare >= 16 && safe <= 5, `${bare} and ${safe} of 20 lost`);
+test("homes in tall brush burn", () => {
+  let lost = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const f = make({ ...west, solar: 700 }, { fuel: all(145), seed, embers: true, structures: [home(80, 60)] });
+    f.ignite(40, 60);
+    f.advance(2 * 3600);
+    lost += f.stats().homesLost;
+  }
+  assert.ok(lost >= 16, `${lost} of 20 lost`);
 });
 
 test("same seed, same fire; a far-off change leaves the rest of the luck alone", () => {

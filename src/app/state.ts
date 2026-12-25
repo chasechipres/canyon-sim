@@ -2,10 +2,10 @@
 import type { FirstLook } from "../map/load.ts";
 import type { PastHere } from "../map/loadPast.ts";
 import type { PastFire } from "../map/pastFire.ts";
-import { loadPlan, loadSettings, loadTags, savePlan, saveSettings, saveTags, type PlanMap } from "../map/storage.ts";
-import { AS_IS, CLEARED, MOWED, THINNED, baseStructures, cellAt, defend, emptyPlan, paint, roadCells, type Base, type Plan, type Tag, type TagKind } from "../map/scenario.ts";
+import { loadSettings, loadTags, saveSettings, saveTags } from "../map/storage.ts";
+import { baseStructures, cellAt, roadCells, type Base, type Tag, type TagKind } from "../map/scenario.ts";
 import type { View } from "../scene/view.ts";
-import type { Box, WindField } from "../sim/messages.ts";
+import type { WindField } from "../sim/messages.ts";
 import type { Settings } from "../sim/settings.ts";
 import type { Weather } from "../sim/weather.ts";
 import type { HourlyWinds } from "../sim/windField.ts";
@@ -17,8 +17,7 @@ import { loadWindow } from "../map/load.ts";
 import { infoOf, inWindow, wellInside, windowAt } from "../map/window.ts";
 
 /** What a tap does. "none" just looks. */
-export type Tool = "none" | "fire" | "look" | "harden" | "edge" | "space" | "thin" | "break" | "undo" | "tag";
-export const BRUSHES: ReadonlySet<Tool> = new Set<Tool>(["thin", "break", "undo"]);
+export type Tool = "none" | "fire" | "look" | "tag";
 
 export interface Conditions {
   label: string;
@@ -39,17 +38,12 @@ export class App {
   land!: Pick<Base, "info" | "structures" | "roads">;
   /** Homes in the fire window. */
   homes = 0;
-  private places!: PlanMap;
-  plan!: Plan;
   /** All of them, by place on the whole map. */
   tags: Tag[];
   /** The fire's numbers that have been changed from normal. */
   numbers: Partial<Settings>;
-  /** Whether the plan is in force. Turning it off and on shows the same fire with and without it. */
-  usePlan = true;
   tool: Tool = "fire";
   tagKind: TagKind = "propane";
-  brush = 25;
   fuelShown = false;
   conditions: Conditions;
   wind: WindField | null = null;
@@ -79,13 +73,11 @@ export class App {
     this.conditions = presetConditions(EVENING.id);
   }
 
-  /** Work out homes, roads and the saved plan for the window in `first`. */
+  /** Work out homes and roads for the window in `first`. */
   settle() {
     const { meta, features, window: corner } = this.first, info = infoOf(meta, corner), { cell } = info;
     this.land = { info, structures: baseStructures(features, info), roads: roadCells(features, info) };
     this.homes = this.land.structures.filter((s) => s.kind === "home").length;
-    this.places = { corner, info, buildings: this.land.structures.map((s) => [(s.col + 0.5) * cell, info.tall - (s.row + 0.5) * cell]) };
-    this.plan = loadPlan(this.places);
   }
 
   private moving = false;
@@ -110,7 +102,7 @@ export class App {
       this.forget();
       this.view.setWindow(this.first);
       const { start: at, weather, before } = this.conditions;
-      this.session.move(to, { start: at, weather, before, plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length), tags: this.simTags });
+      this.session.move(to, { start: at, weather, before, tags: this.simTags });
       this.changed();
       return true;
     } catch (err) {
@@ -122,7 +114,7 @@ export class App {
   }
 
   /** What to go back to after a replay. */
-  private was: { conditions: Conditions; usePlan: boolean } | null = null;
+  private was: Conditions | null = null;
   /** Go to where a real fire was, on the land as it was, and start it as it started. */
   async openReplay(pick: PastPick): Promise<void> {
     if (this.moving || this.past) return;
@@ -134,8 +126,8 @@ export class App {
       if (this.left) return; // they didn't wait for it
       this.first = first;
       this.settle();
-      this.was = { conditions: this.conditions, usePlan: this.usePlan };
-      Object.assign(this, { past, here: placed(past, window, this.land.info), pick, record: true, usePlan: false }); // as it happened, without anyone's plan
+      this.was = this.conditions;
+      Object.assign(this, { past, here: placed(past, window, this.land.info), pick, record: true });
       this.view.setWindow(this.first);
       await this.view.setEdge(this.here!.edge.map((ring) => ring.map(([e, n]) => this.world(e, n))));
       this.startReplay(true);
@@ -156,7 +148,7 @@ export class App {
       const [col, row] = cellAt(info, s.x - w.x, s.y - w.y);
       return { t: s.t, col, row };
     });
-    const spec = { start, weather, before, winds, starts, crews: this.crews, tags: this.simTags, plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length) };
+    const spec = { start, weather, before, winds, starts, crews: this.crews, tags: this.simTags };
     if (fresh) this.session.move(w, spec, p);
     else {
       this.session.now = 0;
@@ -207,7 +199,7 @@ export class App {
       this.forget();
       const { start, weather, before, winds } = this.conditions;
       this.view.setWindow(first);
-      this.session.move(home, { start, weather, before, winds, plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length), tags: this.simTags });
+      this.session.move(home, { start, weather, before, winds, tags: this.simTags });
       this.view.flyHome();
       this.rest();
     } catch (err) {
@@ -216,15 +208,12 @@ export class App {
       this.moving = false;
     }
   }
-  /** The replay is over: today's weather and plan again. */
+  /** The replay is over: today's weather again. */
   private forget() {
     if (!this.past) return;
     this.past = this.here = this.pick = null;
     void this.view.setEdge([]);
-    if (this.was) {
-      this.conditions = { ...this.was.conditions, winds: undefined };
-      this.usePlan = this.was.usePlan;
-    }
+    if (this.was) this.conditions = { ...this.was, winds: undefined };
     this.was = null;
   }
 
@@ -277,24 +266,6 @@ export class App {
   }
 
   /** Looks at every cell of the fire window, over a million of them: ask when something changed, not every frame. */
-  get planEmpty(): boolean {
-    const { hardened, clearEdge, land } = this.plan;
-    if (hardened.size || clearEdge.size) return false;
-    for (let i = 0; i < land.length; i++) if (land[i] !== AS_IS) return false;
-    return true;
-  }
-  /** Save the plan and run the fire again with it. */
-  setPlan(p: Plan) {
-    this.plan = p;
-    this.usePlan = true;
-    if (!savePlan(p, this.places)) this.notice("This browser won't save your plan. It will be gone when you close the page.");
-    this.runPlan();
-  }
-  runPlan() {
-    this.session.change({ plan: this.usePlan ? this.plan : emptyPlan(this.plan.land.length) });
-    this.changed();
-  }
-
   /** Change the fire's numbers and run it again. */
   setNumbers(s: Partial<Settings>) {
     // Asking for other crews during a replay means those, not the ones that really came.
@@ -330,38 +301,10 @@ export class App {
       const [e, n] = this.place(x, z);
       return this.setTags([...this.tags, { id: `${Date.now()}-${this.tags.length}`, kind: this.tagKind, x: e, y: n, note: "", created: new Date().toISOString() }]);
     }
-    if (!(await this.reach(x, z, tool === "fire"))) return;
-    switch (tool) {
-      case "fire": {
-        const [c, r] = this.cell(x, z);
-        this.session.ignite(c, r);
-        this.rest();
-        return;
-      }
-      case "harden": case "edge": case "space": {
-        const k = this.view.buildings.pick(x, z);
-        if (k < 0) return this.notice("Tap right on a building");
-        const p = this.plan, set = tool === "harden" ? p.hardened : p.clearEdge;
-        if (tool === "space") {
-          defend(this.land.info, p, this.land.structures[k]);
-          set.add(k);
-          this.notice("Defensible space added around that building");
-        } else {
-          const had = set.delete(k);
-          if (!had) set.add(k);
-          this.notice(`${tool === "harden" ? (had ? "No longer hardened" : "Hardened: Class A roof, ember-proof vents, boxed-in eaves") : had ? "First 5 feet no longer cleared" : "First 5 feet cleared"}`);
-        }
-        this.setPlan(p);
-        return;
-      }
-      default:
-        return;
-    }
-  }
-  /** Paint with the brush, without running the fire yet. Returns the cells it touched. */
-  stroke(x: number, z: number): Box {
-    const [e, n] = this.place(x, z), w = this.first.window, what = this.tool === "thin" ? THINNED : this.tool === "break" ? CLEARED : AS_IS;
-    return paint(this.land.info, this.plan, e - w.x, n - w.y, this.brush, what);
+    if (!(await this.reach(x, z, tool === "fire")) || tool !== "fire") return;
+    const [c, r] = this.cell(x, z);
+    this.session.ignite(c, r);
+    this.rest();
   }
 }
 
@@ -374,4 +317,3 @@ export function presetConditions(id: string): Conditions {
 export function hourConditions(label: string, start: number, hours: Hour[], winds?: HourlyWinds): Conditions {
   return { label, start, winds, weather: hours.filter((x) => x.time.getTime() > start - 2 * 3600e3), before: hours.filter((x) => x.time.getTime() < start) };
 }
-export const LAND_COLORS: Record<number, [number, number, number, number]> = { [CLEARED]: [226, 205, 170, 175], [THINNED]: [112, 200, 178, 120], [MOWED]: [176, 224, 120, 140] };

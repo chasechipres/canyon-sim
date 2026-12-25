@@ -3,7 +3,7 @@
 //   npm run testfires -- --from 31 --fires 1   run fire 31 again
 // Every fire is worked out from its number, so a failure can always be repeated.
 import { readMap } from "../src/map/readFiles.ts";
-import { defend, emptyPlan, type Tag } from "../src/map/scenario.ts";
+import type { Tag } from "../src/map/scenario.ts";
 import { BURNING, type Fire } from "../src/sim/fire.ts";
 import { luck } from "../src/sim/luck.ts";
 import { Rig } from "../src/sim/rig.ts";
@@ -17,16 +17,8 @@ const from = arg("from", 1), fires = arg("fires", 1000), seconds = arg("seconds"
 
 const rig = new Rig(readMap());
 const { info: m, structures } = rig.base;
-const full = emptyPlan(m.n * m.rows);
-structures.forEach((s, k) => {
-  if (s.kind !== "home") return;
-  defend(m, full, s);
-  full.hardened.add(k);
-  full.clearEdge.add(k);
-});
-
 const problems: string[] = [];
-let lostBare = 0, lostSafe = 0, pairs = 0, lit = 0, slowest = 0, biggest = 0;
+let lit = 0, reached = 0, lost = 0, slowest = 0, biggest = 0;
 
 /** Weather from dead calm to a hurricane, desert dry to downpour, changing halfway. Every other fire gets fire weather. */
 function randomWeather(id: number): (t: number) => Weather {
@@ -77,8 +69,8 @@ for (; id < from + fires && performance.now() - began < seconds * 1000; id++) {
   const weather = randomWeather(id), start = Date.parse("2026-01-01T00:00Z") + Math.floor(r(4) * 365 * 24) * 3600e3;
   const kinds: Tag["kind"][] = ["propane", "fuel-tank", "woodpile", "hay", "vehicle", "shed", "water", "lawn"];
   const tags = kinds.map((kind, k): Tag => ({ id: kind, kind, x: Math.min(m.wide, (col + 12 * (r(20 + k) - 0.5)) * m.cell), y: m.tall - row * m.cell, note: "", created: "" }));
-  const go = (plan = emptyPlan(m.n * m.rows)) => {
-    const f = rig.fire({ seed: id, start, weather }, plan, tags);
+  const go = () => {
+    const f = rig.fire({ seed: id, start, weather }, tags);
     return f.ignite(col, row) < 0 ? null : f;
   };
   try {
@@ -101,21 +93,15 @@ for (; id < from + fires && performance.now() - began < seconds * 1000; id++) {
       if (Math.abs(a.burnedHa - b.burnedHa) > 0.05 * a.burnedHa + 0.05) problems.push(`fire ${id}: ${a.burnedHa} ha in three steps, ${b.burnedHa} ha in one`);
     }
     if (f.stats().homesLost) {
-      const safe = go(full);
-      if (safe) {
-        safe.advance(3600);
-        pairs++;
-        lostBare += f.stats().homesLost;
-        lostSafe += safe.stats().homesLost;
-      }
+      reached++;
+      lost += f.stats().homesLost;
     }
   } catch (e) {
     problems.push(`fire ${id} crashed: ${(e as Error).stack}`);
   }
 }
-if (pairs >= 5 && lostSafe >= lostBare * 0.6) problems.push(`protecting every home hardly helps: ${lostSafe} lost instead of ${lostBare}`);
 console.log(`${lit} fires lit (numbers ${from} to ${id - 1}). Biggest ${Math.round(biggest * 2.471)} acres in an hour; slowest hour took ${(slowest / 1000).toFixed(1)} s to work out.`);
-console.log(`${pairs} fires reached homes: ${lostBare} lost as things are, ${lostSafe} with every home protected.`);
+console.log(`${reached} fires reached homes and took ${lost}.`);
 for (const p of problems.slice(0, 20)) console.log(`PROBLEM ${p}`);
 console.log(problems.length ? `${problems.length} problems. Run one again with: npm run testfires -- --from <number> --fires 1` : "No problems found.");
 process.exit(problems.length ? 1 : 0);

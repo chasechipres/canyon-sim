@@ -17,7 +17,6 @@
     "demo:check": "node scripts/demo_check.mjs",
     "data": "python3 scripts/prep_data.py",
     "data:check": "python3 scripts/check_map.py",
-    "calibrate": "node scripts/calibrate.ts",
     "testfires": "node scripts/testfires.ts",
     "replay": "node scripts/replay.ts",
     "settings": "node scripts/settings.ts > docs/SETTINGS.md",
