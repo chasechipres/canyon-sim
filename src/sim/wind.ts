@@ -3,8 +3,8 @@
 // 1975) and then reused for any wind speed and direction.
 import { TEN_M_TO_20_FT } from "./weather.ts";
 
-/** In-place radix-2 FFT of `count` rows of length n, stepping `stride` between elements and `dist` between rows. */
-function fft(re: Float64Array, im: Float64Array, n: number, stride: number, count: number, dist: number, inverse: boolean) {
+/** In-place radix-2 FFT of each of n rows of length n. */
+function fft(re: Float64Array, im: Float64Array, n: number, inverse: boolean) {
   const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2);
   for (let i = 0; i < n / 2; i++) {
     cos[i] = Math.cos((2 * Math.PI * i) / n);
@@ -14,11 +14,10 @@ function fft(re: Float64Array, im: Float64Array, n: number, stride: number, coun
   const bits = Math.log2(n);
   const rev = new Uint32Array(n);
   for (let i = 0; i < n; i++) rev[i] = (rev[i >> 1] >> 1) | ((i & 1) << (bits - 1));
-  for (let q = 0; q < count; q++) {
-    const o = q * dist;
+  for (let o = 0; o < n * n; o += n) {
     for (let i = 0; i < n; i++) {
-      a[rev[i]] = re[o + i * stride];
-      b[rev[i]] = im[o + i * stride];
+      a[rev[i]] = re[o + i];
+      b[rev[i]] = im[o + i];
     }
     for (let len = 2; len <= n; len <<= 1) {
       const half = len >> 1, step = n / len;
@@ -36,15 +35,30 @@ function fft(re: Float64Array, im: Float64Array, n: number, stride: number, coun
     }
     const f = inverse ? 1 / n : 1;
     for (let i = 0; i < n; i++) {
-      re[o + i * stride] = a[i] * f;
-      im[o + i * stride] = b[i] * f;
+      re[o + i] = a[i] * f;
+      im[o + i] = b[i] * f;
     }
   }
 }
 
 function fft2(re: Float64Array, im: Float64Array, n: number, inverse: boolean) {
-  fft(re, im, n, 1, n, n, inverse);
-  fft(re, im, n, n, n, 1, inverse);
+  fft(re, im, n, inverse);
+  turn(re, n); // columns as rows: walking down a column of a big square is slow
+  turn(im, n);
+  fft(re, im, n, inverse);
+  turn(re, n);
+  turn(im, n);
+}
+/** Swap rows and columns, a small square at a time. */
+function turn(a: Float64Array, n: number) {
+  const B = Math.min(16, n);
+  for (let R = 0; R < n; R += B) for (let C = R; C < n; C += B) {
+    for (let r = R; r < R + B; r++) for (let c = Math.max(C, r + 1); c < C + B; c++) {
+      const p = r * n + c, q = c * n + r, v = a[p];
+      a[p] = a[q];
+      a[q] = v;
+    }
+  }
 }
 
 // Near the ground, hills speed wind up about twice as much as frictionless flow would: 2h/L over a ridge of height h
@@ -118,18 +132,25 @@ export class TerrainWind {
     fft2(re, im, P, false);
 
     // Two real fields per inverse transform: one in the real part, one in the imaginary part.
-    const pair = (f: (kx: number, ky: number, k: number) => [number, number, number, number]) => {
-      const a = new Float64Array(P * P), b = new Float64Array(P * P);
+    const long = new Float64Array(P * P), damp = new Float64Array(P * P);
+    const wave = (c: number) => (2 * Math.PI * (c <= P / 2 ? c : c - P)) / (P * dx); // rows run south, so theirs is taken away
+    for (let r = 0; r < P; r++) {
+      for (let c = 0; c < P; c++) {
+        if (c === P / 2 || r === P / 2) continue;
+        long[r * P + c] = Math.hypot(wave(c), wave(r));
+        damp[r * P + c] = Math.exp(-long[r * P + c] * LEVEL_M);
+      }
+    }
+    /** `by` puts the first field's multiplier, p + iq, and the second's, s + it, together: p - t and q + s. */
+    const pair = (by: (kx: number, ky: number, k: number, out: Float64Array) => void) => {
+      const a = new Float64Array(P * P), b = new Float64Array(P * P), out = new Float64Array(2);
       for (let r = 0; r < P; r++) {
+        const ky = -wave(r);
         for (let c = 0; c < P; c++) {
-          const kx = (2 * Math.PI * (c <= P / 2 ? c : c - P)) / (P * dx);
-          const ky = (-2 * Math.PI * (r <= P / 2 ? r : r - P)) / (P * dx); // rows run south
-          const k = Math.hypot(kx, ky);
-          if (!k || c === P / 2 || r === P / 2) continue;
-          const i = r * P + c, damp = Math.exp(-k * LEVEL_M);
-          // First field's multiplier is p + iq, second's is s + it.
-          const [p, q, s, t] = f(kx, ky, k);
-          const A = (p - t) * damp, B = (q + s) * damp;
+          const i = r * P + c;
+          if (!long[i]) continue;
+          by(wave(c), ky, long[i], out);
+          const A = out[0] * damp[i], B = out[1] * damp[i];
           a[i] = re[i] * A - im[i] * B;
           b[i] = re[i] * B + im[i] * A;
         }
@@ -144,9 +165,17 @@ export class TerrainWind {
       }
       return [first, second];
     };
-    [this.xx, this.xy] = pair((kx, ky, k) => [(NEAR_GROUND * kx * kx) / k, 0, (NEAR_GROUND * kx * ky) / k, 0]);
-    [this.yy] = pair((_, ky, k) => [(NEAR_GROUND * ky * ky) / k, 0, 0, 0]);
-    [this.gx, this.gy] = pair((kx, ky) => [0, kx, 0, ky]);
+    [this.xx, this.xy] = pair((kx, ky, k, out) => {
+      out[0] = (NEAR_GROUND * kx * kx) / k;
+      out[1] = (NEAR_GROUND * kx * ky) / k;
+    });
+    [this.yy] = pair((_, ky, k, out) => {
+      out[0] = (NEAR_GROUND * ky * ky) / k;
+    });
+    [this.gx, this.gy] = pair((kx, ky, _, out) => {
+      out[0] = -ky;
+      out[1] = kx;
+    });
   }
 
   /**

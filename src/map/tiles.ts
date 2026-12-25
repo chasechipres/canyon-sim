@@ -110,7 +110,11 @@ export interface FireSquare {
 export function decodeFire(b: Uint8Array, base: number, step: number): FireSquare {
   const N = b.byteLength / 8, n = Math.sqrt(N);
   if (n % 1) throw new Error("a fire square is cut short");
-  const elev = new Float32Array(N), layer = (k: number) => b.subarray(k * N, (k + 1) * N), real = (k: number, f: number) => Float32Array.from(layer(k), (v) => v * f);
+  const elev = new Float32Array(N), layer = (k: number) => b.subarray(k * N, (k + 1) * N), real = (k: number, f: number) => {
+    const from = layer(k), out = new Float32Array(N);
+    for (let i = 0; i < N; i++) out[i] = from[i] * f;
+    return out;
+  };
   for (let i = 0, v = 0; i < N; i++) {
     const z = b[i] | (b[N + i] << 8), e = z & 1 ? -((z + 1) >> 1) : z >> 1;
     v = i % n ? v + e : e;
