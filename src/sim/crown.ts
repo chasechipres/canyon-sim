@@ -22,7 +22,8 @@ export interface CrownFire {
 
 /** Surface fire intensity needed to light the crowns, kW/m (Van Wagner 1977). */
 export function torchingIntensity(canopyBaseM: number, foliarMoisturePct = 100): number {
-  return Math.pow(0.01 * canopyBaseM * (460 + 25.9 * foliarMoisturePct), 1.5);
+  const x = 0.01 * canopyBaseM * (460 + 25.9 * foliarMoisturePct);
+  return x * Math.sqrt(x);
 }
 
 // Anderson's (1982) fuel model 10, timber litter and understory: the one Rothermel's crown fire rates are tied to.

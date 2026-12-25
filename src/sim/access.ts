@@ -7,6 +7,9 @@ import type { Structure } from "./fire.ts";
 const EXIT = new Set(["motorway", "motorway_link", "trunk", "trunk_link"]);
 const NOT_A_WAY_OUT = new Set(["track"]); // dirt tracks: rough, often gated
 
+/** Cells along one side of a block of the window. */
+export const BLOCK = 8;
+
 export class Access {
   readonly n: number;
   /** Road cells, and the neighbours of each in this list: those of cell k are next[first[k]] up to next[first[k + 1]]. */
@@ -20,7 +23,11 @@ export class Access {
   private readonly open: Uint8Array;
   /** Which road cells were closed when it was last worked out, and where the answer went. */
   private readonly shut: Uint8Array;
+  private closed: number[] = [];
   private told: Uint8Array | null = null;
+  /** The road cells of each block of the window: those of block b are inBlock[from[b]] up to inBlock[from[b + 1]]. */
+  private readonly inBlock: Int32Array;
+  private readonly from: Int32Array;
 
   constructor(roads: Road[], structures: Structure[], n: number, cell: number, rows = n) {
     this.n = n;
@@ -57,6 +64,11 @@ export class Access {
       this.first[k + 1] = out.length;
     });
     this.next = Int32Array.from(out);
+    const across = Math.ceil(n / BLOCK), block = this.cells.map((i) => ((i / n / BLOCK) | 0) * across + (((i % n) / BLOCK) | 0));
+    this.inBlock = Int32Array.from(block.keys()).sort((a, b) => block[a] - block[b]);
+    this.from = new Int32Array(across * Math.ceil(rows / BLOCK) + 1);
+    for (const b of block) this.from[b + 1]++;
+    for (let b = 1; b < this.from.length; b++) this.from[b] += this.from[b - 1];
     this.open = new Uint8Array(this.cells.length);
     this.shut = new Uint8Array(this.cells.length);
     // A home's way out starts at the nearest road within 250 m that leads somewhere: long driveways aren't mapped.
@@ -97,18 +109,16 @@ export class Access {
     return open;
   }
 
-  /** Fills `out` with 1 for each structure that has lost its way out. */
-  cutOff(closed: (cell: number) => boolean, out: Uint8Array) {
-    // The search is long and the answer only changes when a road closes or opens.
-    const { cells, shut } = this;
-    let same = this.told === out;
-    for (let k = 0; k < cells.length; k++) {
-      const now = closed(cells[k]) ? 1 : 0;
-      if (now === shut[k]) continue;
-      shut[k] = now;
-      same = false;
-    }
-    if (same) return;
+  /** Fills `out` with 1 for each structure that has lost its way out.
+   * @param busy for each block of the window, whether anything in it or beside it could close a road; all of them if left out */
+  cutOff(closed: (cell: number) => boolean, out: Uint8Array, busy?: Uint8Array) {
+    const { cells, shut, inBlock, from } = this, now: number[] = [];
+    for (let b = 0; b < from.length - 1; b++) if (!busy || busy[b]) for (let q = from[b]; q < from[b + 1]; q++) if (closed(cells[inBlock[q]])) now.push(inBlock[q]);
+    // The search is long, and the answer only changes when a road closes or opens.
+    if (this.told === out && now.length === this.closed.length && now.every((k) => shut[k])) return;
+    for (const k of this.closed) shut[k] = 0;
+    for (const k of now) shut[k] = 1;
+    this.closed = now;
     this.told = out;
     const open = this.reachable((_, k) => shut[k] > 0);
     this.door.forEach((k, s) => (out[s] = k >= 0 && !open[k] ? 1 : 0));

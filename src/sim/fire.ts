@@ -3,7 +3,7 @@
 // it, however the rate changed on the way. On top of that: treetops, embers, homes, tanks and roads out.
 //
 // Plain TypeScript with no browser needed: it runs in a Web Worker in the app and under node in tests.
-import { Access } from "./access.ts";
+import { Access, BLOCK } from "./access.ts";
 import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate, torchingIntensity } from "./crown.ts";
 import { fuelModel } from "./fuelModels.ts";
 import type { Land } from "./land.ts";
@@ -128,8 +128,6 @@ const WIND_BLOCK = 10;
 const TOO_HOT_TO_PASS = 346;
 /** Winds kept at a time, a power of two: neighbours share one, and a front needs far fewer than the map has. */
 const WINDS = 65536;
-/** Cells along one side of the blocks used to skip buildings that nothing burns near. */
-const NEAR_BLOCK = 8;
 
 export class Fire {
   /** Cells east to west, and north to south. */
@@ -285,6 +283,8 @@ export class Fire {
     this.structAt = new Int32Array(N).fill(-1);
     this.structures.forEach((s, k) => s.cells.forEach((c) => (this.structAt[c] = k)));
     this.near = this.structures.map((s) => this.disc(s.col, s.row, 30));
+    // 30 m is less than a block, so what's near a building is in its block or one beside it.
+    this.blockOf = Int32Array.from(this.structures, (s) => ((Math.min(this.rows - 1, Math.max(0, Math.round(s.row))) / BLOCK) | 0) * Math.ceil(this.n / BLOCK) + ((Math.min(this.n - 1, Math.max(0, Math.round(s.col))) / BLOCK) | 0));
     this.hazards = input.hazards.map((h) => ({ ...h, state: 0, failsAt: Infinity }));
     this.access = input.access;
 
@@ -583,11 +583,12 @@ export class Fire {
       const t1 = Math.min(end, this.nextMinute, this.t + Math.max(1, (3 * this.cell) / fastest));
       this.spread(t1);
       this.t = t1;
-      this.flaming = this.flaming.filter((i) => {
-        if (t1 - this.litAt[i] < this.flamesFor[i]) return true;
-        this.state[i] = BURNED;
-        return false;
-      });
+      let left = 0;
+      for (const i of this.flaming) {
+        if (t1 - this.litAt[i] < this.flamesFor[i]) this.flaming[left++] = i;
+        else this.state[i] = BURNED;
+      }
+      this.flaming.length = left;
       if (t1 >= this.nextMinute - 1e-6) {
         this.nextMinute += MINUTE;
         if (this.force && Math.round(t1 / MINUTE) % CREWS_EVERY === 0) this.fight(this.force(t1), CREWS_EVERY / 60);
@@ -836,18 +837,26 @@ export class Fire {
     this.events.push({ t: this.t, kind: "structure", text: `${what} caught fire from ${why}`, col: b.col, row: b.row });
   }
 
-  /** Blocks of cells with flames or a burning building in them. */
+  /** Blocks of the window with flames or a burning building in them or right beside them. Buildings and roads anywhere else
+   * needn't be looked at. */
   private busy = new Uint8Array(0);
+  private readonly blockOf: Int32Array;
   private findBusy() {
-    const { n } = this, wide = Math.ceil(n / NEAR_BLOCK), all = wide * Math.ceil(this.rows / NEAR_BLOCK), busy = this.busy.length === all ? this.busy.fill(0) : (this.busy = new Uint8Array(all));
-    const mark = (i: number) => (busy[((i / n / NEAR_BLOCK) | 0) * wide + (((i % n) / NEAR_BLOCK) | 0)] = 1);
-    this.flaming.forEach(mark);
+    const { n } = this, wide = Math.ceil(n / BLOCK), tall = Math.ceil(this.rows / BLOCK), busy = this.busy.length ? this.busy.fill(0) : (this.busy = new Uint8Array(wide * tall)), here = new Uint8Array(wide * tall);
+    const mark = (i: number) => {
+      const b = ((i / n / BLOCK) | 0) * wide + (((i % n) / BLOCK) | 0);
+      if (here[b]) return;
+      here[b] = 1;
+      const c = b % wide, r = (b / wide) | 0;
+      for (let y = Math.max(0, r - 1); y <= Math.min(tall - 1, r + 1); y++) for (let x = Math.max(0, c - 1); x <= Math.min(wide - 1, c + 1); x++) busy[y * wide + x] = 1;
+    };
+    for (const i of this.flaming) mark(i);
     this.structures.forEach((s, k) => this.structState[k] === ON_FIRE && s.cells.forEach(mark));
-    return { busy, wide, mark };
+    return { busy, mark };
   }
 
   private checkStructures() {
-    const hits: [number, number, string][] = [], { busy, wide, mark } = this.findBusy();
+    const hits: [number, number, string][] = [], { busy, mark } = this.findBusy();
     for (let s = 0; s < this.structures.length; s++) {
       const b = this.structures[s];
       if (this.structState[s] >= ON_FIRE) {
@@ -864,12 +873,8 @@ export class Fire {
       // Heat from flames and burning buildings within 30 m, stronger close by. Radiant heat rarely lights a wall from
       // further than that (Cohen 2004).
       let ground = 0, neighbours = 0, last = -1;
-      const z = this.near[s], cells = z.cells.length;
-      let hot = false;
-      if (cells) for (let r = (z.cells[0] / this.n / NEAR_BLOCK) | 0; r <= ((z.cells[cells - 1] / this.n / NEAR_BLOCK) | 0) && !hot; r++) {
-        for (let c = ((Math.max(0, b.col - 4)) / NEAR_BLOCK) | 0; c <= ((Math.min(this.n - 1, b.col + 4) / NEAR_BLOCK) | 0); c++) hot ||= busy[r * wide + c] > 0;
-      }
-      if (!hot) {
+      const z = this.near[s];
+      if (!busy[this.blockOf[s]]) {
         this.structState[s] = FINE;
         continue;
       }
@@ -890,15 +895,13 @@ export class Fire {
     const before = this.homesCut();
     const { n, rows } = this;
     this.access.cutOff((i) => {
-      const c = i % n, r = (i / n) | 0, left = Math.max(0, c - 1), right = Math.min(n - 1, c + 1), top = Math.max(0, r - 1), bottom = Math.min(rows - 1, r + 1);
-      const block = (at: number, down: number) => busy[((down / NEAR_BLOCK) | 0) * wide + ((at / NEAR_BLOCK) | 0)];
-      if (!block(left, top) && !block(right, top) && !block(left, bottom) && !block(right, bottom)) return false;
-      for (let rr = top; rr <= bottom; rr++) for (let cc = left; cc <= right; cc++) {
+      const c = i % n, r = (i / n) | 0;
+      for (let rr = Math.max(0, r - 1); rr <= Math.min(rows - 1, r + 1); rr++) for (let cc = Math.max(0, c - 1); cc <= Math.min(n - 1, c + 1); cc++) {
         const j = rr * n + cc;
         if (this.state[j] === BURNING && this.intensity[j] > TOO_HOT_TO_PASS) return true;
       }
       return false;
-    }, this.cutOff);
+    }, this.cutOff, busy);
     for (let s = 0; s < this.cutOff.length; s++) if (this.cutOff[s] && this.cutOffAt[s] === Infinity) this.cutOffAt[s] = this.t;
     const now = this.homesCut();
     if (now >= before + 5) this.events.push({ t: this.t, kind: "road", text: `Fire on the road: ${now} homes have no way out` });

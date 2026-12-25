@@ -232,7 +232,7 @@ export class TerrainWind {
     let u = ex + this.xx[j] * ex + this.xy[j] * ey;
     let v = ey + this.xy[j] * ex + this.yy[j] * ey;
     // The linear solution overshoots on steep ground: ease off beyond twice the open wind, and never quite calm.
-    const f = Math.hypot(u, v) || 1e-6;
+    const f = Math.sqrt(u * u + v * v) || 1e-6;
     const eased = Math.max(0.25, f > 1 ? 1 + Math.tanh(f - 1) : f);
     // Air breaks away behind steep ridges and leaves a sheltered pocket (estimate: up to half the wind lost).
     const falling = -(this.gx[j] * ex + this.gy[j] * ey);
@@ -242,7 +242,7 @@ export class TerrainWind {
     if (solar !== undefined) {
       // Slope breezes: sun-warmed air creeps uphill by day, cool air drains down at night. Typical speeds, 3 to 8 mph
       // up and 2 to 5 mph down on steep slopes, are the usual fire weather guidance; a strong wind drowns them out.
-      const g = Math.hypot(this.gx[j], this.gy[j]);
+      const g = Math.sqrt(this.gx[j] ** 2 + this.gy[j] ** 2);
       if (g > 0.02) {
         const breeze = (breezes * (solar > 40 ? 2.5 * Math.min(1, solar / 800) : -1.6) * Math.min(1, g / 0.4)) / (1 + (speed / 5) ** 2);
         u += (breeze * this.gx[j]) / g;
