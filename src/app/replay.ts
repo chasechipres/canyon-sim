@@ -1,4 +1,4 @@
-// The Fire tab's replay of a real past fire: the way in, and how the simulated fire compares with the real one so far.
+// The wildfire's replay of a real past fire: the way in, and how the simulated fire compares with the real one so far.
 import type { Meta } from "../map/decode.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import { acreText, dayOf, fill, h, plural } from "./dom.ts";
@@ -16,38 +16,36 @@ export const replaysOn = (m: Meta): PastPick[] =>
 /** Share of the real fire's heat given off by t seconds after it was reported, at the satellite's last look. */
 export const shareAt = (p: Pick<PastFire, "growth">, t: number) => p.growth.reduce((a, g) => (g.t <= t ? g.share : a), 0);
 
-export function replayBox(app: App): { el: HTMLElement; tick: () => void } {
+/** The way in, for before anything burns, and the comparison, for while it does. */
+export function replayBox(app: App): { pick: HTMLElement; box: HTMLElement; tick: () => void } {
   const s = app.session, offers = replaysOn(app.first.meta);
-  const pick = h("div", {}, ...offers.map((f) => h("button", { className: "replay", id: `replay-${f.id}`, onclick: () => void app.openReplay(f) }, `Replay the ${f.name}`)));
+  const pick = h("div", { className: "replays", hidden: !offers.length }, h("p", { className: "small" }, "Or run a real one again:"), ...offers.map((f) => h("button", { className: "replay", id: `replay-${f.id}`, onclick: () => void app.openReplay(f) }, `The ${f.name}`)));
   const title = h("strong", {}), facts = h("dl", { className: "facts" });
   const line = h("input", { type: "checkbox", id: "real-edge", checked: true, onchange: () => { app.view.edgeShown = line.checked; } });
-  const box = h("div", { className: "past" }, title, facts,
+  const box = h("div", { className: "past", hidden: true }, title, facts,
     h("label", { className: "check" }, line, h("span", {}, h("i", { className: "edge", "aria-hidden": "true" }), "Where the real fire ended", h("small", {}, "From satellite pictures before and after"))),
     h("p", { className: "small", role: "note" }, "That day's weather and starts, on the plants from before the fire. The picture shows the ground as it is now."),
     h("div", { className: "row" }, h("button", { id: "replay-again", onclick: () => app.startReplay() }, "Start again"), h("button", { id: "replay-leave", onclick: () => void app.leaveReplay() }, "Leave the replay")));
-  const el = h("div", { className: "replays" }, pick, box);
   const mine = box.querySelector("[role=note]")!, SAYS = mine.textContent;
   let titled: object | null = null, shown = "";
   return {
-    el,
+    pick, box,
     tick() {
-      const { past } = app, on = past !== null;
-      pick.hidden = on || s.spec.starts.length > 0;
-      box.hidden = !on;
-      el.hidden = pick.hidden && box.hidden;
+      const { past } = app;
+      box.hidden = !past;
       if (!past) return;
+      line.checked = app.view.edgeShown; // the line comes in a moment after the rest
       const { info } = app.land;
       const { real } = app.here!;
       if (titled !== past) {
         titled = past;
-        line.checked = app.view.edgeShown;
         title.textContent = `${past.name}, ${dayOf(past.start)}`;
       }
       const f = s.frame, key = `${Math.floor(s.now / 60)}|${f?.t}|${s.spec.starts.length}|${Object.keys(app.numbers).length}`;
       if (key === shown) return;
       shown = key;
       const changed = Object.keys(app.numbers).length;
-      mine.textContent = changed ? `${SAYS} It uses the ${plural(changed, "number")} you changed in Settings.` : SAYS;
+      mine.textContent = changed ? `${SAYS} It uses the ${plural(changed, "number")} you changed under Fine-tune.` : SAYS;
       let size = 0, both = 0, sim = 0;
       for (const v of real) size += v;
       if (f && s.spec.starts.length) for (let k = 0; k < f.lit.length; k++) {

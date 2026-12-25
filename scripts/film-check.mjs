@@ -51,7 +51,7 @@ try {
   await page.evaluate(() => document.getElementById("film").click());
   expect("the switch after a click", await switched(page), "false,false");
   const got = await page.evaluate(async ({ soft }) => {
-    const { view, app } = window.canyon, S = app.first.meta.size_m, gl = view.renderer.getContext(), px = new Uint8Array(4), ext = gl.getExtension("WEBGL_debug_renderer_info");
+    const { view, first } = window.canyon, S = first.meta.size_m, gl = view.renderer.getContext(), px = new Uint8Array(4), ext = gl.getExtension("WEBGL_debug_renderer_info");
     view.hold(true);
     delete document.body.dataset.sharp; // no trading sharpness for speed while timing
     view.setTime(new Date("2026-08-21T00:30:00Z"), 0.15);

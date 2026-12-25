@@ -42,7 +42,10 @@ const CASCADE = /* glsl */ `
     directLight.color *= lit;
   }
   // Leaves, grass and dirt don't mirror a low sun the way smooth things do; without this they'd turn white against it.
+  // Only some materials have a roughness.
+#ifdef STANDARD
   material.specularF90 *= 1.0 - 0.92 * smoothstep( 0.45, 0.75, material.roughness );
+#endif
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 #elif ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`;
 function teach() {
