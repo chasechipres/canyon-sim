@@ -337,7 +337,7 @@ async function storm(page) {
     view.onFrame(0.05);
     view.still();
     const { result, frame } = scene;
-    return { says: r.headline(), result, shut: frame.shut.length, marked: view.terrain.overlay.image.data.reduce((a, v, i) => a + (i % 4 === 3 && v ? 1 : 0), 0) };
+    return { says: r.headline(), result, shut: frame.shut.length, marked: view.terrain.overlay.image.data.reduce((a, v, i) => a + (i % 4 === 0 && v ? 1 : 0), 0) };
   });
   check(now.result.road > 0 && now.shut > 0 && now.marked === now.shut, `it left ${JSON.stringify(now)}`);
   check(/In all, this storm floods/.test(await text(".side")) || (await page.evaluate(() => document.querySelector(".side").classList.contains("folded"))), "it doesn't say what the storm came to");
@@ -345,7 +345,7 @@ async function storm(page) {
   check(await page.evaluate(() => !document.getElementById("rain").closest("section").hidden), "Another storm didn't lead back to the sliders");
   await press("leave");
   await page.evaluate(() => window.canyon.view.onFrame(0.05));
-  check(await page.evaluate(() => !window.canyon.view.terrain.overlay.image.data.some((v, i) => i % 4 === 3 && v)), "roads stayed marked after it closed");
+  check(await page.evaluate(() => !window.canyon.view.terrain.overlay.image.data.some((v) => v)), "roads stayed marked after it closed");
   console.log(`${engine}: a 90 minute storm took ${took.toFixed(1)} s; ${now.says}${wrong.length ? ", with trouble" : ""}`);
   return wrong;
 }

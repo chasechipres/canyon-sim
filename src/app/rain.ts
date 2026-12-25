@@ -9,11 +9,14 @@ import { FloodWater } from "../scene/floodwater.ts";
 import { Rainfall } from "../scene/rainfall.ts";
 import { Signs } from "../scene/signs.ts";
 import type { View } from "../scene/view.ts";
+import type { Lines } from "../sim/rain/beds.ts";
 import type { FloodFrame, FloodSpec, Result } from "../sim/rain/flood.ts";
 import type { FromRain, ToRain } from "../sim/rain/messages.ts";
 
-/** Roads under water, and how close together, m, they share a sign. */
-const UNDER = [235, 62, 48, 235], TOGETHER = 250;
+/** How close together, m, flooded roads share a sign. */
+const TOGETHER = 250;
+/** From how far, m, and how steeply, a flooded road is looked at. */
+const AWAY = 150, DOWN = 0.5;
 
 export class RainScene {
   /** Pictures of the flood so far, evenly apart. */
@@ -32,6 +35,7 @@ export class RainScene {
   /** The sign each stretch of road shares: the first cell of it that went under. */
   private readonly signOf = new Map<number, number>();
   private water: FloodWater | null = null;
+  private lines: Lines | null = null;
   private readonly ready: Promise<void>;
   /** Seconds of real time, for ripples and drops. */
   private readonly clock = { value: 0 };
@@ -49,8 +53,9 @@ export class RainScene {
     this.ready = new Promise((done) => {
       this.worker.onmessage = ({ data: m }: MessageEvent<FromRain>) => {
         if (m.type === "ready") {
-          this.water = new FloodWater(m.lines, first.meta.size_m / 2, view.terrain.zero, this.clock);
+          this.water = new FloodWater(m.lines, first.meta.size_m / 2, view.terrain, this.clock);
           view.add(this.water.mesh);
+          this.lines = m.lines;
           done();
         } else if (m.type === "failed") this.onFailed(m.message);
         else if (m.run !== this.run) return;
@@ -83,7 +88,7 @@ export class RainScene {
     this.run++;
     this.clear();
     this.tell({ type: "stop" });
-    if (this.water) this.water.mesh.visible = false;
+    this.water?.hide();
     this.rain.set(0);
     this.mark(null);
   }
@@ -97,7 +102,7 @@ export class RainScene {
    * for the worker if it has to. */
   draw(dt: number) {
     this.clock.value += dt;
-    const f = this.frames, last = f.length - 1, { water, view: { camera } } = this;
+    const f = this.frames, last = f.length - 1, { water, view } = this;
     if (last < 1 || !water) return;
     const step = f[1].t, x = Math.min(last, Math.max(0, this.now / step)), k = Math.min(last - 1, Math.floor(x));
     this.now = x * step;
@@ -107,21 +112,44 @@ export class RainScene {
       this.rain.set(f[k + 1].rate, [2, 1], 0.7);
       this.mark(f[k]);
     }
-    water.mesh.visible = true;
-    water.move(x - k, (2 * Math.tan((camera.fov * Math.PI) / 360)) / this.view.canvas.clientHeight);
+    water.move(x - k, view.renderer, view.camera);
   }
   /** Where a cell of the window is in the scene. */
   spotOf(i: number): [number, number] {
     const { window: w, meta: { size_m: S, grid: { cell_m: cell } } } = this.first, n = (w.wide ?? S) / cell;
     return [w.x + ((i % n) + 0.5) * cell - S / 2, S / 2 - (w.y + (w.tall ?? S) - (Math.floor(i / n) + 0.5) * cell)];
   }
-  /** Colour the roads that are under water, with a sign over each stretch. */
+  /** Fly to a flooded road: the longest stretch, unless a shorter one is much nearer. Looking along its creek, trees hide less of it. */
+  visit() {
+    const { frame: f, lines: l, view } = this, { target } = view.controls, half = this.first.meta.size_m / 2;
+    if (!f?.shut.length || !l) return;
+    const stretch = new Map<number, number[]>();
+    for (const i of f.shut) stretch.set(this.signOf.get(i)!, [...(stretch.get(this.signOf.get(i)!) ?? []), i]);
+    const worth = (s: number[]) => {
+      const [x, z] = this.spotOf(s[0]);
+      return s.length / (1 + Math.hypot(x - target.x, z - target.z) / 2000);
+    };
+    const best = [...stretch.values()].reduce((a, b) => (worth(b) > worth(a) ? b : a)), [x, z] = this.spotOf(best[best.length >> 1]);
+    // The creek beside it, and which way that runs over the next 50 m or so.
+    let k = 0, near = Infinity;
+    l.x.forEach((v, j) => {
+      const d = Math.hypot(v - half - x, half - l.y[j] - z);
+      if (d < near) [k, near] = [j, d];
+    });
+    let to = k;
+    for (let j = 0; j < 6 && l.next[to] >= 0; j++) to = l.next[to];
+    const back = view.camera.position.clone().sub(target).setY(0), run = back.clone().set(l.x[to] - l.x[k], 0, l.y[k] - l.y[to]);
+    if (run.length() > 1) back.copy(run.dot(back) < 0 ? run.negate() : run); // whichever end is less of a turn
+    const { terrain } = view, aim = target.clone().set(x, terrain.heightAt(x, z), z), at = aim.clone().add(back.setLength(AWAY * Math.cos(DOWN)));
+    view.flyTo(at.setY(Math.max(aim.y + AWAY * Math.sin(DOWN), terrain.heightAt(at.x, at.z) + 30)), aim);
+  }
+  /** Say which roads are under water, for the ground to draw it on (floodwater.ts), with a sign over each stretch. */
   private mark(f: FloodFrame | null) {
     const { overlay } = this.view.terrain, out = overlay.image.data as Uint8Array, was = this.marked, now = f?.shut ?? [];
     this.marked = f;
     if (!was?.shut.length && !now.length) return;
-    for (const i of was?.shut ?? []) out[4 * i + 3] = 0;
-    for (const i of now) out.set(UNDER, 4 * i);
+    for (const i of was?.shut ?? []) out[4 * i] = 0;
+    for (const i of now) out[4 * i] = 255;
     overlay.clearUpdateRanges();
     overlay.needsUpdate = true;
     for (const i of now) {

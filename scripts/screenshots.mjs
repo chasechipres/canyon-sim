@@ -348,6 +348,7 @@ const storm = async (name, options, quality) => {
     await page.waitForTimeout(500);
     await page.evaluate(async () => { const { view } = window.canyon; if (view.flight) view.flight.t = 0.999; await new Promise((ok) => setTimeout(ok, 3000)); await view.arrive(); });
     await page.waitForTimeout(3000);
+    log.push(`${name} by a flooded road: ${await cost()}`);
     await snap(page, `storm-${name}-road`);
     await page.click("#leave");
     await page.waitForTimeout(1500);

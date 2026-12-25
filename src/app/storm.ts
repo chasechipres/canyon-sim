@@ -78,13 +78,7 @@ export async function storm(stage: Stage): Promise<Storm> {
   // ---------------------------------------------------------------- what it's doing
   const fell = h("b", {}), under = h("b", {}), underBox = h("div", {}, under, "of road under water"), roads = h("p", { className: "small" }), end = h("p", {});
   const see = h("button", { id: "see", onclick: () => {
-    const f = scene?.frame, { target } = view.controls;
-    if (!f?.shut.length) return;
-    // The one nearest to where they're looking.
-    const [x, z] = Array.from(f.shut, (i) => scene!.spotOf(i)).reduce((a, b) => (Math.hypot(b[0] - target.x, b[1] - target.z) < Math.hypot(a[0] - target.x, a[1] - target.z) ? b : a));
-    // Steeply down, to see between the trees along the creek.
-    const aim = target.clone().set(x, view.terrain.heightAt(x, z), z), back = view.camera.position.clone().sub(target).setY(0).setLength(70);
-    view.flyTo(aim.clone().add(back).setY(aim.y + 150), aim);
+    scene?.visit();
     stage.clear();
   } }, "Show me a flooded road");
   const far = (m: number) => (m > 1609 ? `${(m / 1609).toFixed(1)} mi` : feet(m)), road = (f: FloodFrame) => far(f.shut.length * meta.grid.cell_m);

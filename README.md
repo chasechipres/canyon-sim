@@ -122,7 +122,7 @@ them.
 **Simulate something**, then **Heavy rain**, asks how big a storm. One slider is how rare it is, once in 1 to 1,000 years, and the other how long
 it rains, 15 minutes to 24 hours. It shows how much rain that is, from NOAA's figures for this canyon, and how sure NOAA is of it. **Start the storm**
 does the rest: the creeks rise and go down again, with the rain so far, how much road is under water, and a bar to play, drag or speed up. Red signs
-stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to the nearest one. Once it's worked out, it says how much
+stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to a long one nearby, looking along its creek. Once it's worked out, it says how much
 road the storm floods in all, for how long at most, and how many homes the water reaches.
 
 **Flood sizes are rough**, and the app says so. [Below](#heavy-rain-and-floods) is why, and how it works.
@@ -544,6 +544,10 @@ fire uses too. It runs in a worker, away from the picture.
   roughness is Jarrett's (1984). Not a drop is lost; a test checks it. Water doesn't back up behind anything or change course.
 - **Roads and homes:** which creek flow reaches each stretch of road and each home is worked out ahead from cross sections of the finest
   lidar ground. A road counts as closed under 6 inches of water, and most cars float in 12 (National Weather Service).  Pipes under roads follow the Federal Highway Administration's formula (HDS-5).
+
+- **Drawing it:** within about 550 m the water is painted on the ground, wherever that lies lower than the nearest creek stands, so its shores are the
+  land's own. The ground is drawn in steps of 3 to 6 m, wider than many creek beds, so the bed and the roads worked out to be under are always painted wet.
+  Further off a creek is a line, drawn wider than it is to stay in sight.
 
 **How far off it is.** Nobody measures the canyon's creek, so the yardstick is the
 [USGS equations for the northern Wasatch](https://pubs.usgs.gov/sir/2007/5158/) and the Atlas 14 storm that's as rare. For the canyon's

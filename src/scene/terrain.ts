@@ -258,6 +258,11 @@ export class Terrain {
     for (const t of this.alive) (t.mesh!.material as THREE.Material).needsUpdate = true;
   }
 
+  /** Whether something by that name is laid over them. */
+  has(name: string): boolean {
+    return this.finish.has(name);
+  }
+
   private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, side: number): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     const relief = new THREE.DataTexture((g.relief ?? new Uint8Array(4).fill(128)) as Uint8Array<ArrayBuffer>, g.relief ? RELIEF : 1, g.relief ? RELIEF : 1);

@@ -50,7 +50,7 @@ export class View {
   readonly light: boolean;
   /** Every frame, with seconds since the last. */
   onFrame: (dt: number) => void = () => {};
-  private readonly renderer: THREE.WebGLRenderer;
+  readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private composer: EffectComposer | null;
   /** What the composer does for the plain look. None on phones, which draw straight to the screen. */
