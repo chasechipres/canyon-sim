@@ -56,15 +56,13 @@ export async function begin(): Promise<void> {
     ["the opening view", async () => { await t.stand(VIEWS.opening); await t.view("opening", PARTS); }],
     ["close to the ground", async () => { await t.stand(VIEWS.ground); await t.view("ground", /^(trees|brush|Detail|sharpness at 50)/); }],
     ["an hour of fire", async () => { await t.light(); out.sim = { h1: Math.round(await t.burn(1)) }; await t.stand(VIEWS.opening); await t.smoke("1 h"); }],
-    ["the fire playing", async () => { if (!t.s.spec.starts.length) { await t.light(); await t.burn(1); } await t.stand(VIEWS.opening); await t.play("playing", 8, 60); }],
-    ["six hours of fire", async () => { if (!t.s.spec.starts.length) await t.light(); (out.sim ??= {}).h6 = Math.round(await t.burn(6)); await t.stand(VIEWS.opening); await t.smoke("6 h"); }],
+    ["the fire playing", async () => { if (!t.s?.spec.starts.length) { await t.light(); await t.burn(1); } await t.stand(VIEWS.opening); await t.play("playing", 8, 60); }],
+    ["six hours of fire", async () => { if (!t.s?.spec.starts.length) await t.light(); (out.sim ??= {}).h6 = Math.round(await t.burn(6)); await t.stand(VIEWS.opening); await t.smoke("6 h"); }],
     ["firefighters", () => t.crews()],
-    ["flying", async () => { t.s.clear(); await t.route("flight", v.light ? 0.5 : 1); }],
+    ["flying", async () => { t.s?.clear(); await t.route("flight", v.light ? 0.5 : 1); }],
   ];
   const save = (ended = false) => keep({ at: Date.now(), begun: n, ended, out, wrong });
   if (done) wrong.push(`the page closed during part ${done}, ${steps[done - 1][0]}. It went on from the next.`);
-  // Fuller smoke arrives after the page is ready.
-  for (let k = 0; k < 100 && !v.layer && /loading/.test(v.whySimple); k++) await wait(100);
   t.hold();
   t.say = (now) => (what.textContent = `Part ${n} of ${steps.length}: ${now}. Keep this page open and don't touch it. If it closes, open it again: it goes on from there.`);
   for (const [name, go] of steps) {
@@ -77,7 +75,7 @@ export async function begin(): Promise<void> {
       wrong.push(`${name}: ${(e as Error).message}`);
     }
     (out.held ??= {})[n] = t.memory();
-    Object.assign(out, { wrong, simple: v.layer ? "" : v.whySimple });
+    Object.assign(out, { wrong, simple: v.layer || !t.s ? "" : v.whySimple });
     save();
     far.replaceChildren(...lists(out));
     await wait(200);

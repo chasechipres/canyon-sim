@@ -64,7 +64,7 @@ export function follow(canyon: Any): Books {
   b.watch(v.layer, "draw", "fuller smoke");
   b.watch(v.layer, "wants", "fuller smoke");
   b.watch(film, "render", "film look");
-  b.watch(canyon.watch, "tick", "firefighters");
+  if (canyon.watch) b.watch(canyon.watch, "tick", "firefighters");
   b.watch(v.renderer.shadowMap, "render", "shadows: list");
   b.watch(v.renderer, "render", "list what to draw");
   for (const k of ["texImage2D", "texSubImage2D", "texStorage2D", "texImage3D", "texSubImage3D", "generateMipmap"]) b.watch(gl, k, "send pictures to the card");

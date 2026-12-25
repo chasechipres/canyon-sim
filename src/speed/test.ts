@@ -31,7 +31,10 @@ const screen = () => new Promise<number>((ok) => requestAnimationFrame((ms) => {
 
 export class SpeedTest {
   readonly v: Any;
-  readonly s: Any;
+  /** The fire, once a wildfire has been opened. */
+  get s(): Any {
+    return this.canyon.session;
+  }
   readonly out: Any = {};
   readonly gl: WebGL2RenderingContext;
   readonly card: CardClock;
@@ -42,7 +45,6 @@ export class SpeedTest {
   /** `quick` only checks that everything runs: a picture or two of each, for a machine that draws without a graphics card. */
   constructor(readonly canyon: Any, readonly quick = false) {
     this.v = canyon.view;
-    this.s = canyon.session;
     this.gl = this.v.renderer.getContext();
     this.card = new CardClock(this.gl);
     const { gl } = this, name = gl.getExtension("WEBGL_debug_renderer_info");
@@ -57,11 +59,10 @@ export class SpeedTest {
     v.hold(true);
     v.sharp = 1;
     v.insist = true;
-    if (v.layer) v.layer.smoke.scale = v.light ? 0.4 : 0.5;
     v.resize();
     this.tick ??= v.onFrame;
     v.onFrame = () => {};
-    this.s.playing = false;
+    if (this.s) this.s.playing = false;
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })); // stops the demo's slow turning
     v.controls.autoRotate = false;
     this.out.about.canvas = [v.canvas.width, v.canvas.height];
@@ -72,7 +73,7 @@ export class SpeedTest {
     document.body.dataset.sharp = "yes";
   }
   spot(e: number, n: number, up: number): Any {
-    const S = this.canyon.app.first.meta.size_m, { v } = this;
+    const { v } = this, S = v.meta.size_m;
     return v.camera.position.clone().set(e - S / 2, v.terrain.heightAt(e - S / 2, S / 2 - n) + up, S / 2 - n);
   }
   place(p: number[]) {
@@ -191,7 +192,18 @@ export class SpeedTest {
   }
 
   // ---------------------------------------------------------------- the fire
+  /** Open a wildfire, as its button does, and wait for the fuller smoke where there is any. */
+  private async open() {
+    const { v } = this;
+    await this.canyon.page.open("wildfire");
+    this.s.playing = false;
+    v.stopFlight();
+    for (let k = 0; k < 100 && !v.layer && /loading/.test(v.whySimple); k++) await wait(100);
+    v.insist = true;
+    if (v.layer) v.layer.smoke.scale = v.light ? 0.4 : 0.5;
+  }
   async light(settings?: Any) {
+    if (!this.s) await this.open();
     const { app } = this.canyon, { s } = this, [x, z] = app.world(...START), ready = async () => { while (!s.ready) await wait(30); };
     await ready();
     s.clear();

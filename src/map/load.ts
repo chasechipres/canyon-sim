@@ -59,10 +59,9 @@ export async function loadWindow(meta: Meta, window: Window): Promise<FirstLook>
   const names = squaresIn(meta, window);
   return { meta, window, ...joinFeatures(window, names, await Promise.all(names.map(loadSquare))) };
 }
-/** @param fire where the first fire will start, if that's known: its window, rather than the starting view's */
-export async function loadFirst(fire?: [number, number]): Promise<FirstLook> {
+export async function loadFirst(): Promise<FirstLook> {
   const meta = await json<Meta>("meta.json");
-  return loadWindow(meta, windowAt(meta, ...(fire ?? meta.focus)));
+  return loadWindow(meta, windowAt(meta, ...meta.focus));
 }
 /** Fuel, cover and heights for a fire window. The simulation worker fetches its own; this is for the fuel map. */
 export async function loadGrids(meta: Meta, window: Window) {

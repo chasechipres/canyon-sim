@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Tollgate Canyon in 3D from real lidar and photos, with a wildfire spread simulation in the browser",
+  "description": "Tollgate Canyon in 3D from real lidar and photos, to explore and run simulations on in the browser: wildfire first",
   "scripts": {
     "prepare": "node scripts/install-hooks.mjs",
     "dev": "vite --host 127.0.0.1",

@@ -11,7 +11,11 @@ export interface Preset {
 const w = (windSpeed: number, windGust: number, windFromDeg: number, tempC: number, rh: number, solar: number, liveHerb: number, liveWoody: number): Weather =>
   ({ windSpeed, windGust, windFromDeg, tempC, rh, solar, rain: 0, snowDepth: 0, liveHerb, liveWoody });
 
+/** Under two hours before sunset, so a fire burns into dusk. What everyone starts with. */
+export const EVENING: Preset = { id: "evening", label: "Red flag evening", date: "2026-08-20T18:20-06:00", weather: w(9, 16, 225, 31, 9, 260, 30, 70) };
+
 export const PRESETS: Preset[] = [
+  EVENING,
   { id: "summer", label: "Dry July afternoon", date: "2026-07-20T14:00-06:00", weather: w(4.5, 9, 240, 29, 15, 850, 50, 90) },
   { id: "redflag", label: "Red flag afternoon", date: "2026-08-20T15:00-06:00", weather: w(9, 16, 225, 32, 9, 750, 30, 70) },
   { id: "fall", label: "Windy fall day", date: "2026-10-05T14:00-06:00", weather: w(7, 14, 300, 18, 20, 550, 30, 80) },

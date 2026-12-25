@@ -1,29 +1,21 @@
-name: memory
+name: speed
 
-# Compares what the page holds in memory on a phone-sized flight, before and after. Temporary.
+# Checks that the speed test works, in software. Temporary.
 on:
   pull_request:
     types: [labeled]
 permissions:
   contents: read
 jobs:
-  memory:
-    if: github.event.label.name == 'memory'
+  speed:
+    if: github.event.label.name == 'speed'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
-      fail-fast: false
       matrix:
-        which: [demo, site]
-        ref: [main, "${{ github.event.pull_request.head.sha }}"]
-    name: ${{ matrix.which }}, ${{ matrix.ref == 'main' && 'before' || 'after' }}
+        which: [demo]
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ github.event.pull_request.head.sha }}", path: new }
-      - run: cp new/scripts/memory-check.mjs /tmp/
-      - uses: actions/checkout@v4
-        with: { ref: "${{ matrix.ref }}" }
-      - run: cp /tmp/memory-check.mjs scripts/
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-python@v5
@@ -33,13 +25,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - if: matrix.which == 'demo'
-        run: pip install "pillow>=11.3" && npm run demo && mv dist-demo dist
+        run: pip install "pillow>=11.3" && SPEED=1 npm run demo && mv dist-demo dist
       - if: matrix.which == 'site'
-        run: npm run build
+        run: npm run site && mv dist-site dist
       - run: npx playwright-core install --with-deps webkit > /dev/null
       - env:
+          SOFTWARE: 1
           BROWSER: webkit
+          SCREENS: phone
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
-          node scripts/memory-check.mjs
+          node scripts/speed.mjs
