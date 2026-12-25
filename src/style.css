@@ -122,7 +122,9 @@ output.changed { color: var(--ember); }
 .track input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: ew-resize; }
 .track:focus-within { outline: 2px solid var(--ember); outline-offset: 2px; border-radius: 6px; }
 
-@media (max-width: 1100px) and (min-width: 721px) { .hint { top: 104px; left: auto; right: 16px; transform: none; max-width: 340px; } }
+/* The buttons wrap beside the panel instead of running over it, so what's said for a moment moves down out of their way. */
+@media (min-width: 721px) { .top { max-width: calc(100vw - 392px); } }
+@media (max-width: 1100px) and (min-width: 721px) { .hint { top: auto; bottom: 100px; left: auto; right: 16px; transform: none; max-width: min(340px, calc(100vw - 392px)); } }
 @media (max-width: 720px) {
   .side { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 46dvh; border-radius: 14px 14px 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .side header { display: none; }
