@@ -5,5 +5,5 @@
 chromium, computer: fire after 13 s, 27.7 MB in 43 files; after an hour: 66 acres burned, 7 homes lost; detailed trees and homes on
 chromium: the panel goes up and down with a finger, a tap and a key
 chromium: fingers move, zoom, turn and tilt the canyon
-chromium, phone: fire after 11 s, 27.7 MB in 43 files; after an hour: 66 acres burned, 7 homes lost; detailed trees and homes on
+chromium, phone: fire after 12 s, 27.7 MB in 43 files; after an hour: 66 acres burned, 7 homes lost; detailed trees and homes on
 exit 0
