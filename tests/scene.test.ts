@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FROM, RELIEF, tileNormals, tileRelief } from "../src/map/tiles.ts";
+import { FROM, RELIEF, reaches, tileNormals, tileRelief } from "../src/map/tiles.ts";
 import { faces, longAxis } from "../src/scene/buildings.ts";
 import { treeShapes } from "../src/scene/treeModels.ts";
 
@@ -55,4 +55,11 @@ test("shading from afar tells ridges from hollows, and leaves even slopes alone"
   const bowl = at((c, r) => 0.0025 * ((c - mid) ** 2 + (r - mid) ** 2)), wide = 0.011 * FROM * px;
   assert.ok(Math.abs(bowl[0] - 128 + 127.5 * 2 * wide * 0.01) < 1.5, String(bowl));
   assert.ok(Math.abs(bowl[1] - 128 + 127.5 * 4 * wide * 0.01) < 2, String(bowl));
+});
+
+test("only what stands near a finer piece of ground is laid out again", () => {
+  const q = { left: 100, top: -50, side: 200 };
+  assert.ok(reaches(q, 200, 0, 1), "inside it");
+  assert.ok(reaches(q, 70, 0, 40) && !reaches(q, 50, 0, 40), "west of it");
+  assert.ok(!reaches(q, 330, 180, 40), "off its corner, where each way alone is near enough");
 });

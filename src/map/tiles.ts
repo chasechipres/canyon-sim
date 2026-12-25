@@ -123,3 +123,12 @@ export function decodeFire(b: Uint8Array, base: number, step: number): FireSquar
 export async function unzip(b: ArrayBuffer | Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(new Response(b as BodyInit).body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
+
+/** A square of the world: its north-west corner and side, m. */
+export interface Patch {
+  left: number;
+  top: number;
+  side: number;
+}
+/** Whether any of it is within reach of a spot. */
+export const reaches = (q: Patch, x: number, z: number, reach: number) => Math.hypot(Math.max(q.left - x, 0, x - q.left - q.side), Math.max(q.top - z, 0, z - q.top - q.side)) < reach;
