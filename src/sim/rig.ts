@@ -47,7 +47,7 @@ export class Rig {
   }
   private input(run: Run, plan: Plan, tags: Tag[]): FireInput {
     const { hazards, structures, ...ground } = compose(this.base, plan, tags);
-    return { ...run, ...ground, structures, hazards, land: this.land, access: this.accessFor(structures) };
+    return { ...run, ...ground, structures, hazards, gaps: this.base.roads, land: this.land, access: this.accessFor(structures) };
   }
 
   private access?: Access;

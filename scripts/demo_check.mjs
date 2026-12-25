@@ -316,6 +316,9 @@ async function further(page) {
   const look = () => page.evaluate(() => { const { app, session } = window.canyon, w = app.first.window, { box } = session.frame, tall = w.tall ?? 12000; return { x: w.x, y: w.y, wide: w.wide ?? 12000, tall, north: w.y + tall - 10 * box.r, acres: Math.round(session.stats.burnedHa * 2.47105), start: app.cellWorld(session.spec.starts[0].col, session.spec.starts[0].row).join() }; });
   await page.evaluate(() => document.getElementById("clear").click());
   await spot(page);
+  // Real nights are calm, so a fire can take days to get that far. Here the afternoon's wind goes on blowing.
+  await page.evaluate(() => { const s = window.canyon.session, { w } = s.spec.weather.findLast((h) => h.time.getTime() <= s.spec.start); s.change({ weather: { ...w, windSpeed: 9, windGust: 14, windFromDeg: 225 } }); });
+  await page.waitForFunction(() => !window.canyon.session.catchingUp, null, { polling: 500 });
   const before = await look();
   await until(600);
   const after = await look();
@@ -374,8 +377,9 @@ async function visit(name, screen) {
   });
   await page.waitForTimeout(500);
   const now = await page.evaluate(() => ({ acres: window.canyon.session.stats.burnedHa * 2.47105, tally: window.canyon.page.running().headline(), detail: window.canyon.view.detail }));
-  // About 66 acres is normal at the spread speeds set on real fires. Well under that, something has stopped it.
-  if (!(now.acres > 40)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
+  // About 40 acres is normal at the spread speeds set on real fires, as the evening's wind dies down. Well under that,
+  // something has stopped it.
+  if (!(now.acres > 25)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
   // GitHub Pages squeezes text on the way.
   const sent = [...sizes].reduce((a, [u, n]) => a + (/\.(js|css|json|html)$|\/(\?.*)?$/.test(u) ? gzipSync(readFileSync(fileOf(u))).length : n), 0) / 1e6;

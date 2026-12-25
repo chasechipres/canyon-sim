@@ -128,11 +128,12 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
   const send = () => {
     const f = fire!, cells = f.caughtFrom(cellsSent), more = cells.length, lit = new Float32Array(more), look = new Uint8Array(4 * more);
     cells.forEach((i, k) => {
+      const own = cellsSent + k;
       lit[k] = f.litAt[i];
-      look[4 * k] = Math.min(255, 25.5 * Math.log2(1 + f.intensity[i] / 100));
-      look[4 * k + 1] = Math.min(255, Math.max(1, f.flamesFor[i] / 8));
-      look[4 * k + 2] = Math.min(255, f.glowFor[i] / 16);
-      look[4 * k + 3] = 85 * f.crowned[i];
+      look[4 * k] = Math.min(255, 25.5 * Math.log2(1 + f.intensity[own] / 100));
+      look[4 * k + 1] = Math.min(255, Math.max(1, f.flamesFor[own] / 8));
+      look[4 * k + 2] = Math.min(255, f.glowFor(i) / 16);
+      look[4 * k + 3] = 85 * f.crowned[own];
     });
     const never = (a: Float32Array) => a.map((v) => (v === Infinity ? NEVER : v));
     const structLit = never(f.structLitAt), cutOffAt = never(f.cutOffAt);

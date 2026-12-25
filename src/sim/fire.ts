@@ -6,8 +6,9 @@
 import { Access, BLOCK } from "./access.ts";
 import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate, torchingIntensity } from "./crown.ts";
 import { fuelModel } from "./fuelModels.ts";
+import { HELD, crossing, crossingOver } from "./gaps.ts";
 import type { Land } from "./land.ts";
-import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
+import { EMBER, GAP, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
 import { DeadFuel, SITE_CLASSES, ignitionProbability, siteClass } from "./moisture.ts";
 import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH_TO_FT_PER_MIN } from "./rothermel.ts";
 import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, moveShift, type Force, type Shift } from "./response.ts";
@@ -48,6 +49,8 @@ export interface FireInput {
   canopyDensity: Float32Array;
   structures: Structure[];
   hazards: Hazard[];
+  /** How wide the road in a cell is, m, or 0. Without it no fire gets across a road but by embers. */
+  gaps?: Uint8Array;
   /** Leave out to skip road checks. */
   access?: Access;
   seed: number;
@@ -90,6 +93,8 @@ export interface Stats {
   /** The fire reached the edge of the window, so the real one would be bigger than shown. In the app that's the map's own
    * edge: elsewhere the window grows first (Fire.grown). */
   leftMap: boolean;
+  /** Nothing burns any more, and nothing left can start it again. */
+  out: boolean;
   /** Fire line built so far, m, and how much of the edge that could still spread it holds, 0..1. */
   line: number;
   contained: number;
@@ -128,6 +133,9 @@ const WIND_BLOCK = 10;
 const TOO_HOT_TO_PASS = 346;
 /** Winds kept at a time, a power of two: neighbours share one, and a front needs far fewer than the map has. */
 const WINDS = 65536;
+/** Spread numbers kept at a time, a power of two: every cell of a small map, and far more than a front needs on a big one.
+ * Two cells share a place when they're this many apart, so cells beside each other never do. */
+const WORKED = 2 ** 20, AT = WORKED - 1;
 
 export class Fire {
   /** Cells east to west, and north to south. */
@@ -147,7 +155,8 @@ export class Fire {
   private burnable: Uint8Array;
   private site: Uint8Array;
 
-  // Spread numbers, worked out when the fire first needs a cell and again when wind or moisture change.
+  // Spread numbers, worked out when the fire first needs a cell and again when wind or moisture change. Cell i's are at
+  // i & AT, until another cell needs the place: work(i) comes before reading them.
   /** Four to a cell, side by side because a front reads them together: spread rate straight ahead, m/s, how stretched the
    * shape is (its ellipse's eccentricity), and the east and north parts of the way it heads. */
   private shape: Float32Array;
@@ -158,6 +167,7 @@ export class Fire {
   private lowHeat: Float32Array;
   private crownFrom: Float32Array;
   private stamp: Int32Array;
+  private whose: Int32Array;
   private version = 0;
   private beds: (Fuelbed | undefined)[] = [];
   /** The wind above the plants where it was last asked for: which place and version, then east, north, speed and direction. */
@@ -168,26 +178,39 @@ export class Fire {
   // Fire state, one value per cell.
   readonly state: Uint8Array;
   readonly litAt: Float32Array;
-  readonly flamesFor: Float32Array;
-  readonly glowFor: Float32Array;
-  readonly intensity: Float32Array;
-  readonly crowned: Uint8Array;
-  /** How far fire has come along each of 16 paths out of a cell, 0..1. Only cells that have burned get a slot here:
-   * on a big map, room for every cell would take more memory than a phone has to spare. */
-  private progress = new Float32Array(16 * 1024);
+  // Only cells that caught have the next ones: on a big map, room for every cell would take more memory than a phone has to
+  // spare. A cell's are at its number in the order they caught, `slot`, as in caughtFrom.
   private slot: Int32Array;
+  flamesFor: Float32Array = new Float32Array(1024);
+  intensity: Float32Array = new Float32Array(1024);
+  crowned: Uint8Array = new Uint8Array(1024);
+  private kept = new Int32Array(1024);
+  private waiting = new Uint8Array(1024);
+  /** Where a cell's paths are in `progress`. */
+  private path = new Int32Array(1024);
+  /** How far fire has come along each of 16 paths out of a cell, 0..1. Only the front has them: a cell that has gone out
+   * leaves its room to the next. */
+  private progress = new Float32Array(16 * 1024);
+  private paths = 0;
+  private spare: number[] = [];
   /** The square of cells that have caught so far: first and last column and row. */
   readonly touched = { c0: Infinity, r0: Infinity, c1: -1, r1: -1 };
   private active: number[] = [];
   private round = 0;
-  private kept: Int32Array;
-  private waiting: Uint8Array;
   /** Index steps for the 16 moves, and for the two cells a slanted move passes between (0 for straight moves). */
   private step: Int32Array;
   private side1: Int32Array;
   private side2: Int32Array;
   private flaming: number[] = [];
+  /** Cells that caught since the last minute: they get one try at a road beside them. */
+  private fresh: number[] = [];
+  private gaps?: Uint8Array;
   private burnedCells = 0;
+  /** How long a cell glows once its flames are gone, s: logs for an hour, grass for minutes (estimate). */
+  glowFor(i: number): number {
+    const m = fuelModel(this.fuel[i]);
+    return m.load100h + m.load10h > 0.05 ? 3600 : 900;
+  }
   /** The cells that caught, in the order they were lit. */
   private caught = new Int32Array(1024);
   private crownCells = 0;
@@ -232,6 +255,7 @@ export class Fire {
   private nextMinute = MINUTE;
   private spots = 0;
   private saidSpot = -Infinity;
+  private saidCross = -Infinity;
   private wind: [number, number] = [0, 0];
 
   constructor(input: FireInput) {
@@ -251,22 +275,18 @@ export class Fire {
     this.line = new Uint8Array(N);
     this.burnable = new Uint8Array(N);
     this.site = new Uint8Array(N);
-    this.shape = new Float32Array(4 * N);
-    this.heat = new Float32Array(N);
-    this.resid = new Float32Array(N);
-    this.crown = new Uint8Array(N);
-    this.lowHeat = new Float32Array(N);
-    this.crownFrom = new Float32Array(N);
-    this.stamp = new Int32Array(N).fill(-1);
+    const W = Math.min(N, WORKED);
+    this.shape = new Float32Array(4 * W);
+    this.heat = new Float32Array(W);
+    this.resid = new Float32Array(W);
+    this.crown = new Uint8Array(W);
+    this.lowHeat = new Float32Array(W);
+    this.crownFrom = new Float32Array(W);
+    this.stamp = new Int32Array(W).fill(-1);
+    this.whose = new Int32Array(W);
     this.state = new Uint8Array(N);
     this.litAt = new Float32Array(N).fill(Infinity);
-    this.flamesFor = new Float32Array(N);
-    this.glowFor = new Float32Array(N);
-    this.intensity = new Float32Array(N);
-    this.crowned = new Uint8Array(N);
     this.slot = new Int32Array(N);
-    this.kept = new Int32Array(N);
-    this.waiting = new Uint8Array(N);
     this.step = Int32Array.from(DIRS, ([c, r]) => r * land.n + c);
     this.side1 = Int32Array.from(BETWEEN, (b) => (b ? b[1] * land.n + b[0] : 0));
     this.side2 = Int32Array.from(BETWEEN, (b) => (b ? b[3] * land.n + b[2] : 0));
@@ -287,6 +307,7 @@ export class Fire {
     this.blockOf = Int32Array.from(this.structures, (s) => ((Math.min(this.rows - 1, Math.max(0, Math.round(s.row))) / BLOCK) | 0) * Math.ceil(this.n / BLOCK) + ((Math.min(this.n - 1, Math.max(0, Math.round(s.col))) / BLOCK) | 0));
     this.hazards = input.hazards.map((h) => ({ ...h, state: 0, failsAt: Infinity }));
     this.access = input.access;
+    this.gaps = input.gaps;
 
     this.fuel = input.fuel;
     this.weather = this.getWeather(0);
@@ -316,7 +337,7 @@ export class Fire {
    */
   grown(input: FireInput, dc: number, dr: number): Fire {
     const f = new Fire({ ...input, before: undefined }), move = (i: number) => (((i / this.n) | 0) + dr) * f.n + (i % this.n) + dc;
-    for (const k of ["line", "state", "litAt", "flamesFor", "glowFor", "intensity", "crowned", "slot"] as const) {
+    for (const k of ["line", "state", "litAt", "slot"] as const) {
       for (let r = 0; r < this.rows; r++) f[k].set(this[k].subarray(r * this.n, (r + 1) * this.n), (r + dr) * f.n + dc);
     }
     f.events.length = 0;
@@ -327,7 +348,8 @@ export class Fire {
     f.active = this.active.map(move);
     f.caught = this.caught.map(move);
     f.flaming = this.flaming.map(move);
-    for (const k of ["t", "embers", "progress", "burnedCells", "crownCells", "leftMap", "lineCells", "owed", "crewsSaid", "weather", "dead", "speed", "toward", "gustNo", "nextWeather", "nextMinute", "spots", "saidSpot", "blown"] as const) (f as unknown as Record<string, unknown>)[k] = this[k];
+    f.fresh = this.fresh.map(move);
+    for (const k of ["t", "embers", "flamesFor", "intensity", "crowned", "kept", "waiting", "path", "progress", "paths", "spare", "round", "burnedCells", "crownCells", "leftMap", "lineCells", "owed", "crewsSaid", "weather", "dead", "speed", "toward", "gustNo", "nextWeather", "nextMinute", "spots", "saidSpot", "saidCross", "blown"] as const) (f as unknown as Record<string, unknown>)[k] = this[k];
     f.beds = [];
     // The same buildings and tanks, by where they are: there are more of them now, in another order.
     const spot = (s: { kind: string; col: number; row: number }, c: number, r: number) => `${s.kind} ${(s.col + c).toFixed(2)} ${(s.row + r).toFixed(2)}`;
@@ -457,11 +479,13 @@ export class Fire {
   }
 
   private work(i: number) {
-    if (this.stamp[i] === this.version) return;
-    this.stamp[i] = this.version;
-    this.crown[i] = SURFACE;
+    const at = i & AT;
+    if (this.stamp[at] === this.version && this.whose[at] === i) return;
+    this.stamp[at] = this.version;
+    this.whose[at] = i;
+    this.crown[at] = SURFACE;
     if (!this.burnable[i] || this.weather.snowDepth > 0.02) {
-      this.shape[4 * i] = 0;
+      this.shape[4 * at] = 0;
       return;
     }
     const { land } = this;
@@ -475,25 +499,25 @@ export class Fire {
     // (Andrews, Cruz and Rothermel 2013).
     let ros = Math.min(s.ros, Math.max(bed.r0, s.effectiveWindMph * MPH_TO_FT_PER_MIN)) * FT_PER_MIN_TO_M_PER_S * this.rateIn(code);
     let heat = bed.heatPerArea * 11.357; // BTU/ft^2 to kJ/m^2
-    this.lowHeat[i] = heat;
+    this.lowHeat[at] = heat;
     // Most ground fires are too cool to light the trees: then how fast the treetops could carry it doesn't matter.
     if (this.canopyDensity[i] > 0.015 && ros > 0 && high > this.canopyBase[i] && !(heat * ros < torchingIntensity(Math.max(0.1, this.canopyBase[i]), this.set.leafMoisture))) {
       const running = runningCrownRate(this.bed(0, site), wind20, fromUpslope, land.tanSlope[i]);
       const c = crownFire(ros, heat * ros, running, this.canopyBase[i], high, this.canopyDensity[i], this.set.leafMoisture);
       if (c.kind) {
-        this.crown[i] = c.kind;
-        this.crownFrom[i] = torchingIntensity(Math.max(0.1, this.canopyBase[i]), this.set.leafMoisture) / (heat * ros);
+        this.crown[at] = c.kind;
+        this.crownFrom[at] = torchingIntensity(Math.max(0.1, this.canopyBase[i]), this.set.leafMoisture) / (heat * ros);
         ros = c.ros;
         heat = c.intensity / c.ros;
       }
     }
     const a = land.upslope[i] + s.dir;
-    this.shape[4 * i] = ros;
-    this.shape[4 * i + 1] = s.ecc;
-    this.shape[4 * i + 2] = Math.cos(a);
-    this.shape[4 * i + 3] = Math.sin(a);
-    this.heat[i] = heat;
-    this.resid[i] = bed.residenceTime * 60;
+    this.shape[4 * at] = ros;
+    this.shape[4 * at + 1] = s.ecc;
+    this.shape[4 * at + 2] = Math.cos(a);
+    this.shape[4 * at + 3] = Math.sin(a);
+    this.heat[at] = heat;
+    this.resid[at] = bed.residenceTime * 60;
   }
 
   /** How much faster or slower than Rothermel's rate this kind of fuel is set to burn. */
@@ -505,7 +529,7 @@ export class Fire {
   /** Spread rate at cell i straight ahead of the wind and slope, m/s. */
   headRate(i: number): number {
     this.work(i);
-    return this.shape[4 * i];
+    return this.shape[4 * (i & AT)];
   }
 
   /** Light a fire. A tap on a road or roof lights the nearest thing within 30 m that burns. Returns the cell, or -1. */
@@ -531,34 +555,37 @@ export class Fire {
 
   /** How hot cell i burns when fire enters at this rate. The side or back of a fire may stay under the crowns. */
   private burnAt(i: number, rate: number) {
-    const up = this.crown[i] !== SURFACE && rate >= this.crownFrom[i] * this.shape[4 * i];
-    if (up !== this.crowned[i] > 0) this.crownCells += up ? 1 : -1;
-    this.crowned[i] = up ? this.crown[i] : SURFACE;
-    this.intensity[i] = (up ? this.heat[i] : this.lowHeat[i]) * rate; // kJ/m^2 x m/s = kW/m
+    const at = i & AT, k = this.slot[i], up = this.crown[at] !== SURFACE && rate >= this.crownFrom[at] * this.shape[4 * at];
+    if (up !== this.crowned[k] > 0) this.crownCells += up ? 1 : -1;
+    this.crowned[k] = up ? this.crown[at] : SURFACE;
+    this.intensity[k] = (up ? this.heat[at] : this.lowHeat[at]) * rate; // kJ/m^2 x m/s = kW/m
   }
 
   private light(i: number, t: number, rate: number) {
     this.work(i);
     this.state[i] = BURNING;
     this.litAt[i] = t;
+    const k = (this.slot[i] = this.burnedCells++);
+    if (k === this.caught.length) {
+      const more = <T extends Float32Array | Int32Array | Uint8Array>(a: T) => {
+        const b = new (a.constructor as new (n: number) => T)(2 * k);
+        b.set(a);
+        return b;
+      };
+      for (const a of ["caught", "flamesFor", "intensity", "crowned", "kept", "waiting", "path"] as const) (this as unknown as Record<string, unknown>)[a] = more(this[a]);
+    }
+    this.caught[k] = i;
     this.burnAt(i, rate);
     // Flames last while the front crosses the cell plus the fuel's own burning time.
-    this.flamesFor[i] = Math.min(1800, Math.max(45, this.resid[i] + (0.5 * this.cell) / Math.max(rate, 1e-3)));
-    const m = fuelModel(this.fuel[i]);
-    this.glowFor[i] = m.load100h + m.load10h > 0.05 ? 3600 : 900; // logs glow for an hour, grass for minutes (estimate)
-    this.flaming.push(i);
-    if (16 * (this.burnedCells + 1) > this.progress.length) {
-      const more = new Float32Array(2 * this.progress.length);
+    this.flamesFor[k] = Math.min(1800, Math.max(45, this.resid[i & AT] + (0.5 * this.cell) / Math.max(rate, 1e-3)));
+    const p = (this.path[k] = this.spare.pop() ?? 16 * this.paths++);
+    if (p === this.progress.length) {
+      const more = new Float32Array(2 * p);
       more.set(this.progress);
       this.progress = more;
-    }
-    if (this.burnedCells === this.caught.length) {
-      const more = new Int32Array(2 * this.caught.length);
-      more.set(this.caught);
-      this.caught = more;
-    }
-    this.caught[this.burnedCells] = i;
-    this.slot[i] = 16 * this.burnedCells++;
+    } else this.progress.fill(0, p, p + 16);
+    this.flaming.push(i);
+    if (this.gaps) this.fresh.push(i);
     const c = i % this.n, r = (i / this.n) | 0, box = this.touched;
     if (c < box.c0) box.c0 = c;
     if (c > box.c1) box.c1 = c;
@@ -577,7 +604,8 @@ export class Fire {
       let fastest = 1e-6;
       for (const i of this.active) {
         this.work(i);
-        if (this.shape[4 * i] > fastest) fastest = this.shape[4 * i];
+        const ros = this.shape[4 * (i & AT)];
+        if (ros > fastest) fastest = ros;
       }
       // Arrival times are exact within a step; it only has to be short enough that fronts don't outrun their neighbours.
       const t1 = Math.min(end, this.nextMinute, this.t + Math.max(1, (3 * this.cell) / fastest));
@@ -585,13 +613,14 @@ export class Fire {
       this.t = t1;
       let left = 0;
       for (const i of this.flaming) {
-        if (t1 - this.litAt[i] < this.flamesFor[i]) this.flaming[left++] = i;
+        if (t1 - this.litAt[i] < this.flamesFor[this.slot[i]]) this.flaming[left++] = i;
         else this.state[i] = BURNED;
       }
       this.flaming.length = left;
       if (t1 >= this.nextMinute - 1e-6) {
         this.nextMinute += MINUTE;
         if (this.force && Math.round(t1 / MINUTE) % CREWS_EVERY === 0) this.fight(this.force(t1), CREWS_EVERY / 60);
+        if (this.gaps) this.crossRoads();
         if (this.embers) this.throwEmbers();
         this.checkTanks();
         this.checkStructures();
@@ -609,13 +638,13 @@ export class Fire {
     const t0 = this.t, queue = this.active, still: number[] = [];
     this.round++;
     for (let q = 0; q < queue.length; q++) {
-      const i = queue[q];
-      const again = this.kept[i] === this.round; // already kept this step: don't list it twice
-      this.waiting[i] = 0;
+      const i = queue[q], own = slot[i], ways = this.path[own], at4 = 4 * (i & AT);
+      const again = this.kept[own] === this.round; // already kept this step: don't list it twice
+      this.waiting[own] = 0;
       this.work(i);
       const fresh = litAt[i] >= t0; // caught during this step: its paths start from zero when it caught
       const from = fresh ? litAt[i] : t0;
-      const ei = shape[4 * i + 1], ai = shape[4 * i] * (1 - ei), xi = ei * shape[4 * i + 2], yi = ei * shape[4 * i + 3];
+      const ei = shape[at4 + 1], ai = shape[at4] * (1 - ei), xi = ei * shape[at4 + 2], yi = ei * shape[at4 + 3];
       let open = false;
       for (let k = 0; k < 16; k++) {
         const j = i + step[k];
@@ -626,12 +655,12 @@ export class Fire {
         if (free) open = true;
         if (ai <= 0) continue;
         this.work(j);
-        const ej = shape[4 * j + 1];
+        const to = 4 * (j & AT), ej = shape[to + 1];
         const a = ai / (1 - (COS[k] * xi + SIN[k] * yi));
-        const z = (shape[4 * j] * (1 - ej)) / (1 - ej * (COS[k] * shape[4 * j + 2] + SIN[k] * shape[4 * j + 3]));
+        const z = (shape[to] * (1 - ej)) / (1 - ej * (COS[k] * shape[to + 2] + SIN[k] * shape[to + 3]));
         if (z <= 0) continue;
         const rate = (2 * a * z) / (a + z); // half the way in each cell's fuel
-        const len = LEN[k] * cell, p = slot[i] + k;
+        const len = LEN[k] * cell, p = ways + k;
         const done = fresh ? 0 : this.progress[p];
         const at = from + ((1 - done) * len) / rate;
         if (at > t1) {
@@ -645,16 +674,22 @@ export class Fire {
           litAt[j] = at;
           this.burnAt(j, rate);
         } else continue;
-        if (!this.waiting[j]) {
-          this.waiting[j] = 1;
+        if (!this.waiting[slot[j]]) {
+          this.waiting[slot[j]] = 1;
           queue.push(j);
         }
       }
       // A cell that can't light a neighbour in all that time has gone out.
       if (open && !again && t1 - litAt[i] < this.set.goesOutAfter * 3600) {
-        this.kept[i] = this.round;
+        this.kept[own] = this.round;
         still.push(i);
       }
+    }
+    for (const i of queue) {
+      const own = slot[i];
+      if (this.kept[own] === this.round || this.path[own] < 0) continue;
+      this.spare.push(this.path[own]);
+      this.path[own] = -1;
     }
     this.active = still;
   }
@@ -694,7 +729,7 @@ export class Fire {
     for (const i of this.active) {
       for (let k = 0; k < 8; k += 2) { // the four against it are enough: fire only slips past a corner when both cells beside it burn
         const j = i + step[k];
-        if (mark[j] === out && burnable[j] && state[j] === UNBURNED && this.headRate(j) > 0) needs.set(j, Math.max(needs.get(j) ?? 0, this.intensity[i]));
+        if (mark[j] === out && burnable[j] && state[j] === UNBURNED && this.headRate(j) > 0) needs.set(j, Math.max(needs.get(j) ?? 0, this.intensity[this.slot[i]]));
       }
     }
     const lit = (i: number) => {
@@ -764,10 +799,42 @@ export class Fire {
     this.shifts.push({ t: this.t, there: { ...force }, day, open, built, stuck: open ? [0, 1, 2, 3].filter((k) => left[KINDS[k]] > 0) : [] });
   }
 
+  /** Where the front came up against a road in the last minute, tall flames may have got over it. */
+  private crossRoads() {
+    const { gaps, step, state, burnable, cell } = this, came = this.fresh;
+    this.fresh = [];
+    for (const i of came) {
+      if (!step.some((s, k) => k < 8 && gaps![i + s])) continue;
+      // The way the fire goes hardest at the road, and what's on the other side.
+      this.work(i);
+      const at = i & AT, [ros, ecc, east, north] = this.shape.subarray(4 * at, 4 * at + 4);
+      let to = -1, wide = 0, hard = HELD, way = 0;
+      for (let k = 0; k < 8; k++) {
+        let j = i + step[k], w = 0;
+        if (!gaps![j]) continue;
+        for (let n = 0; n < 6 && gaps![j]; n++, j += step[k]) w = Math.max(w, gaps![j]);
+        if (!burnable[j] || state[j] !== UNBURNED) continue;
+        const rate = (ros * (1 - ecc)) / (1 - ecc * (COS[k] * east + SIN[k] * north));
+        const strength = (this.crown[at] !== SURFACE && rate >= this.crownFrom[at] * ros ? this.heat[at] : this.lowHeat[at]) * rate;
+        if (strength > hard) [to, wide, hard, way] = [j, w, strength, k];
+      }
+      if (to < 0) continue;
+      const trees = this.tallCover[i] >= 20 || this.tallCover[i - step[way]] >= 20;
+      if (luck(this.seed, GAP, this.place(i)) >= crossingOver(crossing(hard, wide, trees), cell) || state[to] !== UNBURNED || this.headRate(to) <= 0) continue;
+      this.light(to, this.t, this.headRate(to) * 0.5);
+      this.active.push(to);
+      if (this.t - this.saidCross > 3600) {
+        this.saidCross = this.t;
+        this.events.push({ t: this.t, kind: "road", text: "Fire crossed a road", col: to % this.n, row: (to / this.n) | 0 });
+      }
+    }
+  }
+
   /** The cells that caught, from the k-th on. */
   caughtFrom(k: number): Int32Array {
     return this.caught.slice(k, this.burnedCells);
   }
+
   flamingCells(): readonly number[] {
     return this.flaming;
   }
@@ -781,13 +848,13 @@ export class Fire {
     const { n, rows, cell, seed } = this;
     const lit: [number, number][] = [];
     for (const i of this.flaming) {
-      const I = this.intensity[i];
+      const mine = this.slot[i], I = this.intensity[mine], crowned = this.crowned[mine];
       if (I < 2000) continue;
       const age = Math.floor((this.t - this.litAt[i]) / MINUTE), own = this.place(i);
-      const many = this.crowned[i] === CROWNING ? 4 : this.crowned[i] === TORCHING ? 2.5 : 1;
+      const many = crowned === CROWNING ? 4 : crowned === TORCHING ? 2.5 : 1;
       if (luck(seed, EMBER, own, age) > Math.min(0.9, this.set.emberRate * many * Math.min(0.25, I / 80000))) continue;
       const [far, side] = bell(luck(seed, EMBER, own, age, 1), luck(seed, EMBER, own, age, 2));
-      const flame = flameLength(I, this.crowned[i]);
+      const flame = flameLength(I, crowned);
       const [speed, toward] = this.openAt(i);
       const dist = Math.min(2500 * Math.max(1, this.set.emberDistance), this.set.emberDistance * (25 + 7 * speed * Math.sqrt(flame)) * Math.exp(0.6 * far));
       if (dist < 3 * cell) continue; // falls in the fire's own flames
@@ -809,7 +876,7 @@ export class Fire {
     }
     for (const [j, dist] of lit) {
       if (this.state[j] !== UNBURNED || this.headRate(j) <= 0) continue;
-      this.light(j, this.t, this.shape[4 * j] * 0.5);
+      this.light(j, this.t, this.headRate(j) * 0.5);
       this.active.push(j);
       this.spots++;
       if (dist > 150 && this.t - this.saidSpot > 900) {
@@ -880,7 +947,7 @@ export class Fire {
       }
       for (let k = 0; k < z.cells.length; k++) {
         const j = z.cells[k], o = this.structAt[j];
-        if (this.state[j] === BURNING) ground += this.intensity[j] * z.w[k];
+        if (this.state[j] === BURNING) ground += this.intensity[this.slot[j]] * z.w[k];
         if (o >= 0 && o !== s && o !== last && this.structState[o] === ON_FIRE) {
           neighbours += 1500 * z.w[k];
           last = o;
@@ -898,7 +965,7 @@ export class Fire {
       const c = i % n, r = (i / n) | 0;
       for (let rr = Math.max(0, r - 1); rr <= Math.min(rows - 1, r + 1); rr++) for (let cc = Math.max(0, c - 1); cc <= Math.min(n - 1, c + 1); cc++) {
         const j = rr * n + cc;
-        if (this.state[j] === BURNING && this.intensity[j] > TOO_HOT_TO_PASS) return true;
+        if (this.state[j] === BURNING && this.intensity[this.slot[j]] > TOO_HOT_TO_PASS) return true;
       }
       return false;
     }, this.cutOff, busy);
@@ -916,7 +983,7 @@ export class Fire {
   private lightAround(col: number, row: number, radius: number) {
     for (const j of this.disc(col, row, radius).cells) {
       if (this.state[j] !== UNBURNED || !this.burnable[j] || this.headRate(j) <= 0) continue;
-      this.light(j, this.t, this.shape[4 * j]);
+      this.light(j, this.t, this.headRate(j));
       this.active.push(j);
     }
   }
@@ -928,7 +995,7 @@ export class Fire {
       if (h.state === 0) {
         const hot = this.disc(h.col, h.row, 12).cells.some((j) => {
           const o = this.structAt[j];
-          return (this.state[j] === BURNING && this.intensity[j] > 300) || (o >= 0 && this.structState[o] === ON_FIRE);
+          return (this.state[j] === BURNING && this.intensity[this.slot[j]] > 300) || (o >= 0 && this.structState[o] === ON_FIRE);
         });
         if (!hot) return;
         h.state = 1;
@@ -961,30 +1028,30 @@ export class Fire {
     });
     for (const i of this.flaming) {
       this.work(i);
-      fastest = Math.max(fastest, this.shape[4 * i]);
-      tallest = Math.max(tallest, flameLength(this.intensity[i], this.crowned[i]));
+      const own = this.slot[i];
+      fastest = Math.max(fastest, this.shape[4 * (i & AT)]);
+      tallest = Math.max(tallest, flameLength(this.intensity[own], this.crowned[own]));
     }
     const ha = (this.cell * this.cell) / 10000, line = this.lineCells * this.cell;
     const open = this.lineCells ? (this.edges()[0]?.needs.size ?? 0) : 0;
     return {
       t: this.t, burnedHa: this.burnedCells * ha, crownHa: this.crownCells * ha, flamingCells: this.flaming.length, homes, homesLost,
       homesThreatened, homesCutOff: this.homesCut(), spotFires: this.spots, fastest, tallest, leftMap: this.leftMap,
+      out: !this.active.length && !this.flaming.length && !this.structState.includes(ON_FIRE) && !this.hazards.some((h) => h.state === 1),
       line, contained: line ? this.lineCells / (this.lineCells + open) : 0,
     };
   }
 
   /** What fire would do at one spot right now. */
   inspect(col: number, row: number) {
-    const i = row * this.n + col;
-    this.work(i);
-    const { land } = this;
+    const i = row * this.n + col, at = i & AT, ros = this.headRate(i), { land } = this;
     const [u, v] = this.windOver(i);
     const bearing = (x: number, y: number) => ((90 - (Math.atan2(y, x) * 180) / Math.PI) % 360 + 360) % 360;
     const site = this.site[i];
     return {
       fuel: this.fuel[i], slope: land.tanSlope[i], tallCover: this.tallCover[i], tallHeight: this.tallHeight[i],
-      wind: Math.hypot(u, v), windTowardDeg: bearing(u, v), rate: this.shape[4 * i], rateTowardDeg: bearing(this.shape[4 * i + 2], this.shape[4 * i + 3]),
-      flame: flameLength(this.heat[i] * this.shape[4 * i], this.crown[i]) * (this.shape[4 * i] > 0 ? 1 : 0), crown: this.crown[i],
+      wind: Math.hypot(u, v), windTowardDeg: bearing(u, v), rate: ros, rateTowardDeg: bearing(this.shape[4 * at + 2], this.shape[4 * at + 3]),
+      flame: flameLength(this.heat[at] * ros, this.crown[at]) * (ros > 0 ? 1 : 0), crown: this.crown[at],
       fineMoisture: this.dead.m[3 * site], state: this.state[i], structure: this.structAt[i],
     };
   }
