@@ -18,7 +18,7 @@ export interface Quality {
   thin?: boolean;
 }
 export const QUALITY: Record<"phone" | "computer" | "still", Quality> = {
-  phone: { cell: 34, dim: [80, 32, 80], rounds: 7, steps: 24, scale: 0.36, thin: true },
+  phone: { cell: 34, dim: [80, 32, 80], rounds: 7, steps: 20, scale: 0.34, thin: true },
   computer: { cell: 20, dim: [128, 56, 128], rounds: 12, steps: 52, scale: 0.5 },
   still: { cell: 16, dim: [192, 88, 192], rounds: 30, steps: 150, scale: 1 }, // for pictures, not for playing
 };
