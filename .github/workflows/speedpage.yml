@@ -1,0 +1,28 @@
+name: speedpage
+# The phone's speed page, run right through once. Temporary.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  speedpage:
+    if: github.event.label.name == 'speedpage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: cp .github/speedpage.mjs scripts/ && npm ci && pip install "pillow>=11.3"
+      - run: npm run map -- --list data/demo-map.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: SPEED=1 npm run demo
+      - run: |
+          npx vite preview --outDir dist-demo --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/speedpage.mjs
