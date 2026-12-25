@@ -1,12 +1,13 @@
 name: pages
 
-# Builds the demo (one fire on a small part of the map), checks it in a real browser and publishes it to GitHub Pages on
-# pushes to main. Pull requests that touch it only build and check it. Publishing waits until Pages is turned on
-# (Settings > Pages > Source: GitHub Actions); until then the deploy job is skipped. Pages is free for public
-# repositories; a private one needs a paid plan.
+# Builds the live site (the whole map, opening with one fire), checks it in a real browser and publishes it to GitHub Pages
+# on pushes to main. Pull requests that touch it only build and check it. The small demo, for places that can't take the
+# whole map, is built and checked beside it and not published. Publishing waits until Pages is turned on (Settings > Pages >
+# Source: GitHub Actions); until then the deploy job is skipped. Pages is free for public repositories; a private one needs
+# a paid plan.
 on:
   pull_request:
-    paths: [src/**, index.html, vite.config.ts, scripts/demo_*, data/demo-map.json, .github/workflows/pages.yml]
+    paths: [src/**, index.html, vite.config.ts, scripts/demo_*, data/demo-map.json, data/map.json, .github/workflows/pages.yml]
   push:
     branches: [main]
   workflow_dispatch:
@@ -19,14 +20,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  demo:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    permissions:
-      contents: read
-      pages: read
-    outputs:
-      pages: ${{ steps.pages.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,16 +40,39 @@ jobs:
       - run: npm run demo
       - run: node --test tests/demo.test.ts
       - run: npm run demo:check
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      WHICH: site
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      pages: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run site
+      - run: npm run demo:check
       - name: The same on a phone's screen in Safari's engine, which every iPhone browser uses
         run: |
           npx playwright-core install --with-deps webkit > /dev/null
           BROWSER=webkit SCREENS=phone npm run demo:check
       - name: Check no map tags went into the site
-        run: "! find dist-demo -name '*.tags.json' | grep ."
+        run: "! find dist-site -name '*.tags.json' | grep ."
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
-          path: dist-demo
+          path: dist-site
       - name: Is Pages turned on?
         id: pages
         env:

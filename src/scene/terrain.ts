@@ -29,6 +29,8 @@ interface Tile {
 }
 
 const AT_ONCE = 8;
+/** What is out of view is not fetched, or its ground no finer than it is, unless it's this close, m: on the whole map that's over half of it. */
+const CLOSE = 400;
 
 export class Terrain {
   /** Edges of the map in the world: x to the east, z to the south. */
@@ -165,6 +167,15 @@ export class Terrain {
     await this.ask(root);
     if (root.state !== "ready") throw new Error("the ground didn't load");
     await Promise.all(this.kids(root).map((t) => this.ask(t)));
+  }
+
+  /** Wait for the biggest tile around a spot, before standing on it. The whole map has several. */
+  async under(x: number, z: number): Promise<void> {
+    const t = this.roots.find((t) => x >= t.left && x < t.left + t.side && z >= t.top && z < t.top + t.side);
+    while (t && t.state !== "ready" && t.state !== "failed") {
+      if (t.state === "new") await this.ask(t);
+      else await new Promise((ok) => setTimeout(ok, 50));
+    }
   }
 
   private async ask(t: Tile): Promise<void> {
@@ -315,6 +326,19 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
     return Math.hypot(dx, dy, dz);
   }
 
+  /** Whether a square of the map is in the last view updated, or right by the camera. */
+  sees(left: number, top: number, side: number, p: THREE.Vector3): boolean {
+    if (Math.hypot(Math.max(left - p.x, 0, p.x - left - side), Math.max(top - p.z, 0, p.z - top - side)) < CLOSE) return true;
+    let low = Infinity, high = -Infinity;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const y = this.heightAt(left + (i / 3) * side, top + (j / 3) * side);
+      low = Math.min(low, y);
+      high = Math.max(high, y);
+    }
+    // Peaks and gullies between those points, and trees.
+    return this.look.frustum.intersectsBox(this.look.box.set(new THREE.Vector3(left, low - 100, top), new THREE.Vector3(left + side, high + 140, top + side)));
+  }
+
   /** Show the right tiles for this view, and ask for the ones it lacks. */
   update(camera: THREE.PerspectiveCamera) {
     this.frame++;
@@ -328,11 +352,12 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
       t.used = this.frame;
       const d = this.distance(t, camera.position);
       if (this.finer(t) && d < this.reach * t.side) {
-        const kids = this.kids(t);
+        const kids = this.kids(t), wanted = d < CLOSE || seen(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {
           all = false;
           k.used = this.frame;
+          if (!wanted) continue;
           // Big tiles first, then what's in view, then what's near.
           if (k.state === "new" || (k.state === "failed" && performance.now() > k.retry)) this.wanted.push({ tile: k, rank: k.level * 1e5 + (seen(k) ? 0 : 3e5) + this.distance(k, camera.position) });
         }

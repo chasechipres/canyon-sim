@@ -1,5 +1,5 @@
 import "./style.css";
-import { demo, evening } from "./app/demo.ts";
+import { START, demo, evening } from "./app/demo.ts";
 import { clock, feet, fill, h, mph } from "./app/dom.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { firePanel } from "./app/firePanel.ts";
@@ -45,7 +45,7 @@ async function main() {
   const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
   let first;
   try {
-    first = await loadFirst();
+    first = await loadFirst(DEMO ? START : undefined);
   } catch (e) {
     say.textContent = `Couldn't load the map: ${(e as Error).message}. Check your connection and reload the page.`;
     return;
