@@ -28,7 +28,7 @@ if (afar > 0.0) {
   #if NUM_DIR_LIGHTS > 0
   noon = smoothstep(0.35, 0.8, dot(directionalLights[0].direction, viewMatrix[1].xyz));
   #endif
-  bend = clamp(bend * (1.5 + 1.1 * noon), -1.0, 0.75);
+  bend = clamp(bend * (1.5 + 0.8 * noon), -0.8, 0.75);
   open_ = 1.0 + afar * 0.62 * bend;
   ground *= 1.0 + afar * (0.26 + 0.12 * noon) * bend;
   // Slopes a little steeper to the light than they are, as on a shaded map, and their edges crisper (by eye).
@@ -55,7 +55,7 @@ vec2 frontAt(vec2 uv, float px) {
     embers += w * q.w;
   }
   float line = max(0.0, 4.0 * burned * (1.0 - burned) * 1.12 - 0.12);
-  return pow(line, clamp(4.0 * uSize / uCells / px / 10.0 * 2.0, 1.0, 7.0)) * vec2(flames, embers) / max(burned, 0.12);
+  return pow(line, clamp(0.8 * uSize.x / uCells.x / px, 1.0, 7.0)) * vec2(flames, embers) / max(burned, 0.12);
 }
 `;
 

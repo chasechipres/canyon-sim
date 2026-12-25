@@ -54,7 +54,7 @@ npm run dev        # then open http://127.0.0.1:5173
   - While a brush is on, one finger paints and two still move.
 - **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
 - **How far out:** the view stops about where homes and flames stop reading, and the blurrier hills around the map stay mostly out of view. On
-  the full map that's about 8 km from the ground in the middle; on the 12 km demo, 3.7 to 5.6 km. If you light a first fire from
+  the full map that's about 8 km from the ground in the middle; on the 12 km map of the small demo, 3.7 to 5.6 km. If you light a first fire from
   too far off to see its flames, the view comes closer.
 - **Fire:** tap the canyon to start a fire, tap again for another. Drag the bar at the bottom to go back and forth.
   "Different luck" keeps the start but changes the gusts and embers. "What's here?" shows how fire would behave at a spot.
@@ -174,16 +174,18 @@ npm run demo                                         # the small demo, in dist-d
 ### From far away
 
 From a few hundred metres up, `src/scene/afar.ts` takes over from the close-up detail, in both looks. It loads after the first
-view. It's light only: the photo, the measured ground and the simulated fire don't change.
+view. It's light only: the photo, the measured ground and the simulated fire don't change. All of it is by eye.
 
-- **Slopes** are lit as if they were a quarter steeper, or up to 60% with the sun high, with crisper edges, and hollows get less light from the sky than
-  ridges, as on a shaded map. How much is by eye.
+- **Slopes** are lit as if they were a quarter steeper, or up to 60% with the sun high, with crisper edges. Hollows get less
+  light from the sky than ridges, as on a shaded map.
+- **Trees** darken with distance to about what woods are in the photo (`treeLooks.ts`).
 - **The fire's edge** is one glowing line, at least a pixel or two wide, wherever the simulation still has flames there. Where they
   have died down it's a faint line of embers, then nothing.
 - **Burned ground** smoulders in slow patches. Single embers are smaller than a pixel from here and only glittered.
 - **Flames** in the fuller smoke are drawn up to 2.3 times as tall as simulated, in bigger tongues, or they'd be flat smears. Within
   500 m they're true to size.
-- **Haze** in the film look is a third as thick from 700 m up as on the ground, and the hills' shadows reach up to twice as far.
+- **Haze** in the film look is a third as thick from 700 m up as on the ground, the hills' shadows reach up to twice as far, and
+  a high sun gets more contrast.
 
 ### The film look
 

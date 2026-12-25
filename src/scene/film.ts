@@ -243,11 +243,12 @@ vec3 agx(vec3 c) {
   c = clamp((log2(max(into * c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
   vec3 x2 = c * c, x4 = x2 * x2;
   c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+  float noon = uHigh * uDay;
   // Punchier than the neutral curve: more contrast and colour, warm lights and cool shade.
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = pow(max(c, 0.0), vec3(1.0, 1.03, 1.08) * 1.36);
+  c = pow(max(c, 0.0), vec3(1.0, 1.03, 1.08) * (1.36 + 0.72 * noon)); // a high sun leaves few shadows to see from above
   l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = max(l + (1.32 - 0.2 * uHigh) * (c - l), 0.0); // from high up there's less haze to take the colour back out
+  c = max(l + (1.32 - 0.2 * uHigh + 0.1 * noon) * (c - l), 0.0) * (1.0 + 0.12 * noon); // from high up there's less haze to take the colour back out
   c *= mix(mix(vec3(0.94, 1.0, 1.10), vec3(1.03, 1.0, 0.95), smoothstep(0.05, 0.6, l)), vec3(0.985, 1.0, 1.02), uDay); // but plain white light by midday
   return clamp(back * c, 0.0, 1.0);
 }
@@ -256,7 +257,7 @@ void main() {
   vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
   float level = texelFetch(uLevel, ivec2(0), 0).r;
   // Meet the scene part of the way, as an eye does: dusk should still look like dusk.
-  c *= clamp(exp2(-1.25 + 0.45 * uDay - level * 0.82), 0.6, 5.0);
+  c *= clamp(exp2(-1.25 + (0.45 + 0.2 * uHigh) * uDay - level * 0.82), 0.6, 5.0);
   c *= 1.0 - 0.34 * smoothstep(0.35, 1.15, length(q));
   c = agx(c);
   float l = dot(c, vec3(0.3, 0.6, 0.1)), grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
