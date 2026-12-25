@@ -71,17 +71,17 @@ export class Terrain {
   private readonly only: Meta["only"];
   private readonly corner: [number, number];
   /** Finest tiles across. */
-  private readonly across: number;
+  readonly across: number;
   private readonly down: number;
-  private readonly segments: number;
+  readonly segments: number;
   private readonly reach: number;
   private readonly most: number;
   private readonly index: THREE.BufferAttribute;
   private readonly uv: THREE.BufferAttribute;
   private readonly up: THREE.BufferAttribute;
   /** The finest loaded tile over each smallest square. */
-  private readonly best: (Tile | null)[];
-  private readonly fineSide: number;
+  readonly best: (Tile | null)[];
+  readonly fineSide: number;
   private busy = 0;
   private wanted: { tile: Tile; rank: number }[] = [];
   private frame = 0;

@@ -56,11 +56,11 @@ export class View {
   /** What the composer does for the plain look. None on phones, which draw straight to the screen. */
   private readonly plainPasses: Pass[];
   private readonly fire: FireMap;
-  private readonly sky: Sky;
+  readonly sky: Sky;
   private readonly plume: Plume;
   private readonly breeze: Breeze;
   private readonly wind: WindLines;
-  private readonly forest: Forest;
+  readonly forest: Forest;
   private readonly brush: Brush;
   private readonly cover: Cover;
   private readonly season = makeSeason();
@@ -100,7 +100,7 @@ export class View {
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
     this.controls = new OrbitControls(this.camera, this.canvas);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 25, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true, touches: { ONE: null, TWO: null } });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI * 0.485, minDistance: 12, maxDistance: 16000, screenSpacePanning: false, zoomToCursor: true, touches: { ONE: null, TWO: null } });
 
     this.fire = new FireMap(infoOf(first.meta, first.window));
     this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
@@ -323,9 +323,9 @@ export class View {
   }
 
   /** The film look (film.ts). Off, everything is as it was. */
-  private film: Film | null = null;
+  film: Film | null = null;
   private filming = false;
-  private roadside: Roadside | null = null;
+  roadside: Roadside | null = null;
   private hour: [Date, number] = [new Date(), 0];
   /** The film look was turned on or off, by hand or because drawing was too slow. */
   onFilm: (on: boolean) => void = () => {};
@@ -555,7 +555,7 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
-    if (this.detailed) this.cover.update(p);
+    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 60) this.cover.update(p); // nothing grows on roads
     this.brush.update(p);
     if (!this.wearing) return;
     const { roadside } = this;

@@ -4,6 +4,7 @@ import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { shell } from "./app/shell.ts";
 import type { Wildfire } from "./app/wildfire.ts";
+import type { Exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
 import { loadFirst } from "./map/load.ts";
 import { View } from "./scene/view.ts";
@@ -60,8 +61,10 @@ async function main() {
     void view.setDetail(!view.detail);
   } }, "Detailed trees and homes");
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
-  const film = filmSwitch(view), calm = explore(view, first.meta);
-  const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [], { ...calm, back: calm.light });
+  const film = filmSwitch(view), calm = explore(view, first.meta), row = h("div", { className: "row" });
+  let out: Exploring | null = null;
+  const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row], {
+    tick: (dt) => { calm.tick(dt); out?.tick(dt); }, still: () => { calm.still(); out?.away(); }, back: calm.light });
   view.onFrame = page.tick;
   view.onTrouble = page.say;
   view.touch.onTwo = () => keep(HANDS, "yes");
@@ -72,13 +75,14 @@ async function main() {
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
   const fire = () => page.running() as Wildfire | null;
-  Object.assign(window, { canyon: { view, first, page, get app() { return fire()?.app; }, get session() { return fire()?.session; }, get watch() { return fire()?.watching.watch; } } });
+  Object.assign(window, { canyon: { view, first, page, get explore() { return out; }, get app() { return fire()?.app; }, get session() { return fire()?.session; }, get watch() { return fire()?.watching.watch; } } });
   const again = new URLSearchParams(location.search).get("replay");
   if (again) await ((await page.open("wildfire")) as Wildfire | null)?.replay(again);
   await view.sharpen();
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();
   document.body.dataset.sharp = "yes";
+  out = (await import("./explore/open.ts")).exploring(view, first.meta, page.say, row, calm.still);
 }
 
 function about(meta: Meta): HTMLElement {
