@@ -211,8 +211,8 @@ export class View {
     try {
       this.afar = await import("./afar.ts");
       this.afar.clear(this.terrain, this.light);
-    } catch (e) {
-      console.warn(`the look from afar didn't load: ${(e as Error).message}`);
+    } catch {
+      // It only adds to the look: the canyon works without it.
     }
   }
 
@@ -497,8 +497,7 @@ export class View {
   }
   /** Come close enough to a new fire to see its flames, if the view isn't already. */
   comeTo(x: number, z: number) {
-    const near = this.camera.aspect < 1 ? 2300 : 1700;
-    if (Math.hypot(this.camera.position.x - x, this.camera.position.z - z) > 1.5 * near) this.lookAt(x, z, near);
+    this.afar?.comeTo(this, x, z);
   }
   flyTo(at: THREE.Vector3, aim: THREE.Vector3, now = false) {
     this.touch.stop();
@@ -595,10 +594,7 @@ export class View {
     this.touch.update(dt);
     this.controls.update();
     const p = this.camera.position;
-    if (this.afar) {
-      this.afar.keepOn(this.terrain, this.controls.target, p);
-      this.controls.maxDistance = this.touch.furthest = this.afar.furthest(this.terrain, this.camera, this.controls.target);
-    }
+    this.afar?.limit(this);
     if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
     this.terrain.update(this.camera);
     this.forest.update(p);

@@ -5,6 +5,7 @@
 // ground and the simulated fire stay what they are. It loads after the first view, and fades in with distance.
 import * as THREE from "three";
 import type { Terrain } from "./terrain.ts";
+import type { View } from "./view.ts";
 
 /** Laid over the ground after its colour and slope are known, and before anything burns on it. */
 const RELIEF = /* glsl */ `
@@ -100,4 +101,14 @@ export function furthest({ edge: e }: Pick<Terrain, "edge">, { fov, aspect }: Pi
 export function keepOn({ edge: e }: Pick<Terrain, "edge">, aim: THREE.Vector3, eye: THREE.Vector3) {
   const x = fit(aim.x, e.west + RIM, e.east - RIM) - aim.x, z = fit(aim.z, e.north + RIM, e.south - RIM) - aim.z;
   for (const p of [aim, eye]) p.set(p.x + x, p.y, p.z + z);
+}
+/** Every frame: how far out fingers and the mouse may go from here. */
+export function limit(v: View) {
+  keepOn(v.terrain, v.controls.target, v.camera.position);
+  v.controls.maxDistance = v.touch.furthest = furthest(v.terrain, v.camera, v.controls.target);
+}
+/** Come close enough to a new fire to see its flames, if the view isn't already. */
+export function comeTo(v: View, x: number, z: number) {
+  const near = v.camera.aspect < 1 ? 2300 : 1700, { x: ex, z: ez } = v.camera.position;
+  if (Math.hypot(ex - x, ez - z) > 1.5 * near) v.lookAt(x, z, near);
 }
