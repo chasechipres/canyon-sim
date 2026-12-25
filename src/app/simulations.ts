@@ -3,6 +3,7 @@
 // wildfire.ts and a line in SIMULATIONS. Its code and data are only fetched when somebody picks it.
 import type { Vector3 } from "three";
 import type { FirstLook } from "../map/load.ts";
+import type { Subject } from "../scene/drift.ts";
 import type { View } from "../scene/view.ts";
 
 /** Something to change or look into, offered once the simulation is running, in this order and one at a time. */
@@ -43,6 +44,9 @@ export interface Running {
   /** The same in a few words, for the phone's folded panel. */
   headline(): string;
   steps: Step[];
+  /** Where it's happening and how far it reaches by now, in the world. The view sways slowly around it and goes back as it
+   * grows, until someone moves it. */
+  subject?(): Subject | null;
   /** The clock along the edge of the screen, which hides itself until there's something to play. */
   bar: HTMLElement;
   /** Anything else it lays over the canyon. */
@@ -85,5 +89,9 @@ export const SIMULATIONS: Simulation[] = [
   {
     id: "wildfire", name: "Wildfire", ask: "Simulate a wildfire", about: "Start one, watch it spread, and find out what protects homes.",
     load: async (stage) => (await import("./wildfire.ts")).wildfire(stage),
+  },
+  {
+    id: "rain", name: "Heavy rain", ask: "Simulate heavy rain", about: "Let a storm loose, watch the creeks rise, and see which roads go under.",
+    load: async (stage) => (await import("./storm.ts")).storm(stage),
   },
 ];

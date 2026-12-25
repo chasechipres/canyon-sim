@@ -95,15 +95,15 @@ export function furthest({ edge: e }: Pick<Terrain, "edge">, { fov, aspect }: Pi
   const tall = 2 * Math.tan((fov * Math.PI) / 360), most = (0.45 * Math.min(e.east - e.west, e.south - e.north)) / (tall * Math.sqrt(aspect));
   return fit(1.75 * Math.min(aim.x - e.west, e.east - aim.x, aim.z - e.north, e.south - aim.z), 0.66 * most, most);
 }
-/** Keep what a mouse turns about on the map, and move the camera along with it. */
+/** Keep the middle of the view on the map, and move the camera along with it. */
 export function keepOn({ edge: e }: Pick<Terrain, "edge">, aim: THREE.Vector3, eye: THREE.Vector3) {
   const x = fit(aim.x, e.west + RIM, e.east - RIM) - aim.x, z = fit(aim.z, e.north + RIM, e.south - RIM) - aim.z;
   for (const p of [aim, eye]) p.set(p.x + x, p.y, p.z + z);
 }
-/** Every frame: how far out fingers and the mouse may go from here. */
+/** Every frame: how far out it may go from here. */
 export function limit(v: View) {
   keepOn(v.terrain, v.controls.target, v.camera.position);
-  v.controls.maxDistance = v.touch.furthest = furthest(v.terrain, v.camera, v.controls.target);
+  v.controls.furthest = furthest(v.terrain, v.camera, v.controls.target);
 }
 /** Come close enough to a new fire to see its flames, if the view isn't already. */
 export function comeTo(v: View, x: number, z: number) {

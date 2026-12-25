@@ -4,7 +4,8 @@ import { watching } from "../crews/open.ts";
 import { dataUrl, loadWindow } from "../map/load.ts";
 import { TAG_KINDS } from "../map/scenario.ts";
 import { inWindow, windowAt } from "../map/window.ts";
-import { litAt } from "../sim/frame.ts";
+import { reached } from "../scene/drift.ts";
+import { after, litAt } from "../sim/frame.ts";
 import { NEVER } from "../sim/messages.ts";
 import { weatherAt } from "../weather/feeds.ts";
 import { EVENING } from "../weather/presets.ts";
@@ -74,7 +75,6 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     markHomes(app);
     drawPins(app);
     card.hidden = true;
-    view.controls.enableRotate = !BRUSHES.has(app.tool);
     view.terrain.uniforms.uBrush.value.w = 0;
     stage.changed();
   });
@@ -174,10 +174,20 @@ export async function wildfire(stage: Stage): Promise<Wildfire> {
     },
   };
 
+  const spotAt = (col: number, row: number) => {
+    const [x, z] = app.cellWorld(col, row);
+    return { x, z };
+  };
   if (new URLSearchParams(location.search).get("smoke") !== "simple") void view.fuller();
   return {
     app, session, watching: watch, steps, bar: bar.el, over: [card], hands, tick,
     now: "Fire", place: fire.place, watch: fire.watch, headline: fire.headline,
+    subject() {
+      if (app.replayed) return app.replayed;
+      const f = session.frame, by = f && reached(f.order, after(f, session.now), f.n), first = session.spec.starts[0];
+      if (!by) return first ? { ...spotAt(first.col, first.row), radius: 0 } : null;
+      return { ...spotAt(by.c - 0.5, by.r - 0.5), radius: by.radius * meta.grid.cell_m + 100 };
+    },
     started: () => session.spec.starts.length > 0 || !!app.past,
     hint: () => (app.tool === "tag" ? `Tap where the ${TAG_KINDS[app.tagKind].label.toLowerCase()} is` : app.tool === "look" ? "Tap anywhere to see how fire would behave there" : app.tool === "fire" && session.spec.starts.length ? "Tap where the next one starts" : TOOLS.find((t) => t.tool === app.tool)?.hint ?? ""),
     key(e) {
