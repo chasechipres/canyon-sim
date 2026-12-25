@@ -103,23 +103,23 @@ export async function storm(stage: Stage): Promise<Storm> {
     if (playing && scene!.now >= scene!.end) scene!.now = 0;
   };
   let drawn = "";
-  /** Rain from the top down, the canyon's creek from the bottom up. */
+  /** Rain from the top down, road under water from the bottom up. */
   const chart = () => {
-    const { frames, end, now } = scene!, w = art.clientWidth, H = art.clientHeight, key = `${w}|${frames.length}|${Math.round((now / end) * w)}|${opened}|${scene!.result?.peak}`;
+    const { frames, end, now } = scene!, w = art.clientWidth, H = art.clientHeight, key = `${w}|${frames.length}|${Math.round((now / end) * w)}|${opened}|${!!scene!.result}`;
     if (key === drawn || !w || !end) return;
     drawn = key;
     const dpr = Math.min(2, devicePixelRatio), g = art.getContext("2d")!;
     art.width = w * dpr;
     art.height = H * dpr;
     g.scale(dpr, dpr);
-    const wettest = Math.max(1, ...frames.map((f) => f.rate)), highest = Math.max(0.3, ...frames.map((f) => f.creek)), x = (t: number) => (t / end) * w;
+    const wettest = Math.max(1, ...frames.map((f) => f.rate)), most = Math.max(1, ...frames.map((f) => f.shut.length)), x = (t: number) => (t / end) * w;
     g.fillStyle = "#6fb4ffb0";
     for (const f of frames) g.fillRect(x(f.t), 0, Math.max(1, x(frames[1]?.t ?? 0) - 0.5), (f.rate / wettest) * H * 0.45);
     g.beginPath();
     g.moveTo(0, H);
-    for (const f of frames) g.lineTo(x(f.t), H - 2 - (f.creek / highest) * H * 0.7);
+    for (const f of frames) g.lineTo(x(f.t), H - 2 - (f.shut.length / most) * H * 0.7);
     g.lineTo(x(frames[frames.length - 1]?.t ?? 0), H);
-    g.fillStyle = "#b07f4e99";
+    g.fillStyle = "#e5533fb0";
     g.fill();
     g.fillStyle = "#fff";
     g.fillRect(x(now) - 1, 0, 2, H);
