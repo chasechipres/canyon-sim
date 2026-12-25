@@ -142,6 +142,45 @@ await step("firefighters", async () => {
   await snap(page, "firefighters");
   await page.selectOption("#crews", "none");
 });
+/** Go through the firefighters' card and the drone, as someone would. */
+const watchAll = async (page, name) => {
+  await page.click("#tab-Fire");
+  await page.selectOption("#crews", "big");
+  await page.click("#watch-crews");
+  await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8 && !window.canyon.session.catchingUp);
+  await burn(page, 100);
+  await page.waitForSelector(".kind");
+  await page.waitForTimeout(3000);
+  await snap(page, `${name}-crews`);
+  for (const craft of ["engine", "crew", "dozer", "helicopter"]) {
+    await page.click(`.kind[data-craft=${craft}]`);
+    await page.waitForFunction(() => document.querySelector(".watch .doing")?.textContent);
+    if (craft === "helicopter") { // the moment of its last drop
+      const at = await page.evaluate(() => { const { watch } = window.canyon, u = watch.unit, d = u.drops.filter((q) => q.t < 6000).at(-1); window.canyon.session.seek(d.t + 1.2); return d.t; });
+      log.push(`${name}: helicopter dropped at ${(at / 60).toFixed(1)} min`);
+    }
+    await page.evaluate(() => window.canyon.view.arrive());
+    await page.waitForTimeout(6000);
+    await snap(page, `${name}-${craft}`);
+    log.push(`${name} ${craft}: ${(await page.innerText(".watch")).replaceAll("\n", " ").slice(0, 160)}`);
+    await page.click(".watch .x[aria-label='Stop watching']");
+    await page.click("#watch-crews");
+  }
+  await page.click(".watch .x[aria-label='Stop watching']"); // on a phone the panel with the buttons comes back
+  await page.click("#watch-drone");
+  await page.waitForSelector(".hot");
+  await page.waitForTimeout(6000);
+  await snap(page, `${name}-heat`);
+  await page.click(".watch .row button:nth-child(2)");
+  await page.waitForTimeout(4000);
+  if (await page.evaluate(() => window.canyon.view.lens !== null)) throw new Error("the heat picture stayed on");
+  await page.click(".watch .x");
+  if (!(await page.isHidden(".watch"))) throw new Error("the card didn't close");
+};
+await step("firefighters and drone to watch", async () => {
+  await watchAll(page, "watch");
+  await page.selectOption("#crews", "none");
+});
 await step("weather and wind", async () => {
   await home(page);
   await page.click("#tab-Weather");
@@ -242,6 +281,7 @@ await step("phone", async () => {
   await burn(phone, 60);
   await snap(phone, "phone");
 });
+await step("firefighters and drone on a phone", () => watchAll(phone, "watch-phone"));
 await phone.close();
 await browser.close();
 log.push(bad ? `${bad} problems` : "No problems");

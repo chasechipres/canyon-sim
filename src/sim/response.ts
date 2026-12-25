@@ -15,6 +15,24 @@ export interface Force {
 export const KINDS = ["engines", "crews", "dozers", "aircraft"] as const;
 export const NOBODY: Force = { engines: 0, crews: 0, dozers: 0, aircraft: 0 };
 
+/** What the firefighters did in the few minutes up to `t`, for showing them at work. The fire doesn't read it. */
+export interface Shift {
+  t: number;
+  /** Who's there. */
+  there: Force;
+  /** Light enough to fly. */
+  day: boolean;
+  /** Whether any of the main fire's edge can still spread. */
+  open: boolean;
+  /** Kinds, by place in KINDS, that had time left and nowhere they could work: too hot or too steep. */
+  stuck: number[];
+  /** Each cell of line in the order it was built: its kind's place in KINDS, column and row. */
+  built: number[];
+}
+
+/** The same, with cells counted from a corner `dc` further west and `dr` further north. */
+export const moveShift = (s: Shift, dc: number, dr: number): Shift => ({ ...s, built: s.built.map((v, k) => (k % 3 === 1 ? v + dc : k % 3 === 2 ? v + dr : v)) });
+
 const CHAIN = 20.1168; // m
 /** Fuel sorted the way the line-building tables sort it. */
 export type Growth = "grass" | "grassUnderTrees" | "brush" | "heavyBrush" | "timber";

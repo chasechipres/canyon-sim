@@ -3,6 +3,7 @@
 import type { FireEvent, Stats } from "../sim/fire.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
+import { moveShift, type Shift } from "../sim/response.ts";
 import { NEVER, type Frame, type FromSim, type Inspection, type RunSpec, type ToSim, type WindField } from "../sim/messages.ts";
 import { shiftWinds } from "../sim/windField.ts";
 
@@ -13,6 +14,7 @@ interface Track {
   frame: Frame | null;
   stats: Stats[];
   events: FireEvent[];
+  shifts: Shift[];
 }
 /** How cells and buildings are counted after the window grew: how many further east and south, and each old building's new
  * number, of so many. */
@@ -29,11 +31,11 @@ export function shifted(f: Frame, { dc, dr, building, of }: Grown): Frame {
     for (let k = 0; k < building.length; k++) out[building[k]] = a[k];
     return out;
   };
-  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), cutOffAt: each(f.cutOffAt), events: f.events.map((e) => moved(e, dc, dr)) };
+  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), cutOffAt: each(f.cutOffAt), events: f.events.map((e) => moved(e, dc, dr)), shifts: f.shifts.map((s) => moveShift(s, dc, dr)) };
 }
 const moved = (e: FireEvent, dc: number, dr: number): FireEvent => (e.col === undefined || e.row === undefined ? e : { ...e, col: e.col + dc, row: e.row + dr });
 
-const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [] });
+const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [], shifts: [] });
 
 export class Session {
   spec: RunSpec;
@@ -95,6 +97,7 @@ export class Session {
     this.last = by;
     for (const t of [this.shown, this.coming]) if (t) {
       t.events = t.events.map((e) => moved(e, dc, dr));
+      t.shifts = t.shifts.map((s) => moveShift(s, dc, dr));
       if (t.frame) t.frame = shifted(t.frame, by);
     }
     if (this.shown.frame) this.onFrame(this.shown.frame);
@@ -135,6 +138,7 @@ export class Session {
         track.frame = m;
         track.stats.push(...m.stats);
         track.events.push(...m.events);
+        track.shifts.push(...m.shifts);
         if (this.coming && m.t + 1e-6 < this.now) return; // keep the old picture until the new run catches up
         if (this.coming) {
           this.shown = this.coming;
@@ -209,6 +213,10 @@ export class Session {
   }
   get events(): readonly FireEvent[] {
     return this.shown.events;
+  }
+  /** What the firefighters did, every few minutes since the first came. A new list for every run. */
+  get shifts(): readonly Shift[] {
+    return this.shown.shifts;
   }
   get frame(): Frame | null {
     return this.shown.frame;

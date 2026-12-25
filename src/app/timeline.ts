@@ -2,7 +2,7 @@
 import { clock, h, lasted } from "./dom.ts";
 import type { App } from "./state.ts";
 
-const SPEEDS: [number, string][] = [[60, "1 min/s"], [300, "5 min/s"], [900, "15 min/s"], [3600, "1 h/s"]];
+const SPEEDS: [number, string][] = [[10, "10 s/s"], [60, "1 min/s"], [300, "5 min/s"], [900, "15 min/s"], [3600, "1 h/s"]];
 
 export function timeline(app: App): { el: HTMLElement; tick: () => void } {
   const s = app.session, art = h("canvas", { "aria-hidden": "true" }), when = h("div", { className: "when" });
@@ -17,6 +17,7 @@ export function timeline(app: App): { el: HTMLElement; tick: () => void } {
       el.hidden = !s.spec.starts.length;
       if (el.hidden) return;
       play.textContent = s.playing ? "Pause" : "Play";
+      if (document.activeElement !== speed) speed.value = String(s.speed);
       const span = Math.max(3600, s.ahead);
       at.max = String(span);
       at.value = String(s.now);
