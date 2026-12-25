@@ -61,7 +61,7 @@ export class Forest {
   private readonly uniforms = { uNearAt: { value: new THREE.Vector4(1e9, 0, 0, 0) }, uEye: { value: new THREE.Vector3() }, uFar: { value: 1 } };
   private missing = 0;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly meta: Meta, private readonly load: (x: number, y: number) => Promise<TileTrees>, private readonly fire: FireMap, private readonly season: Season, private readonly ground: { uSnow: { value: number } }, light: boolean) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly meta: Meta, private readonly load: (x: number, y: number) => Promise<TileTrees>, private readonly sees: (left: number, top: number, side: number, p: THREE.Vector3) => boolean, private readonly fire: FireMap, private readonly season: Season, private readonly ground: { uSnow: { value: number } }, light: boolean) {
     this.west = meta.whole[0] - meta.size_m / 2;
     this.north = meta.size_m / 2 - meta.whole[3];
     this.side = meta.trees.file_m;
@@ -175,7 +175,7 @@ export class Forest {
 
   update(camera: THREE.Vector3) {
     this.uniforms.uEye.value.copy(camera);
-    const want = this.squares.filter((q) => q.state === "new" && performance.now() > q.retry && this.away(q, camera) < this.far).sort((a, b) => this.away(a, camera) - this.away(b, camera));
+    const want = this.squares.filter((q) => q.state === "new" && performance.now() > q.retry && this.away(q, camera) < this.far && this.sees(this.west + q.x * this.side, this.north + q.y * this.side, this.side, camera)).sort((a, b) => this.away(a, camera) - this.away(b, camera));
     this.missing = want.length;
     for (const q of want.slice(0, Math.max(0, 3 - this.busy))) void this.ask(q);
     for (const q of this.squares) {

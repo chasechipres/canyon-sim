@@ -420,9 +420,10 @@ if (vAge > 0.0) {
   }
 
   /** Fetch squares as the camera nears them, and let go of the ones left behind. */
+  /** Fetch the squares in reach, once they come into view. */
   update(p: THREE.Vector3) {
     const away = (q: Block) => Math.hypot(Math.max(q.left - p.x, 0, p.x - q.left - this.side), Math.max(q.top - p.z, 0, p.z - q.top - this.side));
-    const want = this.blocks.filter((q) => q.state === "new" && performance.now() > q.retry && away(q) < this.reach).sort((a, b) => away(a) - away(b));
+    const want = this.blocks.filter((q) => q.state === "new" && performance.now() > q.retry && away(q) < this.reach && this.terrain.sees(q.left, q.top, this.side, p)).sort((a, b) => away(a) - away(b));
     this.missing = want.length;
     for (const q of want.slice(0, Math.max(0, 2 - this.busy))) void this.ask(q);
     this.houses?.update(p);

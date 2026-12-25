@@ -1,8 +1,12 @@
-// Where the map's files come from. Normally each is a file of its own. The demo (scripts/demo_map.py) carries a small part
-// of the map in a few dozen files instead of thousands: up to 16 tiles of data to a pack, 16 photos to a sheet.
-declare const __DEMO__: boolean;
-/** True in the demo build only (vite.config.ts). */
+// Where the map's files come from. Normally each is a file of its own. The small demo (scripts/demo_map.py) carries a part of
+// the map in a few dozen files instead of thousands: up to 16 tiles of data to a pack, 16 photos to a sheet.
+declare const __DEMO__: boolean, __PACKED__: boolean;
+/** True in the live site and the small demo, which open with a fire of their own (vite.config.ts). */
 export const DEMO = typeof __DEMO__ !== "undefined" && __DEMO__;
+/** True in the small demo only. */
+const PACKED = typeof __PACKED__ !== "undefined" && __PACKED__;
+/** What its photos were saved as. */
+export const PHOTO = PACKED ? "webp" : "avif";
 
 /** Which pack a file is in, or null if it's on its own. scripts/demo_map.py has the same rule. */
 export function packOf(file: string): string | null {
@@ -35,7 +39,7 @@ export const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charC
 
 /** Fetch one of the map's files, or a Blender model, by its usual address, wherever it's kept. */
 export async function mapFetch(url: string): Promise<Response> {
-  const [, site, folder, file] = (DEMO && url.match(/^(.*\/)(data|models)\/([^?]+)$/)) || [];
+  const [, site, folder, file] = (PACKED && url.match(/^(.*\/)(data|models)\/([^?]+)$/)) || [];
   const name = folder === "data" ? packOf(file) : file?.endsWith(".glb") ? "shapes" : null;
   if (!name) return fetch(url);
   const got = ((await (await once(`${site}${folder}/${name}.json`)).json()) as Pack)[file];
@@ -44,10 +48,17 @@ export async function mapFetch(url: string): Promise<Response> {
   return new Response(file.endsWith(".json") ? body.pipeThrough(new DecompressionStream("gzip")) : body);
 }
 
+export async function picture(url: string): Promise<ImageBitmap> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url.split("/").pop()} didn't load (${r.status})`);
+  return createImageBitmap(await r.blob());
+}
+
 /** Sheets of photos: kept as they came, and the last few unpacked, since neighbours are usually wanted together. */
 const sheets = new Map<string, Promise<ImageBitmap>>();
 /** One photo tile out of its sheet. */
 export async function photoTile(dir: string, file: string, px: number): Promise<ImageBitmap> {
+  if (!PACKED) return picture(dir + file);
   const [, x, y] = file.split("/")[1].split(".")[0].split("-").map(Number), url = `${dir}${packOf(file)}.webp`;
   let s = sheets.get(url);
   sheets.delete(url); // and back in at the end: the one used longest ago goes first

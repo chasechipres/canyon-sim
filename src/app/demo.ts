@@ -1,5 +1,6 @@
-// The demo: one fire that lights itself on a red flag evening, on a small part of the map, for sharing with a link. It's the
-// same app and the same simulation. scripts/demo_map.py makes its map, and `npm run demo` builds it.
+// The demo: one fire that lights itself on a red flag evening, for sharing with a link. It's the same app and the same
+// simulation. `npm run site` builds it on the whole map, for the live site, and `npm run demo` on a small part of it that
+// scripts/demo_map.py makes.
 import type { Meta } from "../map/decode.ts";
 import type { View } from "../scene/view.ts";
 import { compass } from "../sim/weather.ts";
@@ -12,7 +13,7 @@ const weather: Weather = { windSpeed: 9, windGust: 16, windFromDeg: 225, tempC: 
 export const evening: Conditions = { label: "Red flag evening", start: Date.parse("2026-08-20T18:20-06:00"), weather, before: [] };
 
 /** Where it starts, in metres east and north of the region's corner: open brush below the homes, not at one. */
-const START: [number, number] = [2105, 595];
+export const START: [number, number] = [2105, 595];
 /** Where the camera stands and what it looks at: east, north, metres above the ground. */
 const VIEW = { wide: [1450, 150, 330, 2650, 1450, 0], tall: [1300, -300, 560, 2600, 1300, -150] };
 /** It holds here, at sunset. Play carries on. */
@@ -23,22 +24,35 @@ export function demo(app: App, view: View): { button: HTMLElement; tally: HTMLEl
   let held = false, swing = 0, swinging = false;
   s.speed = 60; // slow enough to watch
   const light = async () => {
+    const ready = async () => {
+      while (!s.ready) await new Promise((ok) => setTimeout(ok, 60));
+    };
     held = false;
     s.playing = false;
-    while (!s.ready) await new Promise((ok) => setTimeout(ok, 60));
+    await ready();
+    if (app.past) {
+      await app.leaveReplay();
+      await ready();
+      app.setConditions(evening);
+      void stand(false);
+    }
     if (s.spec.starts.length) s.clear();
+    // Back from wherever else a fire was lit.
+    if (!(await app.reach(...app.world(...START), true))) return;
+    await ready();
     s.ignite(...app.cell(...app.world(...START)));
     app.changed();
   };
-  const stand = (now: boolean) => {
+  const stand = async (now: boolean) => {
     const [e, n, up, te, tn, tup] = innerWidth < innerHeight ? VIEW.tall : VIEW.wide;
+    await Promise.all([view.terrain.under(...app.world(e, n)), view.terrain.under(...app.world(te, tn))]);
     const at = (x: number, y: number, z: number) => {
       const [wx, wz] = app.world(x, y);
       return view.camera.position.clone().set(wx, view.terrain.heightAt(wx, wz) + z, wz);
     };
     view.flyTo(at(e, n, up), at(te, tn, tup), now);
   };
-  const button = h("button", { id: "again", onclick: () => { stand(false); void light(); } }, "Start again");
+  const button = h("button", { id: "again", onclick: () => { if (!app.past) void stand(false); void light(); } }, "Start again");
   const still = () => {
     swinging = false;
     view.controls.autoRotate = false;
@@ -49,13 +63,13 @@ export function demo(app: App, view: View): { button: HTMLElement; tally: HTMLEl
   return {
     button, tally, about: about(app.first.meta),
     async begin() {
-      stand(true);
+      await stand(true);
       swinging = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       await light();
       app.notice("Tap anywhere to start another fire");
     },
     tick(dt) {
-      if (!held && s.now >= HOLD) {
+      if (!held && !app.past && s.now >= HOLD) {
         held = true;
         s.playing = false;
       }

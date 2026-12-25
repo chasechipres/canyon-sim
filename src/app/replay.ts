@@ -1,6 +1,5 @@
 // The Fire tab's replay of a real past fire: the way in, and how the simulated fire compares with the real one so far.
 import type { Meta } from "../map/decode.ts";
-import { DEMO } from "../map/files.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import { acreText, dayOf, fill, h, plural } from "./dom.ts";
 import type { App } from "./state.ts";
@@ -10,9 +9,9 @@ import type { App } from "./state.ts";
 export const PAST_FIRES = [{ id: "parleys-canyon-2021", name: "2021 Parleys Canyon Fire", where: [-11606, -2043] as [number, number], early: 5 }];
 export type PastPick = (typeof PAST_FIRES)[number];
 
-/** The ones this map covers: the demo's small map has none. */
+/** The ones this map covers: the small demo's has none. */
 export const replaysOn = (m: Meta): PastPick[] =>
-  DEMO ? [] : PAST_FIRES.filter(({ where: [x, y] }) => x > m.whole[0] && y > m.whole[1] && x < m.whole[2] && y < m.whole[3]);
+  PAST_FIRES.filter(({ where: [x, y] }) => x > m.whole[0] && y > m.whole[1] && x < m.whole[2] && y < m.whole[3]);
 
 /** Share of the real fire's heat given off by t seconds after it was reported, at the satellite's last look. */
 export const shareAt = (p: Pick<PastFire, "growth">, t: number) => p.growth.reduce((a, g) => (g.t <= t ? g.share : a), 0);
