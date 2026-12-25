@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         kind: [phone, computer]
-        ref: [fba5b39c9f3b227bde1b337d26aba2994c9eb5f7, "${{ github.event.pull_request.head.sha }}"]
-    name: ${{ matrix.kind }}, ${{ matrix.ref == 'fba5b39c9f3b227bde1b337d26aba2994c9eb5f7' && 'before' || 'after' }}
+        ref: [f6c9b6b8c0e439bd635a4dc59223570cbec3764b, "${{ github.event.pull_request.head.sha }}"]
+    name: ${{ matrix.kind }}, ${{ matrix.ref == 'f6c9b6b8c0e439bd635a4dc59223570cbec3764b' && 'before' || 'after' }}
     steps:
       - uses: actions/checkout@v4
       - run: cp .github/look.mjs /tmp/

@@ -9,7 +9,7 @@ import type { View } from "../scene/view.ts";
  * brush below the homes, not at one. The first look is at the hillside above it. */
 export const START: [number, number] = [2105, 595];
 /** Where the camera stands and what it looks at: east, north, metres above the ground. */
-const VIEW = { wide: [1450, 150, 330, 2650, 1450, 0], tall: [1300, -300, 560, 2600, 1300, -150] };
+const VIEW = { wide: [1450, 150, 330, 2650, 1450, 0], tall: [1560, 60, 470, 2620, 1330, -90] };
 
 export function explore(view: View, meta: Meta): { stand: (now: boolean) => Promise<void>; begin: () => Promise<void>; tick: (dt: number) => void; light: () => void; still: () => void } {
   let swing = 0, swinging = false;

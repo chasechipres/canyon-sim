@@ -20,13 +20,13 @@ export class FireMap {
     uSize: { value: THREE.Vector2 };
     /** How far the window has moved from the middle of the world, east and south, m. */
     uWindow: { value: THREE.Vector2 };
-    /** The part of the window that holds fire, burning or out: its corners, 0..1. */
-    uBurned: { value: THREE.Vector4 };
+    /** The cells that have burned are inside this: west, north, east, south. */
+    uBurnt: { value: THREE.Vector4 };
   };
 
   constructor(info: MapInfo) {
     const none = { value: null as unknown as THREE.DataTexture }, at = () => ({ value: new THREE.Vector2() });
-    this.uniforms = { uLit: { ...none }, uLook: { ...none }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: at(), uSize: at(), uWindow: at(), uBurned: { value: new THREE.Vector4() } };
+    this.uniforms = { uLit: { ...none }, uLook: { ...none }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: at(), uSize: at(), uWindow: at(), uBurnt: { value: new THREE.Vector4() } };
     this.fit(info);
   }
   /** Room for a window of this size, empty. */
@@ -65,9 +65,7 @@ export class FireMap {
     }
     const top = Math.min(was.h ? was.r : this.rows, box.h ? box.r : this.rows), end = Math.max(was.r + was.h, box.r + box.h);
     this.was = box;
-    // With room for the ragged edge the ground gives it, 7 m, and for blending with the cells around.
-    if (box.w) this.uniforms.uBurned.value.set((box.c - 3) / n, (box.r - 3) / this.rows, (box.c + box.w + 3) / n, (box.r + box.h + 3) / this.rows);
-    else this.uniforms.uBurned.value.set(0, 0, 0, 0);
+    this.uniforms.uBurnt.value.set(box.c - 3, box.r - 3, box.c + box.w + 3, box.r + box.h + 3).multiplyScalar(box.h ? 1 : 0);
     if (end <= top) return;
     for (const t of [this.lit, this.look]) {
       // three.js counts four numbers to a pixel here, whatever the format, and wants each row by itself.
@@ -93,6 +91,7 @@ uniform highp sampler2D uLit;
 uniform sampler2D uLook;
 uniform float uNow, uTime;
 uniform vec2 uCells, uSize, uWindow;
+uniform vec4 uBurnt;
 /** World x and z to 0..1 across the fire window. */
 vec2 fireUv(vec2 p) { return (p - uWindow) / uSize + 0.5; }
 vec4 fireCell(ivec2 c) {

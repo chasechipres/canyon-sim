@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
 import type { Ground } from "../map/load.worker.ts";
-import type { Patch } from "../map/tiles.ts";
+import { RELIEF, type Patch } from "../map/tiles.ts";
 import { photoTexture, unpack } from "./picture.ts";
 import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
 
@@ -242,7 +242,7 @@ export class Terrain {
     geo.setIndex(this.index);
     const mid = new THREE.Vector3(t.left + t.side / 2, (low + high) / 2, t.top + t.side / 2);
     geo.boundingSphere = new THREE.Sphere(mid, Math.hypot(t.side * 0.71, (high - low) / 2 + 5));
-    t.mesh = new THREE.Mesh(geo, this.material(photo, slopeTexture(g), g.px));
+    t.mesh = new THREE.Mesh(geo, this.material(photo, slopeTexture(g), g, t.side));
     t.mesh.receiveShadow = t.mesh.castShadow = true;
     t.mesh.visible = false;
     t.mesh.matrixAutoUpdate = false;
@@ -250,19 +250,23 @@ export class Terrain {
     Object.assign(t, { ground: g, low, high });
   }
 
-  private finish: ((s: THREE.WebGLProgramParametersWithUniforms) => void) | null = null;
+  private readonly finish = new Map<string, (s: THREE.WebGLProgramParametersWithUniforms) => void>();
   /** Lay more over every tile's shader, or take it off again. */
-  detail(finish: typeof this.finish) {
-    this.finish = finish;
+  detail(finish: ((s: THREE.WebGLProgramParametersWithUniforms) => void) | null, name = "near") {
+    if (finish) this.finish.set(name, finish);
+    else this.finish.delete(name);
     for (const t of this.alive) (t.mesh!.material as THREE.Material).needsUpdate = true;
   }
 
-  private material(photo: THREE.Texture, slope: THREE.Texture, px: number): THREE.Material {
+  private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, side: number): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
-    mat.userData = { photo, slope };
-    mat.customProgramCacheKey = () => (this.finish ? "ground close up" : "ground");
+    const relief = new THREE.DataTexture((g.relief ?? new Uint8Array(4).fill(128)) as Uint8Array<ArrayBuffer>, g.relief ? RELIEF : 1, g.relief ? RELIEF : 1);
+    relief.magFilter = relief.minFilter = THREE.LinearFilter;
+    relief.needsUpdate = true;
+    mat.userData = { photo, slope, relief };
+    mat.customProgramCacheKey = () => `ground ${[...this.finish.keys()].sort()}`;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: px }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
+      Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nvarying vec2 vTileAt;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;\nvTileAt = uv;");
@@ -272,9 +276,10 @@ varying vec3 vAt;
 varying vec2 vTileAt;
 uniform sampler2D uPhoto, uSlope, uOverlay;
 uniform float uSnow, uWet, uCorners;
-uniform vec4 uBrush, uEdge, uBurned;
+uniform vec4 uBrush, uEdge;
 uniform vec3 uBrushColor;
 ${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
+        // Snow, fire, ash and embers take the most work here, so only ground that has them does it.
         .replace("#include <map_fragment>", `
 if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
 vec2 mapAt = fireUv(vAt.xz);
@@ -293,13 +298,16 @@ if (near > 0.0) {
 }
 ground *= 1.0 - 0.3 * uWet;
 if (uSnow > 0.0) ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (fbm(vAt.xz * 0.06) - 0.5)));
-// Working out noise is most of what the ground costs, so only where something burns or has burned.
+// Ragged edges: look the fire up a few metres off, differently from place to place.
+vec2 wobble = vec2(0.0), cellAt = mapAt * uCells;
 vec4 fire = vec4(0.0);
-if (all(greaterThan(mapAt, uBurned.xy)) && all(lessThan(mapAt, uBurned.zw))) {
-  // Ragged edges: look the fire up a few metres off, differently from place to place.
-  vec2 wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
+if (all(greaterThan(cellAt, uBurnt.xy)) && all(lessThan(cellAt, uBurnt.zw))) {
+  wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
   fire = fireAt(mapAt + wobble);
-  if (fire.z > 0.0) ground = mix(ground, mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14))), fire.z * 0.93);
+}
+if (fire.z > 0.0) {
+  vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
+  ground = mix(ground, ash, fire.z * 0.93);
 }
 vec4 over = texture2D(uOverlay, mapAt);
 ground = mix(ground, over.rgb, over.a * step(max(abs(mapAt.x - 0.5), abs(mapAt.y - 0.5)), 0.5));
@@ -310,9 +318,15 @@ if (uBrush.w > 0.0) {
 diffuseColor.rgb = ground;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);")
         .replace("#include <emissivemap_fragment>", `
-if (fire.x > 0.0) totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2)));
-if (fire.w > 0.0) totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03)) * 0.9;`);
-      this.finish?.(s);
+if (fire.x > 0.0) {
+  float flick = fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2));
+  totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * flick);
+}
+if (fire.w > 0.0) {
+  float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));
+  totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;
+}`);
+      this.finish.forEach((f) => f(s));
     };
     return mat;
   }
@@ -324,6 +338,7 @@ if (fire.w > 0.0) totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * smoo
     const m = t.mesh.material as THREE.Material;
     (m.userData.photo as THREE.Texture).dispose();
     (m.userData.slope as THREE.Texture).dispose();
+    (m.userData.relief as THREE.Texture).dispose();
     m.dispose();
     this.alive.delete(t);
     this.pixels.delete(t);

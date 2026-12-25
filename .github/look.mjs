@@ -10,7 +10,7 @@ p.setDefaultTimeout(600_000);
 p.on("pageerror", (e) => console.error(`crash: ${e.message}`));
 await p.goto(`http://127.0.0.1:4173/?quality=${quality}&smoke=simple`);
 await p.waitForSelector("body[data-sharp]", { state: "attached" });
-await p.evaluate(() => { const { view } = window.canyon; delete document.body.dataset.sharp; view.hold(true); view.sharp = 1; view.resize(); view.setTime(new Date("2026-08-20T17:00-06:00"), 0); });
+await p.evaluate(() => { const { view } = window.canyon; delete document.body.dataset.sharp; view.hold(true); view.sharp = 1; view.resize(); window.freeze = () => { view.onFrame = () => {}; view.setTime(new Date("2026-08-20T17:00-06:00"), 0); }; window.freeze(); });
 Object.assign(VIEWS, { "fire": [1750, 250, 160, 2150, 800, 0], "firenear": [2050, 560, 22, 2150, 700, 0], "fireopening": VIEWS.opening });
 for (const [name, v] of Object.entries(VIEWS)) {
   if (name === "fire") await p.evaluate(async () => {
@@ -27,8 +27,8 @@ for (const [name, v] of Object.entries(VIEWS)) {
     s.send({ type: "until", t: 3600 });
     while (s.ahead < 3600) await wait(50);
     s.seek(3600);
-    c.view.onFrame(0.01);
-    c.view.onFrame = () => {};
+    c.view.setMoment(3600, 0);
+    window.freeze();
     c.view.plume.group.visible = false;
   });
   const jpg = await p.evaluate(async (v) => {
