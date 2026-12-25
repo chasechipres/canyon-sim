@@ -1,4 +1,4 @@
-// third set
+// fourth set
 import { chromium } from "playwright-core";
 const who = process.argv[2], phone = who === "phone", t0 = Date.now(), say = (...m) => console.log(((Date.now() - t0) / 1000).toFixed(0) + " s", ...m);
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -33,11 +33,12 @@ await burn(100);
 const stand = (...p) => page.evaluate(([x, y, up, tx, ty, tup]) => { const { view } = window.canyon, S = 12000, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n]; view.flyTo(view.camera.position.clone().set(...at(x, y, up)), view.controls.target.clone().set(...at(tx, ty, tup)), true); }, p);
 await stand(...(phone ? [1500, -500, 700, 2300, 1000, 0] : [1500, -100, 420, 2250, 1000, 0]));
 await run(3);
-await press("#watch-crews");
 const until = async (q) => { for (let k = 0; k < 300; k++) { await run(1); if (await page.evaluate((q) => !!document.querySelector(q), q)) return; await page.waitForTimeout(100); } throw new Error("never: " + q); };
-await until("#watch-send");
-await snap("ask");
-await press("#watch-send");
+await page.evaluate(() => { const l = document.querySelector("#crews"); l.value = "big"; l.dispatchEvent(new Event("change")); });
+await until("#watching:not([hidden])");
+await page.evaluate(() => document.querySelector("#watching").scrollIntoView({ block: "center" }));
+await snap("step");
+await press("#watch-crews");
 await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8);
 await burn(125);
 await until(".kind[data-craft=tanker]");
