@@ -44,6 +44,11 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
     corner.querySelectorAll("[aria-controls]").forEach((b) => b.setAttribute("aria-expanded", String(b.getAttribute("aria-controls") === panel?.id)));
   };
 
+  // A button in there is off to do something on the canyon, so it makes way. A choice stays open to compare.
+  panels.addEventListener("click", (e) => {
+    if ((e.target as Element).closest('[id^="tool-"] button')) show(null);
+  });
+
   // ---------------------------------------------------------------- a simulation: its card, then its words over the canyon
   const name = h("h2", { id: "sim-name", tabIndex: -1 }), body = h("div", { className: "body" });
   const go = h("button", { id: "go", className: "primary", onclick: () => void begin() });

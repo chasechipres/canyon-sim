@@ -259,6 +259,7 @@ async function crews(page) {
   await press("#crews-big");
   await until("#watching:not([hidden])");
   await press("#watch-crews");
+  check(await page.evaluate(() => document.querySelector("#tool-crews").hidden), "their list stayed open over the canyon");
   await page.evaluate(() => { const s = window.canyon.session; s.send({ type: "until", t: 3600 }); });
   await page.waitForFunction(() => { const s = window.canyon.session; return !s.catchingUp && s.shifts.length > 6; }, null, { polling: 500 });
   await until(".kind[data-craft=engine]");

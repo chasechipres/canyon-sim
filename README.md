@@ -136,7 +136,7 @@ weather and wind, on the plants from before it, against the engines, crews, bull
 ## Watching the firefighters and the drone
 
 Pick who to send with the firefighters' button and they're on the map. That runs the same fire again with them in it, so it burns
-differently. **Watch them** and **Drone view** come up there too. **Watch them** lists who is there.
+differently. **Watch them** and **Drone view** come up there too, and close the list. **Watch them** lists who is there.
 Tap one, in the list or on the map, and the camera follows it. Drag to swing round, pinch or scroll to go closer, × to stop. Following an aircraft
 slows the clock to 10 seconds a second, and following anyone else to a minute a second. It goes back after.
 
