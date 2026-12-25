@@ -171,10 +171,7 @@ await step("compare", async () => {
   await page.selectOption("#hours", "1");
   await page.evaluate(() => { window.canyon.session.playing = false; });
   await page.click("#compare");
-  await page.waitForSelector(".helped, .helped + p", { timeout: 400_000 });
-  await page.waitForFunction(() => document.querySelector("#compare").textContent === "Compare plans", null, { timeout: 400_000 });
-  await page.waitForTimeout(800);
-  await page.evaluate(() => document.querySelector(".compare").scrollIntoView());
+  await page.waitForFunction(() => document.querySelector(".answer strong") && document.querySelector("#compare").textContent === "Compare plans", null, { timeout: 400_000 });
   await page.waitForTimeout(800);
   await snap(page, "compare");
 });

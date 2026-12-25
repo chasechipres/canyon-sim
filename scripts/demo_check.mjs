@@ -1,5 +1,5 @@
 // Opens the built demo in a real browser, on a computer's screen and a phone's, and checks that the fire lights itself and
-// spreads, that fingers move the canyon on the phone's, that nothing on the page complains, that nothing is fetched from
+// spreads, that fingers move the canyon and the panel on the phone's, that nothing on the page complains, that nothing is fetched from
 // anywhere else, and how much it downloads.
 // Run by .github/workflows/pages.yml before anything is published. To run it yourself: `npm run demo`, then this.
 // BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
@@ -129,6 +129,86 @@ async function fingers(page) {
   return wrong;
 }
 
+/** The way in to what protects homes, and the phone's panel under a finger: up, down, and still scrolling inside. */
+async function panel(page) {
+  const wrong = [], cdp = engine === "chromium" ? await page.context().newCDPSession(page) : null;
+  const check = (ok, what) => ok || wrong.push(`panel: ${what}`);
+  /** One finger along a line, in the time a person takes. Chrome gets a real one, Safari's engine a made-up one. */
+  const swipe = async (x, from, to, ms = 250) => {
+    const steps = Math.max(3, Math.round(ms / 16));
+    if (!cdp) return page.evaluate(async ([x, from, to, steps]) => {
+      const on = document.elementFromPoint(x, from), send = (type, y) => on.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === "touchend" ? [] : [{ clientX: x, clientY: y }] }));
+      send("touchstart", from);
+      for (let k = 1; k <= steps; k++) {
+        await new Promise((ok) => setTimeout(ok, 16));
+        send("touchmove", from + ((to - from) * k) / steps);
+      }
+      send("touchend");
+    }, [x, from, to, steps]);
+    const send = (type, ...ys) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: ys.map((y) => ({ x, y, id: 0 })) });
+    await send("touchStart", from);
+    for (let k = 1; k <= steps; k++) {
+      await send("touchMove", from + ((to - from) * k) / steps);
+      await page.waitForTimeout(12);
+    }
+    await send("touchEnd");
+  };
+  const now = async () => {
+    await page.waitForTimeout(600);
+    return page.evaluate(() => {
+      const side = document.querySelector(".side"), r = side.getBoundingClientRect(), { view } = window.canyon;
+      return { top: Math.round(r.top), high: Math.round(r.height), bottom: Math.round(innerHeight - r.bottom), folded: side.classList.contains("folded"), tall: side.classList.contains("tall"), busy: side.classList.contains("pulled"), scrolled: document.querySelector(".body").scrollTop, tab: document.querySelector('[role="tab"][aria-selected="true"]').textContent, camera: view.camera.position.toArray().map(Math.round).join(), starts: window.canyon.session.spec.starts.length, page: [visualViewport.scale, scrollX, scrollY].join() };
+    });
+  };
+  const begin = await now(), grip = async () => (await page.locator(".grip").boundingBox()).y + 14;
+  check(begin.folded, "it isn't folded on the first screen");
+  check(await page.locator("#ask").isVisible(), "no way in to what protects homes on the first screen");
+  await page.locator("#ask").tap();
+  await page.waitForSelector(".answer strong");
+  const asked = await now();
+  check(!asked.folded && asked.tab === "Protect" && asked.scrolled === 0, `the way in led to ${JSON.stringify(asked)}`);
+
+  await swipe(200, asked.top + 80, asked.top + 330);
+  check((await now()).folded, "a pull down on what's in it didn't close it");
+  await swipe(200, await grip(), 560);
+  let is = await now();
+  check(!is.folded && !is.tall, `a pull up on the handle left it at ${JSON.stringify(is)}`);
+  if (cdp) {
+    await swipe(200, is.top + 280, is.top + 100, 400);
+    is = await now();
+    check(!is.folded && is.scrolled > 40, `a swipe up inside didn't scroll it: ${JSON.stringify(is)}`);
+    await swipe(200, is.top + 100, is.top + 130, 400);
+    const back = await now();
+    check(!back.folded && back.scrolled < is.scrolled, `a swipe down inside didn't scroll it back: ${JSON.stringify(back)}`);
+  }
+  await swipe(200, await grip(), 180, 400);
+  is = await now();
+  check(is.tall && is.high > asked.high + 40, `a pull right up left it at ${JSON.stringify(is)}`);
+  await swipe(200, await grip(), 800, 300);
+  check((await now()).folded, "a long pull down didn't close it");
+  // From the tabs too, without changing tab; then a short flick.
+  const tabs = await page.locator("#tab-Weather").boundingBox(), x = tabs.x + tabs.width / 2;
+  await swipe(x, tabs.y + 20, 560);
+  is = await now();
+  check(!is.folded && is.tab === "Protect", `a pull up on a tab left it at ${JSON.stringify(is)}`);
+  await swipe(200, await grip(), (await grip()) + 60, 80);
+  check((await now()).folded, "a flick down didn't close it");
+  await page.locator(".grip").tap();
+  check(!(await now()).folded, "a tap on the handle didn't open it");
+  await page.locator(".grip").tap();
+  check((await now()).folded, "a tap on the handle didn't close it");
+  await page.locator(".grip").focus();
+  await page.keyboard.press("Enter");
+  check(!(await now()).folded, "Enter on the handle didn't open it");
+  await page.keyboard.press("Escape");
+  is = await now();
+  check(is.folded && !is.busy, "Escape didn't close it");
+  check(is.camera === begin.camera && is.starts === begin.starts, "pulling the panel moved the canyon or lit a fire");
+  check(is.bottom === 0 && is.page === "1,0,0", `the page moved: ${is.bottom}, ${is.page}`);
+  console.log(`${engine}: the panel goes up and down with a finger, a tap and a key${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
 /** Everything that went wrong, and the numbers. */
 async function visit(name, screen) {
   const page = await browser.newPage(screen), wrong = [];
@@ -161,6 +241,11 @@ async function visit(name, screen) {
   const now = await page.evaluate(() => ({ acres: window.canyon.session.stats.burnedHa * 2.47105, tally: document.querySelector(".tally").textContent, detail: window.canyon.view.detail }));
   // About 66 acres is normal at the spread speeds set on real fires. Well under that, something has stopped it.
   if (!(now.acres > 40)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
+  if (name === "computer") {
+    await page.click("#ask");
+    await page.waitForSelector(".answer strong");
+    if (!(await page.locator(".plan").count())) wrong.push("the way in to what protects homes showed no plans");
+  }
   if (name === "computer") for (const width of [1280, 1100, 1000, 900, 780, 721]) {
     await page.setViewportSize({ width, height: 760 });
     const over = await page.evaluate(() => {
@@ -171,7 +256,7 @@ async function visit(name, screen) {
   }
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
-  if (screen.hasTouch) wrong.push(...await fingers(page));
+  if (screen.hasTouch) wrong.push(...await fingers(page), ...await panel(page));
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
   await page.close();
   console.log(`${engine}, ${name}: fire after ${lit.toFixed(0)} s, ${mb.toFixed(1)} MB in ${sizes.size} files; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);

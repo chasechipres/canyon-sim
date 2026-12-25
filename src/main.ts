@@ -5,10 +5,11 @@ import { filmSwitch } from "./app/filmSwitch.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
 import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
-import { TOOLS, protectPanel } from "./app/protectPanel.ts";
+import { TOOLS, protect } from "./app/protect.ts";
 import { Session } from "./app/session.ts";
 import { replaysOn } from "./app/replay.ts";
 import { settingsPanel } from "./app/settingsPanel.ts";
+import { sheet } from "./app/sheet.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
 import { timeline } from "./app/timeline.ts";
@@ -75,7 +76,7 @@ async function main() {
   const shared = DEMO ? demo(app, view) : null;
 
   // ---------------------------------------------------------------- page
-  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
+  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protect(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
   type Tab = keyof typeof panels;
   let tab: Tab = "Fire", open = !DEMO || innerWidth > 720;
   const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
@@ -94,7 +95,9 @@ async function main() {
     body.append(p.el);
   }
   if (shared) panels.Fire.el.append(shared.about);
-  const side = h("aside", { className: "side" }, h("header", {}, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Wildfire simulator")), tabs, body);
+  const side = h("aside", { className: "side" }, h("header", {}, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Wildfire simulator")),
+    h("button", { id: "ask", className: "primary", onclick: () => { if (tab !== "Protect" || !open) show("Protect"); panels.Protect.compare(); } }, "What protects homes best?"), tabs, body);
+  const pull = sheet(side, body, () => open, (on) => { open = on; refresh(); });
   const bar = timeline(app);
   const hint = h("div", { className: "hint", role: "status", hidden: true });
   const windChip = h("div", { className: "chip" });
@@ -136,6 +139,8 @@ async function main() {
     for (const [t, p] of Object.entries(panels)) p.el.hidden = t !== tab;
     tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-selected", String(b.id === `tab-${tab}`)));
     side.classList.toggle("folded", !open);
+    side.classList.toggle("asked", tab === "Protect");
+    pull.sync();
     look.setAttribute("aria-pressed", String(app.tool === "look"));
     drawHint();
     drawGround(app);

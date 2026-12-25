@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
+import { restAt } from "../src/app/sheet.ts";
 import { canyonTime, lasted } from "../src/app/dom.ts";
 import { fromOldPlan, mergeTags, planFromJson, planToJson, readTags } from "../src/map/storage.ts";
 import { emptyPlan } from "../src/map/scenario.ts";
@@ -75,4 +76,16 @@ test("tags never leave the browser: only storage and the tags panel touch them, 
   for (const f of files.filter((f) => f.startsWith("weather"))) {
     assert.ok(!/tag/i.test(readFileSync(`src/${f}`, "utf8").replace(/\/\/.*/g, "")), `${f} knows about tags`);
   }
+});
+
+test("the phone's panel comes to rest where it was let go, and a flick always gets it moving", () => {
+  const stops = [120, 390, 620];
+  assert.equal(restAt(stops, 390, 380, 0), 390); // hardly moved: back
+  assert.equal(restAt(stops, 390, 200, 0), 120);
+  assert.equal(restAt(stops, 390, 370, -0.5), 120); // a short flick down closes it
+  assert.equal(restAt(stops, 620, 600, -0.5), 390);
+  assert.equal(restAt(stops, 620, 500, -2.5), 120); // a hard one from the top too
+  assert.equal(restAt(stops, 120, 140, 0.5), 390);
+  assert.equal(restAt(stops, 120, 120, -1), 120); // nowhere lower to go
+  assert.equal(restAt([120, 300], 300, 300, 1), 300);
 });

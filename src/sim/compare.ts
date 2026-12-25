@@ -62,6 +62,23 @@ export function* compare(rig: Rig, o: CompareInput): Generator<{ done: number; o
   }
 }
 
+export interface Answer {
+  /** The one kind of work that saves the most homes, or null if none saves any. */
+  best: string | null;
+  /** Homes lost in the middle fire: as things are, with that one kind of work, and with all of it. */
+  before: number;
+  after: number;
+  all: number | null;
+}
+
+/** The comparison in one line. "Everything together" always does best, so what's worth knowing is where to start. */
+export function answer(results: PlanResult[]): Answer {
+  const of = (r: PlanResult) => range(r.lost), nothing = of(results.find((r) => r.id === "nothing")!), all = results.find((r) => r.id === "all");
+  const best = results.filter((r) => !["nothing", "all", "mine"].includes(r.id)).sort((a, b) => of(a).middle - of(b).middle || of(a).mean - of(b).mean)[0];
+  const helps = best && Math.round(of(best).middle) < Math.round(nothing.middle);
+  return { best: helps ? best.id : null, before: nothing.middle, after: helps ? of(best).middle : nothing.middle, all: all ? of(all).middle : null };
+}
+
 export interface HomeGain {
   building: number;
   /** Chance of losing the home in this fire, without and with the plan, 0..1. */

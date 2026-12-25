@@ -63,9 +63,14 @@ npm run dev        # then open http://127.0.0.1:5173
   different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off. It follows the
   square being simulated: start a fire somewhere else on the map and it gets that place's wind.
 - **Film look:** a button at the top right for the light, clouds and haze of a film. See [below](#the-film-look).
-- **Protect:** tap homes to harden them, clear the first 5 feet or add defensible space; drag to thin brush or cut a
-  fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your plan, and a switch on
-  the Fire tab shows it without. "Compare plans" tests every plan over many fires.
+- **What protects homes best?** The button at the top of the panel tries every ready-made kind of work on the fire that's
+  burning, five times each, and says which single step saves the most homes. Under that are all of them, best first; tap one
+  to see what it is and which homes it helps. With no fire yet, it waits for you to start one.
+- **Protect:** the same comparison, and a plan of your own: tap homes to harden them, clear the first 5 feet or add defensible
+  space; drag to thin brush or cut a fuel break; or add a ready-made plan to the whole canyon. The same fire runs again with your
+  plan, and a switch on the Fire tab shows it without. Your plan joins the comparison.
+- **On a phone** the panel is a sheet along the bottom. Pull it up or down by its handle or tabs, or pull down on what's in it
+  when it's scrolled to the top. A tap on the handle works too, and so do Enter and Escape on a keyboard.
 - **Settings:** all 32 numbers behind the fire, each with its source and a slider. Change one and the same fire runs again.
   Changes are kept in your browser until you press "Back to normal".
 - **Tags:** mark propane tanks, fuel tanks, woodpiles, hay, vehicles, sheds, water and lawns, with notes.
@@ -112,8 +117,9 @@ npm run demo                                         # needs python3 with pillow
   burns, and trees as far as they show. It packs thousands of files into a few dozen, which `src/map/files.ts` takes apart.
 - The site is about 60 MB. A visit downloads about 28 MB, less where the host squeezes JSON, as GitHub Pages does. The first
   view is up after about 1 MB. Homes with no road out are counted there but not painted purple.
-- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
-  touches; in Safari's engine all but the taps are made up by the page.
+- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`), asks what protects
+  homes best, and pulls the panel up and down (`src/app/sheet.ts`). Chrome gets real touches; in Safari's engine all but the taps are
+  made up by the page.
 - `src/app/demo.ts` has the fire, the weather and the camera. It burns about 66 acres in the first hour, and `npm run demo:check`
   fails if it's under 40. To change where it burns, change `ONLY` in
   `scripts/demo_map.py` too.
@@ -146,7 +152,7 @@ npm run demo                                         # needs python3 with pillow
   going back through a fire only changes the clock.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera. There's something to look at after
   about 1.2 MB, and a fire can start after about 4.9 MB. The whole map is 456 MB, but nobody loads it all.
-  Code that isn't needed at first, like detailed homes and NOAA's wind, comes later too.
+  Code that isn't needed at first, like detailed homes, the Protect tab and NOAA's wind, comes later too.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
@@ -325,7 +331,8 @@ lost isn't a prediction.
 space, fuel breaks along roads, and everything together. `src/sim/compare.ts` runs the same fire many times under each,
 and under your own plan. Run 1 has the same gusts and embers under every plan, and so does run 2, and so on. It reports:
 
-- homes lost as a range (the middle run, and what eight runs in ten fall between), acres burned and homes cut off
+- the best single step (`answer`): "everything together" always does best, so what's worth knowing is where to start
+- homes lost as a range (the middle run, and what eight runs in ten fall between) and homes cut off
 - how big the job is: homes to work on and acres to thin
 - which homes each plan helps most
 
