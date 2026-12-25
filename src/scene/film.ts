@@ -343,11 +343,21 @@ export class Film extends Pass {
       for (const s of this.suns) scene.remove(s, s.target);
       scene.add(sky.sun);
     }
+    // The shadows nobody looks at give their memory back; when they're wanted again they're drawn anew.
+    for (const s of cascade ? [sky.sun] : this.suns) {
+      s.shadow.map?.dispose();
+      s.shadow.map = null;
+    }
     this.plume.leaveClear(on && this.parts.haze);
     if (!on) Object.assign(sky.onSmoke, { grey: 0, share: 1 });
     sky.fog.density = on ? 0.00012 : FOG; // for the fuller smoke, which has haze of its own
     sky.dome.material = on && this.parts.sky ? this.skyPicture.dome : sky.plain;
     this.again();
+  }
+  /** Give back the memory of its pictures while it's off. They're made again when it's next drawn. */
+  rest() {
+    const { bloom } = this;
+    for (const t of [...this.full, ...this.half, bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.dispose();
   }
   /** The sun moved or something new stands in its light. */
   again(only?: number) {

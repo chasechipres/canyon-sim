@@ -1,6 +1,7 @@
 // Runs the smoke and flames on the graphics card with WebGPU. Knows nothing about three.js: it's given the land as two
 // pictures (land.ts) and the fire as numbers (source.ts), and draws the two together.
 import { COMMON, KERNELS, OVER, OVER_IO, type Kernel } from "./shaders.ts";
+import { boxFor, suits, type Reach } from "./box.ts";
 import type { Air, Source } from "./source.ts";
 import { NEVER } from "../sim/messages.ts";
 
@@ -31,13 +32,6 @@ export interface Place {
   gust: number;
   /** Sunshine on flat ground, W/m2: sunny afternoons stir the air deep, nights hold smoke down. */
   solar: number;
-}
-/** How far a fire reaches in the world, m. */
-export interface Reach {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
 }
 export interface Light {
   toSun: [number, number, number];
@@ -192,21 +186,15 @@ export class Smoke3D {
   /** Whether the box still suits a fire that reaches this far: neither cramped nor far too big. */
   suits(e: Reach): boolean {
     const a = this.air;
-    if (!a) return false;
-    const side = a.nx * a.cell, near = 0.1 * side, want = this.sideFor(e);
-    return e.x0 > a.x + near && e.z0 > a.z + near && e.x1 < a.x + side - near && e.z1 < a.z + side - near && side < 2.2 * want;
+    return !!a && suits({ x: a.x, z: a.z, side: a.nx * a.cell }, e, this.place!.aloft, this.least);
   }
-  /** Room for the fire, for it to grow, and for its smoke, in whole fire cells of 10 m so flames stand exactly on them. */
-  private sideFor(e: Reach): number {
-    const { cell, dim } = this.quality;
-    return 10 * Math.round(Math.min(10000, Math.max(dim[0] * cell, 1.35 * Math.max(e.x1 - e.x0, e.z1 - e.z0) + 900)) / 10);
+  private get least(): number {
+    return this.quality.dim[0] * this.quality.cell;
   }
 
   /** Put the box of air over a fire, with more room on the side the smoke will go. Air that's in both boxes is kept. */
   cover(e: Reach, place: Place, keep = true) {
-    const { dim } = this.quality, x = (e.x0 + e.x1) / 2, z = (e.z0 + e.z1) / 2, side = this.sideFor(e), n = side / 10, cell = side / dim[0];
-    const speed = Math.hypot(...place.aloft) || 1, ahead = 0.14 * side, was = this.air as Smoke3D["air"] | undefined;
-    const left = Math.round((x + (place.aloft[0] / speed) * ahead - side / 2) / 10) * 10, top = Math.round((z + (place.aloft[1] / speed) * ahead - side / 2) / 10) * 10;
+    const { dim } = this.quality, { x: left, z: top, side } = boxFor(e, place.aloft, this.least), n = side / 10, cell = side / dim[0], was = this.air as Smoke3D["air"] | undefined;
     let low = Infinity;
     for (let r = 0; r < 33; r++) for (let c = 0; c < 33; c++) low = Math.min(low, place.heightAt(left + (c / 32) * side, top + (r / 32) * side));
     this.air = { x: left, z: top, y: low - 1.5 * cell, cell, nx: dim[0], nz: dim[2] };

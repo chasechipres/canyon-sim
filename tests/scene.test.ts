@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tileNormals } from "../src/map/tiles.ts";
+import { reaches, tileNormals } from "../src/map/tiles.ts";
 import { faces, longAxis } from "../src/scene/buildings.ts";
 import { treeShapes } from "../src/scene/treeModels.ts";
 
@@ -40,4 +40,11 @@ test("tree crowns stay inside their size, and the trunk doesn't poke out of the 
     assert.ok(wood < leaf - 0.05, `shape ${k}: trunk to ${wood}, leaves to ${leaf}`);
     assert.ok(leaf > 0.9 && leaf < 1.1 && wide > 0.8 && wide < 1.4, `shape ${k}: ${leaf} tall, ${wide} wide`);
   });
+});
+
+test("only what stands near a finer piece of ground is laid out again", () => {
+  const q = { left: 100, top: -50, side: 200 };
+  assert.ok(reaches(q, 200, 0, 1), "inside it");
+  assert.ok(reaches(q, 70, 0, 40) && !reaches(q, 50, 0, 40), "west of it");
+  assert.ok(!reaches(q, 330, 180, 40), "off its corner, where each way alone is near enough");
 });

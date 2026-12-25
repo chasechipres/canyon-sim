@@ -286,8 +286,12 @@ export class App {
     this.changed();
   }
 
+  /** Looks at every cell of the fire window, over a million of them: ask when something changed, not every frame. */
   get planEmpty(): boolean {
-    return !this.plan.hardened.size && !this.plan.clearEdge.size && !this.plan.land.some((v) => v !== AS_IS);
+    const { hardened, clearEdge, land } = this.plan;
+    if (hardened.size || clearEdge.size) return false;
+    for (let i = 0; i < land.length; i++) if (land[i] !== AS_IS) return false;
+    return true;
   }
   /** Save the plan and run the fire again with it. */
   setPlan(p: Plan) {

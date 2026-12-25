@@ -6,6 +6,7 @@ import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { photoTexture, repaint, unpack } from "./picture.ts";
 import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { infoOf } from "../map/window.ts";
 import { flameLength } from "../sim/crown.ts";
@@ -99,6 +100,7 @@ export class View {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = r.domElement;
+    this.canvas.addEventListener("webglcontextrestored", () => void repaint());
     host.appendChild(this.canvas);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
@@ -126,11 +128,16 @@ export class View {
       this.reshade();
       this.cover.again();
     };
-    this.terrain.onSharper = () => {
-      this.roadside?.again();
+    this.buildings.onDressed = () => this.reshade();
+    this.terrain.onRead = (where) => {
+      this.roadside?.again(where);
+      this.brush.again(where);
+    };
+    this.terrain.onSharper = (where) => {
+      this.roadside?.again(where);
       this.reshade();
-      this.brush.again();
-      this.buildings.again();
+      this.brush.again(where);
+      this.buildings.again(where);
       this.layer?.sharper();
       this.edge?.again();
       this.onGround();
@@ -190,6 +197,7 @@ export class View {
       this.terrain.update(this.camera);
       this.forest.update(this.camera.position);
       this.buildings.update(this.camera.position);
+      this.plant(this.camera.position, 0);
       if (this.terrain.settled && this.forest.settled && this.buildings.settled) return;
       await new Promise((ok) => setTimeout(ok, 50));
     }
@@ -203,7 +211,7 @@ export class View {
     try {
       const a = await loadAround(this.meta), { size_m: S, around } = this.meta;
       const mid = { x: around.center[0] - S / 2, z: S / 2 - around.center[1] };
-      this.scene.add(createSurroundings(a.ground, a.photo, around.size_m, a.size, mid, this.terrain.edge, this.terrain.zero, this.terrain.uniforms.uSnow, this.season, this.light ? 255 : 383));
+      this.scene.add(createSurroundings(a.ground, photoTexture(await unpack(a.photo), a.photo), around.size_m, a.size, mid, this.terrain.edge, this.terrain.zero, this.terrain.uniforms.uSnow, this.season, this.light ? 255 : 383));
     } catch (e) {
       console.warn(`the hills around didn't load: ${(e as Error).message}`);
       this.onTrouble("The hills around the map didn't load.");
@@ -368,6 +376,7 @@ export class View {
         this.scene.remove(roadside.group);
       }
       film.wear(this.filming);
+      if (!this.filming) film.rest();
       if (!this.filming) this.camera.near = 3;
       this.resize();
       this.setTime(...this.hour);
@@ -563,16 +572,22 @@ export class View {
     this.resize();
   }
 
+  /** What grows close to the camera, by the photo's colours there. */
+  private plant(p: THREE.Vector3, dt: number) {
+    if (this.detailed) this.cover.update(p);
+    this.brush.update(p);
+    if (!this.wearing) return;
+    const { roadside } = this;
+    roadside!.group.visible = this.film!.parts.roadside && this.detailed;
+    if (roadside!.group.visible) roadside!.update(p, dt);
+  }
   /** What the film look needs to know each frame. */
-  private brief(p: THREE.Vector3, dt: number) {
+  private brief(p: THREE.Vector3) {
     const film = this.film!, up = this.terrain.covers(p.x, p.z) ? p.y - this.terrain.heightAt(p.x, p.z) : 1000, near = THREE.MathUtils.clamp(up * 0.15, 0.6, 3);
     if (Math.abs(near - this.camera.near) > 0.1 * near) {
       this.camera.near = near; // grass right beside a low camera
       this.camera.updateProjectionMatrix();
     }
-    const { roadside } = this;
-    roadside!.group.visible = film.parts.roadside && this.detailed;
-    if (roadside!.group.visible) roadside!.update(p, dt);
     if (this.flames.length) {
       // About the middle of the flames, and a little up.
       film.fireAt.set(0, 90, 0);
@@ -600,9 +615,8 @@ export class View {
     this.terrain.update(this.camera);
     this.forest.update(p);
     this.buildings.update(p);
-    if (this.detailed) this.cover.update(p);
-    this.brush.update(p);
-    if (this.wearing) this.brief(p, dt);
+    this.plant(p, dt);
+    if (this.wearing) this.brief(p);
     if (!this.wearing || !this.film!.parts.shadows) this.sky.follow(p, this.controls.target);
     if (this.lens) {
       this.layer?.show(false);
