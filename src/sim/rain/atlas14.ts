@@ -1,7 +1,7 @@
 // How hard it rains here, and how often: NOAA Atlas 14 for three places in the canyon (data/atlas14.json, made by
 // scripts/rain_sources.py). NOAA gives amounts for certain lengths and rarities. Anything between them is filled in here:
 // along a straight line on log paper for the length, and along the logarithm of the years for the rarity.
-import { nestedStorm, type Storm } from "./storm.ts";
+import { nestedStorm, spreadStorm, type Spread, type Storm } from "./storm.ts";
 
 type Table = number[][];
 export interface Atlas14 {
@@ -9,10 +9,14 @@ export interface Atlas14 {
   minutes: number[];
   /** Low to high. Inches by length then rarity, and the two ends of NOAA's 90% confidence interval. */
   places: { name: string; height_m: number; inches: Table; high: Table; low: Table }[];
+  /** How NOAA found long storms spread out. */
+  spread: Spread;
 }
 export type Bound = "inches" | "high" | "low";
 
 const INCH = 25.4;
+/** Storms longer than this are spread out as NOAA measured, minutes. Up to it, every shorter time inside the storm is as rare as the whole. */
+export const NESTED = 360;
 
 /** Whether NOAA gives this length and rarity itself. */
 export const listed = (a: Atlas14, years: number, mins: number) => a.years.includes(years) && a.minutes.includes(mins);
@@ -31,11 +35,11 @@ export function depth(a: Atlas14, years: number, mins: number, place = 0, bound:
   return INCH * Math.exp(Math.log(row(m)) + (Math.log(row(m + 1)) - Math.log(row(m))) * g);
 }
 
-/** The storm that's this rare for this long, and for every shorter time inside it. */
+/** The storm that's this rare for this long. For a short one, so is every shorter time inside it: a cloudburst. In a long one the
+ * rarest hour inside the rarest day, on ground the day has soaked, would make a far rarer flood, so it's spread out like real ones. */
 export function atlasStorm(a: Atlas14, years: number, mins: number, bound: Bound = "inches"): Storm {
-  const lengths = [...a.minutes.filter((m) => m < mins), mins], most = depth(a, years, mins, 0, bound);
-  return {
-    ...nestedStorm(lengths.map((m) => [m, depth(a, years, m, 0, bound)]), mins),
-    lift: a.places.map((p, k) => [p.height_m, depth(a, years, mins, k, bound) / most]),
-  };
+  const most = depth(a, years, mins, 0, bound), lift = a.places.map((p, k): [number, number] => [p.height_m, depth(a, years, mins, k, bound) / most]);
+  if (mins > NESTED) return { ...spreadStorm(a.spread, most, mins), lift };
+  const lengths = [...a.minutes.filter((m) => m < mins), mins];
+  return { ...nestedStorm(lengths.map((m) => [m, depth(a, years, m, 0, bound)]), mins), lift };
 }

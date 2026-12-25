@@ -321,9 +321,9 @@ async function storm(page) {
   const press = (id) => page.evaluate((id) => document.getElementById(id).click(), id), worked = () => page.waitForFunction(() => window.canyon.page.running()?.scene?.tried.size === 5, null, { polling: 500 });
   await simulate(page, "rain");
   await page.waitForFunction(() => window.canyon.page.running()?.scene && !document.getElementById("rain").disabled, null, { polling: 250 });
-  check(/1\.72? in/.test(await text(".place .big")), `once in 100 years for an hour is ${await text(".place .big")}, not NOAA's 1.72 inches`);
+  check(/1\.7 inches/.test(await text("#much")), `once in 100 years for an hour is ${await text("#much")}, not NOAA's 1.72 inches`);
   await set("long", 15);
-  check(await page.evaluate(() => !document.querySelector(".place .warn").hidden), "it doesn't say a day-long storm comes out too big");
+  check(/3\.2 inches/.test(await text("#much")) && /most of it early/.test(await text(".place")), `once in 100 years for a day is ${await text("#much")}, not NOAA's 3.19 inches`);
   await set("long", 4);
   const began = Date.now();
   await press("rain");

@@ -3,7 +3,7 @@
 import atlasFile from "../../data/atlas14.json";
 import { dataUrl, loadWindow, type FirstLook } from "../map/load.ts";
 import { windowAt } from "../map/window.ts";
-import { atlasStorm, depth, listed, type Atlas14, type Bound } from "../sim/rain/atlas14.ts";
+import { NESTED, atlasStorm, depth, listed, type Atlas14, type Bound } from "../sim/rain/atlas14.ts";
 import type { Result } from "../sim/rain/flood.ts";
 import { NO_PLAN, type FloodPlan } from "../sim/rain/protect.ts";
 import type { Wetness } from "../sim/rain/soak.ts";
@@ -16,8 +16,6 @@ const atlas = atlasFile as Atlas14;
 /** Stops of the two sliders: NOAA's own, and some between. */
 const RARE = [1, 2, 3, 5, 7, 10, 15, 25, 35, 50, 75, 100, 150, 200, 350, 500, 700, 1000];
 const LONG = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 960, 1200, 1440];
-/** Longer than this, floods come out too big, m: see the README. */
-const TOO_LONG = 360, LONG_ONES = "Floods from storms this long come out too big here, by two to four times.";
 /** When it starts to rain: a summer afternoon, as most cloudbursts here do. */
 const DAY = Date.parse("2026-08-18T15:00-06:00");
 const CFS = 35.3147, CANYON_KM2 = 7.16;
@@ -68,7 +66,7 @@ export async function storm(stage: Stage): Promise<Storm> {
   const go = () => {
     begun = playing = true;
     storms++;
-    speed = mins > TOO_LONG ? 900 : 300;
+    speed = mins > NESTED ? 900 : 300;
     void scene!.start({ storm: atlasStorm(atlas, years, mins, amount), wet }, planOf(plan), Object.fromEntries(PLANS.map(([id]) => [id, planOf(id)])));
     skyAt = "";
     stage.changed();
@@ -92,33 +90,35 @@ export async function storm(stage: Stage): Promise<Storm> {
     show(false);
     return h("label", { className: "slide" }, label, out, box);
   };
-  const much = h("b", {}), range = h("p", { className: "small" }), warning = h("p", { className: "warn", hidden: true }, LONG_ONES), tooLong = h("p", { className: "warn", hidden: true }, LONG_ONES);
+  const much = h("strong", { id: "much" }), range = h("p", { className: "small" });
   const onto = h("p", { className: "small" });
   const measure = () => {
-    much.textContent = `${inches(depth(atlas, years, mins, 0, amount))} in`;
-    range.textContent = `NOAA's figure for the canyon's mouth. It could be anything from ${inches(depth(atlas, years, mins, 0, "low"))} to ${inches(depth(atlas, years, mins, 0, "high"))}.${listed(atlas, years, mins) ? "" : " Filled in between the lengths and rarities NOAA gives."}`;
-    warning.hidden = tooLong.hidden = mins <= TOO_LONG;
+    much.textContent = `${inches(depth(atlas, years, mins, 0, amount))} inches of rain`;
+    range.textContent = `NOAA's figure for the canyon's mouth. It could be anything from ${inches(depth(atlas, years, mins, 0, "low"))} to ${inches(depth(atlas, years, mins, 0, "high"))}.${listed(atlas, years, mins) ? "" : " Filled in between the lengths and rarities NOAA gives."}${mins > NESTED ? " It's spread out like the summer storms NOAA measured, with most of it early on." : ""}`;
     onto.textContent = wet === "dry" ? "It falls on dry ground, all over the part you're looking at. You can change the ground next." : `It falls on ${wet === "soaked" ? "soaked" : "damp"} ground, as you set it.`;
   };
   const place = h("section", { className: "place" }, h("h3", {}, "How big a storm?"),
     slide("rare", "How rare", RARE, years, (v) => (v === 1 ? "Once a year" : `Once in ${v.toLocaleString()} years`), (v) => { years = v; measure(); }),
     slide("long", "How long it rains", LONG, mins, long, (v) => { mins = v; measure(); }),
-    h("div", { className: "big" }, h("div", {}, much, "of rain")), range, warning,
-    h("button", { id: "rain", className: "primary", onclick: go }, "Let it rain"),
-    onto);
+    h("div", { className: "now" }, much), h("button", { id: "rain", className: "primary", onclick: go }, "Let it rain"), range, onto);
   measure();
 
   // ---------------------------------------------------------------- what it's doing
   const fell = h("b", {}), stuck = h("b", {}), stuckBox = h("div", {}, stuck, "homes with no way out"), roads = h("p", { className: "small" }), creek = h("p", {});
+  /** Where a cell of the window is in the scene. */
+  const spotOf = (i: number): [number, number] => {
+    const { window: w } = first, cell = meta.grid.cell_m, n = (w.wide ?? meta.size_m) / cell, half = meta.size_m / 2;
+    return [w.x + ((i % n) + 0.5) * cell - half, half - (w.y + (w.tall ?? meta.size_m) - (Math.floor(i / n) + 0.5) * cell)];
+  };
   const see = h("button", { id: "see", onclick: () => {
-    const f = scene?.frame, i = f?.shut[Math.floor(f.shut.length / 2)], { n } = infoOf();
-    if (i === undefined) return;
-    const cell = meta.grid.cell_m, [x, z] = [first.window.x + ((i % n) + 0.5) * cell - meta.size_m / 2, meta.size_m / 2 - (first.window.y + (first.window.tall ?? meta.size_m) - (Math.floor(i / n) + 0.5) * cell)];
-    view.lookAt(x, z, 260);
+    const f = scene?.frame, { target } = view.controls;
+    if (!f?.shut.length) return;
+    // The one nearest to where they're looking.
+    const [x, z] = Array.from(f.shut, spotOf).reduce((a, b) => (Math.hypot(b[0] - target.x, b[1] - target.z) < Math.hypot(a[0] - target.x, a[1] - target.z) ? b : a));
+    view.lookAt(x, z, 220);
     stage.clear();
   } }, "Show me a flooded road");
-  const infoOf = () => ({ n: (first.window.wide ?? meta.size_m) / meta.grid.cell_m });
-  const watch = h("section", {}, h("div", { className: "big" }, h("div", {}, fell, "of rain so far"), stuckBox), creek, roads, tooLong,
+  const watch = h("section", {}, h("div", { className: "big" }, h("div", {}, fell, "of rain so far"), stuckBox), creek, roads,
     h("div", { className: "row" }, see, h("button", { id: "again", onclick: over }, "Another storm")),
     h("p", { className: "small", id: "rough" }, "Flood sizes are rough. A real one could be half as big, or several times bigger. Don't use this to decide what's safe."));
 
@@ -159,8 +159,8 @@ export async function storm(stage: Stage): Promise<Storm> {
   const facts = h("dl", { className: "facts" });
   let known: Result | null | undefined;
   const steps: Step[] = [
-    { id: "ground", title: "Ground", next: "change how wet the ground is", el: h("section", {}, ground.el), shown: ground.sync },
-    { id: "protect", title: "Protect", next: "keep people from being cut off", shown: plans.sync, tick: compare,
+    { id: "ground", title: "Ground", next: "wet the ground first", el: h("section", {}, ground.el), shown: ground.sync },
+    { id: "protect", title: "Protect", next: "find out what helps", shown: plans.sync, tick: compare,
       el: h("section", {}, answer, plans.el, away, h("p", { className: "small" }, "Nobody lists the pipes under these roads. They're taken to be 24 inches across, and 48 when bigger. Each pond holds an acre of water a foot deep, in a side gully above the canyon's road.")) },
     { id: "closer", title: "Look closer", next: "look closer",
       el: h("section", {}, facts, h("label", { className: "check" }, clog, h("span", {}, "What if the pipes clog?", h("small", {}, "Branches and mud often block them in a real flood"))), h("label", { className: "field" }, "How much rain", range3)),
@@ -216,7 +216,7 @@ export async function storm(stage: Stage): Promise<Storm> {
   // ---------------------------------------------------------------- every picture
   let skyAt = "", said = "";
   const sky = () => {
-    const f = scene?.frame, raining = begun && !!f && scene!.now < mins * 60, soaked = begun && !!f && f.fallen > 1, key = `${begun}|${raining}|${soaked}|${Math.floor((scene?.now ?? 0) / 900)}`;
+    const f = scene?.frame, raining = begun && !!f && f.rate > 0.2, soaked = begun && !!f && f.fallen > 1, key = `${begun}|${raining}|${soaked}|${Math.floor((scene?.now ?? 0) / 900)}`;
     if (key === skyAt) return;
     skyAt = key;
     const tempC = 18, cloud = !begun ? 0.75 : raining ? 1 : 0.6;
@@ -293,7 +293,7 @@ export async function storm(stage: Stage): Promise<Storm> {
       if (document.activeElement !== pace) pace.value = String(speed);
       at.max = String(scene.end || 3600);
       at.value = String(scene.now);
-      const text = lasted(scene.now), under = scene.now < mins * 60 ? "Raining" : "Rain's over";
+      const text = lasted(scene.now), under = !scene.frame || scene.frame.rate > 0.2 ? "Raining" : "Rain's over";
       if (told.textContent !== text) at.setAttribute("aria-valuetext", (told.textContent = text));
       if (more.textContent !== under) more.textContent = under;
       chart();

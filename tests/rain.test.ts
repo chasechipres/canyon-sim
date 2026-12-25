@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { decode } from "fast-png";
 import { readMap } from "../src/map/readFiles.ts";
 import { windowAt } from "../src/map/window.ts";
-import { atlasStorm, depth, listed, type Atlas14 } from "../src/sim/rain/atlas14.ts";
+import { NESTED, atlasStorm, depth, listed, type Atlas14 } from "../src/sim/rain/atlas14.ts";
 import { packBeds, readBeds } from "../src/sim/rain/beds.ts";
 import { Creeks } from "../src/sim/rain/creek.ts";
 import { headFor, overRoad, through } from "../src/sim/rain/culverts.ts";
@@ -68,9 +68,14 @@ test("storms are NOAA's amounts where it gives them, and in order between", () =
   for (const mins of [15, 60, 200, 1440]) {
     const s = atlasStorm(atlas, 100, mins);
     near(total(s), depth(atlas, 100, mins), 0.01, `${mins} minutes`);
-    near(Math.max(...s.mm), depth(atlas, 100, 5), 0.01, "the heaviest 5 minutes");
+    if (mins <= NESTED) near(Math.max(...s.mm), depth(atlas, 100, 5), 0.01, "the heaviest 5 minutes");
+    else assert.ok(Math.max(...s.mm) < depth(atlas, 100, 5));
     near(fallen(s, 1e9), total(s), 1e-6);
   }
+  // Half a day has NOAA's own table: 55.9% of the rain is down in the first 8.3% of the time.
+  const half = atlasStorm(atlas, 100, 720);
+  near(fallen(half, 0.083 * 720 * 60) / total(half), 0.559, 0.002);
+  near(fallen(half, 0.25 * 720 * 60) / total(half), 0.979, 0.002);
   const day = atlasStorm(atlas, 100, 1440);
   near(liftAt(day, 1000), 1, 1e-9);
   near(liftAt(day, 3000), 3.96 / 3.19, 0.01, "a day's rain is heavier on the high ground");
@@ -113,7 +118,7 @@ test("the canyon's flood is the size the USGS expects, and ponds hold some of it
     return peak;
   };
   const e = expected(km2, 100), hour = flood(100, 60), three = flood(100, 180);
-  for (const q of [hour, three]) assert.ok(q > e.low && q < e.high, `${(q * CFS).toFixed(0)} against ${(e.low * CFS).toFixed(0)} to ${(e.high * CFS).toFixed(0)} cubic feet a second`);
+  for (const q of [hour, three, flood(100, 1440)]) assert.ok(q > e.low && q < e.high, `${(q * CFS).toFixed(0)} against ${(e.low * CFS).toFixed(0)} to ${(e.high * CFS).toFixed(0)} cubic feet a second`);
   assert.ok(flood(10, 60) < hour);
   assert.ok(flood(100, 180, 6) < 0.8 * three);
 });

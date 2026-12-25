@@ -124,7 +124,7 @@ you watch the creeks rise and go down again, with the rain so far, the homes wit
 3. **Look closer:** the creek at its highest beside what the USGS expects, how much road goes under, what clogged pipes would do, and the
    low and high ends of NOAA's range.
 
-**Flood sizes are rough**, and those from storms over 6 hours come out too big. The app says both. [Below](#heavy-rain-and-floods) is why, and how it works.
+**Flood sizes are rough**, and the app says so. [Below](#heavy-rain-and-floods) is why, and how it works.
 Like a fire, a storm falls on the 12 km square around what you're looking at, but that square doesn't grow.
 
 ## Adding a simulation
@@ -484,8 +484,13 @@ fire uses too. It runs in a worker, away from the picture.
   minutes to 24 hours, once in 1 to 1,000 years, with NOAA's 90% range. An hour's rain that comes once in 100 years is 1.72 inches
   at the canyon's mouth (1.37 to 2.05). Long storms rain more higher up, 24% more in a day at the top. Between NOAA's own lengths
   and rarities the amount is filled in: along a straight line on log paper for the length, and along the logarithm of the years
-  for the rarity. `listed()` says which are NOAA's own. The heaviest 5 minutes, 10 minutes, hour and so on are nested around the
-  middle of the storm, so each is as rare as the whole.
+  for the rarity. `listed()` says which are NOAA's own. In storms up to 6 hours the heaviest 5 minutes, 10
+  minutes, hour and so on are nested around the middle of the storm, so each is as rare as the whole: a cloudburst.
+- **Longer storms** are spread out as NOAA found the biggest ones here to be ([Atlas 14's temporal distributions](https://hdsc.nws.noaa.gov/pfds/pfds_temporal.html)).
+  Its line between a "general" area and a "convective" one crosses the canyon. The convective tables are used, because the big storms behind them mostly came in the warm
+  season, as the storms here do. Of their storms with most rain in the first quarter of the time, the curve is the 20% one: one in
+  five was at least that bunched up. NOAA warns that the middle curves flatten a flood's peak. Which curve fits best is this project's
+  estimate, and a cool-season storm would be spread out more. In a day-long storm 63% of the rain is down after 2 hours.
 - **What soaks in** follows the US soil survey's curve numbers (TR-55), from the tables the Army Corps of Engineers gives for
   [HEC-HMS](https://www.hec.usace.army.mil/confluence/hmsdocs/hmstrm/cn-tables), for each 10 m cell. The soil group is the Web Soil
   Survey's (27% of the map is group B, 57% C, 16% D, by the share of each soil in a map unit). The ground cover is the fire's
@@ -527,11 +532,11 @@ once-in-100-years flood they expect 66 cubic feet a second, and two floods in th
 | 1 hour | 61 cubic feet a second | 0.6 times |
 | 3 hours | 89 | 0.9 times |
 | 6 hours | 110 | 1.1 times |
-| 24 hours | 241 | 2.6 times |
+| 12 hours | 109 | 1.3 times |
+| 24 hours | 99 | 1.2 times |
 
-One creek can be much further off than the average: only 8 of the 22 land inside the USGS range, and 3 in a day-long storm.
-Day-long storms come out too big because the rarest hour is nested inside the rarest day, and by then the ground is soaked. NOAA has tables of how real long
-storms here were spread out, which would replace that. The method is known to do poorly in forest. **Treat flood sizes as rough, and never as a reason to think a place is safe.**
+One creek can be much further off than the average: only 8 to 11 of the 22 land inside the USGS range. Before long storms had NOAA's shape, the
+rarest hour sat inside the rarest day, on soaked ground, and day-long floods averaged 2.6 times the USGS's. The method is known to do poorly in forest. **Treat flood sizes as rough, and never as a reason to think a place is safe.**
 
 Estimates: how wide creeks are, how fast rills run, the shape of a storm, that pipes are 24 inches (nobody lists them; the canyon's
 road had a pair replaced in 2023), what a pond holds and lets out, which gullies suit one, gravel pits as group B, and that it rains
