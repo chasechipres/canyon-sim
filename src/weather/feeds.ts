@@ -1,6 +1,6 @@
 // Real weather for the canyon, asked for directly by the browser. Free, no keys. Only the map's own centre point is
 // sent, never where you tapped or what you tagged.
-//   Open-Meteo: now, the next two days, the past three weeks, and any past day since 1940.
+//   Open-Meteo: now, the next nine days, the past three weeks, and any past day since 1940.
 //   National Weather Service: the nearest weather station and any warnings in force.
 import { daylight, liveMoisture, seasonalMoisture, vapourDeficit } from "../sim/moisture.ts";
 import type { Weather } from "../sim/weather.ts";
@@ -76,16 +76,16 @@ async function json(url: string) {
   return res.json();
 }
 
-/** The past three weeks and the next two days. */
+/** The past three weeks and the next week. */
 export async function fetchForecast(lat: number, lon: number): Promise<Hour[]> {
-  const q = `latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${VARS}&wind_speed_unit=ms&timezone=GMT&past_days=22&forecast_days=3`;
+  const q = `latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${VARS}&wind_speed_unit=ms&timezone=GMT&past_days=22&forecast_days=10`;
   return parseHours((await json(`https://api.open-meteo.com/v1/forecast?${q}`)).hourly, lat);
 }
 
-/** A past day, with the three weeks before it and the day after. `day` is YYYY-MM-DD. */
+/** A past day, with the three weeks before it and the week after, as far as there are records. `day` is YYYY-MM-DD. */
 export async function fetchPastDay(lat: number, lon: number, day: string): Promise<Hour[]> {
   const shift = (d: number) => new Date(Date.parse(day + "T00:00Z") + d * 86400e3).toISOString().slice(0, 10);
-  const q = `latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${VARS}&wind_speed_unit=ms&timezone=GMT&start_date=${shift(-22)}&end_date=${shift(2)}`;
+  const q = `latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${VARS}&wind_speed_unit=ms&timezone=GMT&start_date=${shift(-22)}&end_date=${[shift(8), new Date(Date.now() - 86400e3).toISOString().slice(0, 10)].sort()[0]}`;
   const hours = parseHours((await json(`https://archive-api.open-meteo.com/v1/archive?${q}`)).hourly, lat);
   if (!hours.length || hours[hours.length - 1].time.getTime() < Date.parse(day + "T20:00Z")) throw new Error("no records for that day yet");
   return hours;

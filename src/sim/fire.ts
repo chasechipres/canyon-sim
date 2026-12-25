@@ -6,8 +6,9 @@
 import { Access } from "./access.ts";
 import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate, torchingIntensity } from "./crown.ts";
 import { fuelModel } from "./fuelModels.ts";
+import { HELD, crossing, crossingOver } from "./gaps.ts";
 import type { Land } from "./land.ts";
-import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
+import { EMBER, GAP, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
 import { DeadFuel, SITE_CLASSES, ignitionProbability, siteClass } from "./moisture.ts";
 import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH_TO_FT_PER_MIN } from "./rothermel.ts";
 import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, moveShift, type Force, type Shift } from "./response.ts";
@@ -48,6 +49,8 @@ export interface FireInput {
   canopyDensity: Float32Array;
   structures: Structure[];
   hazards: Hazard[];
+  /** How wide the road in a cell is, m, or 0. Without it no fire gets across a road but by embers. */
+  gaps?: Uint8Array;
   /** Leave out to skip road checks. */
   access?: Access;
   seed: number;
@@ -90,6 +93,8 @@ export interface Stats {
   /** The fire reached the edge of the window, so the real one would be bigger than shown. In the app that's the map's own
    * edge: elsewhere the window grows first (Fire.grown). */
   leftMap: boolean;
+  /** Nothing burns any more, and nothing left can start it again. */
+  out: boolean;
   /** Fire line built so far, m, and how much of the edge that could still spread it holds, 0..1. */
   line: number;
   contained: number;
@@ -182,6 +187,9 @@ export class Fire {
   private side1: Int32Array;
   private side2: Int32Array;
   private flaming: number[] = [];
+  /** Cells that caught since the last minute: they get one try at a road beside them. */
+  private fresh: number[] = [];
+  private gaps?: Uint8Array;
   private burnedCells = 0;
   private crownCells = 0;
   private leftMap = false;
@@ -225,6 +233,7 @@ export class Fire {
   private nextMinute = MINUTE;
   private spots = 0;
   private saidSpot = -Infinity;
+  private saidCross = -Infinity;
   private wind: [number, number] = [0, 0];
 
   constructor(input: FireInput) {
@@ -281,6 +290,7 @@ export class Fire {
     this.near = this.structures.map((s) => this.disc(s.col, s.row, 30));
     this.hazards = input.hazards.map((h) => ({ ...h, state: 0, failsAt: Infinity }));
     this.access = input.access;
+    this.gaps = input.gaps;
 
     this.fuel = input.fuel;
     this.weather = this.getWeather(0);
@@ -320,7 +330,8 @@ export class Fire {
     Object.assign(f.touched, { c0: c0 + dc, r0: r0 + dr, c1: c1 < 0 ? -1 : c1 + dc, r1: r1 < 0 ? -1 : r1 + dr });
     f.active = this.active.map(move);
     f.flaming = this.flaming.map(move);
-    for (const k of ["t", "embers", "progress", "burnedCells", "crownCells", "leftMap", "lineCells", "owed", "crewsSaid", "weather", "dead", "speed", "toward", "gustNo", "nextWeather", "nextMinute", "spots", "saidSpot", "blown"] as const) (f as unknown as Record<string, unknown>)[k] = this[k];
+    f.fresh = this.fresh.map(move);
+    for (const k of ["t", "embers", "progress", "burnedCells", "crownCells", "leftMap", "lineCells", "owed", "crewsSaid", "weather", "dead", "speed", "toward", "gustNo", "nextWeather", "nextMinute", "spots", "saidSpot", "saidCross", "blown"] as const) (f as unknown as Record<string, unknown>)[k] = this[k];
     f.beds.clear();
     // The same buildings and tanks, by where they are: there are more of them now, in another order.
     const spot = (s: { kind: string; col: number; row: number }, c: number, r: number) => `${s.kind} ${(s.col + c).toFixed(2)} ${(s.row + r).toFixed(2)}`;
@@ -524,6 +535,7 @@ export class Fire {
     const m = fuelModel(this.fuel[i]);
     this.glowFor[i] = m.load100h + m.load10h > 0.05 ? 3600 : 900; // logs glow for an hour, grass for minutes (estimate)
     this.flaming.push(i);
+    if (this.gaps) this.fresh.push(i);
     if (16 * (this.burnedCells + 1) > this.progress.length) {
       const more = new Float32Array(2 * this.progress.length);
       more.set(this.progress);
@@ -562,6 +574,7 @@ export class Fire {
       if (t1 >= this.nextMinute - 1e-6) {
         this.nextMinute += MINUTE;
         if (this.force && Math.round(t1 / MINUTE) % CREWS_EVERY === 0) this.fight(this.force(t1), CREWS_EVERY / 60);
+        if (this.gaps) this.crossRoads();
         if (this.embers) this.throwEmbers();
         this.checkTanks();
         this.checkStructures();
@@ -732,6 +745,34 @@ export class Fire {
     }
     this.owed = left;
     this.shifts.push({ t: this.t, there: { ...force }, day, open, built, stuck: open ? [0, 1, 2, 3].filter((k) => left[KINDS[k]] > 0) : [] });
+  }
+
+  /** Where the front came up against a road in the last minute, tall flames may have got over it. */
+  private crossRoads() {
+    const { gaps, step, state, burnable, cell } = this, came = this.fresh;
+    this.fresh = [];
+    for (const i of came) {
+      // The way the fire goes hardest at the road, and what's on the other side.
+      let to = -1, wide = 0, hard = HELD, way = 0;
+      for (let k = 0; k < 8; k++) {
+        let j = i + step[k], w = 0;
+        if (!gaps![j]) continue;
+        for (let n = 0; n < 6 && gaps![j]; n++, j += step[k]) w = Math.max(w, gaps![j]);
+        if (!burnable[j] || state[j] !== UNBURNED) continue;
+        const rate = (this.ros[i] * (1 - this.ecc[i])) / (1 - this.ecc[i] * (COS[k] * this.dirCos[i] + SIN[k] * this.dirSin[i]));
+        const strength = (this.crown[i] !== SURFACE && rate >= this.crownFrom[i] * this.ros[i] ? this.heat[i] : this.lowHeat[i]) * rate;
+        if (strength > hard) [to, wide, hard, way] = [j, w, strength, k];
+      }
+      if (to < 0) continue;
+      const trees = this.tallCover[i] >= 20 || this.tallCover[i - step[way]] >= 20;
+      if (luck(this.seed, GAP, this.place(i)) >= crossingOver(crossing(hard, wide, trees), cell) || state[to] !== UNBURNED || this.headRate(to) <= 0) continue;
+      this.light(to, this.t, this.ros[to] * 0.5);
+      this.active.push(to);
+      if (this.t - this.saidCross > 3600) {
+        this.saidCross = this.t;
+        this.events.push({ t: this.t, kind: "road", text: "Fire crossed a road", col: to % this.n, row: (to / this.n) | 0 });
+      }
+    }
   }
 
   flamingCells(): readonly number[] {
@@ -913,6 +954,7 @@ export class Fire {
     return {
       t: this.t, burnedHa: this.burnedCells * ha, crownHa: this.crownCells * ha, flamingCells: this.flaming.length, homes, homesLost,
       homesThreatened, homesCutOff: this.homesCut(), spotFires: this.spots, fastest, tallest, leftMap: this.leftMap,
+      out: !this.active.length && !this.flaming.length && !this.structState.includes(ON_FIRE) && !this.hazards.some((h) => h.state === 1),
       line, contained: line ? this.lineCells / (this.lineCells + open) : 0,
     };
   }

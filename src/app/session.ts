@@ -7,7 +7,9 @@ import { moveShift, type Shift } from "../sim/response.ts";
 import { NEVER, type Frame, type FromSim, type Inspection, type RunSpec, type ToSim, type WindField } from "../sim/messages.ts";
 import { shiftWinds } from "../sim/windField.ts";
 
-export const LONGEST = 24 * 3600;
+/** A fire runs for a week at most: as long as the ready-made days' weather goes on, and longer than most real ones of this size
+ * take to be stopped. In weather that never changes a day is enough. */
+export const LONGEST = 7 * 86400, UNCHANGING = 86400;
 
 interface Track {
   run: number;
@@ -182,16 +184,23 @@ export class Session {
 
   tick(dt: number) {
     if (!this.playing || this.coming || !this.shown.frame) return;
-    this.now = Math.min(this.now + dt * this.speed, this.ahead, LONGEST);
-    if (this.now >= LONGEST) this.playing = false;
+    const { end } = this;
+    this.now = Math.min(this.now + dt * this.speed, this.ahead, end);
+    if (this.now >= end) this.playing = false;
     this.ask();
+  }
+  /** When there's nothing more to run: the weather ends, or the fire has gone out by itself, s. */
+  get end(): number {
+    const { weather, start, starts } = this.spec, last = (this.coming ?? this.shown).stats.at(-1);
+    if (last?.out && starts.length && last.t >= starts.at(-1)!.t) return last.t;
+    return Array.isArray(weather) && weather.length ? Math.max(3600, Math.min(LONGEST, Math.floor((weather.at(-1)!.time.getTime() - start) / 60e3) * 60)) : UNCHANGING;
   }
   seek(t: number) {
     this.now = Math.max(0, Math.min(t, this.ahead));
   }
   private ask() {
     if (!this.ready || !this.spec.starts.length) return;
-    const t = Math.min(LONGEST, Math.ceil((this.now + (this.playing ? 2.5 * this.speed : 0)) / 60) * 60);
+    const t = Math.min(this.end, Math.ceil((this.now + (this.playing ? 2.5 * this.speed : 0)) / 60) * 60);
     if (t <= this.asked) return;
     this.asked = t;
     this.send({ type: "until", t });

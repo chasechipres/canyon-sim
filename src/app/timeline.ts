@@ -1,8 +1,8 @@
 // The bar along the bottom: play, speed, and the whole fire so far to drag through.
-import { clock, h, lasted } from "./dom.ts";
+import { canyonTime, dayClock, h, lasted } from "./dom.ts";
 import type { App } from "./state.ts";
 
-const SPEEDS: [number, string][] = [[10, "10 s/s"], [60, "1 min/s"], [300, "5 min/s"], [900, "15 min/s"], [3600, "1 h/s"]];
+const SPEEDS: [number, string][] = [[10, "10 s/s"], [60, "1 min/s"], [300, "5 min/s"], [900, "15 min/s"], [3600, "1 h/s"], [10800, "3 h/s"]];
 
 export function timeline(app: App): { el: HTMLElement; tick: () => void } {
   const s = app.session, art = h("canvas", { "aria-hidden": "true" }), when = h("div", { className: "when" });
@@ -23,7 +23,7 @@ export function timeline(app: App): { el: HTMLElement; tick: () => void } {
       at.max = String(span);
       at.value = String(s.now);
       at.setAttribute("aria-valuetext", `${lasted(s.now)} in`);
-      when.replaceChildren(h("b", {}, clock(s.spec.start + s.now * 1000)), h("span", {}, s.catchingUp ? "Working it out again…" : `${lasted(s.now)} in`));
+      when.replaceChildren(h("b", {}, dayClock(s.spec.start + s.now * 1000)), h("span", {}, s.catchingUp ? "Working it out again…" : `${lasted(s.now)} in`));
       const w = art.clientWidth, H = art.clientHeight, key = `${w}|${s.ahead}|${Math.round((s.now / span) * w)}|${s.history.length}`;
       if (key === drawn || !w) return;
       drawn = key;
@@ -31,6 +31,12 @@ export function timeline(app: App): { el: HTMLElement; tick: () => void } {
       art.width = w * dpr;
       art.height = H * dpr;
       g.scale(dpr, dpr);
+      // Nights, so days can be counted: from 9 PM to 6 AM.
+      g.fillStyle = "#7f9cd126";
+      for (let day = s.spec.start - 86400e3; day < s.spec.start + span * 1000; day += 86400e3) {
+        const from = (canyonTime(new Date(day).toISOString().slice(0, 10), 21) - s.spec.start) / 1000, x0 = Math.max(0, (from / span) * w);
+        g.fillRect(x0, 0, Math.max(0, ((from + 9 * 3600) / span) * w - x0), H);
+      }
       const hist = s.history, end = hist[hist.length - 1];
       const area = (get: (k: number) => number, top: number, color: string, filled: boolean) => {
         g.beginPath();

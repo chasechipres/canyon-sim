@@ -2,7 +2,7 @@
 // cell, this minute), not taken from a shared stream. Two runs with the same seed and different plans then face the
 // same gusts and embers, so the difference between them is the plan and not the dice.
 
-export const GUST = 1, TURN = 2, EMBER = 3, HOME = 4, TANK = 5, START = 6;
+export const GUST = 1, TURN = 2, EMBER = 3, HOME = 4, TANK = 5, START = 6, GAP = 7;
 
 /** A number from 0 up to 1. */
 export function luck(seed: number, what: number, a = 0, b = 0, c = 0): number {

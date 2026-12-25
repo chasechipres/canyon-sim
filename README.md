@@ -81,7 +81,7 @@ Then you watch it, with the acres and homes lost, and a bar to play it, drag bac
 comes one step at a time, with the button that starts "Next:". Each step stays as a tab once you've had it, only one is open at a
 time, and "Show every step" brings them all in at once. × goes back to exploring.
 
-1. **Weather:** ready-made days first. Under them, real weather (now and the next two days, or any day since 1940) or your own. Live weather
+1. **Weather:** ready-made days first. Under them, real weather (now and the next nine days, or any day since 1940) or your own. Live weather
    has a different wind every 3 km, from NOAA, for the next 17 hours or so; a switch turns that off. It follows the square
    being simulated: start a fire somewhere else on the map and it gets that place's wind.
 2. **Crews:** nobody (the normal setting), a typical or a big first response, or your own from Fine-tune: how many engines, crews,
@@ -105,8 +105,11 @@ time, and "Show every step" brings them all in at once. × goes back to explorin
 - A fire is simulated in a 12 km square around where it starts, which grows as the fire does: when it comes within 2 km of a
   side, the next 3 km of map is added there and the same fire carries on. Tap further away, with nothing burning, and the
   square moves there. Your plan and tags stay where you put them.
-- A fire stops only at the edge of the whole map, or after 24 hours. The app says so when it happens, and from the edge on its
-  size is a minimum, because the real one would keep going.
+- A fire burns for up to a week, through real days and nights: it lies down in the cool and calm of the night and gets up again
+  the next afternoon. The bar shades the nights. It stops sooner if it goes out by itself, and the app says when it does. In
+  live or past weather it stops where the hours run out.
+- At the edge of the whole map it stops too. The app says so, and from then on its size is a minimum, because the real one
+  would keep going.
 - Purple homes have lost their road out. Hardened homes are blue; green ones have the first 5 feet cleared.
 
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
@@ -403,7 +406,12 @@ under Fine-tune, on the last step.
 **The fire** (`src/sim/fire.ts`) runs on 10 m cells:
 
 - **Spread:** fire moves along 16 directions at the elliptical rate for each, so fronts keep their shape. A gust only
-  speeds the fire up while it blows. Fire can't outrun the wind at flame height (Andrews, Cruz and Rothermel 2013). A road or cleared line one cell wide holds surface fire, but embers can cross it.
+  speeds the fire up while it blows. Fire can't outrun the wind at flame height (Andrews, Cruz and Rothermel 2013). A cleared line one cell wide holds surface fire.
+- **Across roads** (`gaps.ts`): a cell with a paved or graded road in it never burns, but a fire can get over it, from how strong
+  the front is there, how wide the road really is, and whether there are trees or tall brush beside it to throw burning bits. The
+  chance is from 113 grass fires lit against firebreaks in Australia (Wilson 1988), the way CSIRO's Spark uses it for roads
+  (Swedosh and others 2021). Fire a hand-dug line would hold, under 4 ft of flame, never crosses. Before this a driveway stopped any fire,
+  and four fifths of a fire's edge ended up along roads. Embers cross too. Dirt tracks don't stop a fire.
 - **Embers** land ahead in a lognormal pattern (Sardoy and others 2008) and can light spot fires and homes.
 - **Homes** catch from flames, embers and burning neighbours within 30 m, then light the ground around them.
 - **Firefighters** (`src/sim/response.ts`), when you send some: they start at the part of the edge that has burned longest and
@@ -473,7 +481,7 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
 - **Real weather** (`src/weather/feeds.ts`), fetched by your browser, free and without keys. Only the
   middle of the first 12 km fire square is sent, never where you tapped or tagged. The square moves in 3 km steps, so its middle
   gives a rough idea of the part of the map you're looking at.
-  - Open-Meteo: now, the next two days and any past day since 1940, with the three weeks before it so the fuel starts
+  - Open-Meteo: now, the next nine days and any past day since 1940, with the three weeks before it and the week after so the fuel starts
     as dry as it really was. Wind, gusts, temperature, humidity, sunshine, rain and snow.
   - National Weather Service: the nearest station's latest reading and any warnings in force.
 - **Wind that differs across the map** (`src/weather/hrrr.ts`): reads NOAA's 3 km weather model (HRRR), a new run every
@@ -482,7 +490,11 @@ and under your own plan. Run 1 has the same gusts and embers under every plan, a
   each part of the map (`src/sim/windField.ts`) and then bends each one around the terrain. If it can't be had, the
   fire uses one wind for the whole map and the Weather step says so. Try it on a real fire with `npm run replay -- --winds model`.
 - **Ready-made days** (`src/weather/presets.ts`): red flag evening (what you start with), dry July afternoon, red flag afternoon, windy fall day, dry summer
-  night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby.
+  night, green spring day, and 14 August 2021, when the Parleys Canyon Fire started nearby. All are real: each starts on a day that
+  had that weather and carries on through the week that followed, hour by hour, from NOAA's 3 km model
+  (`scripts/prep_days.py` writes `src/weather/days.ts`). The red flag evening is 4 August 2025, the start of the hottest, driest and
+  windiest run of days here from 2019 to 2026, with a cold front on the fourth day. **Your own** weather is laid over the same
+  week: ask for 10 mph more and every hour gets it, so nights stay calmer than days.
 
 ## Workflow
 

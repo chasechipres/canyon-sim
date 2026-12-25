@@ -102,7 +102,7 @@ export function baseStructures(f: Features, m: MapInfo): Structure[] {
   });
 }
 
-/** Cells under paved and graded roads. Tracks are narrower than a cell and don't stop a fire. */
+/** Cells under paved and graded roads: how wide the road is there, m, or 0. Tracks are too narrow to stop a fire. */
 export function roadCells(f: Features, m: MapInfo): Uint8Array {
   const out = new Uint8Array(m.n * m.rows);
   for (const road of f.roads) {
@@ -117,7 +117,7 @@ export function roadCells(f: Features, m: MapInfo): Uint8Array {
           const x = x0 + ((x1 - x0) * s) / steps + nx * o, y = y0 + ((y1 - y0) * s) / steps + ny * o;
           if (x < 0 || y < 0 || x >= m.wide || y >= m.tall) continue;
           const [c, r] = cellAt(m, x, y);
-          out[r * m.n + c] = 1;
+          out[r * m.n + c] = Math.max(out[r * m.n + c], Math.min(255, Math.round(road.width)));
         }
       }
     }

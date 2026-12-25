@@ -167,7 +167,7 @@ output.changed { color: var(--ember); }
 #play { width: 48px; height: 48px; padding: 0; border-radius: 24px; font-size: 0; position: relative; }
 #play::before { content: ""; position: absolute; inset: 0; width: 16px; height: 18px; margin: auto; translate: 2px 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 #play[data-on]::before { translate: none; clip-path: polygon(0 0, 34% 0, 34% 100%, 66% 100%, 66% 0, 100% 0, 100% 100%, 0 100%); }
-.when { min-width: 100px; font-variant-numeric: tabular-nums; }
+.when { min-width: 112px; font-variant-numeric: tabular-nums; }
 .when b { display: block; font-weight: 620; letter-spacing: -0.01em; }
 .when span { color: var(--dim); font-size: 13px; }
 .track { position: relative; height: 44px; min-width: 0; }
@@ -200,7 +200,7 @@ output.changed { color: var(--ember); }
   .foot { padding-bottom: 14px; }
   .timeline { top: calc(10px + env(safe-area-inset-top)); bottom: auto; left: 10px; right: 10px; gap: 10px; padding: 7px 10px 7px 7px; }
   #play { width: 44px; height: 44px; }
-  .when { min-width: 82px; }
+  .when { min-width: 92px; }
   .track { height: 40px; }
   .hint { left: 20px; right: 20px; width: auto; max-width: none; transform: none; bottom: calc(118px + env(safe-area-inset-bottom)); }
   [data-running] .hint { bottom: auto; top: calc(16px + env(safe-area-inset-top)); left: 14px; right: 70px; }
