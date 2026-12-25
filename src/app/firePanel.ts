@@ -120,10 +120,13 @@ export function crewsPanel(app: App, watch: HTMLElement): Part {
   };
   app.on(sync);
   sync();
+  let built = "";
   return {
     el: h("section", {}, h("div", { className: "choose", role: "radiogroup", ariaLabel: "Firefighters" }, ...all.map((c) => c.row)), watch, when, facts),
     tick() {
-      const st = app.session.stats;
+      const st = app.session.stats, key = st?.line ? `${st.line.toFixed()}|${st.contained.toFixed(2)}` : "";
+      if (key === built) return;
+      built = key;
       fill(facts, ...(st?.line ? [...fact("Fire line built", st.line < 800 ? feet(st.line) : `${(st.line / 1609.34).toFixed(1)} miles`), ...fact("Edge held by crews", `${Math.round(100 * st.contained)}%`)] : []));
     },
   };

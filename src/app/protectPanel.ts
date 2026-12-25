@@ -154,25 +154,26 @@ export function protectPanel(app: App): { el: HTMLElement; tick: () => void } {
     h("details", {}, h("summary", {}, "How it's tried"), h("div", { className: "row" }, runs, hours)),
     h("details", { id: "own-plan" }, h("summary", {}, "Make your own plan"), size, tools, brushRow, h("div", { className: "row" }, add, wipe)));
 
-  let shown = "";
+  let stale = true;
+  app.on(() => (stale = true));
   return {
     el,
     tick() {
-      planRow.hidden = app.planEmpty;
-      usePlan.checked = app.usePlan;
       intro.hidden = running || said.childNodes.length > 0;
       if (checked !== app.session.run) {
         checked = app.session.run;
         if (!running && drawn && ranFor !== fireNow()) far.textContent = "The fire has changed since these were tried.";
       }
-      const key = `${app.tool}${app.plan.hardened.size}/${app.plan.clearEdge.size}/${app.plan.land.reduce((a, v) => a + v, 0)}`;
-      if (key === shown) return;
-      shown = key;
+      if (!stale) return; // going through the whole plan for every picture would slow the drawing down
+      stale = false;
+      const none = app.planEmpty;
+      planRow.hidden = none;
+      usePlan.checked = app.usePlan;
       for (const t of TOOLS) tools.querySelector(`#tool-${t.tool}`)!.setAttribute("aria-pressed", String(app.tool === t.tool));
       brushRow.hidden = !["thin", "break", "undo"].includes(app.tool);
       const p = planSize(base(), app.plan);
-      wipe.disabled = app.planEmpty;
-      size.textContent = app.planEmpty ? "No plan yet. Pick a tool and tap a home, or add something to the whole canyon." : `Your plan: ${plural(p.homesHardened, "home")} hardened, ${plural(p.homesCleared, "home")} with the first 5 feet clear, ${Math.round(p.acres).toLocaleString()} acres cut or thinned.`;
+      wipe.disabled = none;
+      size.textContent = none ? "No plan yet. Pick a tool and tap a home, or add something to the whole canyon." : `Your plan: ${plural(p.homesHardened, "home")} hardened, ${plural(p.homesCleared, "home")} with the first 5 feet clear, ${Math.round(p.acres).toLocaleString()} acres cut or thinned.`;
     },
   };
 }
