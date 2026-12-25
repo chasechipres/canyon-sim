@@ -91,12 +91,12 @@ export function pastFire(f: PastFiles, corner: [number, number]): PastFire {
 /** Where a window cell lies in the fire's own square, in its cells. */
 const spot = (p: PastFire, w: Window, m: MapInfo) => {
   const k = p.size / p.px;
-  return (c: number, r: number): [number, number] => [(w.x + (c + 0.5) * m.cell - p.x) / k, (p.y + p.size - (w.y + m.size - (r + 0.5) * m.cell)) / k];
+  return (c: number, r: number): [number, number] => [(w.x + (c + 0.5) * m.cell - p.x) / k, (p.y + p.size - (w.y + m.tall - (r + 0.5) * m.cell)) / k];
 };
 /** For every window cell, which cell of the fire's own square it is, or -1. */
 function* cells(p: PastFire, w: Window, m: MapInfo): Generator<[number, number]> {
   const at = spot(p, w, m);
-  for (let i = 0; i < m.n * m.n; i++) {
+  for (let i = 0; i < m.n * m.rows; i++) {
     const [c, r] = at(i % m.n, (i / m.n) | 0).map(Math.floor);
     if (c >= 0 && r >= 0 && c < p.px && r < p.px) yield [i, r * p.px + c];
   }
@@ -104,7 +104,7 @@ function* cells(p: PastFire, w: Window, m: MapInfo): Generator<[number, number]>
 
 /** What really burned, on a window's cells. */
 export function burnedOn(p: PastFire, w: Window, m: MapInfo): Uint8Array {
-  const out = new Uint8Array(m.n * m.n);
+  const out = new Uint8Array(m.n * m.rows);
   for (const [i, j] of cells(p, w, m)) out[i] = p.layer.burned[j] ? 1 : 0;
   return out;
 }

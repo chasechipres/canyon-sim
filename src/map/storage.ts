@@ -68,16 +68,16 @@ interface SavedPlan {
  * before: the parts of it outside this window are kept. */
 export function planToJson(p: Plan, { corner, info: m, buildings }: PlanMap, had: Partial<SavedPlan> = saved()): SavedPlan {
   const land: [number, number, number][] = [];
-  p.land.forEach((v, i) => v && land.push([corner.x + ((i % m.n) + 0.5) * m.cell, corner.y + m.size - (((i / m.n) | 0) + 0.5) * m.cell, v]));
+  p.land.forEach((v, i) => v && land.push([corner.x + ((i % m.n) + 0.5) * m.cell, corner.y + m.tall - (((i / m.n) | 0) + 0.5) * m.cell, v]));
   const at = (set: Set<number>) => [...set].filter((k) => buildings[k]).map((k): [number, number] => [Math.round(corner.x + buildings[k][0]), Math.round(corner.y + buildings[k][1])]);
-  const away = <T extends number[]>(list?: T[]) => (list ?? []).filter(([x, y]) => x < corner.x || y < corner.y || x >= corner.x + m.size || y >= corner.y + m.size);
+  const away = <T extends number[]>(list?: T[]) => (list ?? []).filter(([x, y]) => x < corner.x || y < corner.y || x >= corner.x + m.wide || y >= corner.y + m.tall);
   return { land: [...away(had.land), ...land], hardened: [...away(had.hardened), ...at(p.hardened)], clearEdge: [...away(had.clearEdge), ...at(p.clearEdge)] };
 }
 export function planFromJson(v: unknown, { corner, info: m, buildings }: PlanMap): Plan {
-  const p = emptyPlan(m.n ** 2), j = v as Partial<SavedPlan> | null;
+  const p = emptyPlan(m.n * m.rows), j = v as Partial<SavedPlan> | null;
   for (const [e, n, k] of j?.land ?? []) {
     const x = e - corner.x, y = n - corner.y;
-    if (!(x >= 0 && y >= 0 && x <= m.size && y <= m.size && k >= 0 && k <= 3)) continue;
+    if (!(x >= 0 && y >= 0 && x <= m.wide && y <= m.tall && k >= 0 && k <= 3)) continue;
     const [c, r] = cellAt(m, x, y);
     p.land[r * m.n + c] = k;
   }
@@ -106,7 +106,7 @@ export function loadPlan(map: PlanMap): Plan {
   try {
     return planFromJson(saved(), map);
   } catch {
-    return emptyPlan(map.info.n ** 2);
+    return emptyPlan(map.info.n * map.info.rows);
   }
 }
 export const savePlan = (p: Plan, map: PlanMap) => write(PLAN, planToJson(p, map));

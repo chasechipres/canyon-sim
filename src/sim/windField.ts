@@ -22,6 +22,14 @@ export interface HourlyWinds {
   fields: WindField[];
 }
 
+/** The same winds for a bigger window, where the old one starts dc cells further east and dr further south. */
+export function shiftWinds<W extends HourlyWinds | undefined>(w: W, dc: number, dr: number): W {
+  return w && { ...w, fields: w.fields.map((f): WindField => {
+    const [a, b, c, d, e, g] = f.place;
+    return { ...f, place: [a - b * dc - c * dr, b, c, d - e * dc - g * dr, e, g] };
+  }) };
+}
+
 /** The affine fit from map metres to grid positions, given where three corners of the map fall on the grid. */
 export function placeOnGrid(n: number, toGrid: (col: number, row: number) => [number, number]): WindField["place"] {
   const o = toGrid(0, 0), e = toGrid(n - 1, 0), s = toGrid(0, n - 1), k = n - 1;
@@ -32,8 +40,8 @@ export function placeOnGrid(n: number, toGrid: (col: number, row: number) => [nu
  * Speed and direction over the map in blocks of `block` cells, for one share of the gust.
  * @returns [east, north] per block, m/s
  */
-export function spreadOut(f: WindField, n: number, block: number, gustShare: number, turnDeg: number, scale: number): Float32Array {
-  const m = Math.ceil(n / block), out = new Float32Array(2 * m * m);
+export function spreadOut(f: WindField, n: number, block: number, gustShare: number, turnDeg: number, scale: number, rows = n): Float32Array {
+  const m = Math.ceil(n / block), down = Math.ceil(rows / block), out = new Float32Array(2 * m * down);
   const u = new Float64Array(f.cols * f.rows), v = new Float64Array(f.cols * f.rows);
   for (let p = 0; p < u.length; p++) {
     const s = (f.speed[p] + gustShare * Math.max(0, f.gust[p] - f.speed[p])) * scale, a = ((270 - f.fromDeg[p] - turnDeg) * Math.PI) / 180;
@@ -41,7 +49,7 @@ export function spreadOut(f: WindField, n: number, block: number, gustShare: num
     v[p] = s * Math.sin(a);
   }
   const [a, b, c, d, e, g] = f.place;
-  for (let r = 0; r < m; r++) {
+  for (let r = 0; r < down; r++) {
     for (let q = 0; q < m; q++) {
       const col = (q + 0.5) * block - 0.5, row = (r + 0.5) * block - 0.5;
       // Off the grid's edge, use the edge.

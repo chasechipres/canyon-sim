@@ -17,9 +17,9 @@ export class Access {
   readonly door: number[];
   private readonly open: Uint8Array;
 
-  constructor(roads: Road[], structures: Structure[], n: number, cell: number) {
+  constructor(roads: Road[], structures: Structure[], n: number, cell: number, rows = n) {
     this.n = n;
-    const size = n * cell;
+    const wide = n * cell, tall = rows * cell;
     const index = new Map<number, number>();
     const exits = new Set<number>();
     for (const road of roads) {
@@ -29,10 +29,10 @@ export class Access {
         const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (cell * 0.4)));
         for (let s = 0; s <= steps; s++) {
           const x = x0 + ((x1 - x0) * s) / steps, y = y0 + ((y1 - y0) * s) / steps;
-          if (x < 0 || y < 0 || x >= size || y >= size) continue;
-          const c = Math.floor(x / cell), r = n - 1 - Math.floor(y / cell), i = r * n + c;
+          if (x < 0 || y < 0 || x >= wide || y >= tall) continue;
+          const c = Math.floor(x / cell), r = rows - 1 - Math.floor(y / cell), i = r * n + c;
           if (!index.has(i)) index.set(i, index.size);
-          if (EXIT.has(road.kind) || c === 0 || r === 0 || c === n - 1 || r === n - 1) exits.add(index.get(i)!);
+          if (EXIT.has(road.kind) || c === 0 || r === 0 || c === n - 1 || r === rows - 1) exits.add(index.get(i)!);
         }
       }
     }
@@ -53,7 +53,7 @@ export class Access {
     const far = 250 / cell, R = Math.floor(far);
     this.door = structures.map((s) => {
       let best = -1, bd = far;
-      for (let r = Math.max(0, Math.floor(s.row) - R); r <= Math.min(n - 1, Math.ceil(s.row) + R); r++) for (let c = Math.max(0, Math.floor(s.col) - R); c <= Math.min(n - 1, Math.ceil(s.col) + R); c++) {
+      for (let r = Math.max(0, Math.floor(s.row) - R); r <= Math.min(rows - 1, Math.ceil(s.row) + R); r++) for (let c = Math.max(0, Math.floor(s.col) - R); c <= Math.min(n - 1, Math.ceil(s.col) + R); c++) {
         const k = index.get(r * n + c), d = Math.hypot(c - s.col, r - s.row);
         if (k === undefined || !whole[k] || d > bd || (d === bd && best >= 0 && k > best) || d >= far) continue;
         bd = d;

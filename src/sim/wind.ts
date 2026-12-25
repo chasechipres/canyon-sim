@@ -57,9 +57,13 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+type Solved = Record<"xx" | "xy" | "yy" | "gx" | "gy", Float32Array>;
+const PARTS = ["xx", "xy", "yy", "gx", "gy"] as const;
+
 export class TerrainWind {
-  /** Cells of the coarser wind grid along one side, and how many fire cells each spans. */
+  /** Cells of the coarser wind grid east to west and north to south, and how many fire cells each spans. */
   readonly m: number;
+  readonly rows: number;
   readonly step: number;
   private readonly n: number;
   // The disturbance per unit wind: [u'; v'] = [xx xy; xy yy] [U; V]. x east, y north.
@@ -70,12 +74,19 @@ export class TerrainWind {
   private readonly gx: Float32Array;
   private readonly gy: Float32Array;
 
-  constructor(elev: Float32Array, n: number, cell: number, step = 2) {
+  /** @param solved the answer, where it's known; `elev` isn't read then */
+  constructor(elev: Float32Array, n: number, cell: number, step = 2, solved?: Solved) {
     if (n % step) throw new Error("wind grid must divide the fire grid evenly");
     const m = n / step, dx = cell * step;
     this.n = n;
     this.m = m;
+    this.rows = solved ? solved.xx.length / m : m;
     this.step = step;
+    if (solved) {
+      ({ xx: this.xx, xy: this.xy, yy: this.yy, gx: this.gx, gy: this.gy } = solved);
+      return;
+    }
+    if (elev.length !== n * n) throw new Error("the wind is solved on a square");
     const h = new Float64Array(m * m);
     let mean = 0;
     for (let r = 0; r < m; r++) {
@@ -138,6 +149,42 @@ export class TerrainWind {
     [this.gx, this.gy] = pair((kx, ky) => [0, kx, 0, ky]);
   }
 
+  /**
+   * The wind over a bigger piece of ground that has this one in it. What's solved is kept as it is, so a fire burning there
+   * doesn't notice. The rest is solved in squares as big as the first one, each with the new ground as near its middle as
+   * the edges allow.
+   * @param elev the bigger ground, n cells wide, with this one starting dc cells in and dr down
+   * @param block the new ground comes in squares of this many cells
+   * @param side cells along one side of what's solved at once
+   */
+  wider(elev: Float32Array, n: number, cell: number, dc: number, dr: number, block: number, side: number): TerrainWind {
+    const { step } = this, m = n / step, rows = elev.length / n, N = m * (rows / step);
+    const all = Object.fromEntries(PARTS.map((p) => [p, new Float32Array(N)])) as Solved;
+    /** Copy w by h cells between fire grids, on their coarser wind grids. */
+    const copy = (from: TerrainWind, c: number, r: number, w: number, h: number, toC: number, toR: number) => {
+      for (const p of PARTS) for (let k = 0; k < h / step; k++) {
+        const at = (r / step + k) * from.m + c / step;
+        all[p].set(from[p].subarray(at, at + w / step), (toR / step + k) * m + toC / step);
+      }
+    };
+    const pieces = new Map<string, { c: number; r: number; blocks: [number, number][] }>();
+    const near = (at: number, most: number) => Math.min(most - side, Math.max(0, Math.round((at + (block - side) / 2) / block) * block));
+    for (let r = 0; r < rows; r += block) for (let c = 0; c < n; c += block) {
+      if (c >= dc && r >= dr && c < dc + this.n && r < dr + this.rows * step) continue;
+      const pc = near(c, n), pr = near(r, rows), key = `${pc} ${pr}`, piece = pieces.get(key) ?? { c: pc, r: pr, blocks: [] };
+      piece.blocks.push([c, r]);
+      pieces.set(key, piece);
+    }
+    for (const { c, r, blocks } of pieces.values()) {
+      const ground = new Float32Array(side * side);
+      for (let k = 0; k < side; k++) ground.set(elev.subarray((r + k) * n + c, (r + k) * n + c + side), k * side);
+      const solved = new TerrainWind(ground, side, cell, step);
+      for (const [bc, br] of blocks) copy(solved, bc - c, br - r, block, block, bc, br);
+    }
+    copy(this, 0, 0, this.n, this.rows * step, dc, dr);
+    return new TerrainWind(elev, n, cell, step, all);
+  }
+
   /** Wind grid index for a fire cell. */
   index(i: number): number {
     const c = i % this.n, r = (i / this.n) | 0;
@@ -180,9 +227,9 @@ export class TerrainWind {
 
   /** The whole field, [east, north] interleaved, for drawing. */
   field(speed: number, toward: number, solar?: number): Float32Array {
-    const out = new Float32Array(2 * this.m * this.m);
+    const out = new Float32Array(2 * this.m * this.rows);
     const w: [number, number] = [0, 0];
-    for (let j = 0; j < this.m * this.m; j++) {
+    for (let j = 0; j < this.m * this.rows; j++) {
       this.at(j, speed, toward, solar, w);
       out[2 * j] = w[0];
       out[2 * j + 1] = w[1];
