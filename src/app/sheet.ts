@@ -31,7 +31,10 @@ export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolea
   const measure = () => {
     const was = side.className, scrolled = body.scrollTop;
     side.classList.remove("folded", "tall", "pulled");
-    const half = side.offsetHeight, folded = half - body.offsetHeight;
+    const half = side.offsetHeight;
+    side.classList.add("folded");
+    const folded = side.offsetHeight;
+    side.classList.remove("folded");
     side.classList.add("tall");
     const most = side.offsetHeight;
     side.className = was;
@@ -56,7 +59,7 @@ export function sheet(side: HTMLElement, body: HTMLElement, isOpen: () => boolea
     const t = e.touches[0], on = e.target as HTMLElement;
     if (drag?.on) return settle(drag.from); // a second finger: put it back
     drag = null;
-    // The strip under the tabs is where iPhones take swipes for themselves.
+    // The strip along the bottom is where iPhones take swipes for themselves.
     if (!phone.matches || e.touches.length > 1 || on === side) return;
     land();
     const head = !body.contains(on);

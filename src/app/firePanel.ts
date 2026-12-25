@@ -1,22 +1,95 @@
-// The Fire tab: what's burning, what it has cost, and the same fire with and without your plan.
-import { acreText, acres, clock, feet, fill, h, mph } from "./dom.ts";
+// What the wildfire's panel holds: where it starts, what it has done so far, and the steps about firefighters, a closer look
+// and the fire's numbers. The weather and the protection steps have files of their own.
+import { acreText, acres, clock, feet, fill, h, mph, plural } from "./dom.ts";
+import { DEMO } from "../map/files.ts";
+import { emptyPlan } from "../map/scenario.ts";
 import { RESPONSES } from "../sim/response.ts";
 import { SETTINGS, type Settings } from "../sim/settings.ts";
+import { compass } from "../sim/weather.ts";
+import { START } from "./explore.ts";
 import { replayBox } from "./replay.ts";
+import { settingsPanel } from "./settingsPanel.ts";
 import type { App } from "./state.ts";
+import { tagsPanel } from "./tagsPanel.ts";
 
-export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
-  const s = app.session;
-  const big = h("div", { className: "big" }), more = h("dl", { className: "facts" }), log = h("ol", { className: "log" });
-  const intro = h("p", {}, "Tap anywhere in the canyon to start a fire. Tap again to start another.");
-  const planBox = h("input", { type: "checkbox", id: "use-plan", onchange: () => { app.usePlan = planBox.checked; app.runPlan(); } });
-  const planRow = h("label", { className: "check" }, planBox, h("span", {}, "With my protection plan", h("small", {}, "Turn off to see the same fire without it")));
-  const embers = h("input", { type: "checkbox", id: "embers", checked: true, onchange: () => s.change({ embers: embers.checked }) });
-  const set = (k: keyof Settings) => app.numbers[k] ?? SETTINGS[k].value, KEYS = Object.keys(RESPONSES[0].sends) as (keyof (typeof RESPONSES)[0]["sends"])[];
-  const onRecord = h("option", { value: "record" }, "The ones that came");
-  const crews = h("select", { id: "crews", ariaLabel: "Firefighters", onchange: () => {
-    const next = { ...app.numbers }, r = RESPONSES.find((x) => x.id === crews.value);
-    if (crews.value === "record") return app.setRecord(true);
+type Part = { el: HTMLElement; tick: () => void };
+
+/** Where does it start? And, once it has, what has it done? */
+export function firePanel(app: App): { place: HTMLElement; watch: HTMLElement; headline: () => string; tick: () => void } {
+  const s = app.session, replays = replayBox(app);
+  const day = h("p", { className: "small" });
+  const pick = h("button", { id: "spot", onclick: async () => {
+    const [x, z] = app.world(...START);
+    if (!(await app.reach(x, z, true))) return;
+    s.ignite(...app.cell(x, z));
+    app.rest();
+  } }, "Pick a spot for me");
+  // A plan or numbers changed on an earlier visit would otherwise quietly make this another fire.
+  const kept = h("p", { className: "small" });
+  const fresh = h("button", { className: "link", id: "fresh", onclick: () => {
+    app.setNumbers({});
+    app.setPlan(emptyPlan(app.plan.land.length));
+  } }, "Start fresh");
+  app.on(() => {
+    const n = Object.keys(app.numbers).length, what = [...(app.planEmpty ? [] : ["your protection plan"]), ...(n ? [`${plural(n, "number")} you changed`] : [])];
+    fill(kept, what.length ? `Still in place: ${what.join(" and ")}. ` : null, what.length ? fresh : null);
+  });
+  const place = h("section", { className: "place" }, h("h3", {}, "Where does it start?"), h("p", {}, matchMedia("(pointer: coarse)").matches ? "Tap anywhere in the canyon." : "Click anywhere in the canyon."), pick, day, kept, replays.pick);
+
+  const big = h("div", { className: "big" }), cut = h("p", { className: "cut", hidden: true }), warning = h("p", { className: "warn", hidden: true });
+  const arrow = h("i", { className: "arrow", "aria-hidden": "true" }, "↑"), wind = h("span", {}), windRow = h("p", { className: "small" }, arrow, wind);
+  const another = h("button", { id: "another", onclick: () => app.setTool(app.tool === "fire" ? "none" : "fire") }, "Start another");
+  const over = h("button", { id: "clear", onclick: () => { s.clear(); app.rest(); } }, "Start over");
+  const actions = h("div", { className: "row" }, another, over);
+  const watch = h("section", { className: "watch" }, replays.box, big, cut, warning, windRow, actions);
+
+  let said = "", blown = "";
+  return {
+    place, watch,
+    headline: () => (s.stats ? `${s.stats.leftMap ? "At least " : ""}${acreText(s.stats.burnedHa)} burned, ${plural(s.stats.homesLost, "home")} lost` : ""),
+    tick() {
+      replays.tick();
+      const { label, weather } = app.conditions, w = app.wind?.weather;
+      if (!s.spec.starts.length) {
+        const text = `${label}${Array.isArray(weather) ? "" : `, wind ${mph(weather.windSpeed)} from ${compass(weather.windFromDeg)}`}. You can change that next.`;
+        if (day.textContent !== text) day.textContent = text;
+      }
+      if (w) {
+        const text = `Wind ${mph(w.windSpeed)} from ${compass(w.windFromDeg)}`;
+        if (text !== blown) wind.textContent = blown = text;
+        // Point the arrow the way the wind blows on screen, whichever way the camera faces.
+        const { controls: { target }, camera: { position } } = app.view, facing = Math.atan2(target.x - position.x, -(target.z - position.z));
+        arrow.style.transform = `rotate(${w.windFromDeg + 180 - (facing * 180) / Math.PI}deg)`;
+      }
+      another.setAttribute("aria-pressed", String(app.tool === "fire"));
+      actions.hidden = !!app.past;
+      const st = s.stats;
+      if (!st || !s.spec.starts.length) return;
+      const key = `${acres(st.burnedHa)}|${st.homesLost}|${st.homesCutOff}|${st.leftMap}|${app.homes}`;
+      if (key === said) return;
+      said = key;
+      fill(big,
+        h("div", {}, h("b", {}, acres(st.burnedHa)), acreText(st.burnedHa).endsWith("acre") ? "acre burned" : "acres burned"),
+        h("div", { className: st.homesLost ? "bad" : "" }, h("b", {}, String(st.homesLost)), st.homesLost === 1 ? "home lost" : "homes lost"));
+      cut.hidden = !st.homesCutOff;
+      cut.textContent = `${plural(st.homesCutOff, "home")} with no road out, in purple`;
+      warning.hidden = !st.leftMap;
+      warning.textContent = "The fire has reached the edge of the map and stops there. The real one would keep going, so all of this is at least that much.";
+    },
+  };
+}
+
+const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
+
+/** Who comes to fight it. */
+export function crewsPanel(app: App): Part {
+  const KEYS = Object.keys(RESPONSES[0].sends) as (keyof (typeof RESPONSES)[0]["sends"])[];
+  const set = (k: keyof Settings) => app.numbers[k] ?? SETTINGS[k].value;
+  const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 || one === "aircraft" ? "" : "s"}`] : []);
+  const who = (n: (k: (typeof KEYS)[number]) => number) => [...some(n("engines"), "engine"), ...some(n("handCrews"), "hand crew"), ...some(n("dozers"), "bulldozer"), ...some(n("aircraft"), "aircraft")].join(", ");
+  const send = (id: string) => {
+    if (id === "record") return app.setRecord(true);
+    const r = RESPONSES.find((x) => x.id === id), next = { ...app.numbers };
     if (!r) return;
     app.record = false;
     for (const k of KEYS) {
@@ -24,60 +97,77 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
       else next[k] = r.sends[k];
     }
     app.setNumbers(next);
-  } }, ...RESPONSES.map((r) => h("option", { value: r.id }, r.label)), h("option", { value: "own", disabled: true }, "Your own"), onRecord);
-  const crewsSay = h("small", {});
-  const syncCrews = () => {
-    onRecord.hidden = onRecord.disabled = !app.past;
-    if (app.past && app.record) {
-      crews.value = "record";
-      crewsSay.textContent = "The engines, crews, bulldozers and aircraft the fire's own reports counted, hour by hour. Pick another to see what they changed.";
-      return;
-    }
-    crews.value = RESPONSES.find((r) => KEYS.every((k) => r.sends[k] === set(k)))?.id ?? "own";
-    const some = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 || one === "aircraft" ? "" : "s"}`] : []);
-    const who = [...some(set("engines"), "engine"), ...some(set("handCrews"), "hand crew"), ...some(set("dozers"), "bulldozer"), ...some(set("aircraft"), "aircraft")];
-    crewsSay.textContent = who.length ? `${who.join(", ")}. First ones after ${set("firstCrews")} minutes. Change any of it in Settings.` : "Nobody comes. The fire burns until it runs out or the weather turns.";
   };
-  app.on(syncCrews);
-  syncCrews();
-  const actions = h("div", { className: "row" },
-    h("button", { id: "luck", onclick: () => { s.change({ seed: s.spec.seed + 1 }); app.notice("Same fire start, different gusts and embers"); } }, "Different luck"),
-    h("button", { id: "clear", onclick: () => { s.clear(); app.setTool("fire"); } }, "Put it out"));
-  const warning = h("p", { className: "warn", hidden: true });
-  const replays = replayBox(app);
-  const el = h("section", {}, intro, replays.el, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), h("label", { className: "pick" }, h("span", {}, "Firefighters", crewsSay), crews), actions, log);
-
-  let shownEvents = -1, shownAt = -1;
+  const NAMES: Record<string, string> = { none: "Nobody", typical: "A typical response", big: "A big response" };
+  const choice = (id: string, label: string, small: string) => {
+    const box = h("input", { type: "radio", name: "crews", id: `crews-${id}`, value: id, onchange: () => send(id) }), what = h("small", {}, small);
+    return { id, box, what, row: h("label", { className: "choice" }, box, h("span", {}, label, what)) };
+  };
+  const all = [
+    choice("record", "The ones that came", "What the fire's own reports counted, hour by hour"),
+    ...RESPONSES.map((r) => choice(r.id, NAMES[r.id] ?? r.label, who((k) => r.sends[k]) || "It burns until it runs out or the weather turns")),
+    choice("own", "Your own", ""),
+  ];
+  const when = h("p", { className: "small" }), facts = h("dl", { className: "facts" });
+  const sync = () => {
+    const past = !!app.past, now = past && app.record ? "record" : RESPONSES.find((r) => KEYS.every((k) => r.sends[k] === set(k)))?.id ?? "own";
+    for (const c of all) {
+      c.box.checked = c.id === now;
+      c.row.hidden = (c.id === "record" && !past) || (c.id === "own" && now !== "own");
+      if (c.id === "own") c.what.textContent = who(set);
+    }
+    when.textContent = now === "none" || now === "record" ? "" : `The first arrive after ${set("firstCrews")} minutes. How many and how fast is up to you, under Fine-tune.`;
+  };
+  app.on(sync);
+  sync();
   return {
-    el,
+    el: h("section", {}, h("div", { className: "choose", role: "radiogroup", ariaLabel: "Firefighters" }, ...all.map((c) => c.row)), when, facts),
     tick() {
-      replays.tick();
-      const st = s.stats, on = s.spec.starts.length > 0 && st !== null;
-      intro.hidden = on;
-      for (const x of [big, more, actions, log]) x.hidden = !on;
-      planRow.hidden = app.planEmpty;
-      planBox.checked = app.usePlan;
-      if (!on || !st) return;
-      const at = Math.floor(s.now / 60);
-      if (at !== shownAt || s.catchingUp) {
+      const st = app.session.stats;
+      fill(facts, ...(st?.line ? [...fact("Fire line built", st.line < 800 ? feet(st.line) : `${(st.line / 1609.34).toFixed(1)} miles`), ...fact("Edge held by crews", `${Math.round(100 * st.contained)}%`)] : []));
+    },
+  };
+}
+
+/** More about this fire, and things to lay over the canyon. */
+export function closerPanel(app: App, ...overlays: HTMLElement[]): Part {
+  const s = app.session, facts = h("dl", { className: "facts" }), log = h("ol", { className: "log" });
+  const events = h("details", {}, h("summary", {}, "What has happened"), log);
+  let shownEvents = "", shownAt = "";
+  return {
+    el: h("section", {}, facts, ...overlays, events),
+    tick() {
+      const st = s.stats;
+      if (!st) return;
+      const at = `${s.run}|${Math.floor(s.now / 60)}|${s.catchingUp}`;
+      if (at !== shownAt) {
         shownAt = at;
-        fill(big,
-          h("div", {}, h("b", {}, acres(st.burnedHa)), acreText(st.burnedHa).endsWith("acre") ? " acre burned" : " acres burned"),
-          h("div", { className: st.homesLost ? "bad" : "" }, h("b", {}, String(st.homesLost)), ` of ${app.homes.toLocaleString()} homes lost`),
-          h("div", { className: st.homesCutOff ? "cut" : "" }, h("b", {}, String(st.homesCutOff)), " with no road out"));
-        const fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
-        fill(more, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()), ...(st.line ? [...fact("Fire line built", st.line < 800 ? feet(st.line) : `${(st.line / 1609.34).toFixed(1)} miles`), ...fact("Edge held by crews", `${Math.round(100 * st.contained)}%`)] : []));
-        warning.hidden = !st.leftMap;
-        warning.textContent = "The fire has reached the edge of the map and stops there. The real one would keep going, so all of this is at least that much.";
+        fill(facts, ...fact("Fastest spread", st.fastest > 0.05 ? mph(st.fastest) === "0 mph" ? "under 1 mph" : mph(st.fastest) : "barely moving"), ...fact("Tallest flames", feet(st.tallest)), ...fact("Burned in treetops", acreText(st.crownHa)), ...fact("Fires lit by embers", st.spotFires.toLocaleString()));
       }
-      const events = s.events.filter((e) => e.t <= s.now);
-      if (events.length !== shownEvents) {
-        shownEvents = events.length;
-        fill(log, ...events.slice(-40).reverse().map((e) =>
-          h("li", { className: e.kind }, h("time", {}, clock(s.spec.start + e.t * 1000)),
-            e.col === undefined || e.row === undefined ? h("span", {}, e.text)
-              : h("button", { className: "link", onclick: () => app.view.lookAt(...app.cellWorld(e.col!, e.row!), 500) }, e.text))));
-      }
+      const past = s.events.filter((e) => e.t <= s.now), key = `${s.run}|${past.length}`;
+      if (key === shownEvents) return;
+      shownEvents = key;
+      fill(log, ...past.slice(-40).reverse().map((e) =>
+        h("li", { className: e.kind }, h("time", {}, clock(s.spec.start + e.t * 1000)),
+          e.col === undefined || e.row === undefined ? h("span", {}, e.text)
+            : h("button", { className: "link", onclick: () => app.view.lookAt(...app.cellWorld(e.col!, e.row!), 500) }, e.text))));
+    },
+  };
+}
+
+/** Everything else that can be changed: luck, embers, the numbers behind it, and what the map doesn't know. */
+export function finePanel(app: App): Part {
+  const s = app.session, settings = settingsPanel(app), tags = DEMO ? null : tagsPanel(app);
+  const embers = h("input", { type: "checkbox", id: "embers", checked: true, onchange: () => s.change({ embers: embers.checked }) });
+  return {
+    el: h("section", {},
+      h("button", { id: "luck", onclick: () => { s.change({ seed: s.spec.seed + 1 }); app.notice("Same start, different gusts and embers"); } }, "Same fire, different luck"),
+      h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))),
+      h("details", { id: "numbers" }, h("summary", {}, "The numbers behind the fire"), settings.el),
+      tags && h("details", { id: "tags" }, h("summary", {}, "What the map doesn't know"), tags.el)),
+    tick() {
+      settings.tick();
+      tags?.tick();
     },
   };
 }
