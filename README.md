@@ -61,7 +61,8 @@ npm run dev        # then open http://127.0.0.1:5173
 
 ## Exploring
 
-You arrive with the canyon, its name and one button. Nothing is burning, and a tap does nothing yet.
+You arrive with the canyon, its name and one big button. Over it are two small ones, for [a car and animals](#a-car-and-animals). Nothing is
+burning, and a tap does nothing yet.
 
 - **Moving around by touch** works like Google Earth. The ground stays under your fingers, on slopes too.
   - One finger moves, and a flick carries on.
@@ -75,6 +76,37 @@ You arrive with the canyon, its name and one button. Nothing is burning, and a t
   too far off to see its flames, the view comes closer.
 - **The round button** at the top right is for the picture: the whole canyon at once, [the film look](#the-film-look), detailed or
   simple trees and homes, and where the map comes from.
+
+### A car and animals
+
+**Drive** puts you in a car on the road you're looking at, and **Find animals** takes you to elk, mule deer or moose. Both go away when a
+simulation opens. Nothing of them is fetched until it's wanted: the car when you get in (about 250 KB), the animals when you come down near
+the ground (about 500 KB).
+
+![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
+
+- **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around.
+  It starts on the road nearest to what you're looking at, or at the mouth of Tollgate Canyon from high up. "Back on the road" helps
+  if you get stuck.
+- The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
+  one, and grips less on dirt. How it drives is by feel, not a model of a real car.
+- It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.
+- **Animals:** the three big ones that live on this side of I-80, going by the
+  [elk](https://wildlife.utah.gov/pdf/bg/plans/elk_05.pdf) and [mule deer](https://wildlife.utah.gov/pdf/bg/plans/deer_05_2023.pdf) plans for
+  Utah's East Canyon unit and the state's [moose plan](https://wildlife.utah.gov/pdf/bg/moose_plan.pdf).
+  **They're made up, not sightings.** `src/explore/habitat.ts` puts them where the plants, the slope and the water would suit, away from
+  roads and homes: elk on high meadows in summer and lower down in winter, deer in brush, moose by streams.
+- There are about as many as the agency counts on average (2,900 elk in 2023 and 2,700 deer in 2024, over the unit). The number of moose, the size of herds
+  and everything they do are guesses.
+- They graze, wander, look up when you come near, and move off if you come too close. They never go on a road, so the car can't hit one.
+
+  ![A made-up herd of elk on a meadow](docs/screenshots/elk.webp)
+
+- Antlers grow and drop with the date, by the National Park Service's months for [elk](https://www.nps.gov/yell/learn/nature/elk.htm),
+  [mule deer](https://www.nps.gov/yell/learn/nature/mule-deer.htm) and [moose](https://www.nps.gov/yell/learn/nature/moose.htm) in Yellowstone.
+- The shapes are made by [models/car.py and models/animals.py](models/). The car is no real make.
+- `src/explore/open.ts` is the way in. It knows nothing about simulations: `main.ts` gives it a row over the big button, calls `tick` while
+  exploring and `away` when a simulation opens.
 
 ## Simulating a wildfire
 
