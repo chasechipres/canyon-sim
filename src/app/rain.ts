@@ -119,8 +119,8 @@ export class RainScene {
     const { window: w, meta: { size_m: S, grid: { cell_m: cell } } } = this.first, n = (w.wide ?? S) / cell;
     return [w.x + ((i % n) + 0.5) * cell - S / 2, S / 2 - (w.y + (w.tall ?? S) - (Math.floor(i / n) + 0.5) * cell)];
   }
-  /** Fly to a flooded road: where the most water goes over one, unless less does much nearer. Looking along its creek, trees hide
-   * less of it. */
+  /** Fly to a flooded road: where the most water goes over one, unless less does much nearer. A creek right across a road shows
+   * it best, and looking along the creek, trees hide less. */
   visit() {
     const { frame: f, lines: l, view } = this, { target } = view.controls, half = this.first.meta.size_m / 2;
     if (!f?.shut.length || !l) return;
@@ -131,9 +131,9 @@ export class RainScene {
         const d = Math.hypot(v - half - x, half - l.y[j] - z);
         if (d < near) [k, near] = [j, d];
       });
-      return { x, z, k, worth: f.flow[k] / (1 + Math.hypot(x - target.x, z - target.z) / 2000) };
+      return { k, worth: f.flow[k] / (1 + near / 10) / (1 + Math.hypot(x - target.x, z - target.z) / 2000) };
     });
-    const { x, z, k } = spots.reduce((a, b) => (b.worth > a.worth ? b : a));
+    const { k } = spots.reduce((a, b) => (b.worth > a.worth ? b : a)), x = l.x[k] - half, z = half - l.y[k];
     // Which way the creek runs over the next 50 m or so.
     let to = k;
     for (let j = 0; j < 6 && l.next[to] >= 0; j++) to = l.next[to];

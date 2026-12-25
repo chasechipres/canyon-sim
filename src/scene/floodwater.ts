@@ -90,7 +90,7 @@ void flood(inout vec3 ground, inout vec3 up, inout float gloss, vec3 at, float f
   if (!creek && under < 0.05) return;
   w /= max(sum, 0.01);
   vec4 high = vec4(a.x + a.y, b.x + b.y, c.x + c.y, d.x + d.y);
-  float away = creek ? dot(w, vec4(a.z, b.z, c.z, d.z)) : 100.0, reach = dot(w, vec4(a.w, b.w, c.w, d.w)), rag = noise(at.xz * 0.45) + 0.5 * noise(at.xz * 1.6) - 0.75;
+  float away = creek ? dot(w, vec4(a.z, b.z, c.z, d.z)) : 100.0, reach = dot(w, vec4(a.w, b.w, c.w, d.w)), rag = 1.5 * noise(at.xz * 0.7) - 0.75;
   float level = creek ? dot(w, high) : at.y;
   // Water lies where the ground is lower than the creek, no further off than its banks let it. The bed itself, narrower than the
   // ground is drawn, is always under, and so is a road worked out to be.
@@ -111,8 +111,7 @@ void flood(inout vec3 ground, inout vec3 up, inout float gloss, vec3 at, float f
   float low = pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0); // the sky shows more the flatter it's looked across
   vec3 top = mix(mix(ground, mud, 0.55 + 0.43 * thick), vec3(0.27, 0.31, 0.34), 0.10 + 0.6 * low);
   ground = mix(ground, top, water);
-  vec2 rip = still > 0.0 ? vec2(noise(at.xz * 1.9 - run * uFloodTime * 1.7) - 0.5, noise(at.zx * 1.9 - run.yx * uFloodTime * 1.7 + 9.0) - 0.5) * 0.07 * still : vec2(0.0);
-  up = normalize(mix(up, vec3(rip.x, 1.0, rip.y), water));
+  up = normalize(mix(up, vec3(0.0, 1.0, 0.0), water)); // flat, whatever's under it
   gloss = water;
 }`;
 const HOOKS = ["diffuseColor.rgb = ground;", "#include <roughnessmap_fragment>", "void main() {"];

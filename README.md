@@ -122,7 +122,7 @@ them.
 **Simulate something**, then **Heavy rain**, asks how big a storm. One slider is how rare it is, once in 1 to 1,000 years, and the other how long
 it rains, 15 minutes to 24 hours. It shows how much rain that is, from NOAA's figures for this canyon, and how sure NOAA is of it. **Start the storm**
 does the rest: the creeks rise and go down again, with the rain so far, how much road is under water, and a bar to play, drag or speed up. Red signs
-stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to where the most water runs over one nearby, looking along its creek. Once it's worked out, it says how much
+stand where a road is under 6 inches of water or more. "Show me a flooded road" goes to a creek running across one nearby, looking along the creek. Once it's worked out, it says how much
 road the storm floods in all, for how long at most, and how many homes the water reaches.
 
 **Flood sizes are rough**, and the app says so. [Below](#heavy-rain-and-floods) is why, and how it works.
