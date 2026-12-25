@@ -5,9 +5,11 @@
 
 Coarse ground and photos cover the whole 12 km. The finest are kept only where the demo's fire burns, and trees only as far
 as the view shows them. src/map/files.ts takes the packs apart again, and has the same rule for what goes in which.
-Photos become WebP and the rest JSON, which every host serves as they are."""
+Photos become WebP, each on its own: 16 to a picture had to be unpacked 16 at a time, 26 MB, and phones ran out of memory.
+The packs are JSON, which every host serves as it is."""
 import base64
 import gzip
+import io
 import json
 import pathlib
 import shutil
@@ -36,15 +38,10 @@ def pack(name, files):
     (OUT / f"{name}.json").write_text(json.dumps(text, separators=(",", ":")))
 
 
-def sheet(job):
-    """Up to 4 by 4 photos in one picture."""
-    name, tiles, px = job
-    wide = 1 + max(x & 3 for x, _, _ in tiles)
-    high = 1 + max(y & 3 for _, y, _ in tiles)
-    im = Image.new("RGB", (wide * px, high * px))
-    for x, y, file in tiles:
-        im.paste(Image.open(file).convert("RGB"), ((x & 3) * px, (y & 3) * px))
-    im.save(OUT / f"{name}.webp", quality=QUALITY, method=6)
+def webp(file):
+    out = io.BytesIO()
+    Image.open(file).convert("RGB").save(out, "WEBP", quality=QUALITY, method=6)
+    return out.getvalue()
 
 
 def main():
@@ -62,7 +59,7 @@ def main():
         level, x, y = map(int, f.stem.split("-"))
         if kept(meta, str(level), x, y, meta["ground"]["root_m"] / 2**level):
             ground.setdefault(f"ground-{level}-{x >> 2}-{y >> 2}", {})[f"ground/{f.name}"] = f.read_bytes()
-            photo.setdefault(f"photo-{level}-{x >> 2}-{y >> 2}", []).append((x, y, SRC / "photo" / f"{f.stem}.avif"))
+            photo.setdefault(f"photo-{level}-{x >> 2}-{y >> 2}", []).append(SRC / "photo" / f"{f.stem}.avif")
     for f in (SRC / "trees").iterdir():
         x, y = map(int, f.stem.split("-"))
         if kept(meta, "trees", x, y, meta["trees"]["file_m"]):
@@ -73,7 +70,8 @@ def main():
     for kind in ("squares", "roofs"):
         pack(kind, {f"{kind}/{f.name}": gzip.compress(f.read_bytes(), 9, mtime=0) for f in (SRC / kind).iterdir()})
     with ThreadPoolExecutor() as pool:
-        list(pool.map(sheet, [(n, t, meta["photo"]["px"]) for n, t in photo.items()]))
+        for name, files in photo.items():
+            pack(name, dict(zip([f"photo/{f.stem}.webp" for f in files], pool.map(webp, files))))
     Image.open(SRC / "around-photo.avif").convert("RGB").save(OUT / "around-photo.webp", quality=QUALITY, method=6)
     shutil.copy(SRC / "around-dem.png", OUT)
     (OUT / "meta.json").write_text(json.dumps({**meta, "only": ONLY}, separators=(",", ":")))

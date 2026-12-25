@@ -16,7 +16,8 @@ test("every packed file is in the pack it will be looked for in, whole", { skip:
     for (const [name, text] of Object.entries(JSON.parse(readFileSync(`${made}/${f}`, "utf8")) as Pack)) {
       assert.equal(`${packOf(name)}.json`, f);
       const b = fromBase64(text);
-      assert.deepEqual([b[0], b[1]], [0x1f, 0x8b], `${name} isn't gzip`);
+      const is = name.endsWith(".webp") ? "RIFF" : "\x1f\x8b";
+      assert.equal(String.fromCharCode(...b.slice(0, is.length)), is, `${name} isn't what its name says`);
       files++;
     }
   }

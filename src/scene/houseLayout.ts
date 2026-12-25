@@ -95,10 +95,10 @@ export function layOut(s: Shell, seed: number, ground: (x: number, z: number) =>
   // Height of the roof over a point, or null where there's none.
   const roofAt = (x: number, z: number) => {
     for (let i = 0; i < s.roof.length; i += 9) {
-      const [ax, ay, az, bx, by, bz, qx, qy, qz] = s.roof.slice(i, i + 9), d = (bz - qz) * (ax - qx) + (qx - bx) * (az - qz);
+      const r = s.roof, ax = r[i], az = r[i + 2], bx = r[i + 3], bz = r[i + 5], qx = r[i + 6], qz = r[i + 8], d = (bz - qz) * (ax - qx) + (qx - bx) * (az - qz);
       if (Math.abs(d) < 1e-6) continue;
       const u = ((bz - qz) * (x - qx) + (qx - bx) * (z - qz)) / d, v = ((qz - az) * (x - qx) + (ax - qx) * (z - qz)) / d;
-      if (u >= -0.001 && v >= -0.001 && u + v <= 1.001) return u * ay + v * by + (1 - u - v) * qy;
+      if (u >= -0.001 && v >= -0.001 && u + v <= 1.001) return u * r[i + 1] + v * r[i + 4] + (1 - u - v) * r[i + 7];
     }
     return null;
   };

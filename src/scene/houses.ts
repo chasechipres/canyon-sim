@@ -2,9 +2,11 @@
 // windows, doors, decks and trim standing on them (houseLayout.ts decides where). All of it is a guess that fits what
 // was measured. One set of parts serves the whole map: the graphics card draws each part many times in one go.
 import * as THREE from "three";
+import { NOISE_GLSL } from "./fireGlsl.ts";
 import type { Building } from "../map/decode.ts";
 import { joinWalls, layOut, type House, type Shell, type Wall } from "./houseLayout.ts";
 import type { Models } from "./models.ts";
+import { reaches, type Patch } from "../map/tiles.ts";
 
 /** Stained and painted woods common on mountain homes, as light reflected. */
 const WALLS = [[0.31, 0.165, 0.08], [0.235, 0.125, 0.065], [0.165, 0.11, 0.075], [0.29, 0.255, 0.215], [0.37, 0.31, 0.235], [0.2, 0.215, 0.165], [0.25, 0.095, 0.06], [0.33, 0.33, 0.31]];
@@ -22,6 +24,12 @@ float surfaceAt(int layer, vec3 at, vec3 n, float bump) {
   lean = (t * l.x + b * l.y) * bump;
   return s.r * 2.0;
 }`;
+
+/** Laying out a home takes about half a millisecond, and hundreds can come into view at once. This much of a picture's time
+ * goes on it, ms, nearest first; the rest wait for the next picture. */
+const SPELL = 4;
+/** How far a home and its decks reach from its middle, m. */
+const REACH = 40;
 
 const SHARED = ["position", "normal", "aKind"], UP = new THREE.Vector3(0, 1, 0);
 const pick = (k: number, q: number) => ((Math.imul(k * 31 + q * 977 + 11, 2654435761) >>> 0) % 1000) / 1000;
@@ -42,7 +50,8 @@ export interface Dressed {
   style: THREE.DataTexture;
   wall: THREE.DataTexture;
   colours: { trim: number[]; door: number[] }[];
-  plans: Map<number, { near: boolean; house: House }>;
+  /** `old` once finer ground has arrived under it: it stays up until it's laid out again. */
+  plans: Map<number, { old: boolean; house: House }>;
 }
 interface Stock {
   mesh: THREE.InstancedMesh;
@@ -111,11 +120,15 @@ export class Houses {
     this.stale = true;
   }
 
-  /** Lay every home out again, for when finer ground has arrived. */
-  again() {
-    for (const q of this.squares) q.plans.clear();
-    this.stale = true;
+  /** Lay the homes in a square out again: finer ground has arrived there. */
+  again(where: Patch) {
+    for (const q of this.squares) for (const [k, plan] of q.plans) if (!plan.old && reaches(where, ...q.homes.middle[k], REACH)) this.stale = plan.old = true;
   }
+  /** Some homes in view are still to be laid out: it goes on with every update. */
+  get behind(): boolean {
+    return this.late;
+  }
+  private late = false;
 
   /** The new surfaces, over a square's own wall and roof shader. */
   surface(mat: THREE.Material, q: Dressed): THREE.Material {
@@ -126,7 +139,9 @@ export class Houses {
       Object.assign(s.uniforms, { uSurface: { value: this.models.surface }, uStyle: { value: q.style }, uWallC: { value: q.wall } });
     s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 vFace;\nvoid main() {").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFace = normal;");
       s.fragmentShader = s.fragmentShader
-        .replace("void main() {", `varying vec3 vFace;\nuniform highp sampler2D uStyle, uWallC;${PATTERN}\nvoid main() {`)
+        .replace("void main() {", `varying vec3 vFace;\nuniform highp sampler2D uStyle, uWallC;${PATTERN}${NOISE_GLSL}\nvoid main() {`)
+        // Fire shows through a burning home in ragged patches that climb, with charred wood between them.
+        .replace("burn * flick * (isRoof ?", "burn * flick * vec3(1.0, 0.8, 0.55) * (0.1 + 1.1 * smoothstep(0.42, 0.7, fbm(vec2(vPos.x + vPos.z, vPos.y - uTime * 1.6) * 0.5 + vId))) * (isRoof ?")
         .replace("diffuseColor.rgb = mix(paint, vMark.rgb, vMark.a);", `
   {
     ivec2 me = ivec2(int(vId + 0.5), 0);
@@ -254,8 +269,9 @@ export class Houses {
 
   /** Call every frame. */
   update(eye: THREE.Vector3) {
-    if (!this.stale && this.last.distanceTo(eye) < 20) return;
-    this.stale = false;
+    if (!this.stale && !this.late && this.last.distanceTo(eye) < 20) return;
+    this.stale = this.late = false;
+    const from = performance.now();
     this.last.copy(eye);
     const near: { q: Dressed; k: number; d: number }[] = [];
     for (const q of this.squares) q.homes.middle.forEach(([x, z], k) => {
@@ -270,9 +286,15 @@ export class Houses {
     near.forEach(({ q, k, d }, i) => {
       const whole = d < this.full && i < this.most;
       let plan = q.plans.get(k);
-      if (!plan || (whole && !plan.near)) {
+      if (!plan || plan.old) {
+        if (performance.now() - from > SPELL) {
+          this.late = true;
+          if (!plan) return;
+        }
+      }
+      if (!plan || (plan.old && !this.late)) {
         const [x, z] = q.homes.middle[k];
-        plan = { near: whole, house: layOut(q.homes.shells[k], q.homes.list[k].id, this.ground, this.road(x, z)) };
+        plan = { old: false, house: layOut(q.homes.shells[k], q.homes.list[k].id, this.ground, this.road(x, z)) };
         q.plans.set(k, plan);
         (q.style.image.data as Float32Array)[4 * k + 1] = plan.house.stone;
         q.style.needsUpdate = true;
@@ -301,7 +323,7 @@ export class Houses {
       c.triangles += (of.length * (g.index ?? g.getAttribute("position")).count) / 3;
     }
     this.burn();
-    this.onBuilt();
+    if (!this.late) this.onBuilt();
   }
 
   /** Pass each part when its building caught fire, and its tint. */
