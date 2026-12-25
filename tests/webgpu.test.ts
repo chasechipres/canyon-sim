@@ -2,18 +2,27 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { NEVER, type Frame } from "../src/sim/messages.ts";
+import { add, noFire } from "../src/sim/frame.ts";
+import { NEVER, type Frame, type Step } from "../src/sim/messages.ts";
 import { boxFor, room, suits } from "../src/webgpu/box.ts";
 import { Source } from "../src/webgpu/source.ts";
 
 /** A front 10 cells wide moving south at 0.5 m/s: each row of 10 m cells catches 20 s after the last. */
-const frame = (): Frame => {
-  const w = 10, h = 10, lit = new Float32Array(w * h), look = new Uint8Array(4 * w * h);
-  for (let i = 0; i < w * h; i++) {
-    lit[i] = 20 * Math.floor(i / w);
+const frame = (rows = [0, 10]): Frame => {
+  const f = noFire(1, 1200, 1200);
+  add(f, step(...rows as [number, number]));
+  return f;
+};
+/** Some of its rows. */
+const step = (from: number, to: number): Step => {
+  const w = 10, count = w * (to - from), cells = new Int32Array(count), lit = new Float32Array(count), look = new Uint8Array(4 * count);
+  for (let i = 0; i < count; i++) {
+    const r = from + Math.floor(i / w);
+    cells[i] = (595 + r) * 1200 + 595 + (i % w);
+    lit[i] = 20 * r;
     look.set([25.5 * Math.log2(1 + 5000 / 100), 60 / 8, 900 / 16, 0], 4 * i);
   }
-  return { type: "frame", run: 1, grown: 0, t: 200, box: { c: 595, r: 595, w, h }, lit, look, structLit: new Float32Array([NEVER, 0]), cutOffAt: new Float32Array(2), tankAt: new Float32Array(0), stats: [], events: [], shifts: [] };
+  return { type: "step", run: 1, grown: 0, t: 20 * to, n: 1200, rows: 1200, cells, lit, look, structLit: new Float32Array([NEVER, 0]), cutOffAt: new Float32Array(2), tankAt: new Float32Array(0), stats: [], events: [], shifts: [] };
 };
 /** The fire window's middle is the middle of the world here. */
 const where = { x: 0, z: 0, wide: 12000, tall: 12000, cell: 10 }, home = { x: 0, z: 0, roof: 6, wide: 7 };
@@ -71,8 +80,24 @@ test("the box of air is told where flames are now, not everywhere that ever burn
 });
 
 test("a moved fire window moves its fire with it", () => {
-  const a = new Source(frame(), where, () => null).burned, b = new Source(frame(), { ...where, x: 3000, z: -6000 }, () => null).burned;
+  const a = new Source(frame(), where, () => null).extent(150)!, b = new Source(frame(), { ...where, x: 3000, z: -6000 }, () => null).extent(150)!;
   assert.deepEqual([b.x0 - a.x0, b.z1 - a.z1], [3000, -6000]);
+});
+
+test("a fire that's heard of bit by bit is the same as one that's heard of at once", () => {
+  const f = frame([0, 3]), bits = new Source(f, where, () => null), whole = new Source(frame(), where, () => null), cells = { ...air, cell: 10 };
+  const drawn = new Map<number, number[]>(), all = new Map<number, number[]>();
+  bits.flames(cells, false, (i, ...is) => drawn.set(i, is));
+  for (const [from, to] of [[3, 4], [4, 9], [9, 10]]) {
+    add(f, step(from, to));
+    bits.extend(f, () => null);
+    let told = 0;
+    bits.flames(cells, false, (i, ...is) => { drawn.set(i, is); told++; });
+    assert.ok(told <= 10 * (to - from + 1) + 30 * (to - from), "only what's new, and what it touches");
+  }
+  whole.flames(cells, true, (i, ...is) => all.set(i, is));
+  assert.deepEqual([...drawn].sort((a, b) => a[0] - b[0]), [...all].sort((a, b) => a[0] - b[0]));
+  for (const t of [30, 150, 400, 900]) assert.deepEqual([bits.total(t), bits.extent(t)], [whole.total(t), whole.extent(t)]);
 });
 
 test("a browser without WebGPU never downloads any of it: the app only fetches it when asked", () => {
