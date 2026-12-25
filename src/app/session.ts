@@ -3,6 +3,7 @@
 import type { FireEvent, Stats } from "../sim/fire.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
+import type { Shift } from "../sim/response.ts";
 import type { Frame, FromSim, Inspection, RunSpec, ToSim, WindField } from "../sim/messages.ts";
 
 export const LONGEST = 24 * 3600;
@@ -12,8 +13,9 @@ interface Track {
   frame: Frame | null;
   stats: Stats[];
   events: FireEvent[];
+  shifts: Shift[];
 }
-const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [] });
+const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [], shifts: [] });
 
 export class Session {
   spec: RunSpec;
@@ -82,6 +84,7 @@ export class Session {
         track.frame = m;
         track.stats.push(...m.stats);
         track.events.push(...m.events);
+        track.shifts.push(...m.shifts);
         if (this.coming && m.t + 1e-6 < this.now) return; // keep the old picture until the new run catches up
         if (this.coming) {
           this.shown = this.coming;
@@ -156,6 +159,10 @@ export class Session {
   }
   get events(): readonly FireEvent[] {
     return this.shown.events;
+  }
+  /** What the firefighters did, every few minutes since the first came. A new list for every run. */
+  get shifts(): readonly Shift[] {
+    return this.shown.shifts;
   }
   get frame(): Frame | null {
     return this.shown.frame;

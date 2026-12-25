@@ -12,7 +12,7 @@ const frame = (): Frame => {
     lit[i] = 20 * Math.floor(i / w);
     look.set([25.5 * Math.log2(1 + 5000 / 100), 60 / 8, 900 / 16, 0], 4 * i);
   }
-  return { type: "frame", run: 1, t: 200, box: { c: 595, r: 595, w, h }, lit, look, structLit: new Float32Array([NEVER, 0]), cutOffAt: new Float32Array(2), tankAt: new Float32Array(0), stats: [], events: [] };
+  return { type: "frame", run: 1, t: 200, box: { c: 595, r: 595, w, h }, lit, look, structLit: new Float32Array([NEVER, 0]), cutOffAt: new Float32Array(2), tankAt: new Float32Array(0), stats: [], events: [], shifts: [] };
 };
 /** The fire window's middle is the middle of the world here. */
 const where = { x: 0, z: 0, size: 12000, cell: 10 }, home = { x: 0, z: 0, roof: 6, wide: 7 };

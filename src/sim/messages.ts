@@ -5,7 +5,7 @@ import type { Window } from "../map/window.ts";
 import type { Hour } from "../weather/feeds.ts";
 import type { PlanResult } from "./compare.ts";
 import type { Fire, FireEvent, Stats } from "./fire.ts";
-import type { Report } from "./response.ts";
+import type { Report, Shift } from "./response.ts";
 import type { Settings } from "./settings.ts";
 import type { Weather } from "./weather.ts";
 import type { HourlyWinds } from "./windField.ts";
@@ -59,6 +59,7 @@ export interface Frame {
   /** New since the last frame. */
   stats: Stats[];
   events: FireEvent[];
+  shifts: Shift[];
 }
 export interface WindField {
   type: "wind";

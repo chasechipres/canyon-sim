@@ -129,6 +129,36 @@ async function fingers(page) {
   return wrong;
 }
 
+/** Send firefighters, follow one, and look at the heat, with the buttons someone would press. */
+async function crews(page) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`firefighters: ${what}`);
+  const press = (what) => page.evaluate((q) => document.querySelector(q).click(), what), draw = () => page.evaluate(() => window.canyon.view.still());
+  await draw();
+  await press("#watch-crews");
+  await page.waitForSelector("#watch-send");
+  await press("#watch-send");
+  await page.evaluate(() => { const s = window.canyon.session; s.send({ type: "until", t: 3600 }); });
+  await page.waitForFunction(() => { const s = window.canyon.session; return !s.catchingUp && s.shifts.length > 6; }, null, { polling: 500 });
+  await draw();
+  await draw();
+  await press(".kind[data-craft=engine]");
+  for (let k = 0; k < 40; k++) await page.evaluate(() => window.canyon.view.onFrame(0.05));
+  const near = await page.evaluate(() => { const { view, session } = window.canyon; return { far: view.camera.position.distanceTo(view.controls.target), says: document.querySelector(".watch .doing").textContent, speed: session.speed }; });
+  check(near.far < 90 && near.says.length > 5, `following an engine from ${near.far.toFixed()} m, "${near.says}"`);
+  await press("#watch-drone");
+  for (let k = 0; k < 10; k++) await page.evaluate(() => window.canyon.view.onFrame(0.05));
+  await draw();
+  const hot = await page.evaluate(() => ({ spots: document.querySelectorAll(".hot").length, lens: !!window.canyon.view.lens }));
+  check(hot.spots > 0 && hot.lens, `the drone marks ${hot.spots} hot places${hot.lens ? "" : " and shows no heat"}`);
+  await press("#watch-drone");
+  await draw();
+  check(await page.evaluate(() => !window.canyon.view.lens && document.querySelector(".watch").hidden), "the drone stayed on");
+  await page.evaluate(() => { window.canyon.app.setNumbers({}); window.canyon.view.flyHome(); for (let k = 0; k < 40; k++) window.canyon.view.still(); });
+  await page.waitForFunction(() => !window.canyon.session.catchingUp, null, { polling: 500 });
+  console.log(`${engine}: an engine was followed ("${near.says}") and ${hot.spots} hot places marked${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
 /** Everything that went wrong, and the numbers. */
 async function visit(name, screen) {
   const page = await browser.newPage(screen), wrong = [];
@@ -171,6 +201,7 @@ async function visit(name, screen) {
   }
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
+  wrong.push(...await crews(page));
   if (screen.hasTouch) wrong.push(...await fingers(page));
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
   await page.close();

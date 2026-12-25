@@ -10,7 +10,7 @@ import type { Land } from "./land.ts";
 import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
 import { DeadFuel, SITE_CLASSES, ignitionProbability, siteClass } from "./moisture.ts";
 import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH_TO_FT_PER_MIN } from "./rothermel.ts";
-import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, type Force } from "./response.ts";
+import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, type Force, type Shift } from "./response.ts";
 import { settle, type Settings } from "./settings.ts";
 import { TEN_M_TO_20_FT, compass, type Weather } from "./weather.ts";
 import { towardAngle, windAtFlames } from "./wind.ts";
@@ -185,6 +185,8 @@ export class Fire {
   /** Cells where crews have cut a line. */
   readonly line: Uint8Array;
   private lineCells = 0;
+  /** What the crews did, every five minutes since the first came. */
+  readonly shifts: Shift[] = [];
   /** Below zero: hours already spent on the last bit of line. */
   private owed: Force = { ...NOBODY };
   private crewsSaid = 0;
@@ -646,6 +648,7 @@ export class Fire {
       this.crewsSaid = 2;
       this.events.push({ t: this.t, kind: "crew", text: "Crews have a line around the fire" });
     }
+    const built: number[] = [];
     for (const { along, needs } of open ? fires : []) {
       const walk = ++this.walks, mark = this.outside!, rim = new Set(along), queue = [along[0]];
       mark[along[0]] = walk;
@@ -658,6 +661,7 @@ export class Fire {
           this.burnable[i] = 0;
           this.line[i] = 1;
           this.lineCells++;
+          built.push(KINDS.indexOf(kind), i % this.n, (i / this.n) | 0);
         }
         for (let k = 0; k < 8; k++) {
           const j = i + this.step[k];
@@ -668,6 +672,7 @@ export class Fire {
       }
     }
     this.owed = left;
+    this.shifts.push({ t: this.t, there: { ...force }, day, open, built, stuck: open ? [0, 1, 2, 3].filter((k) => left[KINDS[k]] > 0) : [] });
   }
 
   flamingCells(): readonly number[] {
