@@ -110,6 +110,7 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
     if (on && started !== was) {
       was = started;
       folded = started && phone.matches; // now there's something to see
+      if (started && running!.subject) view.drift.begin(() => running?.subject?.() ?? null);
       body.scrollTop = 0;
       shown?.shown?.(false);
       shown = null;

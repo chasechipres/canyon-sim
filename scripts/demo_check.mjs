@@ -4,7 +4,7 @@
 // else, and how much it downloads.
 // Run by .github/workflows/pages.yml before anything is published. To run it yourself: `npm run demo`, then this.
 // WHICH=site checks the live site instead (`npm run site`), and there also a fire that outgrows its square, and the replay.
-// BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
+// CHROME=path uses that browser instead of the installed Chrome. BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -25,7 +25,7 @@ const server = createServer((q, r) => {
 }).listen(4175, "127.0.0.1");
 const url = "http://127.0.0.1:4175/canyon-sim/";
 const engine = process.env.BROWSER ?? "chromium";
-const browser = await playwright[engine].launch(engine === "chromium" ? { channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } : {});
+const browser = await playwright[engine].launch(engine === "chromium" ? { ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } : {});
 
 /** What a person sees: the buttons on the screen, by their words or labels. */
 const buttons = (page) => page.evaluate(() => [...document.querySelectorAll("#ui button")].filter((b) => b.offsetWidth && b.getClientRects().length).map((b) => b.ariaLabel || b.textContent));
@@ -150,12 +150,9 @@ async function panel(page) {
  * touches. Safari's engine has no way to send two at once from outside, so there the page gets made-up ones, bar the taps. */
 async function fingers(page) {
   const wrong = [], cdp = engine === "chromium" ? await page.context().newCDPSession(page) : null;
-  // A made-up finger can't be captured, and OrbitControls asks for that.
-  if (!cdp) await page.evaluate(() => { const c = window.canyon.view.canvas; c.setPointerCapture = c.releasePointerCapture = () => {}; });
   const frame = () => page.evaluate(() => {
     const { view } = window.canyon;
-    view.touch.update(0.016); // what drawing does, without the slow part
-    view.controls.update();
+    view.steer(0.016); // what drawing does, without the slow part
     view.camera.updateMatrixWorld();
   });
   let last = [];
@@ -269,6 +266,115 @@ async function fingers(page) {
   return wrong;
 }
 
+/** Move around with a real mouse, its wheel and the keys, the way Google Earth does it (src/scene/mouse.ts). */
+async function mouse(page) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`mouse: ${what}`), { mouse: m, keyboard } = page;
+  const frame = (n = 1) => page.evaluate((n) => { const { view } = window.canyon; for (; n > 0; n--) view.steer(0.03); view.camera.updateMatrixWorld(); }, n);
+  const mark = (x, y) => page.evaluate(([x, y]) => (window.mark = window.canyon.view.pick(x, y)).distanceTo(window.canyon.view.camera.position), [x, y]);
+  const seen = () => page.evaluate(() => [...window.canyon.view.project(window.mark), window.mark.distanceTo(window.canyon.view.camera.position)]);
+  const pose = () => page.evaluate(() => { const { view } = window.canyon; return { ...view.controls.pose, on: !!window.canyon.session, page: [visualViewport.scale, scrollX, scrollY].join() }; });
+  const drag = async (from, to, button = "left") => {
+    await m.move(...from);
+    await m.down({ button });
+    for (let k = 1; k <= 8; k++) {
+      await m.move(from[0] + ((to[0] - from[0]) * k) / 8, from[1] + ((to[1] - from[1]) * k) / 8);
+      await frame();
+    }
+    await page.waitForTimeout(150); // held still, so it's no flick
+    await frame();
+    await m.up({ button });
+    await frame();
+  };
+  await page.evaluate(() => { const { view } = window.canyon; view.flyHome(true); view.steer(0.03); });
+  const begin = await pose();
+  await m.move(700, 400);
+  await m.down();
+  await m.move(708, 400);
+  await frame();
+  await mark(708, 400);
+  for (const [x, y] of [[640, 460], [520, 560]]) {
+    await m.move(x, y);
+    await frame();
+  }
+  const [x, y] = await seen(), dragged = await pose();
+  check(Math.hypot(x - 520, y - 560) < 2, `a drag ended at 520, 560 and its ground at ${x.toFixed()}, ${y.toFixed()}`);
+  check(Math.abs(dragged.yaw - begin.yaw) < 0.001 && Math.abs(dragged.pitch - begin.pitch) < 0.001, "a drag turned the view");
+  await page.waitForTimeout(150);
+  await frame();
+  await m.up();
+
+  await m.move(800, 420);
+  const far = await mark(800, 420);
+  await m.wheel(0, -400);
+  await page.waitForTimeout(100);
+  await frame(30);
+  const [wx, wy, closer] = await seen();
+  check(closer < 0.7 * far && Math.hypot(wx - 800, wy - 420) < 3, `the wheel went from ${far.toFixed()} m to ${closer.toFixed()} m, at ${wx.toFixed()}, ${wy.toFixed()}`);
+
+  const before = await pose();
+  await keyboard.down("Shift");
+  await drag([700, 300], [860, 380]);
+  await keyboard.up("Shift");
+  const turned = await pose();
+  check(turned.pitch < before.pitch - 0.1 && turned.yaw > before.yaw + 0.3, `Shift and a drag went from ${JSON.stringify(before)} to ${JSON.stringify(turned)}`);
+  await drag([700, 300], [700, 200], "middle");
+  check((await pose()).pitch > turned.pitch + 0.1, "the middle button didn't tilt");
+  const back = await mark(700, 420);
+  await drag([700, 420], [700, 330], "right");
+  check((await seen())[2] > 1.2 * back, "a right drag up didn't go further out");
+  await mark(700, 420);
+  const double = (await seen())[2];
+  await m.dblclick(700, 420);
+  await frame(30);
+  check((await seen())[2] < 0.6 * double, "a double click didn't come closer");
+
+  const keys = await pose();
+  await keyboard.down("ArrowUp");
+  await frame(20);
+  await keyboard.up("ArrowUp");
+  await frame(20);
+  const gone = await pose();
+  check(Math.hypot(gone.x - keys.x, gone.z - keys.z) > 50 && Math.abs(gone.yaw - keys.yaw) < 0.001, "an arrow key didn't move the view");
+  await keyboard.press("n");
+  await frame(120);
+  await keyboard.press("u");
+  await frame(120);
+  const down = await pose();
+  check(Math.abs(down.yaw) < 0.01 && down.pitch > 1.5, `N and U led to ${JSON.stringify(down)}`);
+  await keyboard.press("r");
+  await frame(120);
+  check(Math.abs((await pose()).pitch - begin.pitch) < 0.01, "R didn't bring back the whole canyon");
+  await page.waitForTimeout(500);
+  await frame();
+  const end = await pose();
+  check(!end.on && end.page === "1,0,0", `it left ${JSON.stringify(end)}`);
+  console.log(`${engine}: a mouse and the keys move, zoom, turn and tilt the canyon${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
+/** Nobody touches it: the whole fire is in the picture, and the view sways. A touch stops that. */
+async function drift(page) {
+  const wrong = [], look = (seconds) => page.evaluate((seconds) => {
+    const { view, page } = window.canyon;
+    for (let t = 0; t < seconds; t += 0.05) view.steer(0.05);
+    view.camera.updateMatrixWorld();
+    const { x, z, radius } = page.running().subject(), at = view.camera.position;
+    let out = 0;
+    for (let k = 0; k < 12; k++) {
+      const p = at.clone().set(x + radius * Math.cos(k / 2), 0, z + radius * Math.sin(k / 2)), q = view.project(p.setY(view.terrain.heightAt(p.x, p.z)));
+      if (!q || q[0] < 0 || q[0] > innerWidth || q[1] < 0 || q[1] > innerHeight) out++;
+    }
+    return { at: at.toArray(), out, radius: Math.round(radius) };
+  }, seconds);
+  const one = await look(25), two = await look(5);
+  if (one.out || two.out) wrong.push(`left alone, the view lost sight of the fire: ${JSON.stringify([one, two])}`);
+  if (Math.hypot(...one.at.map((v, k) => v - two.at[k])) < 5) wrong.push("left alone, the view didn't move");
+  const still = await page.evaluate(() => { const { view } = window.canyon, c = view.camera.position; view.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 1, clientX: 600, clientY: 300, cancelable: true })); view.steer(0.5); const was = c.clone(); for (let k = 0; k < 100; k++) view.steer(0.05); return c.distanceTo(was); });
+  if (still > 1) wrong.push(`it went on moving by itself after a touch: ${still.toFixed(1)} m`);
+  console.log(`${engine}: left alone, the view keeps all ${two.radius} m of the fire in sight${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
 /** Send firefighters, follow one, and look at the heat, with the buttons someone would press. */
 async function crews(page) {
   const wrong = [], check = (ok, what) => ok || wrong.push(`firefighters: ${what}`);
@@ -312,7 +418,7 @@ async function crews(page) {
 async function drive(page, touch) {
   const wrong = [], check = (ok, what) => ok || wrong.push(`exploring: ${what}`), press = (what) => page.evaluate((q) => document.querySelector(q).click(), what);
   /** Nothing moves by itself while the view is held: step it along, as drawing would. */
-  const run = (seconds) => page.evaluate((s) => { const { view } = window.canyon; for (let k = 0; k < s * 30; k++) { view.onFrame(1 / 30); view.controls.update(); } }, seconds);
+  const run = (seconds) => page.evaluate((s) => { const { view } = window.canyon; for (let k = 0; k < s * 30; k++) { view.onFrame(1 / 30); view.steer(1 / 30); } }, seconds);
   await page.waitForFunction(() => window.canyon.explore, null, { polling: 300 });
   await run(0.1);
   await press("#drive");
@@ -344,7 +450,7 @@ async function drive(page, touch) {
   check(still.mph < 1, `it still rolls at ${still.mph.toFixed()} mph`);
   await press("#get-out");
   await run(0.1);
-  check(await page.evaluate(() => !document.body.dataset.driving && document.querySelector(".drive").hidden && window.canyon.view.controls.minDistance > 5), "getting out left the car's view on");
+  check(await page.evaluate(() => !document.body.dataset.driving && document.querySelector(".drive").hidden && !window.canyon.view.controls.busy), "getting out left the car's view on");
   await press("#animals");
   await page.waitForFunction(() => /sighting/.test(document.querySelector(".hint").textContent) && window.canyon.view.flight, null, { polling: 300 });
   const herd = await page.evaluate(() => { const { view, explore } = window.canyon; Object.assign(view.flight, { t: 1 }); view.still(); for (let k = 0; k < 60; k++) view.onFrame(1 / 30); view.still(); return { ...explore.wild.beasts.drawn, says: document.querySelector(".hint").textContent }; });
@@ -429,6 +535,7 @@ async function visit(name, screen) {
     for (let k = 0; k < 4; k++) view.still();
   });
   await page.waitForTimeout(500);
+  wrong.push(...await drift(page));
   const now = await page.evaluate(() => ({ acres: window.canyon.session.stats.burnedHa * 2.47105, tally: window.canyon.page.running().headline(), detail: window.canyon.view.detail }));
   // About 40 acres is normal at the spread speeds set on real fires, as the evening's wind dies down. Well under that,
   // something has stopped it.
@@ -459,7 +566,7 @@ async function visit(name, screen) {
   await page.waitForFunction(() => !window.canyon.view.flames.length, null, { polling: 250 });
   const left = await buttons(page);
   if (left.join() !== "View,Drive,Find animals,Simulate a wildfire") wrong.push(`back on the first screen, these buttons: ${left.join(", ")}`);
-  if (screen.hasTouch) wrong.push(...await fingers(page));
+  wrong.push(...await (screen.hasTouch ? fingers(page) : mouse(page)));
   wrong.push(...await drive(page, screen.hasTouch));
   await page.close();
   console.log(`${engine}, ${name}: up after ${seen.toFixed(0)} s, ${mb.toFixed(1)} MB in ${files} files, ${sent.toFixed(1)} MB as GitHub Pages sends it; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);

@@ -70,7 +70,22 @@ burning, and a tap does nothing yet.
   - Slide two fingers up together to look toward the horizon, or down to look from above.
   - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
   - While a brush is on, one finger paints and two still move.
-- **By mouse:** drag to turn and tilt, drag with the right button to move, and scroll to zoom.
+- **With a mouse, a trackpad or the keyboard** it works like Google Earth on a computer:
+
+  | To | Mouse or trackpad | Keys |
+  | --- | --- | --- |
+  | Move | Drag | Arrows |
+  | Zoom toward the pointer | Scroll or pinch, or drag down with the right button | Page Up, Page Down, `+`, `-` |
+  | Turn and tilt | Shift and drag, or drag with the middle button. Down is toward the horizon | Shift and arrows |
+  | Look around from one spot | Ctrl and drag | |
+  | Come closer, or go back | Double-click, or double-click with the right button | |
+  | North up, straight down, the whole canyon | | N, U, R |
+
+- **Angles:** the view looks down more steeply from further away and flatter again as you come closer, but straight down stays straight down.
+  Low over the ground it can look up at the hills. Flying to a place goes up and over what's in between, and stops where no hill hides it.
+- **Left alone**, the view sways slowly around what's in the middle, and stops the moment you move it. Around a fire it also keeps the
+  whole fire in sight, going back as it grows, until one of several days is wider than the furthest view. After a minute without a touch it sways again, around whatever you left it looking at.
+  Not if your device is set to reduce motion.
 - **How far out:** the view stops about where homes and flames stop reading, and the blurrier hills around the map stay mostly out of view. On
   the full map that's about 8 km from the ground in the middle; on the 12 km map of the small demo, 3.7 to 5.6 km. If you light a first fire from
   too far off to see its flames, the view comes closer.
@@ -157,6 +172,7 @@ the parts in `src/app/simulations.ts`, and a line in the list there:
 
 - `place`, what's asked first; `watch`, what matters most once it runs; and `steps`, its controls in the order people need them, each
   with the words for its "Next:" button. The simplest choice goes at the top of a step, and the rest under a line that opens.
+- `subject`, where it's happening and how far it reaches: left alone, the view sways around that and keeps all of it in sight.
 - `bar` for its clock, `hands` for what a tap or a brush does, `tick` for every picture, and `close`, which leaves the canyon as it was.
 - `load` fetches it. Nothing of a simulation, code or data, is fetched before someone picks it, and `npm run budget` checks the first view.
 
@@ -229,8 +245,8 @@ npm run demo                                         # the small demo, in dist-d
   photos everywhere, the finest only where the fire burns, and trees as far as they show. It packs them into a few dozen
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
   squeezes JSON.
-- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
-  touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
+- `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`), and with a mouse and
+  the keys on the computer's (`src/scene/mouse.ts`). Chrome gets real touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started
   in, and plays the replay. It starts on the first screen, checks that nothing is burning or fetched for a fire yet, and goes through every step.
 - `src/app/explore.ts` has the first look and the spot "Pick a spot for me" uses. A fire there burns about 66 acres in the first
   hour, and `npm run demo:check` fails if it's under 40. To change the spot, change `ONLY` in `scripts/demo_map.py` too, for the small demo.
