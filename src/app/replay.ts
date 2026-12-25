@@ -1,6 +1,7 @@
 // The wildfire's replay of a real past fire: the way in, and how the simulated fire compares with the real one so far.
 import type { Meta } from "../map/decode.ts";
 import type { PastFire } from "../map/pastFire.ts";
+import { after } from "../sim/frame.ts";
 import { acreText, dayOf, fill, h, plural } from "./dom.ts";
 import type { App } from "./state.ts";
 
@@ -48,11 +49,7 @@ export function replayBox(app: App): { pick: HTMLElement; box: HTMLElement; tick
       mine.textContent = changed ? `${SAYS} It uses the ${plural(changed, "number")} you changed under Fine-tune.` : SAYS;
       let size = 0, both = 0, sim = 0;
       for (const v of real) size += v;
-      if (f && s.spec.starts.length) for (let k = 0; k < f.lit.length; k++) {
-        if (f.lit[k] > s.now) continue;
-        sim++;
-        both += real[(f.box.r + ((k / f.box.w) | 0)) * info.n + f.box.c + (k % f.box.w)];
-      }
+      if (f && s.spec.starts.length) for (const all = after(f, s.now); sim < all; sim++) both += real[f.order[sim]];
       const ha = (cells: number) => (cells * info.cell ** 2) / 1e4, fact = (k: string, v: string) => [h("dt", {}, k), h("dd", {}, v)];
       fill(facts, ...fact("The real fire, in the end", acreText(ha(size))), ...fact("This one so far", sim ? acreText(ha(sim)) : "none yet"),
         ...(sim ? [...fact("Of the real burn, also burned here", `${Math.round((100 * both) / size)}%`), ...fact("Burned here but not really", sim > both ? acreText(ha(sim - both)) : "none")] : []),

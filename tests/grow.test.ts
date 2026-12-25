@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shifted } from "../src/app/session.ts";
+import { add, litAt, movedFrame, movedStep, noFire } from "../src/sim/frame.ts";
 import type { Meta } from "../src/map/decode.ts";
 import { readMap } from "../src/map/readFiles.ts";
 import { cellAt } from "../src/map/scenario.ts";
 import { homeOf, infoOf, shiftBetween, squaresIn, widened, type Window } from "../src/map/window.ts";
 import type { Fire } from "../src/sim/fire.ts";
-import { NEVER, type Frame } from "../src/sim/messages.ts";
+import { NEVER, type Step } from "../src/sim/messages.ts";
 import { Rig } from "../src/sim/rig.ts";
 import { shiftWinds } from "../src/sim/windField.ts";
 
@@ -57,10 +57,15 @@ test("a fire near the edge of its window carries on past it, as if the room had 
 });
 
 test("what's on screen stays put when the window grows", () => {
-  const f = { type: "frame", run: 1, grown: 0, t: 60, box: { c: 5, r: 6, w: 1, h: 1 }, structLit: new Float32Array([10, 20]), cutOffAt: new Float32Array([NEVER, 30]), events: [{ t: 0, kind: "start", text: "", col: 5, row: 6 }], shifts: [{ t: 300, there: { engines: 1, crews: 0, dozers: 0, aircraft: 0 }, day: true, open: true, stuck: [], built: [0, 5, 6] }] } as unknown as Frame;
-  const g = shifted(f, { dc: 300, dr: 0, building: [2, 0], of: 4 });
-  assert.deepEqual([g.box.c, g.box.r, g.events[0].col, g.events[0].row], [305, 6, 305, 6]);
-  assert.deepEqual(g.shifts[0].built, [0, 305, 6]);
+  const step = (t: number, col: number): Step => ({ type: "step", run: 1, grown: 0, t, n: 10, rows: 8, cells: new Int32Array([6 * 10 + col]), lit: new Float32Array([t - 1]), look: new Uint8Array([1, 2, 3, 4]), structLit: new Float32Array([10, 20]), cutOffAt: new Float32Array([NEVER, 30]), tankAt: new Float32Array(0), stats: [], events: [{ t: 0, kind: "start", text: "", col, row: 6 }], shifts: [{ t: 300, there: { engines: 1, crews: 0, dozers: 0, aircraft: 0 }, day: true, open: true, stuck: [], built: [0, col, 6] }] });
+  const by = { n: 310, rows: 12, dc: 300, dr: 0, building: [2, 0], of: 4 }, was = noFire(1, 10, 8);
+  add(was, step(60, 5));
+  const f = movedFrame(was, by), g = movedStep(step(120, 7), by);
+  add(f, g); // sent just before the window grew
+  assert.deepEqual([f.box, f.count, litAt(f, 305, 6), litAt(f, 307, 6), litAt(f, 5, 6)], [{ c: 305, r: 6, w: 3, h: 1 }, 2, 59, 119, NEVER]);
+  assert.deepEqual([...f.look.subarray(4 * (6 * 310 + 307), 4 * (6 * 310 + 308))], [1, 2, 3, 4]);
+  assert.deepEqual([g.events[0].col, g.events[0].row], [307, 6]);
+  assert.deepEqual(g.shifts[0].built, [0, 307, 6]);
   assert.deepEqual([...g.structLit], [20, NEVER, 10, NEVER].map(Math.fround));
   const winds = { times: [0], fields: [{ cols: 2, rows: 2, place: [1, 0.01, 0.002, 2, 0.003, 0.01] as [number, number, number, number, number, number], speed: [], gust: [], fromDeg: [] }] };
   const [a, b, c, d, e, h] = shiftWinds(winds, 300, 100).fields[0].place, spot = (p: number[], col: number, row: number) => [p[0] + p[1] * col + p[2] * row, p[3] + p[4] * col + p[5] * row];

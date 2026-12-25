@@ -19,19 +19,19 @@ export function timeline(app: App): { el: HTMLElement; tick: () => void } {
       play.textContent = s.playing ? "Pause" : "Play"; // read out; what's drawn is a sign (style.css)
       play.toggleAttribute("data-on", s.playing);
       if (document.activeElement !== speed) speed.value = String(s.speed);
-      const span = Math.max(3600, s.ahead);
+      const span = Math.max(3600, s.reached);
       at.max = String(span);
       at.value = String(s.now);
       at.setAttribute("aria-valuetext", `${lasted(s.now)} in`);
       when.replaceChildren(h("b", {}, clock(s.spec.start + s.now * 1000)), h("span", {}, s.catchingUp ? "Working it out again…" : `${lasted(s.now)} in`));
-      const w = art.clientWidth, H = art.clientHeight, key = `${w}|${s.ahead}|${Math.round((s.now / span) * w)}|${s.history.length}`;
+      const w = art.clientWidth, H = art.clientHeight, key = `${w}|${s.reached}|${Math.round((s.now / span) * w)}|${s.history.length}`;
       if (key === drawn || !w) return;
       drawn = key;
       const dpr = Math.min(2, devicePixelRatio), g = art.getContext("2d")!;
       art.width = w * dpr;
       art.height = H * dpr;
       g.scale(dpr, dpr);
-      const hist = s.history, end = hist[hist.length - 1];
+      const hist = s.history.slice(0, Math.floor(span / 60) + 1), end = hist[hist.length - 1];
       const area = (get: (k: number) => number, top: number, color: string, filled: boolean) => {
         g.beginPath();
         g.moveTo(0, H);
