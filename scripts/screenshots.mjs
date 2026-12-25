@@ -133,6 +133,23 @@ await step("fire close", async () => {
   await page.waitForTimeout(2500);
   await snap(page, "fire-close");
 });
+await step("timeline and layers", async () => {
+  await home(page);
+  await page.click("#more");
+  await page.waitForFunction(() => document.querySelectorAll(".moments li").length > 2);
+  await snap(page, "timeline");
+  await page.click(".moments li:nth-child(2) button");
+  const went = await page.evaluate(() => { const { app, session } = window.canyon, m = app.moments.filter((q) => q.key)[1]; return [session.now, m.t]; });
+  if (Math.abs(went[0] - went[1]) > 60) throw new Error(`a tap on a moment went to ${went[0]} s, not ${went[1]} s`);
+  await page.click("#more");
+  await page.click("#layers");
+  for (const id of ["hours", "homes", "roads"]) await page.click(`#layer-${id}`);
+  await burn(page, 60);
+  await page.waitForTimeout(2500);
+  await snap(page, "layers");
+  await page.click("#layers-normal");
+  await page.click("#layers");
+});
 await step("firefighters", async () => {
   await page.click("#tab-Fire");
   await page.selectOption("#crews", "typical");
@@ -145,10 +162,12 @@ await step("firefighters", async () => {
 await step("weather and wind", async () => {
   await home(page);
   await page.click("#tab-Weather");
-  await page.click("#wind");
+  await page.click("#layers");
+  await page.click("#layer-wind");
   await page.waitForTimeout(4000);
   await snap(page, "wind");
-  await page.click("#wind");
+  await page.click("#layer-wind");
+  await page.click("#layers");
 });
 await step("live weather", async () => {
   await page.click("#live");
@@ -183,7 +202,8 @@ await step("tags", async () => {
   await page.click("#tag-propane");
   await page.mouse.click(820, 430);
   await page.waitForSelector(".tags li");
-  await page.click("#fuel");
+  await page.click("#layers");
+  await page.click("#layer-fuel");
   await page.waitForTimeout(2500);
   await snap(page, "tags");
 });

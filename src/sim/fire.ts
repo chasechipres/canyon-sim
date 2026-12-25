@@ -4,13 +4,14 @@
 //
 // Plain TypeScript with no browser needed: it runs in a Web Worker in the app and under node in tests.
 import { Access } from "./access.ts";
+import { packStep } from "./routes.ts";
 import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate, torchingIntensity } from "./crown.ts";
 import { fuelModel } from "./fuelModels.ts";
 import type { Land } from "./land.ts";
 import { EMBER, GUST, HOME, TANK, TURN, bell, luck } from "./luck.ts";
 import { DeadFuel, SITE_CLASSES, ignitionProbability, siteClass } from "./moisture.ts";
 import { prepareFuelbed, surfaceSpread, type Fuelbed, FT_PER_MIN_TO_M_PER_S, MPH_TO_FT_PER_MIN } from "./rothermel.ts";
-import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, type Force } from "./response.ts";
+import { KINDS, NOBODY, TOO_HOT, anyone, forceFrom, lineRate, type Force, type Shift } from "./response.ts";
 import { settle, type Settings } from "./settings.ts";
 import { TEN_M_TO_20_FT, compass, type Weather } from "./weather.ts";
 import { towardAngle, windAtFlames } from "./wind.ts";
@@ -71,6 +72,8 @@ export interface FireEvent {
   text: string;
   col?: number;
   row?: number;
+  /** For "weather": the wind from now on, m/s, and the direction it's from. */
+  wind?: [number, number];
 }
 
 export interface Stats {
@@ -177,6 +180,8 @@ export class Fire {
   private step: Int32Array;
   private side1: Int32Array;
   private side2: Int32Array;
+  /** How far away the fire came from when it lit each cell (packStep): the cell that lit it, or the one the ember left. */
+  readonly cameFrom: Int32Array;
   private flaming: number[] = [];
   private burnedCells = 0;
   private crownCells = 0;
@@ -185,6 +190,8 @@ export class Fire {
   /** Cells where crews have cut a line. */
   readonly line: Uint8Array;
   private lineCells = 0;
+  /** What the crews did, every five minutes since the first came. */
+  readonly shifts: Shift[] = [];
   /** Below zero: hours already spent on the last bit of line. */
   private owed: Force = { ...NOBODY };
   private crewsSaid = 0;
@@ -235,6 +242,7 @@ export class Fire {
     this.embers = input.embers ?? true;
     this.force = input.force ?? (anyone(this.set) ? (t) => forceFrom(this.set, t) : undefined);
     this.line = new Uint8Array(N);
+    this.cameFrom = new Int32Array(N);
     this.burnable = new Uint8Array(N);
     this.site = new Uint8Array(N);
     this.ros = new Float32Array(N);
@@ -344,7 +352,7 @@ export class Fire {
     this.beds.clear();
     const turned = Math.abs(((w.windFromDeg - was.windFromDeg + 540) % 360) - 180);
     if (Math.abs(w.windSpeed - was.windSpeed) > 1 || (turned > 20 && w.windSpeed > 1)) {
-      this.events.push({ t: this.t, kind: "weather", text: `Wind now ${Math.round(w.windSpeed * 2.237)} mph from ${compass(w.windFromDeg)}` });
+      this.events.push({ t: this.t, kind: "weather", text: `Wind now ${Math.round(w.windSpeed * 2.237)} mph from ${compass(w.windFromDeg)}`, wind: [w.windSpeed, w.windFromDeg] });
     }
     this.blow(true);
   }
@@ -456,8 +464,15 @@ export class Fire {
     this.intensity[i] = (up ? this.heat[i] : this.lowHeat[i]) * rate; // kJ/m^2 x m/s = kW/m
   }
 
-  private light(i: number, t: number, rate: number) {
+  private cameBy(i: number, from: number) {
+    const { n } = this;
+    this.cameFrom[i] = packStep((from % n) - (i % n), ((from / n) | 0) - ((i / n) | 0));
+  }
+
+  /** @param from the cell the fire came from, if one is known */
+  private light(i: number, t: number, rate: number, from = i) {
     this.work(i);
+    this.cameBy(i, from);
     this.state[i] = BURNING;
     this.litAt[i] = t;
     this.burnAt(i, rate);
@@ -548,10 +563,11 @@ export class Fire {
           continue;
         }
         if (free) {
-          this.light(j, at, rate);
+          this.light(j, at, rate, i);
         } else if (at < litAt[j] - 1e-3) {
           // A quicker way in, found within the same step.
           litAt[j] = at;
+          this.cameBy(j, i);
           this.burnAt(j, rate);
         } else continue;
         if (!this.waiting[j]) {
@@ -646,6 +662,7 @@ export class Fire {
       this.crewsSaid = 2;
       this.events.push({ t: this.t, kind: "crew", text: "Crews have a line around the fire" });
     }
+    const built: number[] = [];
     for (const { along, needs } of open ? fires : []) {
       const walk = ++this.walks, mark = this.outside!, rim = new Set(along), queue = [along[0]];
       mark[along[0]] = walk;
@@ -658,6 +675,7 @@ export class Fire {
           this.burnable[i] = 0;
           this.line[i] = 1;
           this.lineCells++;
+          built.push(KINDS.indexOf(kind), i % this.n, (i / this.n) | 0);
         }
         for (let k = 0; k < 8; k++) {
           const j = i + this.step[k];
@@ -668,6 +686,7 @@ export class Fire {
       }
     }
     this.owed = left;
+    this.shifts.push({ t: this.t, there: { ...force }, day, open, built, stuck: open ? [0, 1, 2, 3].filter((k) => left[KINDS[k]] > 0) : [] });
   }
 
   flamingCells(): readonly number[] {
@@ -681,7 +700,7 @@ export class Fire {
    */
   private throwEmbers() {
     const { n, cell, seed } = this;
-    const lit: [number, number][] = [];
+    const lit: [number, number, number][] = [];
     for (const i of this.flaming) {
       const I = this.intensity[i];
       if (I < 2000) continue;
@@ -707,11 +726,11 @@ export class Fire {
         }
       }
       if (this.state[j] !== UNBURNED || !this.burnable[j]) continue;
-      if (luck(seed, EMBER, i, age, 3) < catches * this.set.emberCatch) lit.push([j, dist]);
+      if (luck(seed, EMBER, i, age, 3) < catches * this.set.emberCatch) lit.push([j, dist, i]);
     }
-    for (const [j, dist] of lit) {
+    for (const [j, dist, i] of lit) {
       if (this.state[j] !== UNBURNED || this.headRate(j) <= 0) continue;
-      this.light(j, this.t, this.ros[j] * 0.5);
+      this.light(j, this.t, this.ros[j] * 0.5, i);
       this.active.push(j);
       this.spots++;
       if (dist > 150 && this.t - this.saidSpot > 900) {

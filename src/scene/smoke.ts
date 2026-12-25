@@ -115,7 +115,8 @@ export class Plume {
   private readonly smoke: Puffs;
   private readonly fire: Puffs;
   private readonly px = { value: 800 };
-  readonly shade = { uSun: { value: new THREE.Color(1, 1, 1) }, uAir: { value: new THREE.Color(0.7, 0.75, 0.8) } };
+  /** uThick: share of the smoke to show, 0..1. */
+  readonly shade = { uThick: { value: 1 }, uSun: { value: new THREE.Color(1, 1, 1) }, uAir: { value: new THREE.Color(0.7, 0.75, 0.8) } };
   private owedSmoke = 0;
   private owedFire = 0;
 
@@ -123,7 +124,7 @@ export class Plume {
     this.smoke = new Puffs(light ? 2000 : 4500, new THREE.ShaderMaterial({
       uniforms: { uPx: this.px, ...this.shade }, vertexShader: VERT, transparent: true, depthWrite: false,
       fragmentShader: `
-        varying vec4 vLook; varying float vFar; uniform vec3 uSun, uAir;
+        varying vec4 vLook; varying float vFar; uniform vec3 uSun, uAir; uniform float uThick;
         ${NOISE_GLSL}
         void main() {
           vec2 p = gl_PointCoord - 0.5;
@@ -131,7 +132,7 @@ export class Plume {
           float body = smoothstep(1.0, 0.15, r + 0.75 * (fbm(p * 5.0 + vLook.z * 61.0 + a * 0.8) - 0.5));
           float thick = body * smoothstep(0.0, 0.08, a) * pow(1.0 - a, 1.4) * mix(0.36, 0.62, vLook.w);
           // Don't fill the view when the camera flies through.
-          thick *= smoothstep(10.0, 120.0, vFar);
+          thick *= smoothstep(10.0, 120.0, vFar) * uThick;
           if (thick < 0.004) discard;
           vec3 c = mix(vec3(0.16, 0.14, 0.13), vec3(0.52, 0.5, 0.48), smoothstep(0.0, 0.5, a));
           c *= mix(uAir, uSun, 0.5 - p.y) * 1.15;

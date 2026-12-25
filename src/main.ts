@@ -4,14 +4,14 @@ import { clock, feet, fill, h, mph } from "./app/dom.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { firePanel } from "./app/firePanel.ts";
 import { drawPins } from "./app/markers.ts";
-import { FUEL_GROUPS, drawGround, fuelName, markHomes } from "./app/overlay.ts";
+import type { Explain } from "./app/explain.ts";
+import { drawGround, fuelName, markHomes } from "./app/overlay.ts";
 import { TOOLS, protectPanel } from "./app/protectPanel.ts";
 import { Session } from "./app/session.ts";
 import { replaysOn } from "./app/replay.ts";
 import { settingsPanel } from "./app/settingsPanel.ts";
 import { App, BRUSHES, presetConditions, type Tool } from "./app/state.ts";
 import { tagsPanel } from "./app/tagsPanel.ts";
-import { timeline } from "./app/timeline.ts";
 import { cloudOf, weatherPanel } from "./app/weatherPanel.ts";
 import { DEMO } from "./map/files.ts";
 import { dataUrl, loadFirst } from "./map/load.ts";
@@ -83,6 +83,7 @@ async function main() {
   const show = (t: Tab) => {
     open = t === tab ? !open || innerWidth > 720 : true; // on a phone, tapping the open tab folds the sheet
     tab = t;
+    if (open && innerWidth <= 720 && more && !more.panel.hidden) layersButton.click(); // it stands where the sheet opens
     const natural: Record<Tab, Tool> = { Fire: "fire", Weather: app.tool, Protect: "fire", Tags: "tag", Settings: app.tool };
     if (t !== "Weather" && t !== "Settings") app.tool = natural[t];
     app.changed();
@@ -95,13 +96,22 @@ async function main() {
   }
   if (shared) panels.Fire.el.append(shared.about);
   const side = h("aside", { className: "side" }, h("header", {}, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Wildfire simulator")), tabs, body);
-  const bar = timeline(app);
   const hint = h("div", { className: "hint", role: "status", hidden: true });
   const windChip = h("div", { className: "chip" });
-  const key = h("div", { className: "key", hidden: true }, ...FUEL_GROUPS.map((g) => h("span", {}, h("i", { style: `background:rgb(${g.color})` }), g.name)));
   const toggle = (id: string, label: string, get: () => boolean, set: (on: boolean) => void) =>
     h("button", { id, "aria-pressed": String(get()), onclick: (e) => { set(!get()); (e.currentTarget as HTMLElement).setAttribute("aria-pressed", String(get())); } }, label);
-  let windOn = false;
+  /** The timeline, the fire's path and the layers, once they're here. */
+  let more: Explain | null = null;
+  const makeRoom = () => {
+    if (innerWidth > 720 || !open) return;
+    open = false;
+    app.changed();
+  };
+  const layersButton = toggle("layers", "Layers", () => !!more && !more.panel.hidden, (on) => {
+    more!.panel.hidden = !on;
+    if (on) makeRoom();
+  });
+  layersButton.hidden = true;
   const look = toggle("look", "What's here?", () => app.tool === "look", (on) => app.setTool(on ? "look" : "fire"));
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
   const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
@@ -114,12 +124,9 @@ async function main() {
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
   const film = filmSwitch(view);
   const top = h("div", { className: "top" }, shared?.tally, windChip, h("div", { className: "row" }, shared?.button,
-    toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
-    detail, film.button,
-    toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
-    look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")), key);
+    layersButton, detail, film.button, look, h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon")));
   const card = h("div", { className: "card", hidden: true });
-  document.getElementById("ui")!.append(side, top, hint, card, bar.el);
+  document.getElementById("ui")!.append(side, top, hint, card);
   loading.classList.add("done");
 
   let note = "";
@@ -191,7 +198,7 @@ async function main() {
     }
     panels[tab].tick();
     shared?.tick(dt);
-    bar.tick();
+    more?.tick();
   };
 
   // ---------------------------------------------------------------- touch and mouse
@@ -206,6 +213,7 @@ async function main() {
     fingers = e.isPrimary ? 1 : fingers + 1;
     view.stopFlight();
     card.hidden = true;
+    more?.moved();
     if (down?.painting && fingers > 1 && before) {
       // A second finger: they're moving the canyon, not painting. Take back the first one's dab.
       app.plan.land.set(before);
@@ -238,7 +246,7 @@ async function main() {
   };
   const tapAt = (x: number, y: number) => {
     const p = view.pick(x, y);
-    if (!p) return;
+    if (!p || more?.tap(x, y)) return;
     if (app.tool === "look") void inspect(p.x, p.z, x, y);
     else void app.tap(p.x, p.z);
   };
@@ -275,6 +283,11 @@ async function main() {
   };
 
   view.onTrouble = (m) => app.notice(m);
+  const explaining = import("./app/explain.ts").then(({ explain }) => {
+    more = explain(app, document.getElementById("ui")!, makeRoom);
+    top.append(more.panel);
+    layersButton.hidden = false;
+  }, () => app.notice("The timeline didn't load. Check your connection and reload the page.", 12));
   if (shared) await shared.begin();
   if (matchMedia("(pointer: coarse)").matches && !recall(HANDS)) app.notice("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt. Tap to start a fire.", 12);
   await view.sharpen();
@@ -284,6 +297,7 @@ async function main() {
   await film.begin();
   const again = replaysOn(first.meta).find((f) => f.id === new URLSearchParams(location.search).get("replay"));
   if (again) await app.openReplay(again);
+  await explaining;
   document.body.dataset.sharp = "yes";
   Object.assign(window, { canyon: { session, view, app } }); // for scripts/screenshots.mjs
 }

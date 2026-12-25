@@ -37,12 +37,17 @@ export class View {
   readonly camera: THREE.PerspectiveCamera;
   readonly canvas: HTMLCanvasElement;
   readonly markers = new THREE.Group();
+  /** For lines and dots the panels lay over the land. onGround says when finer ground arrived under them. */
+  readonly drawn = new THREE.Group();
+  onGround: () => void = () => {};
   /** How close to the ground the camera may come, m. */
   eyeUp = 4;
   /** Simple shapes and small shadows, for phones and slow computers. */
   readonly light: boolean;
   /** Every frame, with seconds since the last. */
   onFrame: (dt: number) => void = () => {};
+  /** After each picture, for what's drawn over it to line up with it. */
+  onDrawn: () => void = () => {};
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private composer: EffectComposer | null;
@@ -122,12 +127,13 @@ export class View {
       this.buildings.again();
       this.layer?.sharper();
       this.edge?.again();
+      this.onGround();
     };
     this.scene.fog = this.sky.fog;
     this.plume = new Plume(light);
     this.breeze = new Breeze(S);
     this.wind = new WindLines(light ? 700 : 1800);
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.wind.lines, this.plume.group, this.markers);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.wind.lines, this.plume.group, this.markers, this.drawn);
 
     if (light) this.composer = null;
     else {
@@ -244,6 +250,7 @@ export class View {
       const { startLayer } = await import("../webgpu/layer.ts");
       this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, (why) => this.simpler(why));
       this.whySimple = "";
+      this.layer.thick = this.thick;
       this.layer.setWindow(this.at.features.buildings);
       if (this.frame) this.layer.setFrame(this.frame);
       if (this.lastWind) this.layer.setWind(this.lastWind);
@@ -385,8 +392,20 @@ export class View {
     this.lastWind = w;
     this.layer?.setWind(w);
   }
-  set windShown(on: boolean) {
-    this.wind.show(on, this.breeze, this.terrain);
+  /** How strongly to show these, 0 (not at all) to 1. */
+  set windFade(v: number) {
+    const { lines } = this.wind;
+    (lines.material as THREE.Material).opacity = v;
+    if (v > 0 !== lines.visible) this.wind.show(v > 0, this.breeze, this.terrain);
+  }
+  set smokeFade(v: number) {
+    this.thick = this.plume.shade.uThick.value = v;
+    if (this.layer) this.layer.thick = v;
+  }
+  private thick = 1;
+  set plantsShown(on: boolean) {
+    this.forest.group.visible = this.brush.group.visible = on;
+    this.reshade();
   }
 
   /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
@@ -580,5 +599,6 @@ export class View {
     if (full) this.layer!.draw(dt, this.now, this.pace > 0);
     else if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
+    this.onDrawn();
   }
 }

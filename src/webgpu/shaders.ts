@@ -21,7 +21,7 @@ struct U {
   toWorld: mat4x4f,               // from the screen
   fwd: vec3f, far: f32,           // packed depth is view distance over this
   haze: vec3f, hazeK: f32,
-  swirl: f32, since: f32, spare0: f32, spare1: f32, // since: seconds of air time after the last step
+  swirl: f32, since: f32, clear: f32, spare1: f32, // since: seconds of air time after the last step; clear: share of the smoke hidden
   moved: vec4f,                   // an old box in this one's cells: where it starts, and the size of ours in its cells
 };
 @group(0) @binding(0) var<uniform> u: U;
@@ -495,7 +495,7 @@ fn screen(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 
   for (var k = 0; k < 4; k++) {
     let o = vec2i(k & 1, k >> 1); let at = clamp(i + o, vec2i(0), vec2i(half_) - 1); let there = textureLoad(fire, at, 0).w;
     let g = (mix(1.0 - fr.x, fr.x, f32(o.x)) * mix(1.0 - fr.y, fr.y, f32(o.y)) + 0.001) / (0.02 + abs(there - dist) / max(dist, 1.0));
-    let one = textureLoad(fire, at, 0); s += (textureLoad(smoke, at, 0) + vec4f(one.rgb, 0)) * g; w += g;
+    let one = textureLoad(fire, at, 0); s += (mix(textureLoad(smoke, at, 0), vec4f(0, 0, 0, 1), u.clear) + vec4f(one.rgb, 0)) * g; w += g;
   }
   s /= w;
   let glare = textureSampleLevel(glare, smp, uv, 0).rgb;
@@ -506,7 +506,7 @@ fn screen(c: vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 
     if (all(b.xz > vec2f(0)) && all(b.xz < vec2f(1)) && b.y < 1.0) {
       let c = vec3f(b.x, max(b.y, 0.0) + 0.6 / u.dim.y, b.z); let sh = textureSampleLevel(shade, smp, c, 0); let edge = smoothstep(0.0, 0.05, min(min(b.x, 1.0 - b.x), min(b.z, 1.0 - b.z)));
       // The smoke's shadow: the sun's part of the light fades, the sky's part less.
-      keep = mix(1.0, (sunPart * exp(-sh.x * 0.8) + skyPart * (0.4 + 0.6 * exp(-sh.y * 0.5))) / (sunPart + skyPart) * 0.8 + 0.2, edge);
+      keep = mix(1.0, (sunPart * exp(-sh.x * 0.8) + skyPart * (0.4 + 0.6 * exp(-sh.y * 0.5))) / (sunPart + skyPart) * 0.8 + 0.2, edge * (1.0 - u.clear));
       warm = textureSampleLevel(glow, smp, c, 0).rgb * edge;
     }
   }

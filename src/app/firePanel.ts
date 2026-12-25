@@ -47,7 +47,7 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
   const replays = replayBox(app);
   const el = h("section", {}, intro, replays.el, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), h("label", { className: "pick" }, h("span", {}, "Firefighters", crewsSay), crews), actions, log);
 
-  let shownEvents = -1, shownAt = -1;
+  let shownEvents = "", shownAt = -1;
   return {
     el,
     tick() {
@@ -70,13 +70,13 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
         warning.hidden = !st.leftMap;
         warning.textContent = "The fire has reached the edge of the area being simulated. The real one would be bigger.";
       }
-      const events = s.events.filter((e) => e.t <= s.now);
-      if (events.length !== shownEvents) {
-        shownEvents = events.length;
+      // Everything seen so far. Going back leaves what comes after in the list, fainter.
+      const events = app.moments.filter((e) => e.t <= s.seen), key = `${s.shownRun}|${events.length}|${at}`;
+      if (key !== shownEvents) {
+        shownEvents = key;
         fill(log, ...events.slice(-40).reverse().map((e) =>
-          h("li", { className: e.kind }, h("time", {}, clock(s.spec.start + e.t * 1000)),
-            e.col === undefined || e.row === undefined ? h("span", {}, e.text)
-              : h("button", { className: "link", onclick: () => app.view.lookAt(...app.cellWorld(e.col!, e.row!), 500) }, e.text))));
+          h("li", { className: `${e.kind}${e.t > s.now + 1 ? " later" : ""}` }, h("time", {}, clock(s.spec.start + e.t * 1000)),
+            h("button", { className: "link", onclick: () => app.showMoment(e) }, e.text))));
       }
     },
   };

@@ -5,7 +5,8 @@ import type { Window } from "../map/window.ts";
 import type { Hour } from "../weather/feeds.ts";
 import type { PlanResult } from "./compare.ts";
 import type { Fire, FireEvent, Stats } from "./fire.ts";
-import type { Report } from "./response.ts";
+import type { Report, Shift } from "./response.ts";
+import type { Route } from "./routes.ts";
 import type { Settings } from "./settings.ts";
 import type { Weather } from "./weather.ts";
 import type { HourlyWinds } from "./windField.ts";
@@ -59,6 +60,7 @@ export interface Frame {
   /** New since the last frame. */
   stats: Stats[];
   events: FireEvent[];
+  shifts: Shift[];
 }
 export interface WindField {
   type: "wind";
@@ -78,6 +80,7 @@ export type FromSim =
   | { type: "ready" }
   | { type: "failed"; why: string }
   | { type: "inspect"; ask: number; spot: Inspection }
+  | { type: "routes"; run: number; routes: Route[] }
   | { type: "progress"; done: number; of: number; results: PlanResult[] };
 export type ToSim =
   /** Fetch the map for a fire window, as it was before a past fire if there is one. Asked again when the window moves. */
@@ -85,6 +88,8 @@ export type ToSim =
   | { type: "run"; run: number; spec: RunSpec }
   | { type: "until"; t: number }
   | { type: "inspect"; ask: number; col: number; row: number }
+  /** The way the fire's front came. `heads` are the ends of the routes given last time, so they don't jump about. */
+  | { type: "routes"; heads: [number, number][] }
   | { type: "compare"; spec: RunSpec; hours: number; runs: number; plans: { id: string; plan: Plan }[] }
   | { type: "stop" };
 

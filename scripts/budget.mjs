@@ -23,7 +23,7 @@ const near = (level) => {
   return Array.from({ length: n * n }, (_, k) => [x * n + (k % n), y * n + Math.floor(k / n)]).flatMap(([a, b]) => [`ground/${level}-${a}-${b}.bin`, `photo/${level}-${a}-${b}.avif`]);
 };
 const first = pick(/^index\.html$/, /^assets\/index-.*\.(js|css)$/, /^assets\/load\.worker/, "meta.json", ...window.map((q) => `squares/${q}.json`), ...near(0), ...near(1));
-const fire = pick(/^assets\/worker-/, ...window.map((q) => `fire/${q}.bin`));
+const fire = pick(/^assets\/worker-/, /^assets\/explain-.*\.(js|css)$/, ...window.map((q) => `fire/${q}.bin`));
 const kb = (list) => Math.round(list.reduce((a, f) => a + size(f), 0) / 1024);
 const rows = [["Something to look at", kb(first), 1300], ["Ready to burn", kb([...first, ...fire]), 5700], ["Everything (GitHub Pages takes 1 GB)", kb(files), 900000]];
 let over = false;

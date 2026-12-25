@@ -57,6 +57,11 @@ npm run dev        # then open http://127.0.0.1:5173
   **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
   engines, crews, bulldozers and aircraft, how soon, and how fast they work. The tab then shows the line they've built and
   how much of the edge it holds.
+- **Timeline:** key moments are marked over the bar. Tap one to go to that time and place. **Charts** opens acres burned, spread
+  speed and the list of moments. The way the front came is drawn on the map, with times you can tap. See
+  [below](#the-timeline-and-the-fires-path).
+- **Layers:** show, hide or fade what's on the map: the fire's path, when each part burned, burned ground, smoke, the firefighters'
+  line, wind, the fuel map, homes, roads, your plan, pins, trees and the aerial photo. Your choices stay in your browser.
 - **Replay a real fire:** the Fire tab can replay the 2021 Parleys Canyon Fire. A blue line shows where the real one ended, and
   the tab compares the two as the clock runs. See [below](#replaying-the-parleys-canyon-fire).
 - **Weather:** live weather and the next two days, any past day since 1940, ready-made days, or your own. Live weather has a
@@ -76,6 +81,21 @@ npm run dev        # then open http://127.0.0.1:5173
 **Tags are private.** They're kept in your browser only, along with your plan. The app never uploads them, and a test
 checks that no code can. Export makes a file on your own device; git ignores those files and the commit hook refuses
 them.
+
+## The timeline and the fire's path
+
+![The drawer over the timeline: acres burned, spread speed, the ground along the fire's path and its key moments](docs/screenshots/timeline.webp)
+
+- **Key moments** are the start, the first embers to land ahead, the first home, sizes from 10 acres up, 10 homes lost and more,
+  roads cut off, tanks, the crews' arrival, their finished line, and a real change of wind (9 mph, or 45 degrees). The Fire tab lists
+  everything. Going back leaves what came later in both lists, fainter. The rules are in `src/sim/story.ts`.
+- **Spread speed** is the fastest part of the front, averaged over ten minutes, as gusts make single minutes jump about.
+- **The path** isn't a guess from the fire's shape. The simulation notes which cell lit each one, embers included, and the path goes
+  back that way from the farthest place burned (`src/sim/routes.ts`). A dotted arc is an ember. The line is smoothed by some
+  tens of metres. Each start gets its own. When burning homes or tanks light the ground, the fire doesn't note what lit them,
+  so the path goes on from the nearest place already burned.
+- **When it burned** colours the ground by time, six steps from light to dark.
+- It's all fetched after the first view, about 11 KB, so the first look isn't held up (`src/app/explain.ts`).
 
 ## Replaying the Parleys Canyon Fire
 

@@ -151,6 +151,10 @@ export class Layer {
     smoke.draw(this.screen.getCurrentTexture().createView(), light, land.eye(), this.flicker);
   }
 
+  /** Share of the smoke to show, 0..1. */
+  set thick(v: number) {
+    this.smoke.thick = v;
+  }
   /** Share of full size the smoke is drawn at. */
   get scale(): number {
     return this.smoke.scale;

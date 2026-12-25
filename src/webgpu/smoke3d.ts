@@ -100,6 +100,8 @@ export class Smoke3D {
   at = 0;
   /** Seconds of air time since the last step: the picture slides the smoke along with the wind meanwhile. */
   since = 0;
+  /** Share of the smoke to show, 0..1. Flames always show. */
+  thick = 1;
   /** Share of full size the smoke is drawn at now. */
   scale: number;
   private drawnAt = 0;
@@ -331,6 +333,7 @@ export class Smoke3D {
     }
     n[56] = 9; // strength of the eddies the grid is too coarse for (estimate)
     n[57] = this.since;
+    n[58] = 1 - this.thick;
     n.set(this.moved, 60);
     this.device.queue.writeBuffer(this.u, 0, n);
   }
