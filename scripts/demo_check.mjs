@@ -75,9 +75,12 @@ async function panel(page) {
       }
       send("touchend");
     }, [x, from, to, steps]);
-    const send = (type, ...ys) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: ys.map((y) => ({ x, y, id: 0 })) });
+    // The times are said, not left to how fast this machine is: a flick is a flick because of them.
+    let timestamp = Date.now() / 1000;
+    const send = (type, ...ys) => cdp.send("Input.dispatchTouchEvent", { type, timestamp, touchPoints: ys.map((y) => ({ x, y, id: 0 })) });
     await send("touchStart", from);
     for (let k = 1; k <= steps; k++) {
+      timestamp += ms / steps / 1000;
       await send("touchMove", from + ((to - from) * k) / steps);
       await page.waitForTimeout(12);
     }
