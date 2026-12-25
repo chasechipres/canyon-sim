@@ -169,7 +169,7 @@ if (vKind > 0.5 && vKind < 3.5) {
   /** Dust off the back wheels, where the road isn't paved. */
   private blow(car: Car, dt: number, y: number) {
     const { sun, fill } = this.sky, spots = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute, puff = this.dust.geometry.getAttribute("aPuff") as THREE.BufferAttribute, v = Math.abs(car.speed);
-    const loose = car.rough ? 0.7 : car.on?.way.feel === "dirt" ? 1 : car.on?.way.feel === "lane" ? 0.3 : 0;
+    const loose = car.rough ? 0.7 : car.on?.way.feel === "dirt" ? 1 : car.on?.way.feel === "lane" ? 0.15 : 0;
     this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(0.28 * sun.intensity * Math.max(0.3, this.sky.toSun.y) + 0.5 * fill.intensity);
     this.owed += v > 3 ? loose * dt * Math.min(26, 2.2 * v) : 0;
     const [hx, hz] = car.heading;
@@ -190,7 +190,7 @@ if (vKind > 0.5 && vKind < 3.5) {
         p.vz *= 1 - 1.5 * dt;
       }
       spots.setXYZ(k, p.x, p.y, p.z);
-      puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? 0.34 * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
+      puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? 0.18 * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
     });
     this.dust.visible = any;
     if (any) spots.needsUpdate = puff.needsUpdate = true;

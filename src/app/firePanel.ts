@@ -21,6 +21,7 @@ export function firePanel(app: App): { place: HTMLElement; watch: HTMLElement; h
   const pick = h("button", { id: "spot", onclick: async () => {
     const [x, z] = app.world(...START);
     if (!(await app.reach(x, z, true))) return;
+    app.view.comeTo(x, z);
     s.ignite(...app.cell(x, z));
     app.rest();
   } }, "Pick a spot for me");

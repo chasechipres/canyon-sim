@@ -1,11 +1,12 @@
 // Unpacks the big map files away from the page, so the view stays smooth while detail arrives.
 import { decodeElevation } from "./decode.ts";
 import { mapFetch } from "./files.ts";
-import { decodeGround, decodeTrees, tileNormals, unzip, type TileGround, type TileTrees } from "./tiles.ts";
+import { decodeGround, decodeTrees, tileNormals, tileRelief, unzip, type TileGround, type TileTrees } from "./tiles.ts";
 
-/** Ground ready to draw: heights in metres above sea level, and the lit slope at every corner. */
+/** Ground ready to draw: heights in metres above sea level, and the lit slope at every corner. Tiles of the map also have how the land bends. */
 export interface Ground extends TileGround {
   normals: Uint8Array;
+  relief?: Uint8Array;
 }
 
 export type LoadJob = { what: "ground"; url: string; side: number } | { what: "trees"; url: string; base: number } | { what: "around"; url: string; side: number; base: number; step: number };
@@ -35,7 +36,8 @@ if (typeof document === "undefined" && typeof self !== "undefined" && "postMessa
         g = { px: Math.sqrt(height.length) - 3, height };
       }
       const normals = tileNormals(g, job.side);
-      post({ id: job.id, ok: { ...g, normals } satisfies Ground }, [g.height.buffer, normals.buffer] as Transferable[]);
+      const relief = job.what === "ground" ? tileRelief(g.px, normals) : undefined;
+      post({ id: job.id, ok: { ...g, normals, relief } satisfies Ground }, [g.height, normals, ...(relief ? [relief] : [])].map((a) => a.buffer) as Transferable[]);
     } catch (err) {
       post({ id: job.id, error: (err as Error).message });
     }

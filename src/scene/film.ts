@@ -239,7 +239,7 @@ const GRADE = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D uPicture, uLevel;
-uniform float uGrade, uTime, uAspect, uDay;
+uniform float uGrade, uTime, uAspect, uDay, uHigh;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 // AgX, by Troy Sobotka; the short form fitted by Benjamin Wrensch (MIT).
 vec3 agx(vec3 c) {
@@ -248,11 +248,12 @@ vec3 agx(vec3 c) {
   c = clamp((log2(max(into * c, 1e-10)) + 12.47393) / 16.5, 0.0, 1.0);
   vec3 x2 = c * c, x4 = x2 * x2;
   c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+  float noon = uHigh * uDay;
   // Punchier than the neutral curve: more contrast and colour, warm lights and cool shade.
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = pow(max(c, 0.0), vec3(1.0, 1.03, 1.08) * 1.36);
+  c = pow(max(c, 0.0), vec3(1.0, 1.03, 1.08) * (1.36 + 0.72 * noon)); // a high sun leaves few shadows to see from above
   l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  c = max(l + 1.32 * (c - l), 0.0);
+  c = max(l + (1.32 - 0.2 * uHigh + 0.1 * noon) * (c - l), 0.0) * (1.0 + 0.12 * noon); // from high up there's less haze to take the colour back out
   c *= mix(mix(vec3(0.94, 1.0, 1.10), vec3(1.03, 1.0, 0.95), smoothstep(0.05, 0.6, l)), vec3(0.985, 1.0, 1.02), uDay); // but plain white light by midday
   return clamp(back * c, 0.0, 1.0);
 }
@@ -261,7 +262,7 @@ void main() {
   vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
   float level = texelFetch(uLevel, ivec2(0), 0).r;
   // Meet the scene part of the way, as an eye does: dusk should still look like dusk.
-  c *= clamp(exp2(-1.25 + 0.45 * uDay - level * 0.82), 0.6, 5.0);
+  c *= clamp(exp2(-1.25 + (0.45 + 0.2 * uHigh) * uDay - level * 0.82), 0.6, 5.0);
   c *= 1.0 - 0.34 * smoothstep(0.35, 1.15, length(q));
   c = agx(c);
   float l = dot(c, vec3(0.3, 0.6, 0.1)), grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -276,6 +277,11 @@ export class Film extends Pass {
   parts: FilmParts = { ...ALL_PARTS };
   /** How thick the haze is where it's thickest, morning and evening: 1 is about 35 km of view, more is hazier. */
   haze = 1;
+  /** How high the camera is over the ground, m. From high up the air is clearer, as it is over Utah, and shadows reach further. */
+  up = 0;
+  private get high(): number {
+    return THREE.MathUtils.smoothstep(this.up, 40, 700);
+  }
   /** Seconds a picture stays open for, over the time between pictures: 0.5 is a film camera's usual. */
   shutter = 0.5;
   private readonly suns: THREE.DirectionalLight[] = [];
@@ -332,7 +338,7 @@ export class Film extends Pass {
     this.measure = pass(METER, { uPicture: { value: null } });
     this.adapt = pass(ADAPT, { uMeter: { value: this.meter.texture }, uWas: { value: null }, uRate: { value: 1 } });
     this.blur = pass(BLUR, { ...s, uPicture: { value: null }, uLast: { value: this.last }, uShutter: { value: 0 }, uKeep: { value: this.keep } });
-    this.grade = pass(GRADE, { uPicture: { value: null }, uLevel: { value: null }, uGrade: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDay: { value: 0 } });
+    this.grade = pass(GRADE, { uPicture: { value: null }, uLevel: { value: null }, uGrade: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDay: { value: 0 }, uHigh: { value: 0 } });
   }
 
   /** Put the film's lights and sky in the scene, or take them out again. */
@@ -392,8 +398,8 @@ export class Film extends Pass {
   private follow() {
     const { position: p } = this.camera, ahead = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
     this.suns.forEach((s, k) => {
-      const R = REACH[k], x = p.x + ahead.x * R * 0.72, z = p.z + ahead.z * R * 0.72, was = this.lit[k];
-      if (Math.hypot(x - was.x, z - was.z) < R * 0.12 && Math.abs(p.y - was.y) < R * 0.5) return;
+      const R = k === 2 ? THREE.MathUtils.clamp(Math.round((4.5 * this.up) / 1400) * 1400, REACH[2], 8400) : REACH[k], x = p.x + ahead.x * R * 0.72, z = p.z + ahead.z * R * 0.72, was = this.lit[k];
+      if (s.shadow.camera.right === R && Math.hypot(x - was.x, z - was.z) < R * 0.12 && Math.abs(p.y - was.y) < R * 0.5) return;
       was.set(x, p.y, z);
       const c = s.shadow.camera, px = (2 * R) / s.shadow.mapSize.x;
       c.left = c.bottom = -R;
@@ -437,7 +443,7 @@ export class Film extends Pass {
     const px = shared.uPx.value as THREE.Vector2;
     this.back.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
     shared.uBase.value = this.floor;
-    shared.uThick.value = (this.haze * (1 - 0.5 * this.day)) / 9000;
+    shared.uThick.value = (this.haze * (1 - 0.5 * this.day) * (1 - 0.68 * this.high)) / 9000;
     const shades = this.suns.map((s) => s.shadow.map?.depthTexture ?? null), shafts = parts.haze && parts.shadows && shades.every((t) => t);
     this.suns.forEach((s, k) => this.fixed[k].copy(s.shadow.matrix));
     if (parts.corners || shafts) {
@@ -469,7 +475,7 @@ export class Film extends Pass {
     r.toneMapping = tone;
     if (parts.grade) {
       r.toneMapping = THREE.NoToneMapping;
-      this.put(this.grade, null, { uPicture: at.texture, uLevel: this.level[0].texture, uTime: this.time, uAspect: c.aspect, uDay: this.day });
+      this.put(this.grade, null, { uPicture: at.texture, uLevel: this.level[0].texture, uTime: this.time, uAspect: c.aspect, uDay: this.day, uHigh: this.high });
       r.toneMapping = tone;
     } else this.put((this.plainEnd ??= pass(PLAIN_END, { uPicture: { value: null } })), null, { uPicture: at.texture });
     if (this.fresh) this.fresh--;

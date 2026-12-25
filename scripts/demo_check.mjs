@@ -13,7 +13,7 @@ import * as playwright from "playwright-core";
 const SITE = process.env.WHICH === "site";
 const ROOT = new URL(SITE ? "../dist-site" : "../dist-demo", import.meta.url).pathname, MOST = { computer: 40, phone: 32 };
 /** Where the camera first stands (src/app/explore.ts): east, north and metres above the ground. */
-const FROM = { computer: [1450, 150, 330], phone: [1300, -300, 560] };
+const FROM = { computer: [1450, 150, 330], phone: [1560, 60, 470] };
 const TYPES = { avif: "image/avif", html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", webp: "image/webp" };
 // The strictest host it has to work on: its own files and nothing else.
 const POLICY = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:";
