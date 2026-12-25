@@ -153,7 +153,9 @@ npm run demo                                         # the small demo, in dist-d
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
   squeezes JSON.
 - **The demo with the whole map** (`npm run map && npm run demo:whole`) leaves nothing out, the Parleys Canyon Fire included. It packs
-  the map the same way, into some 840 files and 500 MB. It's to find out where that many files can go; the live site doesn't use it.
+  the map the same way, into some 840 files and 500 MB. A visit downloads
+  about 33 MB where the host squeezes JSON, against 25 on the live site, because each pack brings neighbours along. It's to find
+  out where that many files can go; the live site doesn't use it.
 - Homes with no road out are counted in all of them but not painted purple.
 - `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`). Chrome gets real
   touches; in Safari's engine all but the taps are made up by the page. On the live site it burns a fire past the square it started

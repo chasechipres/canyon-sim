@@ -12,7 +12,7 @@ import { gzipSync } from "node:zlib";
 import * as playwright from "playwright-core";
 
 const WHOLE = process.env.WHICH === "whole", SITE = WHOLE || process.env.WHICH === "site";
-const ROOT = new URL(SITE && !WHOLE ? "../dist-site" : "../dist-demo", import.meta.url).pathname, MOST = { computer: 40, phone: 32 };
+const ROOT = new URL(SITE && !WHOLE ? "../dist-site" : "../dist-demo", import.meta.url).pathname, MOST = WHOLE ? { computer: 50, phone: 48 } : { computer: 40, phone: 32 }; // packs of 16 bring neighbours along
 /** Where the camera first stands (src/app/demo.ts): east, north and metres above the ground. */
 const FROM = { computer: [1450, 150, 330], phone: [1300, -300, 560] };
 const TYPES = { avif: "image/avif", html: "text/html", js: "text/javascript", css: "text/css", json: "application/json", png: "image/png", webp: "image/webp" };
