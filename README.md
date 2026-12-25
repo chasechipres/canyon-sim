@@ -191,6 +191,8 @@ npm run demo                                         # the small demo, in dist-d
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
+- When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
+  in each picture. The plan is looked through when it changes, not in every picture.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two. Speed on a real phone hasn't been measured yet.

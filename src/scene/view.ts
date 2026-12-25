@@ -121,11 +121,12 @@ export class View {
       this.reshade();
       this.cover.again();
     };
-    this.terrain.onSharper = () => {
-      this.roadside?.again();
+    this.buildings.onDressed = () => this.reshade();
+    this.terrain.onSharper = (where) => {
+      this.roadside?.again(where);
       this.reshade();
-      this.brush.again();
-      this.buildings.again();
+      this.brush.again(where);
+      this.buildings.again(where);
       this.layer?.sharper();
       this.edge?.again();
     };

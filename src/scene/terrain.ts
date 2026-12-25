@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
 import type { Ground } from "../map/load.worker.ts";
+import type { Patch } from "../map/tiles.ts";
 import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
 
 export type TileLoader = (level: number, x: number, y: number) => Promise<{ ground: Ground; photo: ImageBitmap }>;
@@ -29,6 +30,9 @@ interface Tile {
 }
 
 const AT_ONCE = 8;
+/** Photos kept unpacked for planting by, on a phone and on a computer. Roads are coloured 260 m out, which can take in 16 of
+ * the finest; with room for fewer, every step taken would unpack them all again. */
+const PHOTOS = [10, 20];
 /** What is out of view is not fetched, or its ground no finer than it is, unless it's this close, m: on the whole map that's over half of it. */
 const CLOSE = 400;
 
@@ -44,8 +48,8 @@ export class Terrain {
     uBrush: { value: THREE.Vector4 };
     uBrushColor: { value: THREE.Color };
   };
-  /** The ground got finer somewhere: shadows and anything standing on it may need another look. */
-  onSharper: () => void = () => {};
+  /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
+  onSharper: (where: Patch) => void = () => {};
   onFailed: () => void = () => {};
   private readonly levels: number;
   /** Height above sea level of world y = 0. */
@@ -63,6 +67,7 @@ export class Terrain {
   private readonly segments: number;
   private readonly reach: number;
   private readonly most: number;
+  private readonly photos: number;
   private readonly index: THREE.BufferAttribute;
   private readonly uv: THREE.BufferAttribute;
   private readonly up: THREE.BufferAttribute;
@@ -89,6 +94,7 @@ export class Terrain {
     // A tile splits when the camera is closer than this many of its sides: about one photo pixel per screen pixel.
     this.reach = light ? 1.3 : 1.6;
     this.most = light ? 95 : 180;
+    this.photos = PHOTOS[light ? 0 : 1];
     this.uniforms = { uOverlay: { value: null as unknown as THREE.Texture }, uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) } };
     this.fit();
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
@@ -192,7 +198,7 @@ export class Terrain {
         const k = r * this.across + c, was = this.best[k];
         if (!was || was.level < t.level) this.best[k] = t;
       }
-      this.onSharper();
+      this.onSharper(t);
     } catch {
       t.state = "failed";
       t.retry = performance.now() + 15000;
@@ -403,7 +409,7 @@ totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;`);
         return g.getImageData(0, 0, px, px).data;
       };
       p = { sharp: read(w), soft: read(s) };
-      if (this.pixels.size > 8) this.pixels.delete(this.pixels.keys().next().value!);
+      if (this.pixels.size >= this.photos) this.pixels.delete(this.pixels.keys().next().value!);
       this.pixels.set(t, p);
     }
     const u = (x - t.left) / t.side, v = (z - t.top) / t.side, a = 4 * (Math.min(w - 1, (v * w) | 0) * w + Math.min(w - 1, (u * w) | 0)), b = 4 * (Math.min(s - 1, (v * s) | 0) * s + Math.min(s - 1, (u * s) | 0));
