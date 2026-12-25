@@ -14,7 +14,7 @@ type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slid
 export class Touch {
   private readonly fingers = new Map<number, Finger>();
   private mode: Mode = "none";
-  private from = { apart: 1, angle: 0, y: 0, turning: false };
+  private readonly from = { apart: 1, angle: 0, y: 0, turning: false };
   private readonly mover!: Mover;
 
   constructor(mover: Mover) {
@@ -112,7 +112,7 @@ export class Touch {
     const together = Math.hypot(ax + bx, ay + by) / 2, against = Math.hypot(bx - ax, by - ay) / 2;
     if (together < 12 && against < SLOP) return;
     const x = b.x - a.x, y = b.y - a.y, across = Math.abs((bx - ax) * y - (by - ay) * x), along = Math.abs((bx - ax) * x + (by - ay) * y);
-    this.from = { apart: Math.max(30, Math.hypot(x, y)), angle: Math.atan2(y, x), y: (a.y + b.y) / 2, turning: against >= SLOP && across > 2 * along };
+    Object.assign(this.from, { apart: Math.max(30, Math.hypot(x, y)), angle: Math.atan2(y, x), y: (a.y + b.y) / 2, turning: against >= SLOP && across > 2 * along });
     this.mode = against < SLOP && ay * by > 0 && Math.abs(ay + by) > 1.2 * Math.abs(ax + bx) ? "tilt" : "pinch";
     if (this.mode === "tilt") this.mover.take();
     else this.mover.hold((a.x + b.x) / 2, (a.y + b.y) / 2);

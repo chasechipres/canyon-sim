@@ -126,9 +126,11 @@ test("pinch: zooms toward the ground between the fingers, and back out to the sa
   p.send("pointerdown", 2, 300, 420);
   p.frame();
   for (let k = 1; k <= 10; k++) {
+    const at = p.camera.position.clone();
     p.send("pointermove", 1, 220 - k, 420);
     p.send("pointermove", 2, 300 + k, 420);
     p.frame();
+    assert.ok(p.camera.position.distanceTo(at) < 60, "it leapt as the pinch began");
   }
   const start = p.camera.position.clone(), first = p.pose().pitch, held = p.under(260, 420)!, far = held.distanceTo(start);
   const to = (half: number) => {
