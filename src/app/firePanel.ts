@@ -5,7 +5,7 @@ import { SETTINGS, type Settings } from "../sim/settings.ts";
 import { replayBox } from "./replay.ts";
 import type { App } from "./state.ts";
 
-export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
+export function firePanel(app: App, watch: HTMLElement): { el: HTMLElement; tick: () => void } {
   const s = app.session;
   const big = h("div", { className: "big" }), more = h("dl", { className: "facts" }), log = h("ol", { className: "log" });
   const intro = h("p", {}, "Tap anywhere in the canyon to start a fire. Tap again to start another.");
@@ -45,7 +45,7 @@ export function firePanel(app: App): { el: HTMLElement; tick: () => void } {
     h("button", { id: "clear", onclick: () => { s.clear(); app.setTool("fire"); } }, "Put it out"));
   const warning = h("p", { className: "warn", hidden: true });
   const replays = replayBox(app);
-  const el = h("section", {}, intro, replays.el, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), h("label", { className: "pick" }, h("span", {}, "Firefighters", crewsSay), crews), actions, log);
+  const el = h("section", {}, intro, replays.el, big, more, warning, planRow, h("label", { className: "check" }, embers, h("span", {}, "Embers", h("small", {}, "They light new fires ahead and most homes that burn"))), h("label", { className: "pick" }, h("span", {}, "Firefighters", crewsSay), crews), watch, actions, log);
 
   let shownEvents = -1, shownAt = -1;
   return {

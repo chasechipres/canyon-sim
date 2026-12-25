@@ -17,7 +17,7 @@ import { DEMO } from "./map/files.ts";
 import { dataUrl, loadFirst } from "./map/load.ts";
 import { TAG_KINDS } from "./map/scenario.ts";
 import { inWindow } from "./map/window.ts";
-import type { Watch } from "./crews/watch.ts";
+import { watching } from "./crews/open.ts";
 import { View } from "./scene/view.ts";
 import { compass } from "./sim/weather.ts";
 import { NEVER, litAt } from "./sim/messages.ts";
@@ -76,7 +76,7 @@ async function main() {
   const shared = DEMO ? demo(app, view) : null;
 
   // ---------------------------------------------------------------- page
-  const panels = { Fire: firePanel(app), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
+  const crews = watching(app), panels = { Fire: firePanel(app, crews.el), Weather: weatherPanel(app), Protect: protectPanel(app), Tags: tagsPanel(app), Settings: settingsPanel(app) };
   type Tab = keyof typeof panels;
   let tab: Tab = "Fire", open = !DEMO || innerWidth > 720;
   const tabs = h("nav", { className: "tabs", role: "tablist", ariaLabel: "Panels" });
@@ -114,12 +114,7 @@ async function main() {
   });
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
   const film = filmSwitch(view);
-  // The firefighters on the map and the drone are fetched when there's something of them to see.
-  let watch: Watch | null = null, watching: Promise<Watch> | null = null;
-  const crews = () => (watching ??= import("./crews/watch.ts").then((m) => (watch = new m.Watch(app))));
-  const see = (what: "crews" | "drone", label: string) => h("button", { id: `watch-${what}`, "aria-pressed": "false", hidden: true, onclick: () => void crews().then((w) => w.open(what), () => { watching = null; app.notice(`${label} didn't load. Try again.`); }) }, label);
-  const sights = [see("crews", "Firefighters"), see("drone", "Drone")];
-  const top = h("div", { className: "top" }, shared?.tally, windChip, h("div", { className: "row" }, shared?.button, ...sights,
+  const top = h("div", { className: "top" }, shared?.tally, windChip, h("div", { className: "row" }, shared?.button,
     toggle("wind", "Wind", () => windOn, (on) => (view.windShown = windOn = on)),
     detail, film.button,
     toggle("fuel", "Fuel map", () => app.fuelShown, (on) => { app.fuelShown = on; key.hidden = !on; drawGround(app); }),
@@ -198,9 +193,7 @@ async function main() {
     panels[tab].tick();
     shared?.tick(dt);
     bar.tick();
-    for (const b of sights) b.hidden = !session.spec.starts.length;
-    if (session.shifts.length && !watching) void crews().catch(() => {});
-    watch?.tick(dt);
+    crews.tick(dt);
   };
 
   // ---------------------------------------------------------------- touch and mouse
@@ -294,6 +287,6 @@ async function main() {
   const again = replaysOn(first.meta).find((f) => f.id === new URLSearchParams(location.search).get("replay"));
   if (again) await app.openReplay(again);
   document.body.dataset.sharp = "yes";
-  Object.assign(window, { canyon: { session, view, app, get watch() { return watch; } } }); // for scripts/screenshots.mjs
+  Object.assign(window, { canyon: { session, view, app, get watch() { return crews.watch; } } }); // for scripts/screenshots.mjs
 }
 void main();

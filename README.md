@@ -57,7 +57,7 @@ npm run dev        # then open http://127.0.0.1:5173
   **Firefighters** sends nobody (the normal setting), a typical or a big first response, or your own from Settings: how many
   engines, crews, bulldozers and aircraft, how soon, and how fast they work. The tab then shows the line they've built and
   how much of the edge it holds.
-- **Firefighters** and **Drone**, at the top right while something burns, show the crews at work and the fire's heat. See
+- **Watch them** and **Drone view** come up under it once you've sent some. They show the crews at work and the fire's heat. See
   [below](#watching-the-firefighters-and-the-drone).
 - **Replay a real fire:** the Fire tab can replay the 2021 Parleys Canyon Fire. A blue line shows where the real one ended, and
   the tab compares the two as the clock runs. See [below](#replaying-the-parleys-canyon-fire).
@@ -101,9 +101,9 @@ weather and wind, on the plants from before it, against the engines, crews, bull
 
 ## Watching the firefighters and the drone
 
-Once you've sent firefighters, they're on the map. **Firefighters** lists who is there, and offers to send a big first
-response if nobody is. That runs the same fire again with them in it, so it burns differently. Tap one, in the list or on
-the map, and the camera follows it. Drag to swing round, pinch or scroll to go closer, × to stop. Following an aircraft
+Pick who to send under **Firefighters** and they're on the map. That runs the same fire again with them in it, so it burns
+differently. **Watch them** and **Drone view** come up there too, and nowhere before that. **Watch them** lists who is there.
+Tap one, in the list or on the map, and the camera follows it. Drag to swing round, pinch or scroll to go closer, × to stop. Following an aircraft
 slows the clock to 10 seconds a second, and following anyone else to a minute a second. It goes back after.
 
 **What comes from the simulation, and what's a guess**
@@ -117,8 +117,8 @@ slows the clock to 10 seconds a second, and following anyone else to a minute a 
 - Showing them changes nothing about the fire. It reads the simulation's notes (`Shift` in `src/sim/response.ts`) and tells it nothing.
 - Faster than a minute a second, aircraft only circle over the fire. Slow down to see their runs.
 
-**The drone** circles the fire and marks its five hottest places, where the flames are tallest. Tap one to go closer. It has a plain picture and a heat picture,
-which sees through smoke. The colours are the simulated flames and coals, not a measured temperature: strong flames are nearly
+**Drone view** circles the fire and marks its five hottest places, where the flames are tallest. Tap one to go closer. It has
+a plain picture and a heat picture, which sees through smoke. The colours are the simulated flames and coals, not a measured temperature: strong flames are nearly
 white, weaker ones orange, coals red, and the land is grey. Burning homes show too. It isn't part of the response.
 
 It's all in `src/crews/`, about 20 KB, fetched when first needed. The machines, people and icons are plain shapes made in code

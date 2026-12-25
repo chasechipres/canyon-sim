@@ -144,8 +144,9 @@ await step("firefighters", async () => {
 });
 /** Go through the firefighters' card and the drone, as someone would. */
 const watchAll = async (page, name) => {
+  await page.click("#tab-Fire");
+  await page.selectOption("#crews", "big");
   await page.click("#watch-crews");
-  await page.click("#watch-send");
   await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8 && !window.canyon.session.catchingUp);
   await burn(page, 100);
   await page.waitForSelector(".kind");
@@ -165,6 +166,7 @@ const watchAll = async (page, name) => {
     await page.click(".watch .x[aria-label='Stop watching']");
     await page.click("#watch-crews");
   }
+  await page.click(".watch .x[aria-label='Stop watching']"); // on a phone the panel with the buttons comes back
   await page.click("#watch-drone");
   await page.waitForSelector(".hot");
   await page.waitForTimeout(6000);

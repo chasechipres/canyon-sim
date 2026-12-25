@@ -1,10 +1,9 @@
 // Watching the firefighters and flying the drone: the small card with what you're looking at, and the camera that follows it.
-// main.ts fetches this the first time it's wanted, so it adds nothing to the first view.
+// open.ts fetches this the first time it's wanted, so it adds nothing to the first view.
 import "./watch.css";
 import * as THREE from "three";
 import { clock, feet, fill, h, mph, plural } from "../app/dom.ts";
 import type { App } from "../app/state.ts";
-import { RESPONSES } from "../sim/response.ts";
 import { SETTINGS } from "../sim/settings.ts";
 import { Chase } from "./chase.ts";
 import { Drone } from "./drone.ts";
@@ -21,7 +20,6 @@ const SLOW = { air: 10, ground: 60 };
 const STAND: Record<Craft, [number, number]> = { engine: [42, 0.55], crew: [40, 0.55], dozer: [36, 0.55], helicopter: [75, 0.26], tanker: [115, 0.2] };
 /** Lowest an aircraft is ever drawn, m above the ground, except over water. */
 const LOWEST = 14;
-const BIG = RESPONSES[RESPONSES.length - 1];
 
 export class Watch {
   private readonly stage: Stage;
@@ -86,6 +84,7 @@ export class Watch {
     this.quick();
   }
   close() {
+    if (this.mode === "closed") return;
     this.leave();
     this.mode = "closed";
     this.shown = "";
@@ -136,11 +135,6 @@ export class Watch {
     this.usual = null;
   }
 
-  private send() {
-    this.app.record = false;
-    this.app.setNumbers({ ...this.app.numbers, ...BIG.sends });
-    this.app.notice("A big response is on its way", 6);
-  }
   /** Run on until the first ones are there. */
   private skip() {
     const { session: s } = this.app;
@@ -257,12 +251,11 @@ export class Watch {
     for (const [id, on] of [["watch-crews", mode === "crews" || mode === "follow"], ["watch-drone", mode === "drone"]] as const) document.getElementById(id)?.setAttribute("aria-pressed", String(on));
     card.hidden = mode === "closed";
     if (card.hidden) return;
-    const sent = !!s.shifts.length || !!s.spec.crews || ["engines", "handCrews", "dozers", "aircraft"].some((k) => (this.app.numbers[k as "engines"] ?? 0) > 0);
-    const key = mode === "crews" ? `crews ${sent} ${roster?.units.length ? "there" : ""} ${ORDER.map((c) => there.filter((u) => u.craft === c).length)}` : mode === "follow" ? `follow ${unit!.name} ${there.length}` : `drone ${this.drone.hot} ${this.drone.closeUp}`;
+    const key = mode === "crews" ? `crews ${roster?.units.length ? "there" : ""} ${ORDER.map((c) => there.filter((u) => u.craft === c).length)}` : mode === "follow" ? `follow ${unit!.name} ${there.length}` : `drone ${this.drone.hot} ${this.drone.closeUp}`;
     if (key !== this.shown) {
       this.shown = key;
       this.live = {};
-      fill(card, ...(mode === "crews" ? this.list(sent, there) : mode === "follow" ? this.about(unit!, there) : this.droneCard()));
+      fill(card, ...(mode === "crews" ? this.list(there) : mode === "follow" ? this.about(unit!, there) : this.droneCard()));
     }
     const put = (k: string, v: string) => {
       const el = this.live[k];
@@ -292,11 +285,8 @@ export class Watch {
     return [h("dt", {}, label), v];
   }
 
-  private list(sent: boolean, there: Unit[]): Node[] {
+  private list(there: Unit[]): Node[] {
     const { session: s } = this.app;
-    if (!sent) return [this.head("Firefighters"),
-      h("p", {}, "Nobody has been sent to this fire. Send a big first response? The same fire runs again, and burns differently with them there."),
-      h("div", { className: "row" }, h("button", { id: "watch-send", className: "primary", onclick: () => this.send() }, "Send them"), h("small", {}, "12 engines, 2 hand crews, 2 bulldozers and 8 aircraft. You can change that on the Fire tab."))];
     if (!there.length) {
       const first = this.roster?.units[0]?.from, wait = this.app.numbers.firstCrews ?? SETTINGS.firstCrews.value;
       return [this.head("Firefighters"), h("p", {}, first !== undefined ? `The first arrive at ${clock(s.spec.start + first * 1000)}.` : s.spec.crews ? "They haven't arrived yet." : `The first arrive about ${plural(wait, "minute")} after the fire starts.`),

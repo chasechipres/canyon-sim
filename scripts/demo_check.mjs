@@ -141,10 +141,11 @@ async function crews(page) {
     }
     throw new Error(`${what} never came`);
   };
-  await until("#watch-crews:not([hidden])");
+  const waits = await page.evaluate(() => document.querySelector("#watching").hidden);
+  check(waits, "the way in to the firefighters showed before any were sent");
+  await page.evaluate(() => { const list = document.querySelector("#crews"); list.value = "big"; list.dispatchEvent(new Event("change")); });
+  await until("#watching:not([hidden])");
   await press("#watch-crews");
-  await until("#watch-send");
-  await press("#watch-send");
   await page.evaluate(() => { const s = window.canyon.session; s.send({ type: "until", t: 3600 }); });
   await page.waitForFunction(() => { const s = window.canyon.session; return !s.catchingUp && s.shifts.length > 6; }, null, { polling: 500 });
   await until(".kind[data-craft=engine]");
