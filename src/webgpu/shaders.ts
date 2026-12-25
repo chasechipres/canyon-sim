@@ -323,11 +323,11 @@ fn ramp(t: f32) -> vec3f { // from soot red to yellow-white, by heat
   let steps = i32(u.steps * 2.5); var first = true;
   for (var k = 0; k < steps && t < end && T > 0.02; k++) {
     let p = u.eye + rd * t; let h = p.y - groundAt(p.xz);
-    let ds = max(0.6, t * 0.0016);
-    // source.w is the tallest flame within a cell of here, in cells.
-    let spot = clamp(vec2i((p.xz - u.org.xz) / u.cell), vec2i(0), vec2i(u.dim.xz) - 1);
     // From far off, flames a few metres tall would be flat smears on the ground: draw them taller, in bigger tongues (by eye).
     let afar = smoothstep(500.0, 2200.0, t); let taller = 1.0 + 1.3 * afar;
+    let ds = max(0.6, t * 0.0016) * (1.0 + 0.9 * afar); // bigger tongues need fewer steps
+    // source.w is the tallest flame within a cell of here, in cells.
+    let spot = clamp(vec2i((p.xz - u.org.xz) / u.cell), vec2i(0), vec2i(u.dim.xz) - 1);
     let most = textureLoad(source, spot, 0).w * u.cell * 1.5 * taller; let over = h - most;
     if (most <= 0.0 || over > 0.0) { t += max(select(over * 0.5, u.cell * 0.6, most <= 0.0), ds); first = true; continue; }
     if (first) { t += ds * jit; first = false; }
