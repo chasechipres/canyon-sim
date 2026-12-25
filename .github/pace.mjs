@@ -17,6 +17,8 @@ await p.evaluate(async () => {
   view.hold(true);
   view.sharp = 1;
   view.resize();
+  view.controls.autoRotate = view.controls.enableDamping = false;
+  view.controls.update();
   window.wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
   window.light = async () => {
     const c = window.canyon, s = c.session;
@@ -72,6 +74,7 @@ if (process.env.PART === "pace") {
     view.plume.group.visible = false;
   });
   for (const at of [3600, 10800]) for (const kind of at === 3600 ? ["simple", "full"] : ["simple"]) for (const [name, v] of Object.entries(VIEWS)) {
+    if (process.env.KIND === "computer" && (kind === "full" ? name !== "fire" : at > 3600)) continue; // slow without a graphics card
     const jpg = await p.evaluate(async ([v, kind, at]) => {
       const { view } = window.canyon, S = view.meta.size_m, spot = (e, n, up) => { const x = e - S / 2, z = S / 2 - n; return view.camera.position.clone().set(x, view.terrain.heightAt(x, z) + up, z); };
       const layer = (window.kept ??= view.layer);
@@ -81,7 +84,7 @@ if (process.env.PART === "pace") {
       for (let k = 0; k < 2; k++) { view.flyTo(spot(v[0], v[1], v[2]), spot(v[3], v[4], v[5]), true); await view.arrive(); view.still(); await wait(1500); }
       await view.arrive();
       if (kind === "full") view.layer = layer;
-      for (let k = 0; k < (kind === "full" ? 6 : 3); k++) { view.fire.uniforms.uTime.value = k; if (layer) layer.flicker = k; view.still(); }
+      for (let k = 0; k < 3; k++) { view.fire.uniforms.uTime.value = k; if (layer) layer.flicker = k; view.still(); }
       const c = document.createElement("canvas"), from = kind === "full" && !layer.canvas.hidden ? layer.canvas : view.canvas;
       Object.assign(c, { width: from.width, height: from.height });
       c.getContext("2d").drawImage(from, 0, 0);

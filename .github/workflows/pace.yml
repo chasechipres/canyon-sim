@@ -9,13 +9,15 @@ jobs:
   pace:
     if: github.event.label.name == 'pace'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         kind: [phone, computer]
         part: [pace, look]
         ref: [f6c9b6b, after]
+        exclude:
+          - { kind: computer, part: pace }
     name: ${{ matrix.part }}, ${{ matrix.kind }}, ${{ matrix.ref == 'f6c9b6b' && 'before' || 'after' }}
     steps:
       - uses: actions/checkout@v4
