@@ -3,11 +3,21 @@
 import type { FireEvent, Stats } from "../sim/fire.ts";
 import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
+import { add, moved, movedFrame, movedStep, noFire, type Grown } from "../sim/frame.ts";
 import { moveShift, type Shift } from "../sim/response.ts";
-import { NEVER, type Frame, type FromSim, type Inspection, type RunSpec, type ToSim, type WindField } from "../sim/messages.ts";
+import type { Frame, FromSim, Inspection, RunSpec, ToSim, WindField } from "../sim/messages.ts";
 import { shiftWinds } from "../sim/windField.ts";
 
-export const LONGEST = 24 * 3600;
+/** A fire runs for a week at most: as long as the ready-made days' weather goes on, and longer than most real ones of this size
+ * take to be stopped. In weather that never changes a day is enough. */
+export const LONGEST = 7 * 86400, UNCHANGING = 86400;
+/** Seconds of watching the simulation keeps ahead by: a big fire takes longer to work out than a small one, so the work is
+ * done while it's small. At least this many fire seconds. */
+const LEAD = 10, LEAST = 1800;
+/** Closer than this many seconds of watching to what's been worked out, playing slows down instead of stopping and starting. */
+const EASE = 0.7;
+/** How much of what's ahead can be dragged to, in seconds of watching. */
+const PEEK = 2.5;
 
 interface Track {
   run: number;
@@ -16,25 +26,6 @@ interface Track {
   events: FireEvent[];
   shifts: Shift[];
 }
-/** How cells and buildings are counted after the window grew: how many further east and south, and each old building's new
- * number, of so many. */
-export interface Grown {
-  dc: number;
-  dr: number;
-  building: ArrayLike<number>;
-  of: number;
-}
-/** A frame from before the window grew, as if it had been this big all along. */
-export function shifted(f: Frame, { dc, dr, building, of }: Grown): Frame {
-  const each = (a: Float32Array) => {
-    const out = new Float32Array(of).fill(NEVER);
-    for (let k = 0; k < building.length; k++) out[building[k]] = a[k];
-    return out;
-  };
-  return { ...f, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit), cutOffAt: each(f.cutOffAt), events: f.events.map((e) => moved(e, dc, dr)), shifts: f.shifts.map((s) => moveShift(s, dc, dr)) };
-}
-const moved = (e: FireEvent, dc: number, dr: number): FireEvent => (e.col === undefined || e.row === undefined ? e : { ...e, col: e.col + dc, row: e.row + dr });
-
 const blank = (run: number): Track => ({ run, frame: null, stats: [], events: [], shifts: [] });
 
 export class Session {
@@ -81,7 +72,7 @@ export class Session {
    * before it. */
   move(window: Window, c: Pick<RunSpec, "plan" | "tags"> & Partial<RunSpec>, past?: PastFire) {
     this.spec = { ...this.spec, winds: undefined, crews: undefined, starts: [], ...c };
-    this.now = 0;
+    this.now = this.far = 0;
     this.playing = this.ready = false;
     this.coming = null;
     this.shown = blank(++this.runs); // whatever the old place still sends is ignored
@@ -98,7 +89,7 @@ export class Session {
     for (const t of [this.shown, this.coming]) if (t) {
       t.events = t.events.map((e) => moved(e, dc, dr));
       t.shifts = t.shifts.map((s) => moveShift(s, dc, dr));
-      if (t.frame) t.frame = shifted(t.frame, by);
+      if (t.frame) t.frame = movedFrame(t.frame, by);
     }
     if (this.shown.frame) this.onFrame(this.shown.frame);
     this.send({ type: "grow", window, spec: this.spec });
@@ -116,7 +107,7 @@ export class Session {
 
   private hear(got: FromSim) {
     let m = got;
-    if (m.type === "frame" && m.grown < this.times && this.last) m = shifted(m, this.last); // sent just before it heard
+    if (m.type === "step" && m.grown < this.times && this.last) m = movedStep(m, this.last); // sent just before it heard
     switch (m.type) {
       case "ready":
         this.ready = true;
@@ -132,10 +123,10 @@ export class Session {
         this.answers.get(m.ask)?.(m.spot);
         this.answers.delete(m.ask);
         break;
-      case "frame": {
+      case "step": {
         const track = this.coming ?? this.shown;
         if (m.run !== track.run) return;
-        track.frame = m;
+        add((track.frame ??= noFire(m.run, m.n, m.rows)), m);
         track.stats.push(...m.stats);
         track.events.push(...m.events);
         track.shifts.push(...m.shifts);
@@ -144,7 +135,7 @@ export class Session {
           this.shown = this.coming;
           this.coming = null;
         }
-        this.onFrame(m);
+        this.onFrame(track.frame);
         break;
       }
     }
@@ -175,28 +166,41 @@ export class Session {
   /** Put the fires out and start with a clean canyon. */
   clear() {
     this.spec.starts = [];
-    this.now = 0;
+    this.now = this.far = 0;
     this.playing = false;
     this.rerun();
   }
 
   tick(dt: number) {
     if (!this.playing || this.coming || !this.shown.frame) return;
-    this.now = Math.min(this.now + dt * this.speed, this.ahead, LONGEST);
-    if (this.now >= LONGEST) this.playing = false;
+    const { end } = this, pace = this.ahead >= end ? this.speed : Math.min(this.speed, (this.ahead - this.now) / EASE);
+    this.now = Math.min(this.now + dt * pace, this.ahead, end);
+    this.far = Math.max(this.far, this.now + PEEK * this.speed);
+    if (this.now >= end) this.playing = false;
     this.ask();
+  }
+  /** When there's nothing more to run: the weather ends, or the fire has gone out by itself, s. */
+  get end(): number {
+    const { weather, start, starts } = this.spec, last = (this.coming ?? this.shown).stats.at(-1);
+    if (last?.out && starts.length && last.t >= starts.at(-1)!.t) return last.t;
+    return Array.isArray(weather) && weather.length ? Math.max(3600, Math.min(LONGEST, Math.floor((weather.at(-1)!.time.getTime() - start) / 60e3) * 60)) : UNCHANGING;
   }
   seek(t: number) {
     this.now = Math.max(0, Math.min(t, this.ahead));
   }
   private ask() {
     if (!this.ready || !this.spec.starts.length) return;
-    const t = Math.min(LONGEST, Math.ceil((this.now + (this.playing ? 2.5 * this.speed : 0)) / 60) * 60);
+    const t = Math.min(this.end, Math.ceil((this.now + (this.playing ? Math.max(LEAD * this.speed, LEAST) : 0)) / 60) * 60);
     if (t <= this.asked) return;
     this.asked = t;
     this.send({ type: "until", t });
   }
 
+  /** As far as has been watched, and a little further: where the bar ends. */
+  private far = 0;
+  get reached(): number {
+    return Math.min(this.far, this.ahead);
+  }
   /** How far the simulation has got, s. */
   get ahead(): number {
     return this.shown.frame?.t ?? 0;

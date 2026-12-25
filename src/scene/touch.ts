@@ -39,7 +39,7 @@ const LONGEST = 600;
 const FADE = 0.3;
 const clamp = THREE.MathUtils.clamp;
 
-type Screen = { tall: number; wide: number }; // half the view's height and width at one metre
+type Screen = { tall: number; wide: number; far?: number }; // half the view's height and width at one metre, and the furthest it goes back
 
 /** Where a finger is on the plane it slides on: metres to the right and ahead of the camera. x and y are -1 to 1, y up. */
 function reach(g: Pick<Grip, "off" | "lean" | "pitch">, s: Screen, x: number, y: number): [number, number] {
@@ -87,7 +87,7 @@ export function grab(land: Ground, p: Pose, s: Screen, x: number, y: number): Gr
 
 /** Where the camera has to be for that ground to be under x, y, at `scale` times the distance and turned by `twist`. */
 export function follow(land: Ground, g: Grip, s: Screen, x: number, y: number, scale: number, twist: number, up: number): Pose {
-  const near = clamp(scale, Math.min(1, NEAR / g.far), Math.max(1, FAR / Math.max(g.far, g.over))), yaw = g.yaw - twist;
+  const near = clamp(scale, Math.min(1, NEAR / g.far), Math.max(1, (s.far ?? FAR) / Math.max(g.far, g.over))), yaw = g.yaw - twist;
   let over = g.over * near, off = g.off * near, p: Pose;
   for (let k = 0; ; k++) {
     const [dx, dz] = turned(yaw, ...reach({ off, lean: g.lean, pitch: g.pitch }, s, x, y));
@@ -127,6 +127,8 @@ type Held = { x: number; y: number; zoom: number; twist: number };
 type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slide" | "rest" | "paint";
 
 export class Touch {
+  /** How far back it may go, m. */
+  furthest = FAR;
   /** A tap, in pixels on the page. */
   onTap: (x: number, y: number) => void = () => {};
   /** Someone used two fingers, so they know how. */
@@ -228,7 +230,7 @@ export class Touch {
 
   private get screen(): Screen {
     const tall = Math.tan((this.camera.fov * Math.PI) / 360);
-    return { tall, wide: tall * this.camera.aspect };
+    return { tall, wide: tall * this.camera.aspect, far: this.furthest };
   }
   /** A point on the page, as -1 to 1 across and up the picture. */
   private at(x: number, y: number): [number, number] {
@@ -242,12 +244,12 @@ export class Touch {
   private place(p: Pose) {
     // Whoever flicks past the edge of the map stops there.
     const { land } = this, e = land.edge, far = ahead(land, p, this.screen), [dx, dz] = turned(p.yaw, 0, Math.cos(p.pitch) * far);
-    const out = 1.5 * clamp(p.y - land.heightAt(p.x, p.z), 0, FAR); // how far outside it may stand, looking in
+    const out = 1.5 * clamp(p.y - land.heightAt(p.x, p.z), 0, this.furthest); // how far outside it may stand, looking in
     const x = clamp(p.x + clamp(p.x + dx, e.west, e.east) - (p.x + dx), e.west - out, e.east + out), z = clamp(p.z + clamp(p.z + dz, e.north, e.south) - (p.z + dz), e.north - out, e.south + out);
     const under = land.heightAt(x, z);
-    this.camera.position.set(x, clamp(p.y, under + this.up(), under + FAR), z);
+    this.camera.position.set(x, clamp(p.y, under + this.up(), under + this.furthest), z);
     // OrbitControls turns about a point on the ground ahead, so a mouse can carry on from here.
-    const d = clamp(far, NEAR, FAR - 1000), [ax, az] = turned(p.yaw, 0, Math.cos(p.pitch) * d);
+    const d = clamp(far, NEAR, 0.94 * this.furthest), [ax, az] = turned(p.yaw, 0, Math.cos(p.pitch) * d);
     this.target.set(ax, -Math.sin(p.pitch) * d, az).add(this.camera.position);
   }
 

@@ -2,6 +2,7 @@
 // windows, doors, decks and trim standing on them (houseLayout.ts decides where). All of it is a guess that fits what
 // was measured. One set of parts serves the whole map: the graphics card draws each part many times in one go.
 import * as THREE from "three";
+import { NOISE_GLSL } from "./fireGlsl.ts";
 import type { Building } from "../map/decode.ts";
 import { joinWalls, layOut, type House, type Shell, type Wall } from "./houseLayout.ts";
 import type { Models } from "./models.ts";
@@ -138,7 +139,9 @@ export class Houses {
       Object.assign(s.uniforms, { uSurface: { value: this.models.surface }, uStyle: { value: q.style }, uWallC: { value: q.wall } });
     s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 vFace;\nvoid main() {").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFace = normal;");
       s.fragmentShader = s.fragmentShader
-        .replace("void main() {", `varying vec3 vFace;\nuniform highp sampler2D uStyle, uWallC;${PATTERN}\nvoid main() {`)
+        .replace("void main() {", `varying vec3 vFace;\nuniform highp sampler2D uStyle, uWallC;${PATTERN}${NOISE_GLSL}\nvoid main() {`)
+        // Fire shows through a burning home in ragged patches that climb, with charred wood between them.
+        .replace("burn * flick * (isRoof ?", "burn * flick * vec3(1.0, 0.8, 0.55) * (0.1 + 1.1 * smoothstep(0.42, 0.7, fbm(vec2(vPos.x + vPos.z, vPos.y - uTime * 1.6) * 0.5 + vId))) * (isRoof ?")
         .replace("diffuseColor.rgb = mix(paint, vMark.rgb, vMark.a);", `
   {
     ivec2 me = ivec2(int(vId + 0.5), 0);

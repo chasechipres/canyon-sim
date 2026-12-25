@@ -4,16 +4,13 @@
 import "./page.css";
 import { h } from "../app/dom.ts";
 import { r1 } from "./clock.ts";
-import { SpeedTest, VIEWS } from "./test.ts";
+import { SmokeTest } from "./smoke.ts";
+import { SpeedTest } from "./test.ts";
 type Any = any; // eslint-disable-line -- see clock.ts
 
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
-const ms = (v: Any) => (v ? `${v.all}` : "?");
-/** What the sharper switches and parts are called on the page. */
-const PARTS = /^(ground and photo|trees|brush|homes|Detail|Film look|smooth|sharpness at 50)/;
-
 /** What's done so far, kept in the browser, so that a page the phone closes can go on where it stopped. */
-const KEY = "canyon.speed", OLD = 12 * 3600e3;
+const KEY = "canyon.speed.smoke", OLD = 12 * 3600e3;
 interface Kept {
   at: number;
   /** Parts begun. If the page is new and there's no `ended`, the last of them is the one that closed it. */
@@ -52,14 +49,14 @@ export async function begin(): Promise<void> {
   } catch { /* then they keep it awake */ }
   let n = 0;
   // The flight comes last: it moves the most in and out of memory, and what a phone can't take must not lose the rest.
+  const smoke = new SmokeTest(t), burning = async (hours: number) => { if (!t.s?.spec.starts.length) await t.light(); await t.burn(hours); await smoke.stand(); };
   const steps: [string, () => Promise<unknown>][] = [
-    ["the opening view", async () => { await t.stand(VIEWS.opening); await t.view("opening", PARTS); }],
-    ["close to the ground", async () => { await t.stand(VIEWS.ground); await t.view("ground", /^(trees|brush|Detail|sharpness at 50)/); }],
-    ["an hour of fire", async () => { await t.light(); out.sim = { h1: Math.round(await t.burn(1)) }; await t.stand(VIEWS.opening); await t.smoke("1 h"); }],
-    ["the fire playing", async () => { if (!t.s?.spec.starts.length) { await t.light(); await t.burn(1); } await t.stand(VIEWS.opening); await t.play("playing", 8, 60); }],
-    ["six hours of fire", async () => { if (!t.s?.spec.starts.length) await t.light(); (out.sim ??= {}).h6 = Math.round(await t.burn(6)); await t.stand(VIEWS.opening); await t.smoke("6 h"); }],
-    ["firefighters", () => t.crews()],
-    ["flying", async () => { t.s?.clear(); await t.route("flight", v.light ? 0.5 : 1); }],
+    ["an hour of fire", async () => { await burning(1); await smoke.compare("1 h", ["light", "now", "finer", "simple", "none"]); }],
+    ["watching the lighter smoke", async () => { await burning(1); await smoke.watch("light", 8); }],
+    ["watching the smoke as it was", async () => { await burning(1); await smoke.watch("now", 8); }],
+    ["watching the simple smoke", async () => { await burning(1); await smoke.watch("simple", 8); }],
+    ["six hours of fire", async () => { await burning(6); await smoke.compare("6 h", ["light", "now", "finer", "simple", "none"]); }],
+    ["flying", async () => { t.s?.clear(); await smoke.wear("none"); await t.route("flight", v.light ? 0.7 : 1); }],
   ];
   const save = (ended = false) => keep({ at: Date.now(), begun: n, ended, out, wrong });
   if (done) wrong.push(`the page closed during part ${done}, ${steps[done - 1][0]}. It went on from the next.`);
@@ -95,24 +92,17 @@ function finish(panel: HTMLElement, out: Any) {
 }
 
 function lists(o: Any): Node[] {
-  const line = (name: string, value: string) => [h("dt", {}, name), h("dd", {}, value)], V = o.views ?? {}, a = V.opening, g = V.ground, f = o.runs?.flight, p = o.runs?.playing, one = o.smoke?.["1 h"], six = o.smoke?.["6 h"], c = o.crews;
-  const costs = (v: Any) => Object.entries(v?.without ?? {}).sort((x: Any, y: Any) => y[1][0] - x[1][0]).flatMap(([k, d]: Any) => line(k, `${d[0]}`));
-  const held = Object.values(o.held ?? {}).map((m: Any) => m.shapes + m.pictures + m.surfaces + m.shadows);
-  const smoke = (s: Any) => (s ? `${s.fuller ? s.fuller.all : "none here"} / ${ms(s.simple)} / ${ms(s.none)}` : "?");
+  const line = (name: string, value: unknown) => [h("dt", {}, name), h("dd", {}, `${value ?? "?"}`)], f = o.runs?.flight;
+  const NAMES: Any = { light: "lighter", now: "as it was", finer: "lighter, sharper", simple: "simple", none: "none" };
+  const group = (title: string, value: string, all: Any) => h("dl", {}, ...line(title, value), ...Object.entries(all ?? {}).flatMap(([k, v]) => line(NAMES[k] ?? k, v)));
   return [
-    h("p", { className: "small" }, `${o.about.card}, ${o.about.canvas?.join(" x ")}${o.about.light ? ", phone drawing" : ""}. Milliseconds a picture; 33 is 30 a second.`),
-    h("dl", {}, ...line("Opening view, everything on", ms(a)), ...costs(a)),
-    h("dl", {}, ...line("Close to the ground, everything on", ms(g)), ...costs(g)),
-    h("dl", {},
-      ...line("Redrawing shadows adds", `${r1((a?.redrawingShadows?.all ?? 0) - (a?.after?.all ?? 0))} / ${r1((g?.redrawingShadows?.all ?? 0) - (g?.after?.all ?? 0))}`),
-      ...line("Smoke 1 h: new / simple / none", smoke(one)), ...line("Smoke 6 h: new / simple / none", smoke(six)),
-      ...line("Firefighters: with / without", c ? `${ms(c.with)} / ${ms(c.without)}` : "?"), ...line("Drone: heat / plain", c ? `${ms(c.heat)} / ${ms(c.plainFromThere)}` : "?"),
-      ...line("Flying: usual / slowest 5% / worst", f ? `${f.usual} / ${f.slowest5} / ${f.worst}` : "?"), ...line("Flying: over 34, 50, 100 ms", f ? `${f.over34}, ${f.over50}, ${f.over100} of ${f.pictures}` : "?"),
-      ...line("Held up by", Object.entries(f?.whenLate ?? {}).slice(0, 4).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing"),
-      ...line("Fire playing: usual / slowest 5%", p ? `${p.usual} / ${p.slowest5}` : "?"),
-      ...line("Working out 1 h / 6 h of fire", o.sim ? `${o.sim.h1} / ${o.sim.h6}` : "?"), ...line("Seconds until it moves", `${o.loaded ?? "?"}`),
-      ...line("On the card after each part, MB", held.join(", ") || "?")),
-    ...(o.simple ? [h("p", { className: "small" }, `Simple smoke, because ${o.simple}.`)] : []),
+    h("p", { className: "small" }, `${o.about.card}, ${o.about.canvas?.join(" x ")}. Milliseconds a picture; 33 is 30 a second.`),
+    ...Object.entries(o.kinds ?? {}).map(([when, all]) => group(`Smoke, ${when}`, "", all)),
+    group("Watching: usual / slowest 5% / worst", "", o.watched),
+    ...Object.entries(o.parts ?? {}).map(([k, all]) => { const [n, u, kind] = k.split(" "); return group(`Parts, ${n} ${u}, ${NAMES[kind]}`, "", all); }),
+    h("dl", {}, ...line("Flying: usual / slowest 5% / worst", f ? `${f.usual} / ${f.slowest5} / ${f.worst}` : "?"), ...line("Over 34, 50, 100 ms", f ? `${f.over34}, ${f.over50}, ${f.over100} of ${f.pictures}` : "?"),
+      ...line("Held up by", Object.entries(f?.whenLate ?? {}).slice(0, 4).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing"), ...line("Seconds until it moves", o.loaded)),
+    ...(o.gone ? [h("p", { className: "small" }, `The new smoke stopped: ${o.gone}.`)] : []),
     ...(o.hid ? [h("p", { className: "small" }, "The page was hidden for a while, so some numbers may be off.")] : []),
     ...(o.wrong ?? []).map((w: string) => h("p", { className: "small" }, `Didn't work: ${w}`)),
   ];

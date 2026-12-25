@@ -102,7 +102,7 @@ export function baseStructures(f: Features, m: MapInfo): Structure[] {
   });
 }
 
-/** Cells under paved and graded roads. Tracks are narrower than a cell and don't stop a fire. */
+/** Cells under paved and graded roads: how wide the road is there, m, or 0. Tracks are too narrow to stop a fire. */
 export function roadCells(f: Features, m: MapInfo): Uint8Array {
   const out = new Uint8Array(m.n * m.rows);
   for (const road of f.roads) {
@@ -117,7 +117,7 @@ export function roadCells(f: Features, m: MapInfo): Uint8Array {
           const x = x0 + ((x1 - x0) * s) / steps + nx * o, y = y0 + ((y1 - y0) * s) / steps + ny * o;
           if (x < 0 || y < 0 || x >= m.wide || y >= m.tall) continue;
           const [c, r] = cellAt(m, x, y);
-          out[r * m.n + c] = 1;
+          out[r * m.n + c] = Math.max(out[r * m.n + c], Math.min(255, Math.round(road.width)));
         }
       }
     }
@@ -145,7 +145,9 @@ export interface Scene {
 
 export function compose(base: Base, plan: Plan, tags: Tag[]): Scene {
   const { info: m, grids } = base;
-  const fuel = grids.fuel.slice(), tallCover = grids.tallCover.slice(), canopyBase = grids.canopyBase.slice(), canopyDensity = grids.canopyDensity.slice();
+  // Only a plan changes the trees. Without one they're the map's own: a big window has no room to spare for a second copy.
+  const planned = plan.land.some((p) => p), own = <T extends Uint8Array | Float32Array>(a: T) => (planned ? (a.slice() as T) : a);
+  const fuel = grids.fuel.slice(), tallCover = own(grids.tallCover), canopyBase = own(grids.canopyBase), canopyDensity = own(grids.canopyDensity);
   for (let i = 0; i < fuel.length; i++) {
     if (base.roads[i]) fuel[i] = 91;
     const p = plan.land[i];

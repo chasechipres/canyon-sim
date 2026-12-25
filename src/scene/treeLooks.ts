@@ -47,7 +47,7 @@ float own = aTint.a;
 bool aspen = aShape.y > 3.5 && aShape.y < 5.5;
 if (aShape.y > 1.5) leaf = leaves(leaf, aspen ? 0.6 + 0.4 * own : aShape.y > 5.5 ? 0.35 * own : 0.25 + 0.4 * own); // maples turn reddest
 vBark = aspen ? vec3(0.46, 0.45, 0.4) : vec3(0.16, 0.13, 0.1); // aspens are pale
-vLeaf = leaf * (0.8 + 0.45 * own);
+vLeaf = leaf * (0.8 + 0.45 * own) * mix(vec3(1.0), vec3(0.8, 0.64, 0.66), smoothstep(300.0, 2200.0, distance(cameraPosition, aAt.xyz))); // from afar, as dark as woods in the photo (by eye)
 // Leaves go first: a burned tree is a thin dark skeleton.
 float bare = vFire.z * (1.0 - vFire.x * 0.6);`;
 const SHADE = (leafy = "mix(vBark, vLeaf * (0.4 + 1.9 * tone.x), tone.y)") => /* glsl */ `

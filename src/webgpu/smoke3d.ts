@@ -1,6 +1,6 @@
 // Runs the smoke and flames on the graphics card with WebGPU. Knows nothing about three.js: it's given the land as two
 // pictures (land.ts) and the fire as numbers (source.ts), and draws the two together.
-import { COMMON, KERNELS, OVER, OVER_IO, type Kernel } from "./shaders.ts";
+import { COMMON, KERNELS, OVER, OVER_IO, THIN, type Kernel } from "./shaders.ts";
 import { boxFor, suits, type Reach } from "./box.ts";
 import type { Air, Source } from "./source.ts";
 import { NEVER } from "../sim/messages.ts";
@@ -14,9 +14,11 @@ export interface Quality {
   /** Looks along each line of sight, and the share of full size the smoke is drawn at. */
   steps: number;
   scale: number;
+  /** Drawn thin, for a phone: a small see-through picture over the land's own, with less work in each line of sight. */
+  thin?: boolean;
 }
 export const QUALITY: Record<"phone" | "computer" | "still", Quality> = {
-  phone: { cell: 28, dim: [96, 40, 96], rounds: 9, steps: 34, scale: 0.4 },
+  phone: { cell: 34, dim: [80, 32, 80], rounds: 7, steps: 24, scale: 0.36, thin: true },
   computer: { cell: 20, dim: [128, 56, 128], rounds: 12, steps: 52, scale: 0.5 },
   still: { cell: 16, dim: [192, 88, 192], rounds: 30, steps: 150, scale: 1 }, // for pictures, not for playing
 };
@@ -55,19 +57,22 @@ const SAMPLED: Record<string, [GPUTextureSampleType, GPUTextureViewDimension, st
 const WRITTEN: Record<string, [GPUTextureFormat, GPUTextureViewDimension, string]> = {
   s2: ["rgba16float", "2d", "texture_storage_2d<rgba16float, write>"], s3: ["rgba16float", "3d", "texture_storage_3d<rgba16float, write>"], s3r: ["r32float", "3d", "texture_storage_3d<r32float, write>"],
 };
-const half = (() => {
+const toHalf = (() => {
   const f = new Float32Array(1), i = new Uint32Array(f.buffer);
-  /** Numbers as half floats, for textures that must blend. */
-  return (a: Float32Array): Uint16Array<ArrayBuffer> => {
-    const out = new Uint16Array(a.length);
-    for (let k = 0; k < a.length; k++) {
-      f[0] = a[k];
-      const x = i[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 255) - 112;
-      out[k] = e <= 0 ? s : e >= 31 ? s | 0x7bff : s | (e << 10) | ((x >>> 13) & 0x3ff);
-    }
-    return out;
+  return (v: number): number => {
+    f[0] = v;
+    const x = i[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 255) - 112;
+    return e <= 0 ? s : e >= 31 ? s | 0x7bff : s | (e << 10) | ((x >>> 13) & 0x3ff);
   };
 })();
+/** Numbers as half floats, for textures that must blend. */
+const half = (a: Float32Array): Uint16Array<ArrayBuffer> => {
+  const out = new Uint16Array(a.length);
+  for (let k = 0; k < a.length; k++) out[k] = toHalf(a[k]);
+  return out;
+};
+/** Cells to a side of the squares that new flames are sent in, and the shortest time between looks at which homes burn, ms. */
+const PATCH = 64, ROOFS_EVERY = 150;
 
 interface Ready {
   pipe: GPUComputePipeline;
@@ -96,8 +101,9 @@ export class Smoke3D {
   since = 0;
   /** Share of full size the smoke is drawn at now. */
   scale: number;
-  private drawnAt = 0;
+  private drawnFor = "";
   private roofsAt = NaN;
+  private roofsSet = 0;
   private lookTime = 0;
   private levels = 0;
   private homes = 0;
@@ -127,7 +133,7 @@ export class Smoke3D {
 
   private declare(io: Kernel["io"], stage: number, extra = false): { code: string; layout: GPUBindGroupLayout } {
     const entries: GPUBindGroupLayoutEntry[] = [{ binding: 0, visibility: stage, buffer: {} }, { binding: 1, visibility: stage, sampler: {} }];
-    let code = COMMON, b = 2;
+    let code = `const thin = ${!!this.quality.thin};\n${COMMON}`, b = 2;
     for (const [name, kind] of Object.entries(io)) {
       if (kind in SAMPLED) {
         const [sampleType, viewDimension, type] = SAMPLED[kind];
@@ -149,8 +155,8 @@ export class Smoke3D {
     this.kernels[name] = { pipe, layout, group: k.group };
   }
   private async buildOver(format: GPUTextureFormat) {
-    const { code, layout } = this.declare(OVER_IO, GPUShaderStage.FRAGMENT), module = this.device.createShaderModule({ label: "over", code: code + OVER });
-    this.over = { layout, pipe: await this.device.createRenderPipelineAsync({ layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }), vertex: { module }, fragment: { module, targets: [{ format }] } }) };
+    const { code, layout } = this.declare(OVER_IO, GPUShaderStage.FRAGMENT), module = this.device.createShaderModule({ label: "over", code: code + OVER + (this.quality.thin ? THIN : "") });
+    this.over = { layout, pipe: await this.device.createRenderPipelineAsync({ layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }), vertex: { module }, fragment: { module, entryPoint: this.quality.thin ? "see" : "fs", targets: [{ format }] } }) };
   }
 
   private make(name: string, size: number[], format: GPUTextureFormat, dimension: "2d" | "3d" = "2d", extra = 0) {
@@ -177,7 +183,7 @@ export class Smoke3D {
     this.make("lumps", [64, 64, 64], "rgba16float", "3d", w);
     for (const n of ["ground", "wind", "source"]) this.make(n, [dim[0], dim[2]], "rgba16float");
   }
-  private write(name: string, data: Uint16Array<ArrayBuffer> | Float32Array<ArrayBuffer>, w: number, h: number, x = 0, y = 0) {
+  private write(name: string, data: Uint8Array<ArrayBuffer> | Uint16Array<ArrayBuffer> | Float32Array<ArrayBuffer>, w: number, h: number, x = 0, y = 0) {
     this.device.queue.writeTexture({ texture: this.tex[name], origin: [x, y] }, data, { bytesPerRow: data.byteLength / h }, [w, h]);
   }
 
@@ -202,9 +208,8 @@ export class Smoke3D {
     this.make("lit", [n, n], "r32float");
     this.make("look", [n, n], "rgba16float");
     this.make("roofs", [n, n], "rgba16float");
-    this.write("lit", new Float32Array(n * n).fill(NEVER), n, n);
-    this.roofsAt = NaN;
-    if (this.source) this.feed(this.source);
+    if (this.source) this.feed(this.source, true);
+    else this.write("lit", new Float32Array(n * n).fill(NEVER), n, n);
     if (!was || !keep) return;
     const enc = this.device.createCommandEncoder(), p = enc.beginComputePass(), k = cell / was.cell;
     this.moved = [(left - was.x) / was.cell, (this.air.y - was.y) / was.cell, (top - was.z) / was.cell, k];
@@ -263,20 +268,43 @@ export class Smoke3D {
     for (const n of ["prsA", "glowA"]) this.wipe(n);
     this.device.queue.submit([enc.finish()]);
   }
-  /** The fire has run on, or changed: use this one from now. */
-  feed(source: Source) {
-    const fresh = this.source?.run !== source.run, n = this.tex.lit.width, a = this.air;
+  /** What the graphics card has for each fire cell of the box: when it caught, and its flames as half floats. */
+  private lit = new Float32Array(0);
+  private look = new Uint16Array(0);
+  /** The fire has run on, or changed: use this one from now. Only squares of the box where something changed are sent. */
+  feed(source: Source, every = this.source !== source) {
+    const n = this.tex.lit.width, across = Math.ceil(n / PATCH), stale = new Uint8Array(across * across), { x, z } = this.air;
     this.source = source;
-    // Only the part of the box that has burned, unless it's another fire.
-    const b = source.burned, clip = (v: number) => Math.min(n, Math.max(0, v));
-    const c0 = fresh ? 0 : clip(Math.floor((b.x0 - a.x) / 10) - 1), r0 = fresh ? 0 : clip(Math.floor((b.z0 - a.z) / 10) - 1), c1 = fresh ? n : clip(Math.ceil((b.x1 - a.x) / 10) + 1), r1 = fresh ? n : clip(Math.ceil((b.z1 - a.z) / 10) + 1);
-    const w = c1 - c0, h = r1 - r0;
-    this.roofsAt = NaN;
-    if (w <= 0 || h <= 0) return;
-    const lit = new Float32Array(w * h), look = new Float32Array(4 * w * h);
-    source.flames({ x: a.x + 10 * c0, z: a.z + 10 * r0, cell: 10, nx: w, nz: h }, lit, look);
-    this.write("lit", lit, w, h, c0, r0);
-    this.write("look", half(look), w, h, c0, r0);
+    if (every) {
+      this.roofsAt = NaN;
+      if (this.lit.length !== n * n) [this.lit, this.look] = [new Float32Array(n * n), new Uint16Array(4 * n * n)];
+      this.lit.fill(NEVER);
+      this.look.fill(0);
+    }
+    const { lit, look } = this;
+    source.flames({ x, z, cell: 10, nx: n, nz: n }, every, (i, when, tall, strong, front) => {
+      lit[i] = when;
+      look[4 * i] = toHalf(tall);
+      look[4 * i + 1] = toHalf(strong);
+      look[4 * i + 2] = toHalf(front);
+      stale[((i / n / PATCH) | 0) * across + (((i % n) / PATCH) | 0)] = 1;
+    });
+    if (every) {
+      this.write("lit", lit, n, n);
+      this.write("look", look, n, n);
+      return;
+    }
+    stale.forEach((yes, k) => {
+      if (!yes) return;
+      const c = (k % across) * PATCH, r = ((k / across) | 0) * PATCH, w = Math.min(PATCH, n - c), h = Math.min(PATCH, n - r), when = new Float32Array(w * h), how = new Uint16Array(4 * w * h);
+      for (let q = 0; q < h; q++) {
+        const at = (r + q) * n + c;
+        when.set(lit.subarray(at, at + w), q * w);
+        how.set(look.subarray(4 * at, 4 * (at + w)), 4 * q * w);
+      }
+      this.write("lit", when, w, h, c, r);
+      this.write("look", how, w, h, c, r);
+    });
   }
   /** Free the graphics card. */
   end() {
@@ -338,43 +366,62 @@ export class Smoke3D {
     [this.tex[a], this.tex[b]] = [this.tex[b], this.tex[a]];
   }
 
-  /** Move the air on by dt seconds, with the fire burning as it does at `at`. */
-  step(dt: number, at: number, light: Light) {
-    const D = this.quality.dim, S = D.map((n) => n / 2);
-    this.at = at;
-    this.airTime += dt;
-    this.since = 0;
-    this.setSource();
-    this.uniforms({ dt, light });
-    const enc = this.device.createCommandEncoder(), p = enc.beginComputePass(this.stamp(0));
-    this.run(p, "spin", ["velA", "spin"], D);
-    this.run(p, "push", ["velA", "airA", "spin", "ground", "wind", "velB"], D);
-    this.run(p, "gather", ["velB", "div"], D);
-    for (let k = 0; k < this.quality.rounds; k++) {
-      this.run(p, "press", ["prsA", "div", "ground", "prsB"], D);
-      this.swap("prsA", "prsB");
+  /** Move the air on by dt seconds, with the fire burning as it does at `at`. It can be done in three parts, on pictures that
+   * follow each other: what's drawn in between is the air of the last whole step, slid along with the wind. */
+  step(dt: number, at: number, light: Light, part?: 0 | 1 | 2) {
+    const D = this.quality.dim, S = D.map((n) => n / 2), all = part === undefined, enc = this.device.createCommandEncoder();
+    if (all || part === 2) {
+      this.at = at;
+      this.airTime += dt;
+      this.since = 0;
+      this.setSource();
     }
-    this.run(p, "even", ["velB", "prsA", "ground", "velA"], D);
-    this.run(p, "carry", ["velA", "airA", "airB"], D);
-    this.run(p, "settle", ["velA", "airA", "airB", "ground", "source", "airC"], D);
-    this.swap("airA", "airC");
-    this.run(p, "shade", ["airA", "ground", "shade"], S);
-    this.run(p, "blocks", ["shade", "blocks"], D.map((n) => n / 8));
-    for (let k = 0; k < 4; k++) {
-      this.run(p, "glow", ["glowA", "shade", "ground", "source", "glowB"], S);
-      this.swap("glowA", "glowB");
+    this.uniforms({ dt, light });
+    const p = enc.beginComputePass(this.stamp(0));
+    if (all || part === 0) {
+      this.run(p, "spin", ["velA", "spin"], D);
+      this.run(p, "push", ["velA", "airA", "spin", "ground", "wind", "velB"], D);
+      this.run(p, "gather", ["velB", "div"], D);
+    }
+    if (all || part === 1) {
+      for (let k = 0; k < this.quality.rounds; k++) {
+        this.run(p, "press", ["prsA", "div", "ground", "prsB"], D);
+        this.swap("prsA", "prsB");
+      }
+      this.run(p, "even", ["velB", "prsA", "ground", "velA"], D);
+    }
+    if (all || part === 2) {
+      this.run(p, "carry", ["velA", "airA", "airB"], D);
+      this.run(p, "settle", ["velA", "airA", "airB", "ground", "source", "airC"], D);
+      this.swap("airA", "airC");
+      this.run(p, "shade", ["airA", "ground", "shade"], S);
+      this.run(p, "blocks", ["shade", "blocks"], D.map((n) => n / 8));
+      for (let k = 0; k < 4; k++) {
+        this.run(p, "glow", ["glowA", "shade", "ground", "source", "glowB"], S);
+        this.swap("glowA", "glowB");
+      }
     }
     p.end();
     this.device.queue.submit([enc.finish()]);
   }
 
+  /** The size the smoke is drawn at, for a view this big. */
+  small(w: number, h: number): [number, number] {
+    return [Math.max(8, Math.round(w * this.scale)), Math.max(8, Math.round(h * this.scale))];
+  }
+  /** The land's colours and distances at that size, one picture above the other, top row first. */
+  land(both: Uint8Array<ArrayBuffer>) {
+    const { width: w, height: h } = this.tex.flame;
+    this.write("colour", both.subarray(0, 4 * w * h), w, h);
+    this.write("depth", both.subarray(4 * w * h), w, h);
+  }
   /** The land's two pictures, to be filled in by whoever has them, at this size. */
   pictures(w: number, h: number): { colour: GPUTexture; depth: GPUTexture } {
-    const was = this.tex.colour;
-    if (!was || was.width !== w || was.height !== h || this.drawnAt !== this.scale) {
-      this.drawnAt = this.scale;
-      const s = GPUTextureUsage.STORAGE_BINDING, sw = Math.max(8, Math.round(w * this.scale)), sh = Math.max(8, Math.round(h * this.scale));
-      for (const n of ["colour", "depth"]) this.make(n, [w, h], "rgba8unorm", "2d", GPUTextureUsage.RENDER_ATTACHMENT);
+    const sizes = [w, h, ...this.small(w, h)].join();
+    if (this.drawnFor !== sizes) {
+      this.drawnFor = sizes;
+      const s = GPUTextureUsage.STORAGE_BINDING, [sw, sh] = this.small(w, h);
+      for (const n of ["colour", "depth"]) this.make(n, this.quality.thin ? [sw, sh] : [w, h], "rgba8unorm", "2d", GPUTextureUsage.RENDER_ATTACHMENT);
       for (const n of ["flame", "flameAt", "rough", "smoke", "fire"]) this.make(n, [sw, sh], "rgba16float", "2d", s);
       this.levels = 5;
       for (let k = 1; k <= this.levels; k++) for (const n of ["down", "up"]) this.make(n + k, [Math.max(1, sw >> k), Math.max(1, sh >> k)], "rgba16float", "2d", s);
@@ -386,11 +433,13 @@ export class Smoke3D {
   draw(to: GPUTextureView, light: Light, eye: Eye, look: number) {
     this.lookTime = look;
     this.uniforms({ light, eye });
-    if (this.source && !(Math.abs(this.at - this.roofsAt) < 15)) {
+    const clock = performance.now();
+    if (this.source && !(Math.abs(this.at - this.roofsAt) < 15 || !Number.isNaN(this.roofsAt) && clock - this.roofsSet < ROOFS_EVERY)) {
       const n = this.tex.roofs.width, a = new Float32Array(4 * n * n), count = this.source.roofs({ x: this.air.x, z: this.air.z, cell: 10, nx: n, nz: n }, this.at, a);
       if (count || this.homes) this.write("roofs", half(a), n, n);
       this.homes = count;
       this.roofsAt = this.at;
+      this.roofsSet = clock;
     }
     const enc = this.device.createCommandEncoder(), p = enc.beginComputePass(this.stamp(2)), f = this.tex.flame;
     const size = [f.width, f.height];

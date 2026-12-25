@@ -49,7 +49,14 @@ export class Roadside {
   private readonly uniforms = { uWind: { value: 0 }, uGround: { value: null as THREE.DataArrayTexture | null }, uEye: { value: new THREE.Vector3(1e9, 0, 0) } };
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private stale = true;
+  private lines: { points: Point[]; half: number; paved: boolean; id: number }[] = [];
+  private readonly laidAt = new THREE.Vector3(1e9, 0, 0);
+  private readonly was = new THREE.Vector3(1e9, 0, 0);
+  /** How fast the camera goes, m/s. */
+  private pace = 0;
   private readonly most: number;
+  /** The points of every stretch laid, by 4 m square, for finding the height of the road. */
+  private readonly laid = new Map<number, { points: Point[]; k: number; half: number }[]>();
 
   constructor(private readonly terrain: Terrain, private readonly roads: () => Iterable<RoadLine>, light: boolean) {
     this.most = light ? 2500 : TUFTS;
@@ -141,18 +148,26 @@ lean = vec3(s.g * 2.0 - 1.0, 0.0, 1.0 - s.b * 2.0) * mix(0.4, 0.15, max(worn, vR
     this.uniforms.uEye.value.copy(eye);
     const low = eye.y - this.terrain.heightAt(eye.x, eye.z) < 60 && !!this.uniforms.uGround.value;
     this.group.visible = low;
-    if (!low || (!this.stale && eye.distanceTo(this.at) < 7)) return;
-    this.stale = false;
+    if (!low) return;
+    // Driving along, all of this again every few metres would show as stutter. The road reaches far enough ahead to be laid now and then.
+    this.pace += ((dt > 0 ? Math.min(40, eye.distanceTo(this.was) / dt) : 0) - this.pace) * Math.min(1, 2 * dt);
+    this.was.copy(eye);
+    const fast = this.pace > 4, gone = eye.distanceTo(this.at);
+    if (gone < (fast ? 14 : 7) && (fast || !this.stale)) return;
     this.at.copy(eye);
-    const lines: { points: Point[]; half: number; paved: boolean; id: number }[] = [];
-    let id = 0;
-    for (const r of this.roads()) {
-      id++;
-      if (r.width < 5 || !r.line.some(([x, z], k) => { const [a, b] = r.line[k + 1] ?? [x, z]; return near(eye, x, z, a, b) < FAR; })) continue;
-      for (const points of this.grade(r, eye)) lines.push({ points, half: r.width / 2, paved: r.paved, id });
+    if (!fast || eye.distanceTo(this.laidAt) > 56) {
+      this.stale = false;
+      this.laidAt.copy(eye);
+      this.lines = [];
+      let id = 0;
+      for (const r of this.roads()) {
+        id++;
+        if (r.width < 5 || !r.line.some(([x, z], k) => { const [a, b] = r.line[k + 1] ?? [x, z]; return near(eye, x, z, a, b) < FAR; })) continue;
+        for (const points of this.grade(r, eye)) this.lines.push({ points, half: r.width / 2, paved: r.paved, id });
+      }
+      this.lay(this.lines);
     }
-    this.lay(lines);
-    this.plant(lines, eye);
+    this.plant(this.lines, eye);
     this.onGrown();
   }
 
@@ -217,7 +232,28 @@ lean = vec3(s.g * 2.0 - 1.0, 0.0, 1.0 - s.b * 2.0) * mix(0.4, 0.15, max(worn, vR
     return out;
   }
 
+  /** Height of the road's surface as it's drawn, or null off the road. */
+  heightAt(x: number, z: number): number | null {
+    let best: { points: Point[]; k: number; half: number } | null = null, near = Infinity;
+    const c = Math.round(x / 4), r = Math.round(z / 4);
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of this.laid.get((r + j) * 65536 + c + i) ?? []) {
+      const p = q.points[q.k], d = Math.hypot(p.x - x, p.z - z);
+      if (d < near) [near, best] = [d, q];
+    }
+    if (!best) return null;
+    const { points, k, half } = best, p = points[k], across = (x - p.x) * p.sx + (z - p.z) * p.sz, wide = half + 0.7;
+    if (Math.abs(across) > wide || near > Math.hypot(wide, STEP)) return null;
+    const on = (x - p.x) * p.sz - (z - p.z) * p.sx, o = points[Math.min(points.length - 1, Math.max(0, k + Math.sign(on)))], gap = Math.hypot(o.x - p.x, o.z - p.z), t = gap > 0.1 ? Math.min(1, Math.abs(on) / gap) : 0;
+    return p.y + (o.y - p.y) * t + (p.bank + (o.bank - p.bank) * t) * across + 0.05 * (1 - (across / wide) ** 2) + 0.03;
+  }
+
   private lay(lines: { points: Point[]; half: number; paved: boolean }[]) {
+    this.laid.clear();
+    for (const { points, half } of lines) points.forEach((p, k) => {
+      const key = Math.round(p.z / 4) * 65536 + Math.round(p.x / 4), list = this.laid.get(key);
+      if (list) list.push({ points, k, half });
+      else this.laid.set(key, [{ points, k, half }]);
+    });
     const pos: number[] = [], normal: number[] = [], road: number[] = [], tint: number[] = [], tri: number[] = [];
     for (const { points, half, paved } of lines) {
       const from = pos.length / 3, wide = half + 0.7;
@@ -257,12 +293,14 @@ lean = vec3(s.g * 2.0 - 1.0, 0.0, 1.0 - s.b * 2.0) * mix(0.4, 0.15, max(worn, vR
       const off = Math.hypot(p.x - eye.x, p.z - eye.z);
       if (off > GRASS) continue;
       // Thick at the edge where water runs off, thinner further out, in patches.
+      // Other roads close enough for this one's grass to land on.
+      const others = close.flatMap((o) => (o.id === id ? [] : o.points.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) < half + 8 + o.half).map((c) => ({ x: c.x, z: c.z, half: o.half }))));
       const many = Math.round(46 * (off < 18 ? 1 : 0.62)), slot = Math.round(p.along / STEP);
       for (let k = 0; k < many && n < this.most; k++) {
         const r = (j: number) => dice(slot * 64 + k, id, j), s = r(1) < 0.5 ? -1 : 1, d = half + 0.1 + 6.5 * r(2) ** 1.9, patch = 0.5 + 0.5 * Math.sin(p.along * 0.23 + s * 2 + id) * Math.sin(p.along * 0.071 + d * 0.4);
         if (r(3) > 0.45 + 0.7 * patch) continue;
         const f = (r(4) - 0.5) * STEP, x = p.x + p.sx * d * s + p.sz * f, z = p.z + p.sz * d * s - p.sx * f;
-        if (close.some((o) => o.id !== id && o.points.some((c) => Math.hypot(c.x - x, c.z - z) < o.half))) continue;
+        if (others.some((c) => Math.hypot(c.x - x, c.z - z) < c.half)) continue;
         const tall = (0.38 + 0.5 * r(5)) * (d < half + 0.8 ? 0.7 : 1);
         at.set(x, t.heightAt(x, z) - 0.03, z);
         m.compose(at, q.setFromAxisAngle(up, r(6) * 6.283), size.set(tall * 1.15, tall, tall * 1.15));
