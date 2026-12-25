@@ -58,13 +58,16 @@ async function panel(page) {
   await page.locator("#ask").tap();
   await page.waitForSelector(".answer strong");
   const asked = await now();
-  check(!asked.folded && asked.tab === "Protect" && asked.scrolled === 0, `the way in led to ${JSON.stringify(asked)}`);
+  check(asked.tall && asked.tab === "Protect" && asked.scrolled === 0, `the way in led to ${JSON.stringify(asked)}`);
 
   await page.evaluate(() => { const go = document.querySelector("#compare"); if (go.textContent === "Stop") go.click(); }); // that's enough of an answer here
-  await swipe(200, asked.top + 80, asked.top + 330);
+  await swipe(200, asked.top + 100, asked.top + 300, 700);
+  let is = await now();
+  check(!is.folded && !is.tall, `a slow pull down on what's in it left it at ${JSON.stringify(is)}`);
+  await swipe(200, is.top + 80, is.top + 330);
   check((await now()).folded, "a pull down on what's in it didn't close it");
   await swipe(200, await grip(), 560);
-  let is = await now();
+  is = await now();
   check(!is.folded && !is.tall, `a pull up on the handle left it at ${JSON.stringify(is)}`);
   if (cdp) {
     await swipe(200, is.top + 280, is.top + 100, 400);
@@ -76,7 +79,7 @@ async function panel(page) {
   }
   await swipe(200, await grip(), 180, 400);
   is = await now();
-  check(is.tall && is.high > asked.high + 40, `a pull right up left it at ${JSON.stringify(is)}`);
+  check(is.tall && is.high === asked.high, `a pull right up left it at ${JSON.stringify(is)}`);
   await swipe(200, await grip(), 800, 300);
   check((await now()).folded, "a long pull down didn't close it");
   // From the tabs too, without changing tab; then a short flick.

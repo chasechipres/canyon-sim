@@ -96,7 +96,7 @@ async function main() {
   }
   if (shared) panels.Fire.el.append(shared.about);
   const side = h("aside", { className: "side" }, h("header", {}, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Wildfire simulator")),
-    h("button", { id: "ask", className: "primary", onclick: () => { if (tab !== "Protect" || !open) show("Protect"); body.scrollTop = 0; panels.Protect.compare(); } }, "What protects homes best?"), tabs, body);
+    h("button", { id: "ask", className: "primary", onclick: () => { if (tab !== "Protect" || !open) show("Protect"); if (session.spec.starts.length) pull.rise(); body.scrollTop = 0; panels.Protect.compare(); } }, "What protects homes best?"), tabs, body);
   const pull = sheet(side, body, () => open, (on) => { open = on; refresh(); });
   const bar = timeline(app);
   const hint = h("div", { className: "hint", role: "status", hidden: true });
