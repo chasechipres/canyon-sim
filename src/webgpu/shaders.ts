@@ -413,8 +413,10 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
   // How each bounce of sunlight scatters depends only on the way this line looks, so it's worked out once.
   let c = dot(rd, u.toSun); var phase = vec4f(0); { var ka = 1.0; var kc = 1.0; for (var o = 0; o < 4; o++) { phase[o] = ka * (0.72 * hg(c, 0.62 * kc) + 0.28 * hg(c, -0.28 * kc)); ka *= 0.62; kc *= 0.5; } }
   let jit = fract(52.9829189 * fract(dot(vec2f(id.xy), vec2f(0.06711056, 0.00583715))));
-  let least = max((end - t) / (u.steps * 2.2), 0.22); t += least * jit;
-  for (var k = 0; k < i32(u.steps * 2.0) && t < end; k++) {
+  var least = max((end - t) / (u.steps * 2.2), 0.22);
+  if (thin) { least = min(least, 1.2); } // or lines that pass just over a ridge take longer strides than those that end on it, and it shows
+  t += least * jit;
+  for (var k = 0; k < i32(u.steps * select(2.0, 3.0, thin)) && t < end; k++) {
     if (!lit && t > fireT) { fire = T * fl.rgb; T *= fl.a; lit = true; }
     let p = ro + rd * t; let q = p / u.dim;
     let block = floor(p / 8.0);
@@ -471,8 +473,9 @@ fn carve(full: f32, lump: f32) -> f32 { let bite = (1.0 - lump) * mix(1.3, 0.5, 
   let own = textureLoad(src, c, 0); let here = textureLoad(far, c, 0).w;
   if (own.w > 0.999 && !thin) { textureStore(outTo, id.xy, own); return; } // at a phone's few looks, thin smoke would be dots on the sky
   var sum = vec4f(0); var w = 0.0;
-  for (var k = 0; k < 9; k++) {
-    let at = clamp(c + vec2i(k % 3, k / 3) - 1, vec2i(0), top);
+  let wide = select(3, 5, thin); // fewer looks along each line leave a weave that takes more neighbours to even out
+  for (var k = 0; k < wide * wide; k++) {
+    let at = clamp(c + vec2i(k % wide, k / wide) - wide / 2, vec2i(0), top);
     let g = 1.0 / (0.03 + abs(textureLoad(far, at, 0).w - here) / max(here, 1.0));
     sum += textureLoad(src, at, 0) * g; w += g;
   }
