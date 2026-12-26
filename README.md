@@ -318,6 +318,7 @@ only then) ends with its results on one screen. It sends nothing. `npm run speed
 - It drives up a road, then flies one fixed route, and notes which part of the app had the page's time in each slow picture.
 - Each part is written down as it ends. If a phone closes the page, opening it again says in which part and goes on with the
   next. The flight comes last, because it moves the most in and out of memory.
+- Inside another page it waits for a tap first, because Safari draws an embedded page at half speed until someone touches it.
 - `?speed=quick` only checks that it works.
 - Sharpness is held still meanwhile. The app lowers it by itself when it's slow, which would hide the slow part.
 

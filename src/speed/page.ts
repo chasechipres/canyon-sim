@@ -39,6 +39,13 @@ export async function begin(): Promise<void> {
   const before = kept();
   if (before?.ended) return finish(panel, before.out);
   document.body.dataset.speed = "running";
+  // Safari draws a page inside another at half speed until someone taps it.
+  if (window.top !== window) await new Promise((ok) => {
+    const start = h("button", { onclick: ok }, before ? "Go on" : "Start");
+    what.textContent = "Tap to begin, then leave the page alone for about four minutes.";
+    panel.append(start);
+    start.addEventListener("click", () => start.remove());
+  });
   const t = new SpeedTest(canyon, new URLSearchParams(location.search).get("speed") === "quick"), { v, out } = t, wrong: string[] = before?.wrong ?? [], done = before?.begun ?? 0;
   if (before) Object.assign(out, before.out, { about: out.about });
   let hid = false, lock: Any = null;
