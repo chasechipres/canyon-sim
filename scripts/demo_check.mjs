@@ -54,7 +54,7 @@ async function arrive(page, asked) {
     if (out.length || (await buttons(page)).join() !== FIRST(await sky(page))) wrong.push(`with the phone on its side these don't fit, or some are missing: ${out.join(", ")}`);
     await page.setViewportSize(size);
   }
-  const early = asked().filter((u) => /\/fire\/|\/(car|animals|wildlife)\.glb/.test(u));
+  const early = asked().filter((u) => /\/fire\/|\/car\.glb|\/models\/animals\//.test(u));
   if (early.length) wrong.push(`fetched before anyone asked for it: ${early.slice(0, 3).join(", ")}`);
   return wrong;
 }

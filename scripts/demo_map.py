@@ -52,7 +52,7 @@ def main():
     OUT.mkdir(parents=True)
     models = ROOT / "public/models"
     shutil.copytree(models, ROOT / ".demo/models", ignore=shutil.ignore_patterns("*.glb"))
-    pack("../models/shapes", {f.name: f.read_bytes() for f in models.glob("*.glb")})
+    pack("../models/shapes", {str(f.relative_to(models)): f.read_bytes() for f in models.rglob("*.glb")})
 
     ground, photo, trees = {}, {}, {}
     for f in (SRC / "ground").iterdir():
