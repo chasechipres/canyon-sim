@@ -8,7 +8,8 @@ import { Roster, SHIFT, flies, latest, stands, stretches, type Land, type Unit }
 import type { Road } from "../src/map/decode.ts";
 import { Fire } from "../src/sim/fire.ts";
 import { Land as Ground } from "../src/sim/land.ts";
-import { NEVER, type Frame } from "../src/sim/messages.ts";
+import { add, noFire } from "../src/sim/frame.ts";
+import { type Step } from "../src/sim/messages.ts";
 import type { Force } from "../src/sim/response.ts";
 import type { Weather } from "../src/sim/weather.ts";
 
@@ -155,16 +156,14 @@ test("helicopters dip in open water, not on the bank of a bent pond", () => {
 });
 
 test("hot spots are the strongest flames now, well apart", () => {
-  const w = 60, lit = new Float32Array(w * w).fill(NEVER), look = new Uint8Array(4 * w * w), set = (c: number, r: number, at: number, strong: number) => {
-    lit[r * w + c] = at;
-    look.set([strong, 20, 20, 0], 4 * (r * w + c)); // flames for 160 s
-  };
-  set(5, 5, 900, 200);
-  set(7, 5, 900, 190); // beside a stronger one
-  set(50, 50, 950, 120);
-  set(30, 5, 100, 250); // burned out
-  set(5, 50, 1200, 250); // not lit yet
-  const { spots, around } = hottest({ box: { c: 10, r: 20, w, h: w }, lit, look } as Frame, 1000, 5);
+  const f = noFire(1, 100, 100), n = 5, step = { cells: new Int32Array(n), lit: new Float32Array(n), look: new Uint8Array(4 * n), structLit: new Float32Array(0) } as Step;
+  [[15, 25, 900, 200], [17, 25, 900, 190] /* beside a stronger one */, [60, 70, 950, 120], [40, 25, 100, 250] /* burned out */, [15, 70, 1200, 250] /* not lit yet */].forEach(([c, r, at, strong], k) => {
+    step.cells[k] = r * 100 + c;
+    step.lit[k] = at;
+    step.look.set([strong, 20, 20, 0], 4 * k); // flames for 160 s
+  });
+  add(f, step);
+  const { spots, around } = hottest(f, 1000, 5);
   assert.deepEqual(spots.map((s) => [s.col, s.row]), [[15, 25], [60, 70]]);
   assert.deepEqual(around, { c0: 15, r0: 25, c1: 60, r1: 70 });
 });

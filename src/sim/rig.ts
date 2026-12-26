@@ -43,6 +43,6 @@ export class Rig {
     return fire.grown(this.input(run), dc, dr);
   }
   private input(run: Run): FireInput {
-    return { ...run, ...compose(this.base), hazards: [], land: this.land };
+    return { ...run, ...compose(this.base), hazards: [], gaps: this.base.roads, land: this.land };
   }
 }

@@ -2,7 +2,8 @@
 // and works out the rest from the clock, so playing, pausing and going back only change one number.
 import * as THREE from "three";
 import type { MapInfo } from "../map/scenario.ts";
-import { NEVER, type Box, type Frame } from "../sim/messages.ts";
+import { noFire } from "../sim/frame.ts";
+import type { Frame } from "../sim/messages.ts";
 
 export class FireMap {
   private lit!: THREE.DataTexture;
@@ -27,52 +28,59 @@ export class FireMap {
   constructor(info: MapInfo) {
     const none = { value: null as unknown as THREE.DataTexture }, at = () => ({ value: new THREE.Vector2() });
     this.uniforms = { uLit: { ...none }, uLook: { ...none }, uNow: { value: 0 }, uTime: { value: 0 }, uCells: at(), uSize: at(), uWindow: at(), uBurnt: { value: new THREE.Vector4() } };
-    this.fit(info);
+    this.move(info, 0, 0);
   }
   /** Room for a window of this size, empty. */
   private fit({ n, rows, wide, tall }: MapInfo) {
     this.uniforms.uCells.value.set(n, rows);
     this.uniforms.uSize.value.set(wide, tall);
     if (n === this.n && rows === this.rows) return;
-    Object.assign(this, { n, rows, was: { c: 0, r: 0, w: 0, h: 0 } });
+    Object.assign(this, { n, rows });
     this.lit?.dispose();
     this.look?.dispose();
-    this.lit = this.uniforms.uLit.value = new THREE.DataTexture(new Float32Array(n * rows).fill(NEVER), n, rows, THREE.RedFormat, THREE.FloatType);
-    this.look = this.uniforms.uLook.value = new THREE.DataTexture(new Uint8Array(4 * n * rows), n, rows, THREE.RGBAFormat);
+    this.lit = this.uniforms.uLit.value = new THREE.DataTexture(null, n, rows, THREE.RedFormat, THREE.FloatType);
+    this.look = this.uniforms.uLook.value = new THREE.DataTexture(null, n, rows, THREE.RGBAFormat);
     for (const t of [this.lit, this.look]) {
       t.magFilter = t.minFilter = THREE.NearestFilter;
-      t.onUpdate = () => (t.userData.sent = true); // the first time, everything has to go
-      t.needsUpdate = true;
     }
   }
 
   /** Put the window somewhere else, with nothing burning. East and south are its middle's. */
   move(info: MapInfo, east: number, south: number) {
     this.fit(info);
-    this.set({ box: { c: 0, r: 0, w: 0, h: 0 }, lit: new Float32Array(0), look: new Uint8Array(0) });
     this.uniforms.uWindow.value.set(east, south);
+    this.set(noFire(-1, this.n, this.rows));
   }
 
-  private was: Box = { c: 0, r: 0, w: 0, h: 0 };
-  /** Draw a frame. Only the rows that hold fire, now or before, go to the graphics card again. */
-  set(f: Pick<Frame, "box" | "lit" | "look">) {
-    const lit = this.lit.image.data as Float32Array, look = this.look.image.data as Uint8Array, { n, was } = this, { box } = f;
-    for (let r = was.r; r < was.r + was.h; r++) lit.fill(NEVER, r * n + was.c, r * n + was.c + was.w);
-    for (let r = 0; r < box.h; r++) {
-      const at = (box.r + r) * n + box.c;
-      lit.set(f.lit.subarray(r * box.w, (r + 1) * box.w), at);
-      look.set(f.look.subarray(4 * r * box.w, 4 * (r + 1) * box.w), 4 * at);
-    }
-    const top = Math.min(was.h ? was.r : this.rows, box.h ? box.r : this.rows), end = Math.max(was.r + was.h, box.r + box.h);
-    this.was = box;
+  /** How many of the fire's cells the graphics card has. */
+  private sent = 0;
+  /** Draw a fire. Its numbers are what the textures are made of, so only the cells that caught since the last time go to
+   * the graphics card. */
+  set(f: Pick<Frame, "n" | "rows" | "box" | "lit" | "look" | "order" | "count">) {
+    if (f.n !== this.n || f.rows !== this.rows) return; // the window has moved on: the fire in it comes next
+    const { box } = f, another = this.lit.image.data !== f.lit;
     this.uniforms.uBurnt.value.set(box.c - 3, box.r - 3, box.c + box.w + 3, box.r + box.h + 3).multiplyScalar(box.h ? 1 : 0);
-    if (end <= top) return;
+    const fresh = another ? null : f.order.slice(this.sent, f.count).sort();
+    this.sent = f.count;
+    if (fresh && !fresh.length) return;
+    this.lit.image.data = f.lit;
+    this.look.image.data = f.look;
     for (const t of [this.lit, this.look]) {
-      // three.js counts four numbers to a pixel here, whatever the format, and wants each row by itself.
-      if (t.userData.sent && end - top < this.rows / 2) for (let r = top; r < end; r++) t.addUpdateRange(4 * r * n, 4 * n);
-      else t.clearUpdateRanges();
+      if (another) t.userData.all = true; // until it has gone, whatever comes on top goes with it
+      t.onUpdate = () => (t.userData.all = false);
+      if (t.userData.all) t.clearUpdateRanges();
+      else for (const [from, cells] of runs(fresh!, this.n)) t.addUpdateRange(4 * from, 4 * cells); // three.js counts four numbers to a pixel here, whatever the format
       t.needsUpdate = true;
     }
+  }
+}
+/** Cells in order, as stretches along a row: where each starts and how long it is. Small gaps go along. */
+function* runs(cells: Int32Array, n: number): Generator<[number, number]> {
+  const GAP = 48;
+  for (let a = 0, b = 0; a < cells.length; a = b) {
+    const row = (cells[a] / n) | 0;
+    for (b = a + 1; b < cells.length && cells[b] - cells[b - 1] <= GAP && ((cells[b] / n) | 0) === row; ) b++;
+    yield [cells[a], cells[b - 1] - cells[a] + 1];
   }
 }
 

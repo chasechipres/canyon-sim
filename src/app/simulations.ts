@@ -3,6 +3,7 @@
 // wildfire.ts and a line in SIMULATIONS. Its code and data are only fetched when somebody picks it.
 import type { Vector3 } from "three";
 import type { FirstLook } from "../map/load.ts";
+import type { Subject } from "../scene/drift.ts";
 import type { View } from "../scene/view.ts";
 
 /** What a tap on the canyon does. */
@@ -31,6 +32,9 @@ export interface Running {
   /** Back to the card, with the same choices. */
   again(): void;
   tools: Tool[];
+  /** Where it's happening and how far it reaches by now, in the world. The view sways slowly around it and goes back as it
+   * grows, until someone moves it. */
+  subject?(): Subject | null;
   /** The clock along the edge of the screen, which hides itself until there's something to play. */
   bar: HTMLElement;
   /** Anything else it lays over the canyon. */
@@ -71,5 +75,9 @@ export const SIMULATIONS: Simulation[] = [
   {
     id: "wildfire", name: "Wildfire", ask: "Simulate a wildfire", about: "Start one, then watch it spread.",
     load: async (stage) => (await import("./wildfire.ts")).wildfire(stage),
+  },
+  {
+    id: "rain", name: "Heavy rain", ask: "Simulate heavy rain", about: "Let a storm loose, watch the creeks rise, and see which roads go under.",
+    load: async (stage) => (await import("./storm.ts")).storm(stage),
   },
 ];

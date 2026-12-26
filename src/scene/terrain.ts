@@ -49,7 +49,9 @@ export class Terrain {
   /** Edges of the map in the world: x to the east, z to the south. */
   readonly edge: { west: number; north: number; east: number; south: number };
   readonly group = new THREE.Group();
+  private marked: THREE.DataTexture | null = null;
   readonly uniforms: {
+    uMarks: { value: THREE.Texture | null };
     uSnow: { value: number };
     uWet: { value: number };
   };
@@ -67,17 +69,17 @@ export class Terrain {
   private readonly only: Meta["only"];
   private readonly corner: [number, number];
   /** Finest tiles across. */
-  private readonly across: number;
+  readonly across: number;
   private readonly down: number;
-  private readonly segments: number;
+  readonly segments: number;
   private readonly reach: number;
   private readonly most: number;
   private readonly index: THREE.BufferAttribute;
   private readonly uv: THREE.BufferAttribute;
   private readonly up: THREE.BufferAttribute;
   /** The finest loaded tile over each smallest square. */
-  private readonly best: (Tile | null)[];
-  private readonly fineSide: number;
+  readonly best: (Tile | null)[];
+  readonly fineSide: number;
   private busy = 0;
   private wanted: { tile: Tile; rank: number }[] = [];
   private frame = 0;
@@ -98,7 +100,7 @@ export class Terrain {
     // A tile splits when the camera is closer than this many of its sides: about one photo pixel per screen pixel.
     this.reach = light ? 1.3 : 1.6;
     this.most = light ? 95 : 180;
-    this.uniforms = { uSnow: { value: 0 }, uWet: { value: 0 } };
+    this.uniforms = { uMarks: { value: null }, uSnow: { value: 0 }, uWet: { value: 0 } };
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
     this.across = Math.round((east - west) / this.fineSide);
     this.down = Math.round((north - south) / this.fineSide);
@@ -125,6 +127,20 @@ export class Terrain {
     const up = new Int8Array(3 * (uv.length / 2));
     for (let k = 1; k < up.length; k += 3) up[k] = 127; // the real slope comes from the texture
     this.up = new THREE.BufferAttribute(up, 3, true);
+  }
+
+  /** One number for every cell of the window that's simulated, for a storm to say which roads are under water (floodwater.ts). Made
+   * the first time it's asked for. */
+  marks(): THREE.DataTexture {
+    const { n, rows } = this.fire, was = this.marked?.image;
+    if (was?.width === n && was.height === rows) return this.marked!;
+    this.marked?.dispose();
+    const t = (this.marked = new THREE.DataTexture(new Uint8Array(n * rows), n, rows, THREE.RedFormat));
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
+    this.uniforms.uMarks.value = t;
+    return t;
   }
 
   /** Grid corner i along side s, going round so the skirt faces outward. */
@@ -238,6 +254,11 @@ export class Terrain {
     if (finish) this.finish.set(name, finish);
     else this.finish.delete(name);
     for (const t of this.alive) (t.mesh!.material as THREE.Material).needsUpdate = true;
+  }
+
+  /** Whether something by that name is laid over them. */
+  has(name: string): boolean {
+    return this.finish.has(name);
   }
 
   private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, side: number): THREE.Material {

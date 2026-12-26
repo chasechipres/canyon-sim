@@ -5,11 +5,12 @@ import { middle } from "../map/window.ts";
 import { compass, type Weather } from "../sim/weather.ts";
 import { fetchForecast, weatherAt, type Hour } from "../weather/feeds.ts";
 import { PRESETS } from "../weather/presets.ts";
+import { changed } from "../weather/week.ts";
 import { degF, h, mph } from "./dom.ts";
 import { START } from "./explore.ts";
 import { replaysOn } from "./replay.ts";
 import type { Stage } from "./simulations.ts";
-import { hourConditions, presetConditions, type App } from "./state.ts";
+import { hourConditions, presetConditions, type App, type Conditions } from "./state.ts";
 
 const READY = ["evening", "summer", "spring"];
 
@@ -79,22 +80,28 @@ export function fireSetup(app: App, stage: Stage): { el: HTMLElement; mark: HTML
     const { run, winds } = await liveWinds(app.first.meta, app.first.window);
     return { winds, hours: withModelWind(from, run, lat, lon) };
   };
+  /** The weather when the fire starts. It comes and goes with the days after that. */
+  const first = ({ weather, start }: Conditions): Weather => (Array.isArray(weather) ? weatherAt(weather, new Date(start)) : weather);
   const all = [
-    ...READY.map((id) => PRESETS.find((p) => p.id === id)!).map((p) => choice(p.id, p.label, say(p.weather), () => { asked++; app.setConditions(presetConditions(p.id)); })),
+    ...READY.map((id) => PRESETS.find((p) => p.id === id)!).map(({ id, label }) => {
+      const c = presetConditions(id);
+      return choice(id, label, say(first(c)), () => { asked++; app.setConditions(c); });
+    }),
     ...(PACKED ? [] : [liveRow]),
   ];
 
-  // Their own wind and dryness, starting from what's chosen now.
-  const now = (): Weather => {
-    const { weather, start } = app.conditions;
-    return Array.isArray(weather) ? weatherAt(weather, new Date(start)) : weather;
-  };
+  // Their own wind and dryness: the days that were chosen, that much windier or drier all the way through.
+  let base = app.conditions, dried = false;
+  const now = () => first(app.conditions);
   const slider = (id: string, label: string, min: number, max: number, step: number, read: (w: Weather) => number, show: (v: number) => string, change: (w: Weather, v: number) => Partial<Weather>) => {
     const out = h("output", {}), input = h("input", { type: "range", id, min: String(min), max: String(max), step: String(step), ariaLabel: label });
     input.oninput = () => {
-      const w = now();
+      if (app.conditions.id !== "own") [base, dried] = [app.conditions, false];
+      const w = now(), was = first(base), to = change(w, Number(input.value)), want = { ...w, ...to };
       asked++;
-      app.setConditions({ id: "own", start: app.conditions.start, weather: { ...w, ...change(w, Number(input.value)) }, before: [] });
+      dried ||= "rain" in to;
+      const days = (hours: Hour[]) => changed(hours, was, want).map((x) => (dried ? { ...x, w: { ...x.w, rain: 0, snowDepth: 0 } } : x));
+      app.setConditions({ id: "own", start: base.start, weather: Array.isArray(base.weather) ? days(base.weather) : want, before: days(base.before) });
     };
     return { row: h("label", { className: "slide" }, h("span", {}, label), out, input), sync: (w: Weather) => {
       if (document.activeElement !== input) input.value = String(read(w));

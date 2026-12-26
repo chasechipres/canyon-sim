@@ -2,6 +2,7 @@
 import type { FirstLook } from "../map/load.ts";
 import type { PastHere } from "../map/loadPast.ts";
 import type { PastFire } from "../map/pastFire.ts";
+import type { Subject } from "../scene/drift.ts";
 import { baseStructures, cellAt, roadCells, type Base } from "../map/scenario.ts";
 import type { View } from "../scene/view.ts";
 import { RESPONSES } from "../sim/response.ts";
@@ -10,6 +11,7 @@ import type { Weather } from "../sim/weather.ts";
 import type { HourlyWinds } from "../sim/windField.ts";
 import type { Hour } from "../weather/feeds.ts";
 import { EVENING, PRESETS } from "../weather/presets.ts";
+import { weekOf } from "../weather/week.ts";
 import type { PastPick } from "./replay.ts";
 import type { Session } from "./session.ts";
 import { loadWindow } from "../map/load.ts";
@@ -39,6 +41,8 @@ export class App {
   crews: Crews = "none";
   /** The real fire being replayed. */
   past: PastFire | null = null;
+  /** Where that fire burned, to keep in sight. */
+  replayed: Subject | null = null;
   here: PastHere | null = null;
   private pick: PastPick | null = null;
   /** They've gone back to just the canyon. */
@@ -138,13 +142,16 @@ export class App {
   /** From the south and high up, so the whole of it is in view with the ground it could have burned. */
   private flyToReplay() {
     const { burned } = this.past!.layer, { x, y, size, px } = this.past!, k = size / px;
-    let e = 0, n = 0, count = 0;
-    burned.forEach((v, i) => {
-      if (!v) return;
-      e += x + ((i % px) + 0.5) * k;
-      n += y + size - (((i / px) | 0) + 0.5) * k;
+    let e = 0, n = 0, count = 0, around = 0;
+    const each = (f: (ee: number, nn: number) => void) => burned.forEach((v, i) => v && f(x + ((i % px) + 0.5) * k, y + size - (((i / px) | 0) + 0.5) * k));
+    each((ee, nn) => {
+      e += ee;
+      n += nn;
       count++;
     });
+    each((ee, nn) => (around = Math.max(around, Math.hypot(ee - e / count, nn - n / count))));
+    const [mx, mz] = this.world(e / count, n / count);
+    this.replayed = { x: mx, z: mz, radius: around };
     const tall = innerWidth < innerHeight ? 1.5 : 1, stand = (ee: number, nn: number, up: number) => {
       const [wx, wz] = this.world(ee, nn);
       return this.view.camera.position.clone().set(wx, this.view.terrain.heightAt(wx, wz) + up, wz);
@@ -164,7 +171,7 @@ export class App {
       const { meta } = this.first, home = windowAt(meta, ...meta.focus), first = await loadWindow(meta, home);
       this.first = first;
       this.settle();
-      this.past = this.here = this.pick = null;
+      this.past = this.here = this.pick = this.replayed = null;
       void this.view.setEdge([]);
       Object.assign(this, this.was);
       this.was = null;
@@ -233,7 +240,7 @@ export class App {
 
 export function presetConditions(id: string): Conditions {
   const p = PRESETS.find((x) => x.id === id) ?? EVENING;
-  return { id: p.id, start: Date.parse(p.date), weather: p.weather, before: [] };
+  return hourConditions(p.id, Date.parse(p.date), weekOf(p.id));
 }
 
 /** Real hours from a chosen start: the days before set how dry the fuel is. */

@@ -55,19 +55,22 @@ const SAMPLED: Record<string, [GPUTextureSampleType, GPUTextureViewDimension, st
 const WRITTEN: Record<string, [GPUTextureFormat, GPUTextureViewDimension, string]> = {
   s2: ["rgba16float", "2d", "texture_storage_2d<rgba16float, write>"], s3: ["rgba16float", "3d", "texture_storage_3d<rgba16float, write>"], s3r: ["r32float", "3d", "texture_storage_3d<r32float, write>"],
 };
-const half = (() => {
+const toHalf = (() => {
   const f = new Float32Array(1), i = new Uint32Array(f.buffer);
-  /** Numbers as half floats, for textures that must blend. */
-  return (a: Float32Array): Uint16Array<ArrayBuffer> => {
-    const out = new Uint16Array(a.length);
-    for (let k = 0; k < a.length; k++) {
-      f[0] = a[k];
-      const x = i[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 255) - 112;
-      out[k] = e <= 0 ? s : e >= 31 ? s | 0x7bff : s | (e << 10) | ((x >>> 13) & 0x3ff);
-    }
-    return out;
+  return (v: number): number => {
+    f[0] = v;
+    const x = i[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 255) - 112;
+    return e <= 0 ? s : e >= 31 ? s | 0x7bff : s | (e << 10) | ((x >>> 13) & 0x3ff);
   };
 })();
+/** Numbers as half floats, for textures that must blend. */
+const half = (a: Float32Array): Uint16Array<ArrayBuffer> => {
+  const out = new Uint16Array(a.length);
+  for (let k = 0; k < a.length; k++) out[k] = toHalf(a[k]);
+  return out;
+};
+/** Cells to a side of the squares that new flames are sent in, and the shortest time between looks at which homes burn, ms. */
+const PATCH = 64, ROOFS_EVERY = 150;
 
 interface Ready {
   pipe: GPUComputePipeline;
@@ -98,6 +101,7 @@ export class Smoke3D {
   scale: number;
   private drawnAt = 0;
   private roofsAt = NaN;
+  private roofsSet = 0;
   private lookTime = 0;
   private levels = 0;
   private homes = 0;
@@ -202,9 +206,8 @@ export class Smoke3D {
     this.make("lit", [n, n], "r32float");
     this.make("look", [n, n], "rgba16float");
     this.make("roofs", [n, n], "rgba16float");
-    this.write("lit", new Float32Array(n * n).fill(NEVER), n, n);
-    this.roofsAt = NaN;
-    if (this.source) this.feed(this.source);
+    if (this.source) this.feed(this.source, true);
+    else this.write("lit", new Float32Array(n * n).fill(NEVER), n, n);
     if (!was || !keep) return;
     const enc = this.device.createCommandEncoder(), p = enc.beginComputePass(), k = cell / was.cell;
     this.moved = [(left - was.x) / was.cell, (this.air.y - was.y) / was.cell, (top - was.z) / was.cell, k];
@@ -263,20 +266,43 @@ export class Smoke3D {
     for (const n of ["prsA", "glowA"]) this.wipe(n);
     this.device.queue.submit([enc.finish()]);
   }
-  /** The fire has run on, or changed: use this one from now. */
-  feed(source: Source) {
-    const fresh = this.source?.run !== source.run, n = this.tex.lit.width, a = this.air;
+  /** What the graphics card has for each fire cell of the box: when it caught, and its flames as half floats. */
+  private lit = new Float32Array(0);
+  private look = new Uint16Array(0);
+  /** The fire has run on, or changed: use this one from now. Only squares of the box where something changed are sent. */
+  feed(source: Source, every = this.source !== source) {
+    const n = this.tex.lit.width, across = Math.ceil(n / PATCH), stale = new Uint8Array(across * across), { x, z } = this.air;
     this.source = source;
-    // Only the part of the box that has burned, unless it's another fire.
-    const b = source.burned, clip = (v: number) => Math.min(n, Math.max(0, v));
-    const c0 = fresh ? 0 : clip(Math.floor((b.x0 - a.x) / 10) - 1), r0 = fresh ? 0 : clip(Math.floor((b.z0 - a.z) / 10) - 1), c1 = fresh ? n : clip(Math.ceil((b.x1 - a.x) / 10) + 1), r1 = fresh ? n : clip(Math.ceil((b.z1 - a.z) / 10) + 1);
-    const w = c1 - c0, h = r1 - r0;
-    this.roofsAt = NaN;
-    if (w <= 0 || h <= 0) return;
-    const lit = new Float32Array(w * h), look = new Float32Array(4 * w * h);
-    source.flames({ x: a.x + 10 * c0, z: a.z + 10 * r0, cell: 10, nx: w, nz: h }, lit, look);
-    this.write("lit", lit, w, h, c0, r0);
-    this.write("look", half(look), w, h, c0, r0);
+    if (every) {
+      this.roofsAt = NaN;
+      if (this.lit.length !== n * n) [this.lit, this.look] = [new Float32Array(n * n), new Uint16Array(4 * n * n)];
+      this.lit.fill(NEVER);
+      this.look.fill(0);
+    }
+    const { lit, look } = this;
+    source.flames({ x, z, cell: 10, nx: n, nz: n }, every, (i, when, tall, strong, front) => {
+      lit[i] = when;
+      look[4 * i] = toHalf(tall);
+      look[4 * i + 1] = toHalf(strong);
+      look[4 * i + 2] = toHalf(front);
+      stale[((i / n / PATCH) | 0) * across + (((i % n) / PATCH) | 0)] = 1;
+    });
+    if (every) {
+      this.write("lit", lit, n, n);
+      this.write("look", look, n, n);
+      return;
+    }
+    stale.forEach((yes, k) => {
+      if (!yes) return;
+      const c = (k % across) * PATCH, r = ((k / across) | 0) * PATCH, w = Math.min(PATCH, n - c), h = Math.min(PATCH, n - r), when = new Float32Array(w * h), how = new Uint16Array(4 * w * h);
+      for (let q = 0; q < h; q++) {
+        const at = (r + q) * n + c;
+        when.set(lit.subarray(at, at + w), q * w);
+        how.set(look.subarray(4 * at, 4 * (at + w)), 4 * q * w);
+      }
+      this.write("lit", when, w, h, c, r);
+      this.write("look", how, w, h, c, r);
+    });
   }
   /** Free the graphics card. */
   end() {
@@ -386,11 +412,13 @@ export class Smoke3D {
   draw(to: GPUTextureView, light: Light, eye: Eye, look: number) {
     this.lookTime = look;
     this.uniforms({ light, eye });
-    if (this.source && !(Math.abs(this.at - this.roofsAt) < 15)) {
+    const clock = performance.now();
+    if (this.source && !(Math.abs(this.at - this.roofsAt) < 15 || !Number.isNaN(this.roofsAt) && clock - this.roofsSet < ROOFS_EVERY)) {
       const n = this.tex.roofs.width, a = new Float32Array(4 * n * n), count = this.source.roofs({ x: this.air.x, z: this.air.z, cell: 10, nx: n, nz: n }, this.at, a);
       if (count || this.homes) this.write("roofs", half(a), n, n);
       this.homes = count;
       this.roofsAt = this.at;
+      this.roofsSet = clock;
     }
     const enc = this.device.createCommandEncoder(), p = enc.beginComputePass(this.stamp(2)), f = this.tex.flame;
     const size = [f.width, f.height];

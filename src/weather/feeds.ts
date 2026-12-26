@@ -75,8 +75,8 @@ async function json(url: string) {
   return res.json();
 }
 
-/** The past three weeks and the next two days. */
+/** The past three weeks and the next week. */
 export async function fetchForecast(lat: number, lon: number): Promise<Hour[]> {
-  const q = `latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${VARS}&wind_speed_unit=ms&timezone=GMT&past_days=22&forecast_days=3`;
+  const q = `latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${VARS}&wind_speed_unit=ms&timezone=GMT&past_days=22&forecast_days=10`;
   return parseHours((await json(`https://api.open-meteo.com/v1/forecast?${q}`)).hourly, lat);
 }

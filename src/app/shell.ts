@@ -17,7 +17,7 @@ export interface Shell {
 
 /** @param views what the View menu holds
  *  @param beside quiet things to do while exploring, small buttons over the big one
- *  @param idle what happens in every picture while nothing is simulated, once when that ends, and once when it begins again */
+ *  @param idle what happens every picture while exploring, once when a simulation is opened, and once when it's closed again */
 export function shell(first: FirstLook, view: View, views: HTMLElement[], beside: HTMLElement[], idle: { tick(dt: number): void; still(): void; back(): void }): Shell {
   // ---------------------------------------------------------------- the first screen
   const title = h("header", { className: "title" }, h("h1", {}, "Tollgate Canyon"), h("p", {}, "Look around, then see what could happen here."));
@@ -80,6 +80,8 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
       was = started;
       show(null);
       if (started) tally.focus({ preventScroll: true });
+      if (started && running!.subject) view.drift.begin(() => running?.subject?.() ?? null);
+      else view.drift.still();
     }
     drawHint();
   };
@@ -182,7 +184,8 @@ export function shell(first: FirstLook, view: View, views: HTMLElement[], beside
         note = "";
         drawHint();
       }
-      (running ?? idle).tick(dt);
+      if (running) running.tick(dt);
+      else idle.tick(dt);
     },
   };
 }

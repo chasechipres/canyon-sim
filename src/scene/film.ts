@@ -221,10 +221,12 @@ ${COMMON}
 uniform sampler2D uPicture;
 uniform mat4 uLast;
 uniform float uShutter;
+uniform mat4 uKeep;
 void main() {
   float d = textureLod(uDepth, vUv, 0.0).r;
-  vec4 q = uLast * vec4(worldAt(vUv, min(d, 0.999999)), 1.0);
-  vec2 v = q.w > 0.0 ? (vUv - (q.xy / q.w * 0.5 + 0.5)) * uShutter : vec2(0.0);
+  vec3 w = worldAt(vUv, min(d, 0.999999));
+  vec4 q = uLast * vec4(w, 1.0), box = uKeep * vec4(w, 1.0);
+  vec2 v = q.w > 0.0 && !(box.w > 0.0 && all(lessThan(abs(box.xyz), vec3(1.0)))) ? (vUv - (q.xy / q.w * 0.5 + 0.5)) * uShutter : vec2(0.0);
   float l = length(v);
   v *= min(1.0, 0.035 / max(l, 1e-5));
   vec3 s = vec3(0.0);
@@ -299,6 +301,9 @@ export class Film extends Pass {
   private readonly grade: FullScreenQuad;
   private readonly back = new THREE.Matrix4();
   private readonly last = new THREE.Matrix4();
+  /** Something the camera moves along with, which motion doesn't blur: puts the world into a box around it, -1 to 1 each way. All
+   * noughts for nothing. */
+  readonly keep = new THREE.Matrix4().multiplyScalar(0);
   private readonly lit = REACH.map(() => new THREE.Vector3(1e9, 0, 0));
   private readonly fixed = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
   /** About where the smoke is, for how much haze lies in front of it. */
@@ -332,7 +337,7 @@ export class Film extends Pass {
     this.compose = pass(COMPOSE, { ...s, uPicture: { value: null }, uAir: { value: this.half[0].texture }, uHaze: { value: 1 }, uGlare: { value: 0.5 }, uSmoky: { value: 0 }, uPlume: { value: this.fireAt } });
     this.measure = pass(METER, { uPicture: { value: null } });
     this.adapt = pass(ADAPT, { uMeter: { value: this.meter.texture }, uWas: { value: null }, uRate: { value: 1 } });
-    this.blur = pass(BLUR, { ...s, uPicture: { value: null }, uLast: { value: this.last }, uShutter: { value: 0 } });
+    this.blur = pass(BLUR, { ...s, uPicture: { value: null }, uLast: { value: this.last }, uShutter: { value: 0 }, uKeep: { value: this.keep } });
     this.grade = pass(GRADE, { uPicture: { value: null }, uLevel: { value: null }, uGrade: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDay: { value: 0 }, uHigh: { value: 0 } });
   }
 
