@@ -20,6 +20,9 @@ export class Chase {
   onHand: () => void = () => {};
   private on = false;
   private ease = 1;
+  /** Seconds it takes to get there, and how far up it goes on the way, m. */
+  private lasts = 1.3;
+  private over = 0;
   private readonly was = { at: new THREE.Vector3(), aim: new THREE.Vector3() };
   private readonly from = { at: new THREE.Vector3(), aim: new THREE.Vector3() };
   private readonly fingers = new Map<number, { x: number; y: number; x0: number; y0: number }>();
@@ -97,6 +100,7 @@ export class Chase {
     this.from.at.copy(camera.position);
     this.from.aim.copy(controls.target);
     this.ease = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+    this.lasts = NaN;
     Object.assign(this, { yaw, pitch, far });
   }
   /** Once a frame: keep `aim` in the middle. `ahead` turns with what's followed, so the camera stays behind it. */
@@ -112,16 +116,22 @@ export class Chase {
       controls.target.add(off);
     }
     if (this.ease >= 1) return;
-    this.ease = Math.min(1, this.ease + dt / 1.3);
+    if (Number.isNaN(this.lasts)) {
+      // Something far off: longer, and over what's in between.
+      const off = this.from.at.distanceTo(camera.position);
+      [this.lasts, this.over] = off < 400 ? [1.3, 0] : [Math.min(4, 1.3 + off / 900), Math.min(500, 0.16 * off)];
+    }
+    this.ease = Math.min(1, this.ease + dt / this.lasts);
     const e = this.ease ** 2 * (3 - 2 * this.ease);
     camera.position.lerpVectors(this.from.at, camera.position, e);
     controls.target.lerpVectors(this.from.aim, controls.target, e);
+    camera.position.y += this.over * Math.sin(Math.PI * e);
   }
-  /** Back to the view from before. */
-  end() {
+  /** Back to the view from before, or stay here when there's somewhere else to go. */
+  end(back = true) {
     if (!this.on) return;
     this.on = this.view.controls.busy = false;
     this.fingers.clear();
-    this.view.flyTo(this.was.at, this.was.aim, matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (back) this.view.flyTo(this.was.at, this.was.aim, matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 }
