@@ -1,11 +1,15 @@
-/* The list of animals, and what's on screen while flying along with a bird. Fetched with finder.ts, not with the page. */
+/* The list of animals, and what's on screen while with one of them: its name, Next and Done. Fetched with finder.ts, not with the page. */
 .finder { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 230px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .finder .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .finder button { padding: 8px 12px; line-height: 1.25; }
 .finder strong { font-weight: 550; }
 .finder .seen::after { content: " \2713"; color: var(--ember); }
 .finder p { padding: 4px 12px 6px; font-size: 12.5px; }
-.along { position: fixed; left: 50%; bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 7px 7px 7px 20px; background: var(--card); border-radius: 28px; white-space: nowrap; }
-.along button { border-radius: 21px; }
+.along { position: fixed; left: 50%; max-width: calc(100vw - 16px); bottom: calc(40px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px; background: var(--card); border-radius: 34px; white-space: nowrap; }
+.along p { min-width: 0; padding: 0 8px 0 14px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
+.along button { flex: none; border-radius: 26px; min-height: 52px; padding: 10px 20px; font-size: 16px; }
+.along .primary { min-width: 104px; }
+.along button:disabled { opacity: 0.6; }
+[data-along] > #ui > .hint { bottom: calc(122px + env(safe-area-inset-bottom)); }
 [data-along] :is(.title, .start) { display: none; }
-@media (max-height: 480px) { .finder { max-height: calc(100dvh - 130px); width: min(620px, calc(100vw - 90px)); } .finder .kinds { grid-template-columns: 1fr 1fr 1fr; } }
+@media (max-height: 480px) { .along { bottom: calc(14px + env(safe-area-inset-bottom)); } [data-along] > #ui > .hint { bottom: auto; top: calc(14px + env(safe-area-inset-top)); max-width: min(560px, calc(100vw - 200px)); } .finder { max-height: calc(100dvh - 130px); width: min(620px, calc(100vw - 90px)); } .finder .kinds { grid-template-columns: 1fr 1fr 1fr; } }

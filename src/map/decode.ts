@@ -1,18 +1,18 @@
 // Turns the prepared files in public/data (see scripts/prep_data.py) into plain arrays. No browser needed, so the
-// tests and the test-fire bot read the real map the same way the app does. tiles.ts unpacks the ones that aren't pictures.
+// tests read the real map the same way the app does. tiles.ts unpacks the ones that aren't pictures.
 import { decode } from "fast-png";
 
 export interface Meta {
   region: string;
   /** The region's corner, UTM m: where the map's metres count from. */
   corner_utm?: [number, number];
-  /** Side of the window a fire runs in, m. */
+  /** Side of the part around the canyon, m: the middle of the picture's world. */
   size_m: number;
   /** The whole map's west, south, east and north edge, in metres from the region's corner. */
   whole: [number, number, number, number];
   /** Side of the squares it's made of. */
   square_m: number;
-  /** Middle of the window the app opens with, and where the view starts. */
+  /** The middle of the canyon, and where the view starts. */
   center: { lat: number; lon: number };
   focus: [number, number];
   grid: { px: number; cell_m: number };
@@ -31,7 +31,7 @@ export interface Meta {
 export interface Building {
   id: number;
   kind: string;
-  /** Footprint in metres: x east, y north. From the region's corner in the files, from the fire window's in Features. */
+  /** Footprint in metres: x east, y north, from the region's corner. */
   ring: [number, number][];
   area: number;
   height: number;
@@ -65,13 +65,7 @@ export interface Road {
   line: [number, number][];
 }
 
-export interface Features {
-  buildings: Building[];
-  roads: Road[];
-  streams: { id: number; kind: string; name: string; line: [number, number][] }[];
-}
-
-/** What the simulation needs, one value per 10 m cell. Row 0 is the north edge. */
+/** What grows there, one value per 10 m cell. Row 0 is the north edge. */
 export interface Grids {
   fuel: Uint8Array;
   /** Cover by plants taller than 2 m, %. */

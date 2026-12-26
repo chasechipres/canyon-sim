@@ -1,8 +1,8 @@
-// The mouse, the wheel and the keys, how steep the view is from how far away, flights, and the sway around a fire.
+// The mouse, the wheel and the keys, how steep the view is from how far away, flights, and the sway.
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { Drift, fits, reached, type Subject } from "../src/scene/drift.ts";
+import { Drift } from "../src/scene/drift.ts";
 import { Flight } from "../src/scene/flight.ts";
 import { TILT, clear, eased, flattest, natural, stand, type Ground } from "../src/scene/grip.ts";
 import { Mouse } from "../src/scene/mouse.ts";
@@ -295,36 +295,4 @@ test("left alone it sways slowly to and fro, stops when someone moves, and start
   p.run(12);
   const moved = p.camera.position.distanceTo(at);
   assert.ok(moved > 0 && moved < 60, `${moved} m in the first seconds`);
-});
-
-test("a fire stays whole in the picture as it grows, and the view never comes closer again", () => {
-  const p = idle();
-  let s: Subject = { x: 600, z: -400, radius: 50 };
-  p.drift.begin(() => s);
-  p.run(20);
-  let last = p.camera.position.distanceTo(p.target);
-  for (const radius of [400, 900, 1500, 2200, 1000]) {
-    s = { x: s.x + 150, z: s.z, radius };
-    p.run(20);
-    const far = p.camera.position.distanceTo(p.target);
-    assert.ok(far >= last - 5);
-    last = far;
-    if (radius < 2000) for (let a = 0; a < 6; a++) {
-      const x = s.x + radius * Math.cos(a), z = s.z + radius * Math.sin(a), [sx, sy] = p.seen(new THREE.Vector3(x, heightAt(x, z), z));
-      assert.ok(sx > 0 && sx < W && sy > 0 && sy < H, `${radius} m: ${sx}, ${sy}`);
-    }
-  }
-  assert.ok(fits(1000, 55, 0.46) > fits(1000, 40, 1.8));
-});
-
-test("what a fire has reached by now, not what it will", () => {
-  const w = 200, cells: number[] = [];
-  for (let c = 40; c < 160; c++) for (let r = 50; r < 100; r++) cells.push(r * w + c); // from west to east
-  const now = reached(cells, 60 * 50, w)!, later = reached(cells, cells.length, w)!;
-  near(now.c, 70, 1);
-  near(now.r, 75, 1);
-  assert.ok(later.radius > now.radius && Math.abs(later.c - 100) < 2);
-  assert.equal(reached(cells, 0, w), null);
-  const many = Int32Array.from({ length: 900 * 900 }, (_, k) => k); // a week's fire
-  near(reached(many, many.length, 900)!.radius, Math.hypot(900, 900) / 2, 25);
 });

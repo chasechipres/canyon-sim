@@ -1,7 +1,7 @@
-// The hills around the map, coarse and for the view only. Nothing out here burns.
+// The hills around the map, coarse and for the view only.
 import * as THREE from "three";
 import type { Ground } from "../map/load.worker.ts";
-import { SEASON_GLSL, type Season } from "./fireGlsl.ts";
+import { SEASON_GLSL, type Season } from "./groundGlsl.ts";
 import { slopeTexture } from "./terrain.ts";
 
 export function createSurroundings(g: Ground, photo: THREE.Texture, whole: number, size: number, mid: { x: number; z: number }, edge: { west: number; north: number; east: number; south: number }, zero: number, snow: { value: number }, season: Season, segments = 383): THREE.Mesh {

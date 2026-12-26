@@ -2,7 +2,7 @@
 // from the Blender models, with a full tree close by, a lighter one further out, and bark, twigs and leaves that glow
 // when the sun is behind them. Past those, both use flat pictures of the same trees, lit like the real thing.
 import * as THREE from "three";
-import { FIRE_GLSL, SEASON_GLSL } from "./fireGlsl.ts";
+import { SEASON_GLSL } from "./groundGlsl.ts";
 import type { Plants, TreeKind } from "./models.ts";
 import { BUMP, FRAME, LEAF_PX, SHAPES, TILTS, leafTexture, photograph, treeShapes } from "./treeModels.ts";
 
@@ -22,7 +22,7 @@ export interface TreeLook {
   farShade: THREE.Material;
 }
 const KINDS: TreeKind[] = ["conifer", "oak", "aspen", "maple"];
-/** Adds what every tree material needs: fire, season, snow and where the camera is. */
+/** Adds what every tree material needs: season, snow and where the camera is. */
 type Dress = <M extends THREE.Material>(mat: M, key: string, change: (s: THREE.WebGLProgramParametersWithUniforms) => void) => M;
 
 const INSTANCE = /* glsl */ `
@@ -30,11 +30,9 @@ attribute vec4 aAt, aTint;
 attribute vec2 aShape;
 uniform float uSnow;
 varying vec3 vLeaf, vBark;
-varying vec4 vFire;
-varying float vUp;
+varying float vUp, vBare;
 varying vec2 vPic, vTone;`;
 const COLOUR = /* glsl */ `
-vFire = fireCell(ivec2(floor(fireUv(aAt.xz) * uCells))); // one cell is enough for one tree
 vec3 leaf = pow(aTint.rgb, vec3(2.2));
 float own = aTint.a;
 // Many crowns are in shade in the photo, or show ground through the leaves. All were green in it, so lean on what's known
@@ -47,17 +45,18 @@ float own = aTint.a;
 bool aspen = aShape.y > 3.5 && aShape.y < 5.5;
 if (aShape.y > 1.5) leaf = leaves(leaf, aspen ? 0.6 + 0.4 * own : aShape.y > 5.5 ? 0.35 * own : 0.25 + 0.4 * own); // maples turn reddest
 vBark = aspen ? vec3(0.46, 0.45, 0.4) : vec3(0.16, 0.13, 0.1); // aspens are pale
-vLeaf = leaf * (0.8 + 0.45 * own) * mix(vec3(1.0), vec3(0.8, 0.64, 0.66), smoothstep(300.0, 2200.0, distance(cameraPosition, aAt.xyz))); // from afar, as dark as woods in the photo (by eye)
-// Leaves go first: a burned tree is a thin dark skeleton.
-float bare = vFire.z * (1.0 - vFire.x * 0.6);`;
+// From November to May only twigs stand where the leaves were, and a few dry leaves on the oaks.
+vBare = aShape.y > 1.5 ? uBare * (aShape.y < 3.5 ? 0.88 : 1.0) : 0.0;
+leaf = mix(leaf, vec3(0.15, 0.115, 0.14) * (0.85 + 0.3 * own), 0.85 * vBare);
+leaf = mix(leaf, vec3(0.3, 0.285, 0.3), 0.6 * uSnow * vBare); // snow on the twigs
+vLeaf = leaf * (0.8 + 0.45 * own) * mix(vec3(1.0), vec3(0.8, 0.64, 0.66), smoothstep(300.0, 2200.0, distance(cameraPosition, aAt.xyz))); // from afar, as dark as woods in the photo (by eye)`;
 const SHADE = (leafy = "mix(vBark, vLeaf * (0.4 + 1.9 * tone.x), tone.y)") => /* glsl */ `
 vec3 leafy = ${leafy};
 leafy = mix(leafy, vec3(0.9, 0.93, 0.97), uSnow * smoothstep(0.35, 0.8, tone.x) * 0.75);
-diffuseColor.rgb = mix(leafy, vec3(0.03, 0.026, 0.023), vFire.z * 0.95);`;
-const GLOW = /* glsl */ `
-// Tall flames wrap the crown; low ones only light it from below.
-float lick = vFire.x * smoothstep(1.15, 0.0, vUp - 1.3 * vFire.y + 0.25);
-totalEmissiveRadiance += mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.6, 0.18), vFire.y) * lick * (0.4 + 3.0 * vFire.y) * (0.75 + 0.25 * sin(uTime * 11.0 + vUp * 9.0));`;
+diffuseColor.rgb = leafy;`;
+/** What's left of a crown once its leaves are down: gaps the size of a sprig, the same ones from anywhere. */
+const TWIGS = /* glsl */ `
+if (vBare > 0.01 && fract(sin(dot(floor(vPic * 40.0), vec2(12.99, 78.23))) * 43758.5) < 0.62 * vBare) discard;`;
 /** Leaves thin out in small versions of the texture; this keeps crowns full. */
 const ALPHA = (map: string, px: string) => /* glsl */ `
 vec2 dx = dFdx(vPic * ${px}), dy = dFdy(vPic * ${px});
@@ -74,7 +73,7 @@ toEye.y = max(toEye.y, 0.02);
 toEye = normalize(toEye);
 vec3 across = normalize(vec3(toEye.z, 0.0, -toEye.x)), upward = cross(toEye, across);
 float tilt = degrees(asin(toEye.y)), row = clamp(floor((tilt - 4.0) / 26.0 + 0.5 + 0.35 * (aTint.a - 0.5)), 0.0, ${TILTS.length - 1}.0);
-float R = aShape.x * (1.0 - 0.6 * bare) * gone, H = aAt.w * (1.0 - 0.25 * bare) * gone;
+float R = aShape.x * gone, H = aAt.w * gone;
 vec2 half2 = vec2(${FRAME} * R, 0.5 * (H * sqrt(1.0 - toEye.y * toEye.y) + ${2 * FRAME} * R * toEye.y));
 float mirror = fract(aTint.a * 7.31) < 0.5 ? -1.0 : 1.0;
 transformed = aAt.xyz + vec3(0.0, H * 0.5, 0.0) + across * position.x * half2.x + upward * position.y * half2.y;
@@ -88,25 +87,32 @@ objectNormal.xz = turn * objectNormal.xz;`;
 const NEAR_PLACE = /* glsl */ `
 {
   ${NEAR_TURN}
-  transformed.xz = turn * transformed.xz * aShape.x * (1.0 - 0.6 * bare);
-  transformed.y *= aAt.w * (1.0 - 0.25 * bare);
+  transformed.xz = turn * transformed.xz * aShape.x;
+  transformed.y *= aAt.w;
   transformed += aAt.xyz;
 }
 vPic = uv;
 vTone = aTone;
 vUp = position.y;`;
 const FRAGMENT = /* glsl */ `
-uniform float uSnow, uTime;
+uniform float uSnow;
 varying vec3 vLeaf, vBark;
-varying vec4 vFire;
-varying float vUp;
+varying float vUp, vBare;
 varying vec2 vPic, vTone;`;
 
 const NEAR_VERTEX = (s: THREE.WebGLProgramParametersWithUniforms) => {
   s.vertexShader = s.vertexShader
-    .replace("#include <common>", `#include <common>\nattribute vec2 aTone;${INSTANCE}${FIRE_GLSL}${SEASON_GLSL}`)
+    .replace("#include <common>", `#include <common>\nattribute vec2 aTone;${INSTANCE}${SEASON_GLSL}`)
     .replace("#include <beginnormal_vertex>", NEAR_NORMAL)
     .replace("#include <begin_vertex>", `#include <begin_vertex>\n${COLOUR}\n${NEAR_PLACE}`);
+};
+/** Crowns lean and rock in the wind, the tips most: by eye. Their shadows stand still. */
+const SWAY = (s: THREE.WebGLProgramParametersWithUniforms) => {
+  s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec4 uGale;\nvoid main() {").replace("#include <project_vertex>", `{
+  float blow = length(uGale.xy), high = transformed.y - aAt.y, own_ = aTint.a * 31.0;
+  if (blow > 0.3) transformed.xz += uGale.xy / blow * min(blow, 22.0) * high * high * 0.00022 * (1.0 + 0.9 * sin(uGale.z * 1.9 + own_ + dot(aAt.xz, uGale.xy / blow) * -0.06) + 0.35 * sin(uGale.z * 5.3 + own_ * 3.0 + high));
+}
+#include <project_vertex>`);
 };
 const nearShade = (dress: Dress, key: string, leaf: THREE.Texture) => dress(new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }), key, (s) => {
   s.uniforms.uLeaf = { value: leaf };
@@ -118,7 +124,7 @@ const nearShade = (dress: Dress, key: string, leaf: THREE.Texture) => dress(new 
 function distant(dress: Dress, pics: { tone: THREE.Texture; facing: THREE.Texture }, cell: number, key: string, fine: boolean): Pick<TreeLook, "far" | "farShade"> {
   const vertex = (light: boolean, extra = "") => (s: THREE.WebGLProgramParametersWithUniforms) => {
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>${INSTANCE}\nuniform vec4 uNearAt;\nuniform vec3 uEye;\nuniform float uFar;${light ? "" : "\nvarying vec3 vAcross, vUpward, vToEye;\nvarying float vMirror;"}${FIRE_GLSL}${SEASON_GLSL}`)
+      .replace("#include <common>", `#include <common>${INSTANCE}\nuniform vec4 uNearAt;\nuniform vec3 uEye;\nuniform float uFar;${light ? "" : "\nvarying vec3 vAcross, vUpward, vToEye;\nvarying float vMirror;"}${SEASON_GLSL}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${COLOUR}\n${CARD(light)}${extra}`);
   };
   const far = dress(new THREE.MeshStandardMaterial({ roughness: 1 }), `${key} far`, (s) => {
@@ -126,14 +132,14 @@ function distant(dress: Dress, pics: { tone: THREE.Texture; facing: THREE.Textur
     vertex(false, "\nvAcross = across;\nvUpward = upward;\nvToEye = toEye;\nvMirror = mirror;")(s);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\nuniform sampler2D uTone, uFacing;\nvarying vec3 vAcross, vUpward, vToEye;\nvarying float vMirror;${FRAGMENT}`)
-      .replace("#include <map_fragment>", `${ALPHA("uTone", `vec2(${SHAPES.length}.0, ${TILTS.length}.0) * ${cell}.0`)}\nvec2 tone = pic.rg / pic.a; // the background is black: take it back out\n${SHADE(fine ? "mix(vBark * 1.3 * tone.x, vLeaf * vec3(0.87, 0.98, 0.56) * (0.25 + 2.3 * tone.x), tone.y)" : undefined)}`)
+      .replace("#include <map_fragment>", `${ALPHA("uTone", `vec2(${SHAPES.length}.0, ${TILTS.length}.0) * ${cell}.0`)}\n// Bare crowns let what's behind them through. Single twigs would only glitter from here, and further off so would these gaps: there it's a paler crown.\nfloat tiny = smoothstep(0.8, 2.2, small);
+if (vBare > 0.01 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < vBare * 0.42 * (1.0 - tiny)) discard;\nvec2 tone = pic.rg / pic.a; // the background is black: take it back out\n${SHADE(fine ? "mix(vBark * 1.3 * tone.x, vLeaf * vec3(0.87, 0.98, 0.56) * (0.25 + 2.3 * tone.x), tone.y)" : undefined)}\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.62, 0.66), 0.4 * vBare * tiny * uSnow);`)
       .replace("#include <normal_fragment_maps>", `
 vec4 turned = texture2D(uFacing, vPic);
 vec3 facing = turned.xyz / max(turned.a, 0.01) * 2.0 - 1.0;
-normal = normalize((viewMatrix * vec4(vAcross * facing.x * vMirror + vUpward * facing.y + vToEye * facing.z, 0.0)).xyz);`)
-      .replace("#include <emissivemap_fragment>", GLOW);
+normal = normalize((viewMatrix * vec4(vAcross * facing.x * vMirror + vUpward * facing.y + vToEye * facing.z, 0.0)).xyz);`);
     if (fine) s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
-float behind = pow(saturate(0.35 - 0.65 * dot(normal, directLight.direction)), 1.3) * (1.0 - vFire.z) * tone.y;
+float behind = pow(saturate(0.35 - 0.65 * dot(normal, directLight.direction)), 1.3) * tone.y;
 reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.17, 0.2, 0.12) * behind * RECIPROCAL_PI;
 reflectedLight.indirectDiffuse *= 1.05;`);
   });
@@ -151,11 +157,11 @@ export function plainLook(renderer: THREE.WebGLRenderer, dress: Dress, light: bo
   const mat = dress(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), "tree near", (s) => {
     s.uniforms.uLeaf = { value: leaf };
     NEAR_VERTEX(s);
+    SWAY(s);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\nuniform sampler2D uLeaf;${FRAGMENT}`)
-      .replace("#include <map_fragment>", `${ALPHA("uLeaf", `vec2(${LEAF_PX.join(".0, ")}.0)`)}\nvec2 tone = vec2(pic.r * vTone.x, vTone.y);${SHADE()}`)
-      .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;") // light the crown as one mass, both sides of a leaf alike
-      .replace("#include <emissivemap_fragment>", GLOW);
+      .replace("#include <map_fragment>", `${ALPHA("uLeaf", `vec2(${LEAF_PX.join(".0, ")}.0)`)}${TWIGS}\nvec2 tone = vec2(pic.r * vTone.x, vTone.y);${SHADE()}`)
+      .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;"); // light the crown as one mass, both sides of a leaf alike
   });
   const shade = nearShade(dress, "tree near shade", leaf);
   return { levels: [{ reach: light ? 85 : 150, most: Infinity, shapes, mats: shapes.map(() => mat), shades: shapes.map(() => shade) }], ...distant(dress, pics, cell, "tree", false) };
@@ -175,6 +181,7 @@ function fineMaterial(dress: Dress, kind: TreeKind, { leaf, bumps }: Plants): TH
   return dress(new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide, alphaToCoverage: true }), `fine ${kind}`, (s) => {
     Object.assign(s.uniforms, { uLeaf: { value: leaf }, uBumps: { value: bumps } });
     NEAR_VERTEX(s);
+    SWAY(s);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\nuniform sampler2D uLeaf, uBumps;${FRAGMENT}${BUMP}`)
       .replace("#include <map_fragment>", `
@@ -190,7 +197,7 @@ bool wood = vTone.y < 0.5;
 float shaded = clamp(vTone.x, 0.0, 1.25); // on slivers thinner than a pixel the card's shade can run far past its ends
 vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
 if (!wood && !(abs(dot(flat_, normalize(vViewPosition))) > 0.16 + 0.12 * pic.b)) discard; // a card seen edge-on is only a streak
-if (!wood && pic.g > 0.4 && pic.b * 0.95 < vFire.z * (1.0 - 0.6 * vFire.x)) discard; // burned leaves are gone, twigs stay
+if (!wood && (vBare > 0.6 || (pic.g > 0.12 && pic.b * 0.5 < vBare))) discard; // the leaves are down, the branches stay
 if (!wood) pic.r = pow(pic.r, ${deep[0].toFixed(2)}) * ${deep[1].toFixed(2)};
 vec2 tone = vec2(pic.r * shaded, vTone.y);
 // Bark has its own colour; twigs among the leaves are brown; each leaf is a little different.
@@ -203,10 +210,9 @@ normal = bumped(uBumps, vPic, vViewPosition, normal, wood ? 1.0 : 1.25);`)
 // Sun through the leaves: thin leaves glow yellow-green when lit from behind, and pass light on to their neighbours.
 if (!wood) {
   reflectedLight.indirectDiffuse *= 1.35;
-  float behind = pow(saturate(0.35 - 0.65 * dot(normal, directLight.direction)), 1.3) * (1.0 - vFire.z);
+  float behind = pow(saturate(0.35 - 0.65 * dot(normal, directLight.direction)), 1.3);
   reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(${glow}) * behind * RECIPROCAL_PI;
-}`)
-      .replace("#include <emissivemap_fragment>", GLOW);
+}`);
   });
 }
 

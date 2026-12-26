@@ -1,9 +1,9 @@
 // Fetches the map in the browser, a tile at a time.
-import type { Features, Meta, Roof } from "./decode.ts";
+import type { Meta, Roof } from "./decode.ts";
 import { PHOTO, mapFetch, photoFile } from "./files.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
 import { decodeFire, unzip, type FireSquare, type TileTrees } from "./tiles.ts";
-import { joinFeatures, joinGrids, squaresIn, windowAt, type Slot, type SquareFile, type Window } from "./window.ts";
+import { joinGrids, squaresIn, type SquareFile, type Window } from "./window.ts";
 
 const dir = `${import.meta.env.BASE_URL}data/`;
 export const dataUrl = (file: string) => new URL(dir + file, location.href).href;
@@ -34,7 +34,7 @@ async function json<T>(file: string): Promise<T> {
   return r.json();
 }
 
-/** Squares already fetched: the view and the fire window share them. */
+/** Squares already fetched: the homes, the car and the animals share them. */
 const squares = new Map<string, Promise<SquareFile>>();
 export function loadSquare(name: string): Promise<SquareFile> {
   let q = squares.get(name);
@@ -48,22 +48,12 @@ export function loadSquare(name: string): Promise<SquareFile> {
 
 export const loadRoofs = (name: string) => json<Roof[]>(`roofs/${name}.json`);
 
-/** The page and a fire window: enough to draw the canyon. */
+/** Enough to draw the canyon. */
 export interface FirstLook {
   meta: Meta;
-  window: Window;
-  features: Features;
-  slots: Slot[];
 }
-export async function loadWindow(meta: Meta, window: Window): Promise<FirstLook> {
-  const names = squaresIn(meta, window);
-  return { meta, window, ...joinFeatures(window, names, await Promise.all(names.map(loadSquare))) };
-}
-export async function loadFirst(): Promise<FirstLook> {
-  const meta = await json<Meta>("meta.json");
-  return loadWindow(meta, windowAt(meta, ...meta.focus));
-}
-/** Fuel, cover and heights for a fire window. The simulation worker fetches its own; this is for the fuel map. */
+export const loadFirst = async (): Promise<FirstLook> => ({ meta: await json<Meta>("meta.json") });
+/** What grows on a part of the map, and its heights: for putting animals where they'd stand. */
 export async function loadGrids(meta: Meta, window: Window) {
   return joinGrids(meta, window, await Promise.all(squaresIn(meta, window).map((q) => fireSquare(meta, q))));
 }

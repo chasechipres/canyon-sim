@@ -1,7 +1,7 @@
 // Draws the animals: one shape a kind for close by and one for further off, each drawn many times in one go. The graphics card moves the legs,
 // necks and heads, so a herd costs the processor nothing but where each one stands. The shapes are models/animals.py's.
 import * as THREE from "three";
-import { NOISE_GLSL } from "../scene/fireGlsl.ts";
+import { NOISE_GLSL } from "../scene/groundGlsl.ts";
 import { shapesIn, type Pictures } from "../scene/models.ts";
 import type { Animal, Herd } from "./herd.ts";
 import { FLYERS, type Flyer, type Kind } from "./kinds.ts";
@@ -214,7 +214,7 @@ diffuseColor.rgb *= vTone * (1.0 + close * 0.55 * (hair - 0.5)) * (0.9 + 0.2 * n
   }
 }
 
-/** A dark patch that fades to nothing at its edge, as firefighters have (crews/stage.ts). */
+/** A dark patch that fades to nothing at its edge. */
 export function softShade(dark: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,

@@ -1,9 +1,10 @@
 // The film look's sky: sunlight scattered by air, dust and ozone, worked out for the hour, with clouds that the same sun
-// lights: none on a clear day, a solid deck under a grey sky. It's painted when the hour changes, a strip a frame so nothing
-// stutters, and then only looked up. The sun's colour, the light from above and the colour of far hills all come from
+// lights: none on a clear day, a solid deck under a grey sky. It's painted a strip at a time so nothing
+// stutters, and then only looked up. While there are clouds and wind it's painted over and over, and each picture fades into the next. The sun's colour, the light from above and the colour of far hills all come from
 // it, which is what ties a picture together.
 import * as THREE from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import { air } from "./air.ts";
 import type { Sky } from "./sky.ts";
 
 // Per metre at sea level: Rayleigh and Mie scattering and ozone, with their usual heights (Bruneton and Neyret 2008,
@@ -31,7 +32,8 @@ const PAINT = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform vec3 uToSun;
-uniform float uCloud;
+uniform float uCloud, uGloom;
+uniform vec2 uGone;
 const vec3 RAY = vec3(${RAY.map((v) => v.toExponential(4)).join(", ")}), OZONE = vec3(${OZONE.map((v) => v.toExponential(4)).join(", ")});
 const float DUST = ${DUST.toExponential(2)}, R0 = 6371e3, TOP = 6451e3, HERE = 6373100.0, PI = 3.14159265;
 float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -77,6 +79,7 @@ vec3 air(vec3 d, out vec3 left) {
 // Fair weather heaps between 1,700 and 3,200 m above the canyon, and thin streaks far above them.
 const float LOW = 1700.0, HIGH = 3200.0;
 float heap(vec3 p, int n) {
+  p.xz -= uGone;
   float h = (p.y - LOW) / (HIGH - LOW), where = fbm(vec3(p.xz * 0.00016, 3.7), 3);
   float shape = smoothstep(0.0, 0.12, h) * smoothstep(1.0, 0.25, h);
   return clamp((where + 0.75 * (fbm(p * 0.0017, n) - 0.5) - mix(0.78, 0.22, pow(uCloud, 1.2))) * 5.0 * shape, 0.0, 1.0);
@@ -85,13 +88,15 @@ void main() {
   float az = (vUv.x - 0.5) * 2.0 * PI, el = vUv.y * vUv.y * PI * 0.5;
   vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)), left;
   vec3 c = air(d, left);
+  // Under a deck the sky near the horizon is as grey as the rest.
+  c = mix(c, vec3(dot(c, vec3(0.25, 0.6, 0.15))) * vec3(0.97, 1.0, 1.04) * (0.8 - 0.45 * uGloom), 0.9 * smoothstep(0.55, 1.0, uCloud));
   if (uCloud > 0.04 && el > 0.02) {
     vec3 up = air(vec3(0.0, 1.0, 0.0), left), side = air(normalize(vec3(-uToSun.x, 0.35, -uToSun.z)), left);
     float toward = dot(d, uToSun), glow = min(0.6 * lean(toward, 0.6) + 0.4 * lean(toward, -0.15), 0.3);
     vec3 sun = thin(vec3(0.0, HERE + 2500.0, 0.0), uToSun) * ${SUN.toFixed(1)};
     // Streaks.
     float t = 7500.0 / d.y;
-    vec3 q = d * t;
+    vec3 q = d * t - vec3(uGone.x, 0.0, uGone.y);
     float streak = smoothstep(0.50, 0.85, fbm(vec3(q.x * 0.00006 + q.z * 0.00002, q.z * 0.00022, 9.0) + 0.7 * fbm(vec3(q.xz * 0.00005, 2.0), 3), 5) + 0.25 * uCloud) * smoothstep(0.04, 0.2, uCloud) * exp(-t / 60000.0);
     c = mix(c, c * 0.75 + sun * (0.08 + glow * 0.9) * 0.5 + up * 0.4, 0.4 * streak);
     // Heaps, marched through.
@@ -105,6 +110,7 @@ void main() {
         for (int j = 1; j <= 5; j++) over += heap(p + uToSun * 55.0 * float(j * j) * 0.6, 3) * 55.0 * float(2 * j - 1) * 0.6;
         float thick = n * 0.006 * min(dt, 400.0), gone = 1.0 - exp(-thick);
         vec3 lit = sun * (exp(-over * 0.006) * glow * 1.5 + exp(-over * 0.0014) * 0.10) + mix(side, up, clamp((p.y - LOW) / (HIGH - LOW), 0.0, 1.0)) * 0.7;
+        lit *= 1.0 - 0.62 * uGloom;
         got += open * gone * lit;
         open *= 1.0 - gone;
         seen = 1.0;
@@ -116,17 +122,20 @@ void main() {
   }
   c += vec3(0.010, 0.014, 0.027) * (1.0 - 0.5 * uCloud) * (1.0 - smoothstep(-0.2, -0.04, uToSun.y)); // starlight and glow, so night isn't black
   // One bounce through the air leaves the horizon away from the sun greener than it looks. Warm it, or by midday make it pale.
-  c = mix(c, dot(c, vec3(0.25, 0.6, 0.15)) * mix(vec3(1.10, 0.975, 0.96), vec3(0.90, 1.01, 1.24), smoothstep(0.1, 0.45, uToSun.y)), 0.7 * (1.0 - smoothstep(0.0, 0.25, el)));
+  float deck = smoothstep(0.55, 1.0, uCloud);
+  c = mix(c, dot(c, vec3(0.25, 0.6, 0.15)) * mix(vec3(1.10, 0.975, 0.96), vec3(0.90, 1.01, 1.24), smoothstep(0.1, 0.45, uToSun.y)), 0.7 * (1.0 - deck) * (1.0 - smoothstep(0.0, 0.25, el)));
   gl_FragColor = vec4(c, 1.0);
 }`;
 
 const STRIPS = 16, SMALL = 32;
+/** Seconds from one picture of moving clouds to the next, and how fast the wind has to be to bother, m/s. */
+const EVERY = 4, STILL = 0.3;
 
 export class SkyPicture {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly make = () => new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping });
-  /** The one to look up, and the one being painted. */
-  private targets = [this.make(), this.make()];
+  /** The one to look up, the one before it, and the one being painted. */
+  private targets = [this.make(), this.make(), this.make()];
   /** Everyone who looks the sky up holds this. */
   readonly now: { value: THREE.Texture } = { value: this.targets[0].texture };
   /** Drawn on the sky's dome. */
@@ -135,10 +144,14 @@ export class SkyPicture {
   private readonly plain: FullScreenQuad;
   private readonly shrink: FullScreenQuad;
   private readonly small = new THREE.WebGLRenderTarget(SMALL, SMALL / 2, { type: THREE.FloatType, depthBuffer: false });
-  private readonly uniforms = { uToSun: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: 0 } };
-  private readonly shown = { uSky: this.now, uToSun: { value: new THREE.Vector3(0, 1, 0) }, uDisc: { value: new THREE.Color() }, uNight: { value: 0 } };
-  private job: { strip: number; el: number; cloud: number } | null = null;
-  private next: [number, number, number] | null = null;
+  private readonly uniforms = { uToSun: { value: new THREE.Vector3(0, 1, 0) }, uCloud: { value: 0 }, uGloom: { value: 0 }, uGone: { value: new THREE.Vector2() } };
+  private readonly shown = { uSky: this.now, uWas: { value: this.targets[0].texture as THREE.Texture }, uFade: { value: 1 }, uFlash: { value: 0 }, uToSun: { value: new THREE.Vector3(0, 1, 0) }, uDisc: { value: new THREE.Color() }, uNight: { value: 0 } };
+  private job: { strip: number; el: number; cloud: number; gloom: number } | null = null;
+  private next: [number, number, number, number] | null = null;
+  private last: [number, number, number, number] = [0, 0, 0, 0];
+  /** Seconds since the last picture was done, and how far the clouds had gone when it was begun. */
+  private age = 0;
+  private readonly gone = new THREE.Vector2();
   /** Light from the whole sky on flat ground, from the last picture that was finished. */
   private up: [number, number, number] = [0.5, 0.5, 0.5];
 
@@ -152,11 +165,14 @@ export class SkyPicture {
       uniforms: this.shown, side: THREE.BackSide, depthWrite: false,
       vertexShader: `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
       fragmentShader: `
-        varying vec3 vDir; uniform sampler2D uSky; uniform vec3 uToSun, uDisc; uniform float uNight;
+        varying vec3 vDir; uniform sampler2D uSky, uWas; uniform vec3 uToSun, uDisc; uniform float uNight, uFade, uFlash;
         float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
         void main() {
           vec3 d = normalize(vDir), g = floor(d * 260.0);
-          vec3 c = textureLod(uSky, vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, sqrt(max(asin(clamp(d.y, 0.0, 1.0)) / 1.5707963, 0.0004))), 0.0).rgb;
+          vec2 at = vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, sqrt(max(asin(clamp(d.y, 0.0, 1.0)) / 1.5707963, 0.0004)));
+          vec3 c = textureLod(uSky, at, 0.0).rgb;
+          if (uFade < 1.0) c = mix(textureLod(uWas, at, 0.0).rgb, c, uFade);
+          c += uFlash * vec3(0.35, 0.4, 0.55) * (0.3 + 3.0 * dot(c, vec3(0.33)));
           c += uNight * step(0.9985, hash(g)) * smoothstep(0.02, 0.25, d.y) * hash(g + 1.0) * 0.25;
           gl_FragColor = vec4(c + uDisc * smoothstep(0.99996, 0.999985, dot(d, uToSun)), 1.0);
         }`,
@@ -164,40 +180,50 @@ export class SkyPicture {
   }
 
   /** Paint it for a sun height and direction and a share of cloud: at once, or over the next frames. */
-  paint(sky: Sky, elevation: number, azimuth: number, cloud: number, atOnce: boolean) {
-    this.light(sky, elevation, cloud);
-    this.next = [elevation, azimuth, cloud];
+  paint(sky: Sky, elevation: number, azimuth: number, cloud: number, gloom: number, atOnce: boolean) {
+    this.light(sky, elevation, cloud, gloom);
+    this.next = this.last = [elevation, azimuth, cloud, gloom];
     if (!atOnce) return;
     this.job = null;
     this.begin();
     this.strips(0, STRIPS);
     this.finish(sky, true);
   }
-  /** Once a frame: the next strip, if there's one to do. */
-  step(sky: Sky) {
+  /** Once a frame: the next strip, if there's one to do. Clouds on the move take theirs slowly. */
+  step(sky: Sky, dt: number, flash: number) {
+    this.age += dt;
+    this.shown.uFade.value = Math.min(1, this.age / EVERY);
+    this.shown.uFlash.value = flash;
+    const [x, z, cloud] = air.clouds, moving = cloud > 0.04 && Math.hypot(air.gale[0], air.gale[1]) > STILL && Math.hypot(x - this.gone.x, z - this.gone.y) > 5;
+    if (!this.job && !this.next && moving && this.age >= EVERY) this.next = this.last;
     if (!this.job && this.next) this.begin();
     if (!this.job) return;
     this.strips(this.job.strip, ++this.job.strip);
     if (this.job.strip >= STRIPS) this.finish(sky, false);
   }
   private begin() {
-    const [el, az, cloud] = this.next!;
+    const [el, az, cloud, gloom] = this.next!;
     this.next = null;
-    this.job = { strip: 0, el, cloud };
+    this.job = { strip: 0, el, cloud, gloom };
+    this.uniforms.uGone.value.copy(this.gone.set(air.clouds[0], air.clouds[1]));
+    this.uniforms.uGloom.value = gloom;
     this.uniforms.uToSun.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     this.uniforms.uCloud.value = cloud;
   }
   private strips(from: number, to: number) {
-    const t = this.targets[1], w = W / STRIPS;
+    const t = this.targets[2], w = W / STRIPS;
     t.scissorTest = true;
     t.scissor.set(from * w, 0, (to - from) * w, H);
     this.draw(this.quad, t);
   }
   private finish(sky: Sky, atOnce: boolean) {
-    const { el, cloud } = this.job!;
+    const { el, cloud, gloom } = this.job!;
     this.job = null;
-    this.targets.reverse();
+    this.targets.unshift(this.targets.pop()!);
     this.now.value = this.targets[0].texture;
+    this.shown.uWas.value = this.targets[1].texture;
+    this.age = atOnce ? EVERY : 0;
+    this.shown.uFade.value = atOnce ? 1 : 0;
     this.shown.uToSun.value.copy(this.uniforms.uToSun.value);
     // Light from above and from the sides, averaged from the picture itself.
     this.draw(this.shrink, this.small);
@@ -208,7 +234,7 @@ export class SkyPicture {
         for (let c = 0; c < SMALL; c++) for (let k = 0; k < 3; k++) up[k] += out[4 * (r * SMALL + c) + k] * w;
       }
       this.up = up;
-      this.light(sky, el, cloud);
+      this.light(sky, el, cloud, gloom);
     };
     if (atOnce) {
       this.renderer.readRenderTargetPixels(this.small, 0, 0, SMALL, SMALL / 2, out);
@@ -219,16 +245,17 @@ export class SkyPicture {
   private readonly own = { sun: new THREE.Color(), power: 0, sky: new THREE.Color(), ground: new THREE.Color() };
   /** The scene's lights, for this sun and the last finished picture. `sky` comes with the plain look's: below the horizon its
    * moon is kept. */
-  private light(sky: Sky, el: number, cloud: number) {
-    const left = sunThrough(el), dim = 1 - 0.8 * cloud, night = el < -0.0175, dark = 1 - THREE.MathUtils.smoothstep(el, -0.17, -0.03), { own } = this;
+  private light(sky: Sky, el: number, cloud: number, gloom: number) {
+    // As the plain sky does: a few clouds bring shadows, a whole deck takes the sun away.
+    const deck = THREE.MathUtils.smoothstep(cloud, 0.55, 1), left = sunThrough(el), dim = (1 - 0.86 * deck) * (1 - 0.6 * gloom), night = el < -0.0175, dark = 1 - THREE.MathUtils.smoothstep(el, -0.17, -0.03), { own } = this;
     if (night) {
       own.sun.copy(sky.moon.color);
-      own.power = sky.moon.intensity;
+      own.power = sky.moon.intensity * dim;
     } else {
       own.sun.setRGB(left[0], left[1], left[2]);
       own.power = SUN * dim;
     }
-    this.shown.uDisc.value.setRGB(left[0], left[1], left[2]).multiplyScalar(night ? 0 : 60 * dim * dim);
+    this.shown.uDisc.value.setRGB(left[0], left[1], left[2]).multiplyScalar(night ? 0 : 60 * dim * dim * (1 - deck));
     this.shown.uNight.value = dark * (1 - cloud);
     const up = [...this.up], grey = 0.25 * up[0] + 0.6 * up[1] + 0.15 * up[2];
     // Eyes and cameras make up for some of the blue of open shade.
@@ -242,6 +269,7 @@ export class SkyPicture {
     sky.fill.color.copy(own.sky);
     sky.fill.groundColor.copy(own.ground);
     sky.fill.intensity = 1;
+    sky.keep();
   }
   /** Without its own sky, the haze still needs the plain one's horizon. */
   copy(sky: Sky) {

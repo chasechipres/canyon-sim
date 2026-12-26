@@ -1,6 +1,6 @@
 name: pages
 
-# Builds the live site (the whole map, opening with one fire), checks it in a real browser and publishes it to GitHub Pages
+# Builds the live site (the whole map), checks it in a real browser and publishes it to GitHub Pages
 # on pushes to main. Pull requests that touch it only build and check it. The small demo, for places that can't take the
 # whole map, is built and checked beside it and not published. Publishing waits until Pages is turned on (Settings > Pages >
 # Source: GitHub Actions); until then the deploy job is skipped. Pages is free for public repositories; a private one needs
