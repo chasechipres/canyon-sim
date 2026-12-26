@@ -130,6 +130,7 @@ output { color: var(--dim); font-variant-numeric: tabular-nums; }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .hint { position: fixed; bottom: calc(120px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 14.5px; width: max-content; max-width: min(420px, calc(100vw - 32px)); pointer-events: none; text-align: center; animation: rise 0.3s var(--ease); }
+:not([data-running]) > #ui > .hint { bottom: calc(164px + env(safe-area-inset-bottom)); } /* over the small buttons */
 [data-running]:not([data-started]) .hint { bottom: auto; top: calc(20px + env(safe-area-inset-top)); max-width: min(420px, calc(100vw - 150px)); }
 .timeline { position: fixed; left: 50%; translate: -50% 0; width: min(760px, calc(100vw - 48px)); bottom: 24px; display: grid; grid-template-columns: auto auto 1fr auto; gap: 14px; align-items: center; padding: 7px 10px 7px 7px; border-radius: 29px; }
 #play { width: 44px; height: 44px; padding: 0; border-radius: 22px; font-size: 0; position: relative; }
@@ -160,7 +161,6 @@ output { color: var(--dim); font-variant-numeric: tabular-nums; }
   .timeline { width: calc(100vw - 20px); bottom: calc(12px + env(safe-area-inset-bottom)); gap: 10px; }
   .when { min-width: 80px; }
   .hint { bottom: calc(86px + env(safe-area-inset-bottom)); }
-  :not([data-running]) > #ui > .hint { bottom: calc(118px + env(safe-area-inset-bottom)); }
 }
 @media (pointer: coarse) { select { font-size: 16px; } } /* any smaller and iPhones zoom the page in on it */
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

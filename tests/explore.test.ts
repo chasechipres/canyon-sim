@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Car, SHOULDER } from "../src/explore/car.ts";
-import { antlers, groupsIn, readGround, type Ground } from "../src/explore/habitat.ts";
+import { antlers, flyersIn, groupsIn, readGround, type Ground, type Moment } from "../src/explore/habitat.ts";
+import { absent, about, EVERYONE, FEW, known, recorded, WALKERS, type Kind } from "../src/explore/kinds.ts";
+import { Soarer } from "../src/explore/soar.ts";
 import { Herd } from "../src/explore/herd.ts";
 import { Ways, type Spot } from "../src/explore/ways.ts";
 import type { Meta, Road } from "../src/map/decode.ts";
@@ -89,12 +91,12 @@ test("on the real map: up Tollgate Canyon Road on one button", { skip: !have }, 
 });
 
 test("on the real map: animals stand in likely places, clear of roads and homes, and as many as live here", { skip: !have }, async () => {
-  const meta = JSON.parse(readFileSync(`${DATA}meta.json`, "utf8")) as Meta, count = { deer: 0, elk: 0, moose: 0 }, height = { july: 0, january: 0 }, elk = { july: 0, january: 0 };
+  const meta = JSON.parse(readFileSync(`${DATA}meta.json`, "utf8")) as Meta, count = Object.fromEntries(WALKERS.map((k) => [k, 0])) as Record<Kind, number>, on = (day: number, sun = 10): Moment => ({ day, sun }), height = { july: 0, january: 0 }, elk = { july: 0, january: 0 };
   const names = readdirSync(`${DATA}squares`).map((f) => f.replace(".json", "")).filter((_, k) => k % 6 === 0);
   for (const name of names) {
-    const { g, roads, buildings } = await ground(meta, name), july = groupsIn(g, name, 190), at = (o: { x: number; y: number }) => Math.floor(o.y / g.cell) * g.n + Math.floor(o.x / g.cell);
-    assert.deepEqual(july, groupsIn(g, name, 190));
-    for (const [season, list] of [["july", july], ["january", groupsIn(g, name, 15)]] as const) for (const o of list) {
+    const { g, roads, buildings } = await ground(meta, name), july = groupsIn(g, name, on(190)), at = (o: { x: number; y: number }) => Math.floor(o.y / g.cell) * g.n + Math.floor(o.x / g.cell);
+    assert.deepEqual(july, groupsIn(g, name, on(190)));
+    for (const [season, list] of [["july", july], ["january", groupsIn(g, name, on(15))]] as const) for (const o of list) {
       const i = at(o), north = g.n * g.cell - o.y;
       assert.equal(g.free[i], 1);
       assert.ok(![91, 98, 99].includes(g.grids.fuel[i]));
@@ -110,7 +112,7 @@ test("on the real map: animals stand in likely places, clear of roads and homes,
 });
 
 test("a herd grazes where it is, and moves off from a car without crossing its road", () => {
-  const group = { kind: "elk" as const, x: 0, y: 0, grown: 10, males: 1, young: 3, seed: 5 }, free = (_: number, z: number) => z < -20; // the road is at z = 0
+  const group = { kind: "elk" as const, x: 0, y: 0, grown: 10, males: 1, young: 3, rest: 0, seed: 5 }, free = (_: number, z: number) => z < -20; // the road is at z = 0
   const h = new Herd(group, 0, -45, free), wild = (t: Parameters<Herd["step"]>[1], s: number) => {
     for (let k = 0; k < s * 30; k++) {
       h.step(1 / 30, t);
@@ -124,6 +126,52 @@ test("a herd grazes where it is, and moves off from a car without crossing its r
   assert.ok(h.animals.every((a) => a.graze < 0.3), "nobody looked up");
   wild({ x: 0, z: 0, heard: 100, feared: 60 }, 25);
   assert.ok(h.animals.every((a) => Math.hypot(a.x, a.z) > 60), "someone stayed by the car");
+});
+
+test("those lying down get up before they leave, and a third of a herd rests at noon", () => {
+  const h = new Herd({ kind: "elk", x: 0, y: 0, grown: 12, males: 1, young: 0, rest: 0.5, seed: 9 }, 0, 0, () => true), lying = h.animals.filter((a) => a.down === 1);
+  assert.ok(lying.length > 2 && lying.length < 11, `${lying.length} lie down`);
+  for (let k = 0; k < 30 * 12; k++) {
+    h.step(1 / 30, { x: 0, z: 30, heard: 100, feared: 50 });
+    for (const a of h.animals) assert.ok(a.down < 0.4 || a.speed < 0.5, "one slid off lying down");
+  }
+  assert.ok(h.animals.every((a) => a.down === 0));
+});
+
+test("the seasons come from the records: cranes and vultures in summer, bald eagles in winter, ravens and hawks all year", () => {
+  const JAN20 = 19, APR20 = 109, JUL10 = 190, months = Array.from({ length: 12 }, (_, m) => 15 + m * 30.4);
+  for (const kind of ["crane", "vulture"] as const) assert.ok(about(kind, JAN20) < FEW && about(kind, APR20) > 0.8, kind);
+  assert.ok(about("bald", JAN20) > 0.9 && about("bald", JUL10) < FEW);
+  for (const kind of ["raven", "hawk", "golden", "deer", "moose"] as const) assert.ok(months.every((d) => about(kind, d) > FEW), kind);
+  assert.match(absent("crane", { day: JAN20, sun: 20 })!, /^Back in (February|March)$/);
+  assert.match(absent("bear", { day: JAN20, sun: 20 })!, /den/);
+  assert.equal(absent("fox", { day: JUL10, sun: 5 }), null);
+  assert.ok(absent("fox", { day: JUL10, sun: 50 }) && absent("hawk", { day: JUL10, sun: -10 }));
+});
+
+test("what's said about each kind keeps recorded sightings apart from likely places", () => {
+  for (const kind of EVERYONE) assert.match(recorded(kind), /^[\d,]+ recorded$/);
+  assert.match(known("moose", 0, 0), /^\d+ recorded on this map, the nearest (less than a mile|about \d+ miles?) away\.$/);
+  for (const kind of ["bear", "lion"] as const) assert.match(known(kind, 0, 0), /not exactly where/); // never placed
+  assert.match(known("raven", 0, 0), /by birders/);
+});
+
+test("a bird circles near home, over any hill, and doesn't turn on the spot", () => {
+  const hill = (x: number, z: number) => 2000 + 180 * Math.exp(-(((x - 120) ** 2 + z * z) / 9000)), birds = ["0-0", "1-0", "2-3", "4-1"].flatMap((s) => flyersIn(s, 3000, { day: 150, sun: 40 }));
+  assert.ok(new Set(birds.map((b) => b.kind)).size >= 3);
+  assert.equal(flyersIn("0-0", 3000, { day: 150, sun: -5 }).length, 0);
+  for (const bird of birds) {
+    const b = new Soarer(bird, 0, 0, hill);
+    let turned = 0;
+    for (let k = 0; k < 30 * 240; k++) {
+      const [x, z, yaw] = [b.x, b.z, b.yaw];
+      b.step(1 / 30);
+      const v = Math.hypot(b.x - x, b.z - z) * 30, w = Math.abs(((b.yaw - yaw + 9.4248) % 6.2832) - 3.1416) * 30;
+      assert.ok(b.y > hill(b.x, b.z) + 7 && v > 6 && v < 16 && w < 0.75 && Math.hypot(b.x, b.z) < 900, `${bird.kind}: ${(b.y - hill(b.x, b.z)).toFixed(1)} m up, ${v.toFixed(1)} m/s, turning ${w.toFixed(2)}, ${Math.hypot(b.x, b.z).toFixed()} m from home`);
+      turned += w / 30;
+    }
+    assert.ok(turned > 12, "it never circled");
+  }
 });
 
 test("antlers come and go with the seasons", () => {

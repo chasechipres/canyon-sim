@@ -91,9 +91,9 @@ burning, and a tap does nothing.
 
 ### A car and animals
 
-**Drive** puts you in a car on the road you're looking at, and **Find animals** takes you to elk, mule deer or moose. Both go away when a
-simulation opens. Nothing of them is fetched until it's wanted: the car when you get in (about 250 KB), the animals when you come down near
-the ground (about 500 KB).
+**Drive** puts you in a car on the road you're looking at. **Find animals** lists thirteen kinds that live here, with how often people have
+really recorded each, and takes you to the one you pick. Both go away when a simulation opens. Nothing of them is fetched until it's wanted: the
+car when you get in (about 250 KB), the animals when you come down near the ground (about 1 MB, the three big ones first).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
 
@@ -103,14 +103,35 @@ the ground (about 500 KB).
 - The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
 - It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.
-- **Animals:** the three big ones that live on this side of I-80, going by the
-  [elk](https://wildlife.utah.gov/pdf/bg/plans/elk_05.pdf) and [mule deer](https://wildlife.utah.gov/pdf/bg/plans/deer_05_2023.pdf) plans for
-  Utah's East Canyon unit and the state's [moose plan](https://wildlife.utah.gov/pdf/bg/moose_plan.pdf).
-  **They're made up, not sightings.** `src/explore/habitat.ts` puts them where the plants, the slope and the water would suit, away from
-  roads and homes: elk on high meadows in summer and lower down in winter, deer in brush, moose by streams.
-- There are about as many as the agency counts on average (2,900 elk in 2023 and 2,700 deer in 2024, over the unit). The number of moose, the size of herds
-  and everything they do are guesses.
+- The two buttons come with the page, so they're there from the first look however slow the rest is. You can drive before the detailed trees have come.
+
+**What's recorded, and what's made up.** The numbers in the list are real sightings. The animals you see are not: they're made up and stand in likely
+places, and the app says so each time it takes you to one.
+
+- **Recorded:** `data/wildlife.json`, made by `scripts/wildlife.py`, counts what people have recorded on this map since 2000.
+  - Mammals, 277 records of the seven kinds here, from [iNaturalist](https://doi.org/10.15468/ab3s5x), research grade, by way of
+    [GBIF](https://www.gbif.org)'s copy of December 1, 2026. Each record is CC0, CC BY or CC BY-NC by its observer. Moose lead with 117, then mule deer (80) and elk (61).
+  - Birds, from the [eBird Observation Dataset](https://doi.org/10.15468/aomfnb) of the Cornell Lab of Ornithology (CC BY 4.0) and iNaturalist, counted by GBIF on
+    December 26, 2026: 181,607 records of all birds, 13,522 of them of the six kinds here.
+  - Only counts are kept: by month, and for the commoner mammals by square kilometre, which is how the app knows how far the nearest one was. No
+    names, no photos, no exact places. Bears and mountain lions are never placed at all, and records whose place was blurred are only counted.
+- **When they're here** comes from the same records. Cranes are here from mid February to October, turkey vultures from March to early October, and bald eagles
+  from late August to early June. For each month it's the share of all bird records that are of that kind, so a month with more birders doesn't count for more. Bears are in their dens
+  from about November to April, by Utah's [black bear plan](https://wildlife.utah.gov/pdf/bears/black_bear_plan_2023-35.pdf). Red foxes and mountain lions come out toward dark. Birds don't fly by night.
+- **Where they stand** is worked out in `src/explore/habitat.ts` from the plants, the slope and the water, away from roads and homes: elk on high meadows in
+  summer and lower down in winter, deer in brush, moose by streams, cranes in wet meadows, foxes along the edge of the trees, mountain lions on steep ground. It goes by Utah's plans for
+  [elk](https://wildlife.utah.gov/pdf/bg/plans/elk_05.pdf) and [mule deer](https://wildlife.utah.gov/pdf/bg/plans/deer_05_2023.pdf) in the East Canyon unit and for
+  [moose](https://wildlife.utah.gov/pdf/bg/moose_plan.pdf), and the National Park Service's pages for Yellowstone.
+- **How many:** as many elk and deer as the agency counts on average (2,900 elk in 2023 and 2,700 deer in 2024, over the unit), and bears as few as were counted elsewhere in
+  northern Utah, 0.03 to the square mile. No count was found for the others: those numbers, herd sizes and everything they do are guesses.
+- **Around noon** up to half of the deer and elk lie down, and they keep nearer the shade. How many is an estimate. That they move more by night comes from four years of cameras on the
+  [wildlife bridge over I-80](https://rosap.ntl.bts.gov/view/dot/94307) at Parleys Summit, which is on this map (Utah DOT and Utah State University, May 2020 to September 2024): over
+  3,600 mule deer, about 500 coyotes and 150 moose, and a few bears, mountain lions, bobcats, foxes and elk. 57% of the deer came by night.
 - They graze, wander, look up when you come near, and move off if you come too close. They never go on a road, so the car can't hit one.
+- **Birds** circle, climb and glide on to the next place, over the real slopes. Pick one and you fly along with it. Drag to look around, scroll or pinch to
+  go closer, and Stop or Esc to leave it. How they fly is by feel.
+
+  ![Flying along with a golden eagle](docs/screenshots/eagle.webp)
 
   ![A made-up herd of elk on a meadow](docs/screenshots/elk.webp)
 

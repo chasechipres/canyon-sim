@@ -4,7 +4,7 @@ import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { shell } from "./app/shell.ts";
 import type { Wildfire } from "./app/wildfire.ts";
-import type { Exploring } from "./explore/open.ts";
+import { exploring, type Exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
 import { loadFirst } from "./map/load.ts";
 import { View } from "./scene/view.ts";
@@ -65,6 +65,7 @@ async function main() {
   let out: Exploring | null = null;
   const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row], {
     tick: (dt) => out?.tick(dt), still: () => { calm.still(); out?.away(); }, back: calm.light });
+  out = exploring(view, first.meta, page.say, row, calm.still);
   view.onFrame = page.tick;
   view.onTrouble = page.say;
   view.controls.onTwo = () => keep(HANDS, "yes");
@@ -82,7 +83,6 @@ async function main() {
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();
   document.body.dataset.sharp = "yes";
-  out = (await import("./explore/open.ts")).exploring(view, first.meta, page.say, row, calm.still);
 }
 
 function about(meta: Meta): HTMLElement {
