@@ -78,6 +78,9 @@ export class View {
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
+    // Near to far, so what a hill or a tree hides costs nothing: three.js goes by material first, and every piece of ground
+    // has its own. What always follows the camera, like the trees and homes close by, isn't culled, and comes before the rest.
+    r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(a.object.frustumCulled) - Number(b.object.frustumCulled) || a.z - b.z || a.id - b.id);
     this.canvas = r.domElement;
     this.canvas.addEventListener("webglcontextrestored", () => void repaint());
     host.appendChild(this.canvas);
@@ -233,6 +236,12 @@ export class View {
       this.onTrouble("The detailed trees and homes didn't load. Showing simpler ones.");
     } else this.wear(null);
     this.onDetail(this.detailed);
+  }
+  /** Get ready to draw what's not been near yet. Only phones: they take longest over it. */
+  async prepare(): Promise<void> {
+    if (!this.light || this.wearing) return;
+    const { ready } = await import("./ready.ts");
+    await ready(this.renderer, this.scene, this.camera, this.sky.sun);
   }
   private wear(models: Models | null) {
     this.forest.detail(models);
