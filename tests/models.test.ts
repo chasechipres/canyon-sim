@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { joinWalls, layOut, topAt, type Shell, type Wall } from "../src/scene/houseLayout.ts";
+import { FLYERS, WALKERS } from "../src/explore/kinds.ts";
 import { SHAPES } from "../src/scene/treeModels.ts";
 
 /** A plain 14 x 9 m house, 5.5 m to the eaves with a gable at each end, on ground that falls 2.4 m toward +z. */
@@ -67,7 +68,7 @@ test("every tree shape has a full and a lighter model, and nothing is heavier th
 
 test("the model files are small, and hold every part the houses use", () => {
   const all = readdirSync(file("")).reduce((s, f) => s + statSync(file(f)).size / 1024, 0);
-  assert.ok(all < 8500, `${all} KB`);
+  assert.ok(all < 9100, `${all} KB`);
   const names = shapes("house.glb");
   for (const p of new Set(layOut(house(), 3, slope, [7, -30]).parts.map((q) => q.part))) assert.ok(names.has(p), p);
 });
@@ -75,4 +76,11 @@ test("the model files are small, and hold every part the houses use", () => {
 test("the ground's shader still has the line the close-up surfaces hook onto", () => {
   const line = readFileSync(new URL("../src/scene/groundDetail.ts", import.meta.url), "utf8").match(/const HOOK = "(.+)";/)![1];
   assert.ok(readFileSync(new URL("../src/scene/terrain.ts", import.meta.url), "utf8").includes(line));
+});
+
+test("every animal the app draws is in a model file, and none is heavier than a phone can take", () => {
+  const big = shapes("animals.glb"), small = shapes("wildlife.glb");
+  for (const kind of WALKERS) for (const [name, most] of [[kind, 3400], [`${kind}-far`, 430]] as const) assert.ok((big.get(name) ?? small.get(name) ?? Infinity) <= most, name);
+  for (const kind of FLYERS) assert.ok((small.get(kind) ?? Infinity) <= 800, kind);
+  assert.ok(statSync(file("wildlife.glb")).size < 600e3);
 });
