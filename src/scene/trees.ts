@@ -1,11 +1,11 @@
 // Every tree the lidar found, in its place, at its height, in the colour the photo shows. Within a hundred metres or so a
 // tree is a full shape; further off it's a flat picture of that shape, taken from the matching height and lit like the
-// real thing; past a few kilometres the photo itself is enough. They burn with the fire. How they're drawn, simply or in
+// real thing; past a few kilometres the photo itself is enough. How they're drawn, simply or in
 // detail, is in treeLooks.ts.
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
 import { ASPEN, EVERGREEN, MAPLE, type TileTrees } from "../map/tiles.ts";
-import type { FireMap, Season } from "./fireGlsl.ts";
+import type { Season } from "./groundGlsl.ts";
 import type { Models } from "./models.ts";
 import { disposeOwn } from "./terrain.ts";
 import { fineLook, plainLook, type TreeLook } from "./treeLooks.ts";
@@ -61,7 +61,7 @@ export class Forest {
   private readonly uniforms = { uNearAt: { value: new THREE.Vector4(1e9, 0, 0, 0) }, uEye: { value: new THREE.Vector3() }, uFar: { value: 1 } };
   private missing = 0;
 
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly meta: Meta, private readonly load: (x: number, y: number) => Promise<TileTrees>, private readonly sees: (left: number, top: number, side: number, p: THREE.Vector3) => boolean, private readonly fire: FireMap, private readonly season: Season, private readonly ground: { uSnow: { value: number } }, light: boolean) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly meta: Meta, private readonly load: (x: number, y: number) => Promise<TileTrees>, private readonly sees: (left: number, top: number, side: number, p: THREE.Vector3) => boolean, private readonly time: { value: number }, private readonly season: Season, private readonly ground: { uLaden: { value: number } }, light: boolean) {
     this.west = meta.whole[0] - meta.size_m / 2;
     this.north = meta.size_m / 2 - meta.whole[3];
     this.side = meta.trees.file_m;
@@ -114,7 +114,7 @@ export class Forest {
   private readonly dress = <M extends THREE.Material>(mat: M, key: string, change: (s: THREE.WebGLProgramParametersWithUniforms) => void): M => {
     mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.fire.uniforms, this.season, this.uniforms, { uSnow: this.ground.uSnow });
+      Object.assign(s.uniforms, this.season, this.uniforms, { uTime: this.time, uSnow: this.ground.uLaden });
       change(s);
     };
     return mat;

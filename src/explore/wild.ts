@@ -1,7 +1,7 @@
 // The canyon's animals: fetches the ground around the camera, puts herds where they'd suit, and moves and draws the ones close enough
 // to see. Nothing is fetched until the camera comes down near the ground.
 import { Matrix4, Vector3 } from "three";
-import { Chase } from "../crews/chase.ts";
+import { Chase } from "./chase.ts";
 import { loadGrids, loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
 import { Beasts } from "./beasts.ts";
@@ -255,7 +255,8 @@ export class Wild {
       void this.bring(s);
       break;
     }
-    const { herds } = this, { day } = this.now, close = herds.filter((h) => Math.hypot(h.home[0] - p.x, h.home[1] - p.z) < REACH);
+    // The day first: when it has moved on, the herds there were are gone.
+    const { day } = this.now, { herds } = this, close = herds.filter((h) => Math.hypot(h.home[0] - p.x, h.home[1] - p.z) < REACH);
     // Someone hanging in the air close by is a small worry.
     const eye: Threat | null = threat ?? (over < 40 ? { x: p.x, z: p.z, heard: 45, feared: 5 } : null);
     for (const h of close) {

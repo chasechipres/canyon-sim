@@ -1,4 +1,4 @@
-// The whole picture: canyon, sky, trees, homes and fire. Knows nothing about tools or panels.
+// The whole picture: canyon, sky, weather, trees and homes. Knows nothing about tools or panels.
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
@@ -7,23 +7,18 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { photoTexture, repaint, unpack } from "./picture.ts";
 import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
-import { infoOf } from "../map/window.ts";
-import { flameLength } from "../sim/crown.ts";
-import { FLAMES, after } from "../sim/frame.ts";
-import type { Frame, WindField } from "../sim/messages.ts";
-import { NEVER } from "../sim/messages.ts";
-import { sunPosition, type Weather } from "../sim/weather.ts";
+import { sunPosition } from "../weather/weather.ts";
+import { air, underAir, type Airs } from "./air.ts";
 import { Brush } from "./brush.ts";
 import { Buildings } from "./buildings.ts";
 import { Cover } from "./cover.ts";
 import type { Film, FilmParts } from "./film.ts";
-import type { RealEdge } from "./edge.ts";
-import { FireMap, makeSeason } from "./fireGlsl.ts";
+import { Falling } from "./falling.ts";
+import { makeSeason } from "./groundGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
 import { Sky } from "./sky.ts";
-import { Breeze, Plume, type Flame, type Where } from "./smoke.ts";
 import { Drift } from "./drift.ts";
 import { Flight } from "./flight.ts";
 import { clear, natural, stand } from "./grip.ts";
@@ -33,10 +28,6 @@ import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
-import type { Layer } from "../webgpu/layer.ts";
-
-/** Draws the scene its own way. `hide` is what the usual picture has in the air, for lenses that see through it. */
-export type Lens = (r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, fire: FireMap["uniforms"], hide: THREE.Object3D[], dt: number) => void;
 
 export class View {
   readonly terrain: Terrain;
@@ -51,8 +42,6 @@ export class View {
   readonly canvas: HTMLCanvasElement;
   /** How close to the ground the camera may come, m. */
   eyeUp = 4;
-  /** Draws the picture instead of the view, while there is one. */
-  lens: Lens | null = null;
   /** Simple shapes and small shadows, for phones and slow computers. */
   readonly light: boolean;
   /** Every frame, with seconds since the last. */
@@ -62,38 +51,26 @@ export class View {
   private composer: EffectComposer | null;
   /** What the composer does for the plain look. None on phones, which draw straight to the screen. */
   private readonly plainPasses: Pass[];
-  private readonly fire: FireMap;
+  /** Seconds since the start, for water, wind and whatever else moves by itself. */
+  readonly time = { value: 0 };
   readonly sky: Sky;
-  private readonly plume: Plume;
-  private readonly breeze: Breeze;
+  private readonly falling: Falling;
   readonly forest: Forest;
   private readonly brush: Brush;
   private readonly cover: Cover;
   private readonly season = makeSeason();
-  private frame: Frame | null = null;
-  private flames: Flame[] = [];
-  private flamesAt = -1;
-  private now = 0;
-  /** The edge of a real fire, during a replay. */
-  private edge: RealEdge | null = null;
-  private pace = 0;
-  private warm = false;
   private readonly meta: FirstLook["meta"];
   private flight: Flight | null = null;
   /** Share of full sharpness, lowered while frames are slow. */
   private sharp = 1;
   private slow = 0;
-  /** Fuller smoke and flames, where the browser can draw them. Without it, or until it's here, `plume` does. */
-  private layer: Layer | null = null;
-  private lastWind: WindField | null = null;
-  private at: FirstLook;
   /** The middle of the canyon: above its homes, looking up it. */
   private readonly middle: THREE.Vector3;
 
   constructor(host: HTMLElement, first: FirstLook, light: boolean) {
     this.light = light;
     this.meta = first.meta;
-    this.at = first;
+    underAir();
     const { size_m: S } = first.meta;
     this.renderer = new THREE.WebGLRenderer({ antialias: light, powerPreference: "high-performance" });
     const r = this.renderer;
@@ -107,8 +84,7 @@ export class View {
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
 
-    this.fire = new FireMap(infoOf(first.meta, first.window));
-    this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.fire, this.season, light);
+    this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.season, light);
     this.controls = new Mover(this.canvas, this.camera, this.terrain, () => this.eyeUp, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.touch = new Touch(this.controls);
     this.mouse = new Mouse(this.controls);
@@ -129,9 +105,9 @@ export class View {
     this.buildings = new Buildings(first.meta, async (q) => {
       const [{ buildings, water, roads }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
       return { buildings, roads, water: water ?? [], roofs: shapes };
-    }, this.terrain, this.fire.uniforms, light ? 4500 : 9000, light);
-    this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), (left, top, side, p) => this.terrain.sees(left, top, side, p), this.fire, this.season, this.terrain.uniforms, light);
-    this.brush = new Brush(this.terrain, this.fire, this.season, light);
+    }, this.terrain, this.time, light ? 4500 : 9000, light);
+    this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), (left, top, side, p) => this.terrain.sees(left, top, side, p), this.time, this.season, this.terrain.uniforms, light);
+    this.brush = new Brush(this.terrain, this.season, light);
     this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
     this.brush.road = (x, z) => this.cover.road(x, z);
     this.sky = new Sky(light ? 2048 : 4096);
@@ -150,13 +126,10 @@ export class View {
       this.reshade();
       this.brush.again(where);
       this.buildings.again(where);
-      this.layer?.sharper();
-      this.edge?.again();
     };
     this.scene.fog = this.sky.fog;
-    this.plume = new Plume(light);
-    this.breeze = new Breeze();
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.plume.group);
+    this.falling = new Falling(this.time, light);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.falling.group);
 
     if (light) this.composer = null;
     else {
@@ -167,10 +140,8 @@ export class View {
     }
     this.plainPasses = this.composer?.passes ?? [];
 
-    this.setWindow(first);
-
     this.middle = new THREE.Vector3(first.meta.focus[0] - S / 2, 0, S / 2 - first.meta.focus[1]);
-    this.setTime(new Date(), 0);
+    this.setSky(new Date());
     this.resize();
     addEventListener("resize", () => this.resize());
     const clock = new THREE.Timer();
@@ -183,7 +154,7 @@ export class View {
   async begin(): Promise<void> {
     const { x, z } = this.middle;
     await this.terrain.begin(x, z);
-    this.middle.y = this.terrain.heightAt(x, z);
+    air.mist[1] = this.middle.y = this.terrain.heightAt(x, z);
     this.flyHome(true);
     this.renderer.setAnimationLoop(this.loop);
   }
@@ -226,7 +197,7 @@ export class View {
   }
 
   private afar: typeof import("./afar.ts") | null = null;
-  /** Clear light and fire from far away, and how far that is. */
+  /** Clear light from far away, and how far that is. */
   private async lookAfar() {
     try {
       this.afar = await import("./afar.ts");
@@ -272,88 +243,10 @@ export class View {
     this.reshade();
   }
 
-  /** Swap the simple smoke and flames for fuller ones, drawn with WebGPU. Changes nothing where that isn't there.
-   * `insist` keeps them however slow it gets. */
-  async fuller(insist = false): Promise<void> {
-    if (this.layer) return;
-    this.insist = insist;
-    if (!navigator.gpu) return void (this.whySimple = "this browser has no WebGPU");
-    try {
-      const { startLayer } = await import("../webgpu/layer.ts");
-      this.layer = await startLayer({ ...this.stage(), cell: this.meta.grid.cell_m }, this.light, (why) => this.simpler(why));
-      this.whySimple = "";
-      this.layer.setWindow(this.at.features.buildings, this.where);
-      if (this.frame) this.layer.setFrame(this.frame);
-      if (this.lastWind) this.layer.setWind(this.lastWind);
-    } catch (e) {
-      this.simpler((e as Error).message);
-    }
-  }
-  private stage() {
-    // On phones the composer is the film look's, and goes when that is turned off.
-    const { renderer, scene, camera, sky, terrain, breeze, buildings } = this, composer = this.light ? null : this.composer;
-    return { renderer, scene, camera, composer, sky, terrain, breeze, buildings };
-  }
-  private insist = false;
-  /** Why the simple smoke is used, or nothing when the fuller one is ready. */
-  whySimple = "it's still loading";
-  /** How sharp the picture and the smoke are drawn now, as shares of full size. */
-  get sharpness(): { picture: number; smoke: number } {
-    return { picture: this.sharp, smoke: this.layer?.scale ?? 0 };
-  }
-  /** Back to the simple smoke. */
-  simpler(why: string) {
-    this.whySimple = why;
-    console.warn(`showing the simple smoke: ${why}`);
-    this.layer?.end();
-    this.layer = null;
-    this.warm = true;
-  }
-  /** Whether the fuller smoke is ready, burning or not. */
-  get layer3d(): boolean {
-    return !!this.layer;
-  }
-  /** Whether the fuller smoke is on screen. */
-  get full(): boolean {
-    return this.drawnFull;
-  }
-  private drawnFull = false;
-
-  /** The fire window in the world. */
-  private where: Where = { x: 0, z: 0, wide: 1, tall: 1 };
-  /** The part of the map a simulation has now. */
-  get window(): FirstLook {
-    return this.at;
-  }
-  /** The fire window moved: nothing burns there yet. */
-  setWindow(at: FirstLook) {
-    this.frame = null;
-    this.flames = [];
-    this.flamesAt = -1;
-    this.plume.clear();
-    this.fitWindow(at);
-    this.breeze.move(this.where);
-    this.layer?.setWindow(at.features.buildings, this.where);
-  }
-  /** It grew around the fire that's burning. The next frame and wind are the bigger window's; until then the smoke, the
-   * flames and the wind stay as they are. */
-  widen(at: FirstLook) {
-    this.fitWindow(at);
-    this.layer?.widen(at.features.buildings, this.where);
-  }
-  private fitWindow(at: FirstLook) {
-    const { size_m: S } = this.meta, info = infoOf(this.meta, at.window), { wide, tall } = info;
-    this.where = { x: at.window.x + (wide - S) / 2, z: (S - tall) / 2 - at.window.y, wide, tall };
-    this.fire.move(info, this.where.x, this.where.z);
-    this.buildings.setWindow(at.features.buildings, at.slots, at.window);
-    this.at = at;
-  }
-
   /** The film look (film.ts). Off, everything is as it was. */
   film: Film | null = null;
   private filming = false;
   roadside: Roadside | null = null;
-  private hour: [Date, number] = [new Date(), 0];
   /** The film look was turned on or off, by hand or because drawing was too slow. */
   onFilm: (on: boolean) => void = () => {};
   /** On, and here. */
@@ -370,7 +263,7 @@ export class View {
       const [{ ALL_PARTS, Film }, { Roadside }] = await Promise.all([import("./film.ts"), import("./roadside.ts")]);
       if (!this.filming) return; // turned off again meanwhile
       if (!this.film) {
-        const film = (this.film = new Film(this.renderer, this.scene, this.camera, this.sky, this.plume, this.light));
+        const film = (this.film = new Film(this.renderer, this.scene, this.camera, this.sky, this.light));
         this.roadside = new Roadside(this.terrain, () => this.buildings.roads(), this.light);
         this.roadside.onGrown = () => film.again(0);
         void this.models?.then((m) => (this.roadside!.ground = m.ground));
@@ -399,100 +292,65 @@ export class View {
       if (!this.filming) film.rest();
       if (!this.filming) this.camera.near = 3;
       this.resize();
-      this.setTime(...this.hour);
+      this.setSky(this.hour);
     }
     this.onFilm(this.filming);
   }
-  /** The hour it is in the picture. */
-  get date(): number {
-    return this.hour[0].getTime();
-  }
-  setTime(date: Date, cloud: number) {
-    this.hour = [date, cloud];
-    const { elevation, azimuth } = sunPosition(date, this.meta.center.lat, this.meta.center.lon);
-    this.sky.set(elevation, azimuth, cloud);
-    if (this.wearing) this.film!.setSun(elevation, azimuth, cloud);
+  private hour = new Date();
+  private sun = { elevation: 0, azimuth: 0 };
+  /** The air as it's drawn now. */
+  private airs: Airs = { cloud: 0, gloom: 0, sight: 49000, mist: 0, east: 0, south: 0, rain: 0, snow: 0, wet: 0, cover: 0, laden: 0 };
+  /** The moment to show: where the sun is, and the time of year. */
+  setSky(date: Date) {
+    this.hour = date;
+    this.sun = sunPosition(date, this.meta.center.lat, this.meta.center.lon);
     // Grass is green in May and June; oak and maple turn from mid September and are bare from late October to May.
     const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 1)) / 86400e3, rise = THREE.MathUtils.smoothstep;
     this.season.uSpring.value = rise(day, 105, 135) * (1 - rise(day, 165, 188));
     this.season.uFall.value = rise(day, 252, 275) * (1 - rise(day, 292, 305));
     this.season.uBare.value = Math.max(1 - rise(day, 118, 142), rise(day, 290, 308));
-    if (this.wearing) {
-      this.sky.smokeSun(this.plume.shade.uSun.value).multiplyScalar(0.3 * this.sky.onSmoke.share);
-      this.plume.shade.uAir.value.copy(this.sky.fill.color).multiplyScalar(0.32);
-      return;
-    }
-    this.plume.shade.uSun.value.copy(this.sky.sun.color).multiplyScalar(0.25 + 0.28 * this.sky.sun.intensity);
-    this.plume.shade.uAir.value.copy(this.sky.fill.color).multiplyScalar(0.12 + 0.5 * this.sky.fill.intensity);
+    this.relight(true);
   }
-  setWeather(w: Weather) {
-    this.terrain.uniforms.uSnow.value = Math.min(1, w.snowDepth / 0.12);
-    this.terrain.uniforms.uWet.value = Math.min(1, w.rain);
+  /** The moment it is in the picture, ms. */
+  get date(): number {
+    return this.hour.getTime();
   }
-
-  setFrame(f: Frame) {
-    this.frame = f;
-    this.fire.set(f);
-    this.buildings.setBurning(f.structLit);
-    this.flamesAt = -1;
-    this.layer?.setFrame(f);
+  private painted = { cloud: -1, gloom: -1 };
+  /** Light everything for the sun and the clouds. */
+  private relight(moved: boolean) {
+    const { elevation, azimuth } = this.sun, { cloud, gloom } = this.airs;
+    this.painted = { cloud, gloom };
+    this.sky.set(elevation, azimuth, cloud, gloom);
+    if (this.wearing) this.film!.setSun(elevation, azimuth, cloud, gloom, moved);
   }
-  setWind(w: WindField) {
-    this.breeze.set(this.where, w);
-    this.lastWind = w;
-    this.layer?.setWind(w);
+  /** The weather to show. Cheap enough for every picture: only a change in the clouds costs anything. */
+  setAir(a: Airs) {
+    this.airs = a;
+    const u = this.terrain.uniforms, { painted } = this;
+    u.uSnow.value = a.cover;
+    u.uLaden.value = a.laden;
+    u.uWet.value = a.wet;
+    this.sky.fog.density = 1.98 / a.sight;
+    this.falling.set(a);
+    if (this.film) this.film.sight = a.sight;
+    if (Math.abs(a.cloud - painted.cloud) + Math.abs(a.gloom - painted.gloom) > 0.02) this.relight(false);
   }
-
-  private flamesSet = 0;
-  /** The moment to show, seconds into the fire, and how fast it's playing (0 = paused, 1 = usual). */
-  setMoment(t: number, pace: number) {
-    const jumped = t < this.now || t > this.now + 900;
-    this.now = this.fire.uniforms.uNow.value = t;
-    this.pace = pace;
-    if (jumped) this.warm = true;
-    const clock = performance.now();
-    if (!this.frame || (this.flamesAt >= 0 && !jumped && (Math.abs(t - this.flamesAt) < 20 || clock - this.flamesSet < 100))) return;
-    this.flamesAt = t;
-    this.flamesSet = clock;
-    const { lit, look, n, order } = this.frame, cell = this.meta.grid.cell_m, { wide, tall } = this.where;
-    this.flames = [];
-    for (let q = after(this.frame, t - FLAMES), all = after(this.frame, t); q < all; q++) {
-      const i = order[q];
-      if (t - lit[i] > look[4 * i + 1] * 8) continue;
-      const x = this.where.x + ((i % n) + 0.5) * cell - wide / 2, z = this.where.z + (((i / n) | 0) + 0.5) * cell - tall / 2;
-      const kw = 100 * (2 ** (look[4 * i] / 25.5) - 1);
-      this.flames.push({ x, z, y: this.terrain.heightAt(x, z), tall: Math.min(45, flameLength(kw, look[4 * i + 3] / 85)) });
-    }
-    this.frame.structLit.forEach((at, k) => {
-      if (at >= NEVER || t < at + 200 || t > at + 4200 || k >= this.buildings.count) return; // tagged sheds have no model
-      const c = this.buildings.center(k);
-      for (let q = 0; q < 3; q++) this.flames.push({ x: c[0], z: c[1], y: this.terrain.heightAt(c[0], c[1]) + 4, tall: 9 });
-    });
-  }
-
-  /** After a jump in time, run the smoke for a while unseen so the sky already has its plume. */
-  fillSky() {
-    this.warm = false;
-    this.plume.clear();
-    for (let k = 0; k < 90; k++) this.plume.update(0.12, this.flames, this.breeze, this.terrain, 1);
-  }
-
-  /** Draw the edge of a real fire on the ground: closed lines, x and z in the world. None takes it away. */
-  async setEdge(rings: [number, number][][]): Promise<void> {
-    if (!rings.length) {
-      this.edge?.end();
-      this.edge = null;
-      return;
-    }
-    const { RealEdge } = await import("./edge.ts");
-    this.edge?.end();
-    this.edge = new RealEdge(this.scene, this.terrain, rings);
-  }
-  get edgeShown(): boolean {
-    return !!this.edge?.group.visible;
-  }
-  set edgeShown(on: boolean) {
-    if (this.edge) this.edge.group.visible = on;
+  /** A flash of lightning, 0 to 1. */
+  flash = 0;
+  private blow(dt: number) {
+    const { east, south, mist, cloud, cover } = this.airs, { clouds, gale } = air, blowing = Math.hypot(east, south);
+    // Clouds go faster than the wind at the ground, by about twice.
+    clouds[0] = (clouds[0] + 2 * east * dt) % 400000;
+    clouds[1] = (clouds[1] + 2 * south * dt) % 400000;
+    clouds[2] = cloud;
+    air.mist[0] = mist;
+    gale[0] = east;
+    gale[1] = south;
+    gale[2] += dt * (0.7 + 0.09 * blowing);
+    // Snow gives back about 80% of the light and a deck of clouds 60%, which would nearly double it. By eye, less in the plain look.
+    this.sky.drift(this.flash, 1 + (this.wearing ? 1.5 : 0.45) * cover * THREE.MathUtils.smoothstep(cloud, 0.55, 1));
+    if (this.film) this.film.flash = this.flash;
+    this.falling.step(dt, this.sky, this.flash);
   }
 
   /** Put something more on the canyon. */
@@ -522,10 +380,6 @@ export class View {
     const aim = new THREE.Vector3(x, this.terrain.heightAt(x, z), z), { yaw } = this.controls.pose;
     const at = stand(aim, yaw, clear(this.terrain, aim, yaw, Math.max(0.5, natural(distance)), distance), distance);
     this.flyTo(new THREE.Vector3(at.x, at.y, at.z), aim);
-  }
-  /** Come close enough to a new fire to see its flames, if the view isn't already. */
-  comeTo(x: number, z: number) {
-    this.afar?.comeTo(this, x, z);
   }
   flyTo(at: THREE.Vector3, aim: THREE.Vector3, now = false) {
     this.drift.still();
@@ -559,28 +413,21 @@ export class View {
     this.camera.aspect = w / h;
     this.camera.fov = this.lensAngle;
     this.camera.updateProjectionMatrix();
-    this.plume.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
+    this.falling.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
 
-  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. The fuller
-   * smoke gets softer first, and gives way to the simple one before the land gets blurry. In the end the simple shapes take
-   * the place of the detailed ones. */
+  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. In
+   * the end the simple shapes take the place of the detailed ones. */
   private pacing(dt: number) {
     this.slow = dt > 0.04 ? this.slow + dt : Math.max(0, this.slow - 2 * dt);
     if (this.slow < 1.2) return;
     this.slow = 0;
-    if (this.drawnFull && this.layer?.ease()) return;
     if (this.wearing && this.sharp < 0.7) {
       // The plain look first, before the picture gets blurry.
       this.sharp = 1;
       void this.setFilm(null);
       this.onTrouble("Switched off the film look to keep things smooth.");
       return;
-    }
-    if (this.drawnFull && !this.insist && this.sharp < 0.8) {
-      this.sharp = 1;
-      this.simpler("the new one was too slow here");
-      return this.resize();
     }
     if (this.sharp <= 0.5) {
       // As soft as it goes and still slow: back to the simple shapes.
@@ -603,7 +450,7 @@ export class View {
     if (!this.wearing) return;
     const { roadside } = this;
     roadside!.group.visible = this.film!.parts.roadside && this.detailed;
-    if (roadside!.group.visible) roadside!.update(p, dt);
+    if (roadside!.group.visible) roadside!.update(p, dt * (0.4 + 0.12 * Math.hypot(this.airs.east, this.airs.south)));
   }
   /** What the film look needs to know each frame. */
   private brief(p: THREE.Vector3) {
@@ -613,13 +460,7 @@ export class View {
       this.camera.updateProjectionMatrix();
     }
     film.up = up;
-    if (this.flames.length) {
-      // About the middle of the flames, and a little up.
-      film.fireAt.set(0, 90, 0);
-      for (const f of this.flames) film.fireAt.add(this.spot.set(f.x / this.flames.length, f.y / this.flames.length, f.z / this.flames.length));
-    }
   }
-  private readonly spot = new THREE.Vector3();
 
   /** Move the camera on by dt seconds: flying, by hand, or by itself. */
   steer(dt: number) {
@@ -636,7 +477,8 @@ export class View {
   private draw(dt: number) {
     if (document.body.dataset.sharp && !document.hidden) this.pacing(dt);
     this.onFrame(dt);
-    this.fire.uniforms.uTime.value += dt;
+    this.time.value += dt;
+    this.blow(dt);
     this.steer(dt);
     const p = this.camera.position;
     this.terrain.update(this.camera);
@@ -645,25 +487,7 @@ export class View {
     this.plant(p, dt);
     if (this.wearing) this.brief(p);
     if (!this.wearing || !this.film!.parts.shadows) this.sky.follow(p, this.controls.target);
-    if (this.lens) {
-      this.layer?.show(false);
-      this.warm = true;
-      return this.lens(this.renderer, this.scene, this.camera, this.fire.uniforms, [this.plume.group], dt);
-    }
-    // A phone's film look has a picture of its own that the fuller smoke can't read, so the simple one is used there.
-    const full = this.layer ? (this.light && this.wearing ? this.layer.show(false) : this.layer.wants(this.now)) : false;
-    if (full !== this.drawnFull) {
-      this.warm = true;
-      this.drawnFull = full;
-    }
-    if (this.warm && full) {
-      this.warm = false;
-      this.plume.clear();
-    } else if (this.warm) this.fillSky();
-    // Where the fuller smoke is drawn, this one makes no more.
-    this.plume.update(dt * (this.pace > 0 ? 1 : 0.25), full ? [] : this.flames, this.breeze, this.terrain, this.pace);
-    if (full) this.layer!.draw(dt, this.now, this.pace > 0);
-    else if (this.composer) this.composer.render(dt);
+    if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }
 }

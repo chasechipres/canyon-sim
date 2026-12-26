@@ -1,17 +1,14 @@
-// How the land and the fire look from far away. Up close, detail does the work; from a few hundred metres up it's light on
-// the slopes and the line of the fire, so this makes both of them clear: hollows that see less of the sky are darker,
-// ridges and gullies stand out, the fire's edge is one glowing line however far off it is, and ground that has burned
-// smoulders evenly where single embers would be smaller than a pixel. It's light only: the photo's colours, the measured
-// ground and the simulated fire stay what they are. It loads after the first view, and fades in with distance.
+// How the land looks from far away. Up close, detail does the work; from a few hundred metres up it's light on the slopes, so
+// this makes that clear: hollows that see less of the sky are darker, and ridges and gullies stand out. It's light only: the
+// photo's colours and the measured ground stay what they are. It loads after the first view, and fades in with distance.
 import * as THREE from "three";
 import { FROM, RELIEF } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 import type { View } from "./view.ts";
 
-/** Laid over the ground after its colour and slope are known, and before anything burns on it. */
+/** Laid over the ground after its colour and slope are known. */
 const SHAPE = /* glsl */ `
-float grain_ = length(fwidth(vAt.xz)); // metres of ground a pixel covers, about
-float afar = smoothstep(350.0, 1800.0, far), open_ = 1.0, blurred = smoothstep(0.7, 2.6, grain_);
+float afar = smoothstep(350.0, 1800.0, far), open_ = 1.0;
 if (afar > 0.0) {
   // How the land bends across a share of the view: the same on the screen at any distance. Worked out for each tile as it
   // loads (tileRelief), at the nearest and the furthest it's drawn from.
@@ -36,27 +33,6 @@ if (afar > 0.0) {
 }
 `;
 
-/** The fire's edge, worked out from the simulation's own cells: strongest where burned ground meets unburned and flames
- * still stand, and never thinner than a pixel or two. */
-const EDGE = /* glsl */ `
-/** Strength of the glowing line, and how much of it is only embers. */
-vec2 frontAt(vec2 uv, float px) {
-  vec2 p = uv * uCells, f = fract(p) - 0.5;
-  ivec2 c = ivec2(floor(p));
-  vec3 wx = vec3(0.5 * (0.5 - f.x) * (0.5 - f.x), 0.75 - f.x * f.x, 0.5 * (0.5 + f.x) * (0.5 + f.x)), wy = vec3(0.5 * (0.5 - f.y) * (0.5 - f.y), 0.75 - f.y * f.y, 0.5 * (0.5 + f.y) * (0.5 + f.y));
-  float burned = 0.0, flames = 0.0, embers = 0.0;
-  for (int k = 0; k < 9; k++) {
-    float w = wx[k % 3] * wy[k / 3];
-    vec4 q = fireCell(c + ivec2(k % 3 - 1, k / 3 - 1));
-    burned += w * q.z;
-    flames += w * q.x * (0.55 + q.y);
-    embers += w * q.w;
-  }
-  float line = max(0.0, 4.0 * burned * (1.0 - burned) * 1.12 - 0.12);
-  return pow(line, clamp(0.8 * uSize.x / uCells.x / px, 1.0, 7.0)) * vec2(flames, embers) / max(burned, 0.12);
-}
-`;
-
 /** Lay it over every tile of the ground. Two sizes of hollow on computers, one on phones. */
 export function clear(terrain: Terrain, light: boolean) {
   terrain.detail((s) => {
@@ -64,23 +40,8 @@ export function clear(terrain: Terrain, light: boolean) {
       if (!s.fragmentShader.includes(from)) throw new Error("the ground's shader has changed: afar.ts needs another look");
       s.fragmentShader = s.fragmentShader.replace(from, to);
     };
-    change("void main() {", `#define RELIEF_SIZES ${light ? 1 : 2}\n#define RELIEF_STEPS ${RELIEF - 1}.0\n#define RELIEF_FROM ${FROM.toFixed(1)}\nuniform sampler2D uRelief;\nuniform float uSide;\n${EDGE}\nvoid main() {`);
+    change("void main() {", `#define RELIEF_SIZES ${light ? 1 : 2}\n#define RELIEF_STEPS ${RELIEF - 1}.0\n#define RELIEF_FROM ${FROM.toFixed(1)}\nuniform sampler2D uRelief;\nuniform float uSide;\nvoid main() {`);
     change("ground *= 1.0 - 0.3 * uWet;", `${SHAPE}ground *= 1.0 - 0.3 * uWet;`);
-      // Patches of ash and single embers are finer than a pixel from here, and would only glitter: their average, in slow
-      // patches, with a little of what grew there still showing.
-    change("ground = mix(ground, ash, fire.z * 0.93);", `
-ash = mix(ash, vec3(0.062, 0.052, 0.043) * (0.45 + 1.1 * noise(vAt.xz * 0.017)) + 0.10 * ground, blurred);
-ground = mix(ground, ash, fire.z * 0.95);`);
-    change("float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));", `
-  float seam = blurred < 1.0 ? smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03)) : 0.0;
-  seam = mix(seam, 0.42 * smoothstep(0.3, 0.85, fbm(vAt.xz * 0.03 + uTime * 0.012)) * fire.w, blurred);`);
-    change("if (fire.w > 0.0) {", `
-if (afar > 0.0 && fire.z > 0.0 && fire.z < 0.9995) {
-  vec2 line = frontAt(mapAt + wobble, max(grain_ * 0.7, 0.5));
-  totalEmissiveRadiance += afar * (vec3(1.0, 0.27, 0.035) * min(line.x, 1.4) * mix(4.2 * smoothstep(0.25, 0.75, fbm(vAt.xz * 0.16 + vec2(uTime * 0.9, -uTime * 0.7))), 5.0, smoothstep(2.5, 7.0, grain_)) + vec3(1.0, 0.13, 0.015) * min(line.y, 1.0) * 0.7);
-}
-if (fire.w > 0.0) {`);
-    change("totalEmissiveRadiance += mix(", "totalEmissiveRadiance += (1.0 - 0.8 * afar) * mix(");
     change("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= open_;");
   }, "afar");
 }
@@ -88,7 +49,7 @@ if (fire.w > 0.0) {`);
 /** How close to the map's edge the middle of the view may come, m. */
 const RIM = 600;
 const fit = THREE.MathUtils.clamp;
-/** How far back the view may go, m: far enough to see a day's fire whole, near enough that it and the hills still read. A
+/** How far back the view may go, m: far enough to see the canyon whole, near enough that the hills still read. A
  * share of the map's shorter side, by how much the screen shows, and less near the edge, where the blurry hills around the
  * map would fill the picture. */
 export function furthest({ edge: e }: Pick<Terrain, "edge">, { fov, aspect }: Pick<THREE.PerspectiveCamera, "fov" | "aspect">, aim: { x: number; z: number }): number {
@@ -104,9 +65,4 @@ export function keepOn({ edge: e }: Pick<Terrain, "edge">, aim: THREE.Vector3, e
 export function limit(v: View) {
   keepOn(v.terrain, v.controls.target, v.camera.position);
   v.controls.furthest = furthest(v.terrain, v.camera, v.controls.target);
-}
-/** Come close enough to a new fire to see its flames, if the view isn't already. */
-export function comeTo(v: View, x: number, z: number) {
-  const near = v.camera.aspect < 1 ? 2300 : 1700, { x: ex, z: ez } = v.camera.position;
-  if (Math.hypot(ex - x, ez - z) > 1.2 * near) v.lookAt(x, z, near);
 }

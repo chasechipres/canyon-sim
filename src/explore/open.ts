@@ -1,7 +1,6 @@
-// Exploring with nothing being simulated: a car to drive on the canyon's roads, and the animals that live here. This much comes with the
-// page, so its two buttons are always there however slow the rest is. It fetches the car when someone gets in and the animals when the camera comes down near the ground.
-//   exploring(...) puts two buttons in the row it's given. Call .tick(dt) every picture while exploring, and .away() when a
-//   simulation opens: the car and the animals go, and come back with the next tick.
+// Exploring: a car to drive on the canyon's roads, and the animals that live here. This much comes with the page, so its two buttons
+// are always there however slow the rest is. It fetches the car when someone gets in and the animals when the camera comes down near the ground.
+//   exploring(...) puts two buttons in the row it's given. Call .tick(dt) every picture.
 import { h } from "../app/dom.ts";
 import type { Meta } from "../map/decode.ts";
 import type { Pictures } from "../scene/models.ts";
@@ -28,7 +27,6 @@ const LOW = 250;
 export class Exploring {
   drive: Drive | null = null;
   wild: Wild | null = null;
-  private free = true;
   private coming: { drive?: Promise<Drive>; wild?: Promise<Wild> } = {};
   private again = 0;
   private finder: Promise<Finder> | null = null;
@@ -51,7 +49,7 @@ export class Exploring {
     this.still();
     try {
       this.drive ??= await (this.coming.drive ??= Promise.all([import("./drive.ts"), this.pictures()]).then(([m, from]) => m.Drive.load(this.land, from)));
-      if (this.free && !(await this.drive.begin(() => this.free))) this.land.say("There's no road near here. Move closer to one and try again.");
+      if (!(await this.drive.begin())) this.land.say("There's no road near here. Move closer to one and try again.");
     } catch (e) {
       console.warn(`the car didn't load: ${(e as Error).message}`);
       this.coming.drive = undefined;
@@ -71,7 +69,7 @@ export class Exploring {
   private async look() {
     this.still();
     try {
-      this.finder ??= import("./finder.ts").then((m) => new m.Finder(this.land, () => this.animals().catch((e: Error) => { this.failed(e); throw e; }), this.row, this.see, () => this.free));
+      this.finder ??= import("./finder.ts").then((m) => new m.Finder(this.land, () => this.animals().catch((e: Error) => { this.failed(e); throw e; }), this.row, this.see, () => true));
       (await this.finder).show();
     } catch (e) {
       console.warn(`the list of animals didn't load: ${(e as Error).message}`);
@@ -82,18 +80,9 @@ export class Exploring {
 
   tick(dt: number) {
     const { land: { view }, drive, wild } = this, p = view.camera.position;
-    this.free = true;
     drive?.tick(dt, wild);
     if (wild) wild.tick(dt, drive?.threat ?? null);
     else if (!this.coming.wild && document.body.dataset.sharp && performance.now() > this.again && p.y - view.terrain.heightAt(p.x, p.z) < LOW) void this.animals().catch(this.failed);
-  }
-  /** Something is being simulated: nobody is about. */
-  away() {
-    this.free = false;
-    this.drive?.end(true);
-    this.wild?.leave();
-    if (this.finder) void this.finder.then((f) => { f.show(false); f.leave(); });
-    if (this.wild) this.wild.beasts.group.visible = false;
   }
 }
 /** `from` is for scripts that read the models from disk. */

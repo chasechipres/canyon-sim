@@ -2,7 +2,7 @@
 import "./drive.css";
 import * as THREE from "three";
 import { fill, h } from "../app/dom.ts";
-import { Chase } from "../crews/chase.ts";
+import { Chase } from "./chase.ts";
 import { loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
 import { Car, wrap } from "./car.ts";
@@ -193,7 +193,7 @@ export class Drive {
   }
 
   /** Get in where they're looking, or at the canyon's mouth from high above. Where they left it, if that's here. */
-  async begin(wanted = () => true): Promise<boolean> {
+  async begin(): Promise<boolean> {
     if (this.on) return true;
     const { land, car } = this, { view } = land, { camera, controls } = view, aim = controls.target, far = camera.position.distanceTo(aim);
     if (!this.parked || Math.hypot(car.x - aim.x, car.z - aim.z) > 500) {
@@ -215,7 +215,6 @@ export class Drive {
       car.place(on, facing);
       this.look.settle(car, this.height);
     }
-    if (!wanted()) return true; // they've picked something to simulate meanwhile
     this.on = this.parked = this.look.group.visible = true;
     this.letGo();
     this.behind = car.yaw;

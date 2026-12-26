@@ -5,7 +5,7 @@
 // others no count was found: theirs are guesses, with the seasons that kinds.ts reads from the records.
 import type { Road } from "../map/decode.ts";
 import type { Grids } from "../map/decode.ts";
-import { sunPosition } from "../sim/weather.ts";
+import { sunPosition } from "../weather/weather.ts";
 
 import { FLYERS, about, type Flyer, type Kind } from "./kinds.ts";
 
