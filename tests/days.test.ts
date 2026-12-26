@@ -46,17 +46,17 @@ function session(spec: Partial<RunSpec>) {
     postMessage(m: ToSim) { asked.push(m); }
   }
   (globalThis as { Worker?: unknown }).Worker = Fake;
-  const s = new Session({ seed: 1, start: Date.parse(EVENING.date), weather: weekOf("evening"), before: [], embers: true, starts: [], plan: { land: new Uint8Array(0), hardened: new Set(), clearEdge: new Set() }, tags: [], ...spec }, "", { x: 0, y: 0 });
+  const s = new Session({ seed: 1, start: Date.parse(EVENING.date), weather: weekOf("evening"), before: [], starts: [], ...spec }, "", { x: 0, y: 0 });
   const say = (m: object) => (s as unknown as { worker: Fake }).worker.onmessage({ data: m as FromSim });
   say({ type: "ready" });
   const until = () => asked.reduce((t, m) => (m.type === "until" ? m.t : m.type === "run" ? 0 : t), 0);
-  const frame = (t: number, out: boolean) => say({ type: "step", run: s.run, grown: 0, t, n: 4, rows: 4, cells: new Int32Array(0), lit: new Float32Array(0), look: new Uint8Array(0), structLit: new Float32Array(0), cutOffAt: new Float32Array(0), tankAt: new Float32Array(0), stats: [{ t, out } as Stats], events: [], shifts: [] });
+  const frame = (t: number, out: boolean) => say({ type: "step", run: s.run, grown: 0, t, n: 4, rows: 4, cells: new Int32Array(0), lit: new Float32Array(0), look: new Uint8Array(0), structLit: new Float32Array(0), stats: [{ t, out } as Stats], events: [], shifts: [] });
   return { s, until, frame };
 }
 
 test("a fire runs for a week, or until it goes out, or the weather does", () => {
   const { s, until, frame } = session({});
-  s.ignite(1, 1);
+  s.light({ starts: [{ t: 0, col: 1, row: 1 }] });
   assert.equal(s.end, LONGEST);
   s.speed = 1e9;
   frame(60, false);

@@ -9,7 +9,7 @@ const SLOP = 8;
 const LONGEST = 600;
 
 type Finger = { x: number; y: number; x0: number; y0: number; at: number };
-type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slide" | "rest" | "paint";
+type Mode = "none" | "tap" | "again" | "move" | "two" | "pinch" | "tilt" | "slide" | "rest";
 
 export class Touch {
   private readonly fingers = new Map<number, Finger>();
@@ -33,7 +33,7 @@ export class Touch {
 
   /** Something else moves the camera now. */
   stop() {
-    if (this.mode !== "paint") this.mode = "none";
+    this.mode = "none";
   }
 
   private down(e: PointerEvent) {
@@ -41,13 +41,12 @@ export class Touch {
     if (this.fingers.size >= 2) return; // a third is a palm or a mistake
     (document.activeElement as HTMLElement | null)?.blur?.(); // the browser would, but for preventDefault
     this.mover.rest();
-    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now() });
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: e.timeStamp });
     if (this.fingers.size === 2) {
       this.mover.forget();
       this.mode = "two";
       for (const f of this.fingers.values()) Object.assign(f, { x0: f.x, y0: f.y });
-    } else if (this.mover.painting()) this.mode = "paint";
-    else this.mode = this.mover.second(e.clientX, e.clientY) ? "again" : "tap";
+    } else this.mode = this.mover.second(e.clientX, e.clientY) ? "again" : "tap";
   }
 
   private lift(e: PointerEvent, cancelled: boolean) {
@@ -62,7 +61,7 @@ export class Touch {
     Object.assign(f, { x: e.clientX, y: e.clientY });
     this.step();
     this.fingers.delete(e.pointerId);
-    const quick = performance.now() - f.at < LONGEST;
+    const quick = e.timeStamp - f.at < LONGEST; // by the finger's own clock: a busy page hears of it late
     if (this.mode === "tap" && quick) mover.tap(f.x, f.y);
     else if (this.mode === "again" && quick) mover.jump(f.x, f.y, 1);
     else if (this.mode === "move" || this.mode === "pinch" || this.mode === "slide") mover.fling();

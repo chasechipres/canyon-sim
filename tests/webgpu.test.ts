@@ -22,7 +22,7 @@ const step = (from: number, to: number): Step => {
     lit[i] = 20 * r;
     look.set([25.5 * Math.log2(1 + 5000 / 100), 60 / 8, 900 / 16, 0], 4 * i);
   }
-  return { type: "step", run: 1, grown: 0, t: 20 * to, n: 1200, rows: 1200, cells, lit, look, structLit: new Float32Array([NEVER, 0]), cutOffAt: new Float32Array(2), tankAt: new Float32Array(0), stats: [], events: [], shifts: [] };
+  return { type: "step", run: 1, grown: 0, t: 20 * to, n: 1200, rows: 1200, cells, lit, look, structLit: new Float32Array([NEVER, 0]), stats: [], events: [], shifts: [] };
 };
 /** The fire window's middle is the middle of the world here. */
 const where = { x: 0, z: 0, wide: 12000, tall: 12000, cell: 10 }, home = { x: 0, z: 0, roof: 6, wide: 7 };

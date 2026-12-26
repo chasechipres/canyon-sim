@@ -1,5 +1,5 @@
-// Heavy rain: how big a storm, chosen before it starts, then what its water does (simulations.ts). All of it is fetched when somebody
-// asks for it. The ground starts out dry, as on most summer days: that's closest to the floods the USGS expects here.
+// Heavy rain: how big a storm, chosen before it starts, then what its water does (simulations.ts). All of it is fetched when
+// somebody asks for it. The ground starts out dry, as on most summer days: that's closest to the floods the USGS expects here.
 import atlasFile from "../../data/atlas14.json";
 import { dataUrl, loadWindow, type FirstLook } from "../map/load.ts";
 import { windowAt } from "../map/window.ts";
@@ -38,17 +38,22 @@ export async function storm(stage: Stage): Promise<Storm> {
   first = await loadWindow(meta, around());
 
   // ---------------------------------------------------------------- the storm
-  const go = () => {
+  /** Once the land they were looking at is there. */
+  let land: Promise<unknown> = Promise.resolve();
+  const go = async () => {
+    const mine = opened;
+    await land;
+    if (mine !== opened || begun) return;
     begun = playing = true;
     speed = mins > NESTED ? 900 : 300;
     void scene!.start({ storm: atlasStorm(atlas, years, mins), wet: "dry" });
     skyAt = "";
     stage.changed();
   };
-  const over = () => {
+  const again = () => {
     begun = playing = false;
     scene?.stop();
-    skyAt = "";
+    said = skyAt = "";
     stage.changed();
   };
 
@@ -69,22 +74,18 @@ export async function storm(stage: Stage): Promise<Storm> {
     much.textContent = `${inches(depth(atlas, years, mins))} inches of rain`;
     range.textContent = `NOAA's figure for the canyon's mouth. It could be anything from ${inches(depth(atlas, years, mins, 0, "low"))} to ${inches(depth(atlas, years, mins, 0, "high"))}.${listed(atlas, years, mins) ? "" : " Filled in between the lengths and rarities NOAA gives."}${mins > NESTED ? " It's spread out like the summer storms NOAA measured, with most of it early on." : ""}`;
   };
-  const place = h("section", { className: "place" }, h("h3", {}, "How big a storm?"),
+  const setup = h("div", { className: "group" }, h("div", { className: "now" }, much),
     slide("rare", "How rare", RARE, years, (v) => (v === 1 ? "Once a year" : `Once in ${v.toLocaleString()} years`), (v) => { years = v; measure(); }),
     slide("long", "How long it rains", LONG, mins, long, (v) => { mins = v; measure(); }),
-    h("div", { className: "now" }, much), h("button", { id: "rain", className: "primary", onclick: go }, "Start the storm"), range);
+    range);
   measure();
 
   // ---------------------------------------------------------------- what it's doing
-  const fell = h("b", {}), under = h("b", {}), underBox = h("div", {}, under, "of road under water"), roads = h("p", { className: "small" }), end = h("p", {});
-  const see = h("button", { id: "see", onclick: () => {
-    scene?.visit();
-    stage.clear();
-  } }, "Show me a flooded road");
+  const fell = h("b", {}), under = h("p", {}), end = h("p", {}), signs = h("p", { className: "small" }, "The red signs are where a road is under 6 inches of water or more. Moving water that deep can knock someone over.");
+  const see = h("button", { id: "see", onclick: () => scene?.visit() }, "Show me a flooded road");
   const far = (m: number) => (m > 1609 ? `${(m / 1609).toFixed(1)} mi` : feet(m)), road = (f: FloodFrame) => far(f.shut.length * meta.grid.cell_m);
-  const watch = h("section", {}, h("div", { className: "big", style: "grid-template-columns: auto 1fr; gap: 24px" }, h("div", {}, fell, "of rain so far"), underBox), end, roads,
-    h("div", { className: "row" }, see, h("button", { id: "again", onclick: over }, "Another storm")),
-    h("p", { className: "small", id: "rough" }, "Flood sizes are rough. A real one could be half as big, or several times bigger. Don't use this to decide what's safe."));
+  const tally = h("div", {}, h("p", { className: "big" }, fell, " in of rain"), under, see);
+  const about = h("div", {}, end, signs, h("p", { className: "small", id: "rough" }, "Flood sizes are rough. A real one could be half as big, or several times bigger. Don't use this to decide what's safe."));
 
   // ---------------------------------------------------------------- the clock
   const art = h("canvas", { "aria-hidden": "true" }), when = h("div", { className: "when" }), told = h("b", {}), more = h("span", {});
@@ -136,26 +137,21 @@ export async function storm(stage: Stage): Promise<Storm> {
     const key = `${inches(f.fallen)}|${f.shut.length}|${!!result}`;
     if (key === said) return;
     said = key;
-    fell.textContent = `${inches(f.fallen)} in`;
-    under.textContent = road(f);
-    underBox.classList.toggle("bad", f.shut.length > 0);
-    end.textContent = !result ? "" : result.road ? `In all, this storm floods ${far(result.road)} of road, some of it for ${lasted(result.longest * 60)}.${result.homes ? ` Its water reaches ${plural(result.homes, "home")}.` : ""}` : "This storm floods no roads.";
-    roads.textContent = f.shut.length ? "The red signs are where a road is under 6 inches of water or more. Moving water that deep can knock someone over." : "";
+    fell.textContent = inches(f.fallen);
+    under.textContent = f.shut.length ? `${road(f)} of road under water` : "No road under water";
+    under.classList.toggle("lost", f.shut.length > 0);
     see.hidden = !f.shut.length;
+    end.hidden = !result;
+    if (result) end.textContent = result.road ? `In all, this storm floods ${far(result.road)} of road, some of it for ${lasted(result.longest * 60)}.${result.homes ? ` Its water reaches ${plural(result.homes, "home")}.` : ""}` : "This storm floods no roads.";
   };
 
   return {
     get scene() {
       return scene;
     },
-    place, watch, steps: [], bar, over: [], now: "Storm",
+    setup, go: "Start the storm", start: go, started: () => begun, tally, again,
+    tools: [{ id: "storm", label: "What this storm does", el: about }], bar, over: [],
     hands: { tap() {} },
-    hint: () => "",
-    started: () => begun,
-    headline() {
-      const f = scene?.frame;
-      return f ? `${inches(f.fallen)} in of rain, ${road(f)} of road under water` : "Getting the storm ready…";
-    },
     key(e) {
       if (e.key !== " ") return;
       e.preventDefault();
@@ -173,11 +169,7 @@ export async function storm(stage: Stage): Promise<Storm> {
       };
       const to = around();
       if (to.x === first.window.x && to.y === first.window.y) start(first);
-      else {
-        const rain = place.querySelector<HTMLButtonElement>("#rain")!;
-        rain.disabled = true;
-        loadWindow(meta, to).then(start, () => start(first)).finally(() => (rain.disabled = false));
-      }
+      else land = loadWindow(meta, to).then(start, () => start(first));
     },
     tick(dt) {
       if (!scene) return;
