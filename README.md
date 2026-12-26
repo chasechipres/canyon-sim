@@ -285,7 +285,9 @@ npm run demo                                         # the small demo, in dist-d
   does. A box of up to 900,000 cells of air sits over the fire. Every burning cell and home warms it and fills it with
   smoke, the simulated wind blows through it, and the sun and the flames light it. Flames stand on the line where the
   ground is catching, and on the roofs of burning homes. It's a layer on top (`src/webgpu/`): the land is still drawn as
-  before, then its colours and distances are handed over. Everyone else gets the simple smoke, and so does a device that
+  before, then its colours and distances are handed over. A phone gets a lighter kind: fewer and bigger cells of air, and a
+  small see-through picture laid over the land, because handing over the whole picture takes Safari longer than drawing it.
+  Everyone else gets the simple smoke, and so does a device that
   can't keep up. `?smoke=simple` always picks the simple one. How much heat rises, how much smoke a fuel gives and how
   a home burns are estimates, marked in `src/webgpu/source.ts`.
 - The simulation runs in a worker, about ten seconds of watching ahead of the picture. It sends only the cells that caught

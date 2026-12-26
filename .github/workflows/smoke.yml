@@ -1,0 +1,35 @@
+name: smoke
+# The smoke at a phone's size, before and after. Temporary.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.event.label.name == 'smoke' || github.event.label.name == 'smoke-after'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(github.event.label.name == 'smoke' && '["before","after"]' || '["after"]') }}
+    name: smoke, ${{ matrix.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .github/smoke.mjs /tmp/
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref == 'before' && '74f60b1d902403ef4a7bdec17b96465102a91bef' || github.event.pull_request.head.sha }}", fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: cp /tmp/smoke.mjs scripts/ && npm ci
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: npm run build
+      - env:
+          ONLY: ${{ matrix.ref == 'after' && 'full' || '' }}
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /dev/null 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
+          node scripts/smoke.mjs
