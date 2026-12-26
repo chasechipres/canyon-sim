@@ -269,10 +269,10 @@ export class Drive {
     this.stuck = 0;
   }
 
-  /** What the animals hear. */
+  /** What the animals hear. Nothing of the car while someone is having a closer look: they'd be gone on arriving. */
   get threat(): Threat | null {
     const { x, z, speed } = this.car;
-    return this.on ? { x, z, heard: 80 + 3 * Math.abs(speed), feared: 26 + 1.1 * Math.abs(speed) } : null;
+    return this.on && !this.watched ? { x, z, heard: 80 + 3 * Math.abs(speed), feared: 26 + 1.1 * Math.abs(speed) } : null;
   }
 
   // ---------------------------------------------------------------- every frame
