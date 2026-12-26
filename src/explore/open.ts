@@ -92,7 +92,7 @@ export class Exploring {
     this.free = false;
     this.drive?.end(true);
     this.wild?.leave();
-    if (this.finder) void this.finder.then((f) => f.show(false));
+    if (this.finder) void this.finder.then((f) => { f.show(false); f.leave(); });
     if (this.wild) this.wild.beasts.group.visible = false;
   }
 }

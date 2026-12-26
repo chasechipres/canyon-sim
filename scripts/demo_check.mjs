@@ -491,6 +491,19 @@ async function drive(page, touch) {
   await page.waitForFunction(() => /sighting/.test(document.querySelector(".hint").textContent) && window.canyon.view.flight, null, { polling: 300 });
   const herd = await page.evaluate(() => { const { view, explore } = window.canyon; Object.assign(view.flight, { t: 1 }); view.still(); for (let k = 0; k < 60; k++) view.onFrame(1 / 30); view.still(); return { ...explore.wild.beasts.drawn, says: document.querySelector(".hint").textContent }; });
   check(herd.near + herd.far > 0, `no animals to see: ${JSON.stringify(herd)}`);
+  // On to another kind somewhere else, with the buttons on screen, then done.
+  const seen = () => page.evaluate(() => { const r = document.querySelector(".along").getBoundingClientRect(), t = document.querySelector(".hint").getBoundingClientRect(), { x, z } = window.canyon.view.camera.position; return { name: document.querySelector(".along p").textContent, x, z, in: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, clear: t.bottom <= r.top }; });
+  const first = await seen();
+  await page.evaluate(() => { document.querySelector(".hint").textContent = ""; });
+  await press("#next-animal");
+  await page.waitForFunction(() => /sighting/.test(document.querySelector(".hint").textContent), null, { polling: 300 });
+  await page.evaluate(() => { const { view } = window.canyon; if (view.flight) view.flight.t = 1; view.still(); });
+  await run(5);
+  const next = await seen();
+  check(first.in && first.clear && next.in && next.clear && next.name !== first.name && Math.hypot(next.x - first.x, next.z - first.z) > 50, `Next went from ${JSON.stringify(first)} to ${JSON.stringify(next)}`);
+  await press("#leave-animal");
+  await run(0.1);
+  check(await page.evaluate(() => document.querySelector(".along").hidden && document.getElementById("animals").checkVisibility()), "Done left the animal's buttons on screen");
   // Along with a bird, and back.
   await press("#animals");
   await press("#find-raven");
@@ -498,9 +511,9 @@ async function drive(page, touch) {
   await run(8);
   const bird = await page.evaluate(() => { const { view } = window.canyon; view.still(); return { off: view.camera.position.distanceTo(view.controls.target), up: view.controls.target.y - view.terrain.heightAt(view.controls.target.x, view.controls.target.z), bar: !!document.querySelector(".along button")?.offsetWidth }; });
   check(bird.off < 8 && bird.up > 5 && bird.bar, `flying along with a raven: ${JSON.stringify(bird)}`);
-  await press("#leave-bird");
+  await press("#leave-animal");
   await run(0.1);
-  check(await page.evaluate(() => !window.canyon.explore.wild.following && !window.canyon.view.controls.busy && document.querySelector(".along").hidden), "it still flies along after Stop");
+  check(await page.evaluate(() => !window.canyon.explore.wild.following && !window.canyon.view.controls.busy && document.querySelector(".along").hidden), "it still flies along after Done");
   await simulate(page, "wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 300 });
   check(await page.evaluate(() => !window.canyon.explore.wild.beasts.group.visible), "the animals stayed out in a simulation");
