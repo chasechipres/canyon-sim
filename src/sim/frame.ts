@@ -19,7 +19,7 @@ export interface Grown {
 export function noFire(run: number, n: number, rows: number): Frame {
   return {
     run, grown: 0, t: 0, n, rows, box: { c: 0, r: 0, w: 0, h: 0 }, lit: new Float32Array(n * rows).fill(NEVER), look: new Uint8Array(4 * n * rows), order: new Int32Array(1024), count: 0,
-    structLit: new Float32Array(0), cutOffAt: new Float32Array(0), tankAt: new Float32Array(0),
+    structLit: new Float32Array(0),
   };
 }
 
@@ -31,7 +31,7 @@ export function add(f: Frame, s: Step) {
   const { cells } = s, more = cells.length;
   f.t = s.t;
   f.grown = s.grown;
-  ({ structLit: f.structLit, cutOffAt: f.cutOffAt, tankAt: f.tankAt } = s);
+  ({ structLit: f.structLit } = s);
   if (!more) return;
   if (f.count + more > f.order.length) {
     const order = new Int32Array(Math.max(2 * f.order.length, f.count + more));
@@ -84,7 +84,7 @@ export const moved = (e: FireEvent, dc: number, dr: number): FireEvent => (e.col
 export function movedStep(s: Step, by: Grown): Step {
   const { dc, dr } = by, was = s.n;
   return {
-    ...s, n: by.n, rows: by.rows, cells: s.cells.map((i) => (((i / was) | 0) + dr) * by.n + (i % was) + dc), structLit: each(s.structLit, by), cutOffAt: each(s.cutOffAt, by),
+    ...s, n: by.n, rows: by.rows, cells: s.cells.map((i) => (((i / was) | 0) + dr) * by.n + (i % was) + dc), structLit: each(s.structLit, by),
     events: s.events.map((e) => moved(e, dc, dr)), shifts: s.shifts.map((q: Shift) => moveShift(q, dc, dr)),
   };
 }
@@ -96,5 +96,5 @@ export function movedFrame(f: Frame, by: Grown): Frame {
     out.lit[j] = f.lit[i];
     for (let q = 0; q < 4; q++) out.look[4 * j + q] = f.look[4 * i + q];
   }
-  return { ...f, n: by.n, rows: by.rows, lit: out.lit, look: out.look, order, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit, by), cutOffAt: each(f.cutOffAt, by) };
+  return { ...f, n: by.n, rows: by.rows, lit: out.lit, look: out.look, order, box: { ...f.box, c: f.box.c + dc, r: f.box.r + dr }, structLit: each(f.structLit, by) };
 }

@@ -217,85 +217,8 @@ export class Plume {
     });
   }
 
-  burst(x: number, y: number, z: number) {
-    for (let k = 0; k < 160; k++) {
-      const a = 6.283 * Math.random(), s = 6 + 26 * Math.random();
-      this.fire.add(x, y + 3, z, Math.cos(a) * s, 8 + 30 * Math.random(), Math.sin(a) * s, 0.5 + Math.random(), 10 + 16 * Math.random(), 1);
-    }
-    for (let k = 0; k < 40; k++) this.smoke.add(x, y + 8, z, 12 * (Math.random() - 0.5), 22 + 20 * Math.random(), 12 * (Math.random() - 0.5), 12 + 6 * Math.random(), 26, 1);
-  }
-
   clear() {
     this.smoke.clear();
     this.fire.clear();
-  }
-}
-
-/** Streaks that ride the solved wind just above the ground: long and bright where it blows hard. */
-export class WindLines {
-  readonly lines: THREE.LineSegments;
-  private readonly pos: Float32Array;
-  private readonly tone: Float32Array;
-  private readonly head: Float32Array;
-  private readonly left: Float32Array;
-  private readonly count: number;
-  private since = 0;
-  private static readonly TAIL = 14;
-
-  constructor(count: number) {
-    this.count = count;
-    const T = WindLines.TAIL;
-    this.pos = new Float32Array(count * T * 6);
-    this.tone = new Float32Array(count * T * 2 * 4);
-    this.head = new Float32Array(count * (T + 1) * 3);
-    this.left = new Float32Array(count);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute("color", new THREE.BufferAttribute(this.tone, 4).setUsage(THREE.DynamicDrawUsage));
-    this.lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
-    this.lines.frustumCulled = false;
-    this.lines.visible = false;
-    this.lines.renderOrder = 2;
-  }
-
-  /** Show or hide. Trails are already drawn out when they appear. */
-  show(on: boolean, breeze: Breeze, terrain: Terrain) {
-    this.lines.visible = on;
-    if (on) for (let k = 0; k < 20; k++) this.update(0.08, breeze, terrain);
-  }
-
-  update(dt: number, breeze: Breeze, terrain: Terrain) {
-    if (!this.lines.visible) return;
-    // The trail remembers a point every so often, not every frame, so it's as long on a fast computer as on a slow one.
-    this.since += dt;
-    const keep = this.since > 0.07;
-    if (keep) this.since = 0;
-    const T = WindLines.TAIL, { wide, tall } = breeze, w = new THREE.Vector2(), h = this.head, slow = new THREE.Color(0x9fd3ff), fast = new THREE.Color(0xfff2b0), c = new THREE.Color();
-    for (let i = 0; i < this.count; i++) {
-      const o = 3 * i * (T + 1);
-      let x = h[o], z = h[o + 2];
-      this.left[i] -= dt;
-      if (this.left[i] <= 0 || Math.abs(x - breeze.x) > wide / 2 || Math.abs(z - breeze.z) > tall / 2) {
-        x = breeze.x + (Math.random() - 0.5) * wide;
-        z = breeze.z + (Math.random() - 0.5) * tall;
-        const y = terrain.heightAt(x, z) + 14;
-        for (let k = 0; k <= T; k++) h.set([x, y, z], o + 3 * k);
-        this.left[i] = 2 + 4 * Math.random();
-      }
-      breeze.at(x, z, 10, w);
-      const v = w.length();
-      if (keep) h.copyWithin(o + 3, o, o + 3 * T);
-      x += w.x * dt * 22;
-      z += w.y * dt * 22;
-      h.set([x, terrain.heightAt(x, z) + 14, z], o);
-      c.copy(slow).lerp(fast, Math.min(1, v / 18));
-      const show = Math.min(1, this.left[i]) * Math.min(1, 0.25 + v / 12);
-      for (let k = 0; k < T; k++) {
-        this.pos.set(h.subarray(o + 3 * k, o + 3 * k + 6), 6 * (i * T + k));
-        this.tone.set([c.r, c.g, c.b, show * (1 - k / T), c.r, c.g, c.b, show * (1 - (k + 1) / T)], 8 * (i * T + k));
-      }
-    }
-    this.lines.geometry.attributes.position.needsUpdate = true;
-    this.lines.geometry.attributes.color.needsUpdate = true;
   }
 }

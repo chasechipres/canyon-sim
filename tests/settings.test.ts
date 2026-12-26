@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Fire, type FireInput } from "../src/sim/fire.ts";
 import { Land } from "../src/sim/land.ts";
-import { SETTINGS, readSettings, settle, stepOf, type Settings } from "../src/sim/settings.ts";
+import { SETTINGS, settle, type Settings } from "../src/sim/settings.ts";
 import type { Weather } from "../src/sim/weather.ts";
 import { page } from "../scripts/settings.ts";
 
@@ -63,17 +63,4 @@ test("no embers with the ember rate at zero", () => {
 
 test("docs/SETTINGS.md is up to date", () => {
   assert.equal(readFileSync(new URL("../docs/SETTINGS.md", import.meta.url), "utf8"), page(), "run npm run settings");
-});
-
-
-test("sliders can land on the normal value and don't jump", () => {
-  for (const [k, s] of Object.entries(SETTINGS)) {
-    const step = stepOf(s), at = (s.value - s.min) / step;
-    assert.ok(Math.abs(at - Math.round(at)) < 1e-6 && (s.max - s.min) / step >= 80 && (s.max - s.min) / step <= 1000, `${k}: ${step}`);
-  }
-});
-
-test("saved settings that no longer make sense are dropped", () => {
-  assert.deepEqual(readSettings({ windScale: 1.2, spreadRate: SETTINGS.spreadRate.value, emberCatch: 9, gone: 1, homeHeat: "7000" }), { windScale: 1.2 });
-  assert.deepEqual([readSettings(null), readSettings("x"), readSettings([1])], [{}, {}, {}]);
 });

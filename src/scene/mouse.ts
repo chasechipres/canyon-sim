@@ -102,7 +102,6 @@ export class Mouse {
     mover.rest();
     if (e.button === 1 || (e.button === 0 && e.shiftKey)) this.mode = "turn";
     else if (e.button === 0 && (e.ctrlKey || e.metaKey)) this.mode = "look";
-    else if (e.button === 0 && mover.painting()) this.mode = "none";
     else if (e.button === 0 || e.button === 2) this.mode = this.twice(e) ? "again" : "click";
     if (this.mode === "turn" || this.mode === "look") mover.take();
   }

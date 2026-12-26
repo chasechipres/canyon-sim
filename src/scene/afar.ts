@@ -108,5 +108,5 @@ export function limit(v: View) {
 /** Come close enough to a new fire to see its flames, if the view isn't already. */
 export function comeTo(v: View, x: number, z: number) {
   const near = v.camera.aspect < 1 ? 2300 : 1700, { x: ex, z: ez } = v.camera.position;
-  if (Math.hypot(ex - x, ez - z) > 1.5 * near) v.lookAt(x, z, near);
+  if (Math.hypot(ex - x, ez - z) > 1.2 * near) v.lookAt(x, z, near);
 }

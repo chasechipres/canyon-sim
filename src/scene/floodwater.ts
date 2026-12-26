@@ -60,7 +60,7 @@ void main() {
 
 // ---------------------------------------------------------------- what the ground does with it
 const GROUND_GLSL = `
-uniform sampler2D uFloodMap;
+uniform sampler2D uFloodMap, uMarks;
 uniform float uFloodTime;
 ${SHARE}
 /** Blotches of silt, carried along by the water. */
@@ -121,7 +121,7 @@ function paint(s: THREE.WebGLProgramParametersWithUniforms) {
   s.fragmentShader = s.fragmentShader
     .replace(HOOKS[2], `${GROUND_GLSL}\nvoid main() {`)
     .replace(HOOKS[0], `float gloss = 0.0;
-if (uFloodAt.w > 0.0) flood(ground, up, gloss, vAt, far, normalize(cameraPosition - vAt), over.r * (1.0 - over.a));
+if (uFloodAt.w > 0.0) flood(ground, up, gloss, vAt, far, normalize(cameraPosition - vAt), texture2D(uMarks, mapAt).r);
 diffuseColor.rgb = ground;`)
     .replace(HOOKS[1], `${HOOKS[1]}\nroughnessFactor = mix(roughnessFactor, 0.8, gloss);`);
 }

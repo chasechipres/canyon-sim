@@ -40,9 +40,8 @@ export interface Homes {
   shells: Shell[];
   /** Middle of each in the world. */
   middle: [number, number][];
-  /** When each caught fire and its tint, as buildings.ts keeps them. */
+  /** When each caught fire, as buildings.ts keeps them. */
   when: THREE.DataTexture;
-  marks: THREE.DataTexture;
 }
 export interface Dressed {
   homes: Homes;
@@ -58,7 +57,7 @@ interface Stock {
   room: number;
   of: { q: Dressed; k: number }[];
 }
-const EXTRA = [["aTrim", 3], ["aDoor", 3], ["aWho", 1], ["aWhen", 1], ["aMark", 4]] as const;
+const EXTRA = [["aTrim", 3], ["aDoor", 3], ["aWho", 1], ["aWhen", 1]] as const;
 
 export class Houses {
   readonly group = new THREE.Group();
@@ -142,7 +141,7 @@ export class Houses {
         .replace("void main() {", `varying vec3 vFace;\nuniform highp sampler2D uStyle, uWallC;${PATTERN}${NOISE_GLSL}\nvoid main() {`)
         // Fire shows through a burning home in ragged patches that climb, with charred wood between them.
         .replace("burn * flick * (isRoof ?", "burn * flick * vec3(1.0, 0.8, 0.55) * (0.1 + 1.1 * smoothstep(0.42, 0.7, fbm(vec2(vPos.x + vPos.z, vPos.y - uTime * 1.6) * 0.5 + vId))) * (isRoof ?")
-        .replace("diffuseColor.rgb = mix(paint, vMark.rgb, vMark.a);", `
+        .replace("diffuseColor.rgb = paint;", `
   {
     ivec2 me = ivec2(int(vId + 0.5), 0);
     vec4 st = texelFetch(uStyle, me, 0);
@@ -160,7 +159,7 @@ export class Houses {
       lean *= 1.0 - 0.7 * uSnow;
     } else paint = body * 0.62; // fascia and soffit
   }
-  diffuseColor.rgb = mix(paint, vMark.rgb, vMark.a);`)
+  diffuseColor.rgb = paint;`)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(lean, 0.0)).xyz);");
     };
     return mat;
@@ -176,12 +175,10 @@ export class Houses {
   attribute vec2 aKind;
   attribute vec3 aTrim, aDoor;
   attribute float aWho, aWhen;
-  attribute vec4 aMark;
   uniform float uNow;
   flat varying float vKind, vWho;
   varying float vSky, vAge;
-  varying vec3 vPaint, vAt, vOwn, vFace;
-  varying vec4 vMark;`)
+  varying vec3 vPaint, vAt, vOwn, vFace;`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
   vKind = aKind.x;
   vSky = aKind.y;
@@ -190,14 +187,12 @@ export class Houses {
   vFace = mat3(instanceMatrix) * normal;
   vPaint = aKind.x < 0.5 ? aTrim : aDoor;
   vAt = (instanceMatrix * vec4(position, 1.0)).xyz;
-  vAge = uNow - aWhen;
-  vMark = aMark;`);
+  vAge = uNow - aWhen;`);
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>
   flat varying float vKind, vWho;
   varying float vSky, vAge;
   varying vec3 vPaint, vAt, vOwn, vFace;
-  varying vec4 vMark;
   uniform vec3 uTop, uHorizon;
   uniform float uNight, uTime, uSnow;
   float roll(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }${PATTERN}`)
@@ -215,7 +210,7 @@ export class Houses {
   else if (kind == 8) paint = vec3(0.235, 0.14, 0.08);
   float sees = mix(0.35, 1.0, vSky);
   if (!pane && facing.y > 0.7) paint = mix(paint, vec3(0.9, 0.93, 0.97), uSnow * 0.9);
-  diffuseColor.rgb = mix(paint * sees, vMark.rgb, vMark.a * (pane ? 0.0 : 1.0));
+  diffuseColor.rgb = paint * sees;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), smoothstep(300.0, 2400.0, vAge));
   if (vAge > 2700.0 && roll(floor(vAt * 1.3)) < smoothstep(2700.0, 4500.0, vAge)) discard;`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = pane ? 0.08 : kind == 3 ? 0.45 : roughness;")
@@ -326,17 +321,13 @@ export class Houses {
     if (!this.late) this.onBuilt();
   }
 
-  /** Pass each part when its building caught fire, and its tint. */
+  /** Pass each part when its building caught fire. */
   burn() {
     for (const s of this.stock.values()) {
       if (!s.mesh.count) continue;
-      const [when, mark] = ["aWhen", "aMark"].map((a) => s.mesh.geometry.getAttribute(a) as THREE.BufferAttribute);
-      s.of.forEach(({ q, k }, i) => {
-        const tint = q.homes.marks.image.data as Uint8Array;
-        when.setX(i, (q.homes.when.image.data as Float32Array)[k]);
-        mark.setXYZW(i, tint[4 * k] / 255, tint[4 * k + 1] / 255, tint[4 * k + 2] / 255, tint[4 * k + 3] / 255);
-      });
-      when.needsUpdate = mark.needsUpdate = true;
+      const when = s.mesh.geometry.getAttribute("aWhen") as THREE.BufferAttribute;
+      s.of.forEach(({ q, k }, i) => when.setX(i, (q.homes.when.image.data as Float32Array)[k]));
+      when.needsUpdate = true;
     }
   }
 }
