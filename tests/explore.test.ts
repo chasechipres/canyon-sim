@@ -147,6 +147,10 @@ test("a herd grazes where it is, and moves off from a car without crossing its r
 test("a herd on its way out stops where it is when someone comes to look", () => {
   const herd = new Herd({ kind: "elk", x: 0, y: 0, grown: 6, males: 1, young: 2, rest: 0, seed: 5 }, 0, 0, () => true), car = { x: 25, z: 0, heard: 80, feared: 40 };
   for (let t = 0; t < 4; t += 1 / 30) herd.step(1 / 30, car);
+  // Chased on and on, they stay together.
+  for (let t = 0; t < 60; t += 1 / 30) herd.step(1 / 30, { ...car, x: herd.animals[0].x + 20, z: herd.animals[0].z });
+  assert.ok(Math.max(...herd.animals.map((a) => Math.hypot(a.x - herd.animals[0].x, a.z - herd.animals[0].z))) < 60);
+  assert.ok(herd.spread < 150, `their middle is ${herd.spread.toFixed()} m from them`);
   const { spread } = herd;
   herd.stay(14);
   const [x, z] = herd.home;
