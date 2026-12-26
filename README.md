@@ -314,6 +314,7 @@ only then) ends with its results on one screen. It sends nothing. `npm run speed
 
 - It stands in four places: the opening view, close to the ground, in the car and by a herd. In each it turns one part off at a time
   and times what's left, waiting for the graphics card to finish each picture. What a part costs is the difference.
+  It does so under a clear sky, whatever the real weather, then says what a thunderstorm and falling snow add.
 - It drives up a road, then flies one fixed route, and notes which part of the app had the page's time in each slow picture.
 - Each part is written down as it ends. If a phone closes the page, opening it again says in which part and goes on with the
   next. The flight comes last, because it moves the most in and out of memory.

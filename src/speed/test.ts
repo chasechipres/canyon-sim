@@ -1,7 +1,10 @@
 // The speed test. It turns one part of the picture off at a time and times what's left, drives and flies one fixed
 // route each and notes what held up each slow picture. Nothing here is loaded unless it's asked for.
 // Sharpness is held still throughout: the app lowers it by itself when it's slow, which would hide the slow part.
+import type { Airs } from "../scene/air.ts";
 import { nearFirst } from "../scene/view.ts";
+import { KINDS } from "../weather/kinds.ts";
+import { drawn } from "../weather/weather.ts";
 import { at, CardClock, follow, middle, r1, type Books } from "./clock.ts";
 type Any = any; // eslint-disable-line -- see clock.ts
 
@@ -15,6 +18,10 @@ export const VIEWS: Record<string, [number, number, number, number, number, numb
 };
 /** Not a part, but what the older order of drawing takes on top. */
 export const ORDER = "older order, sky first";
+/** Nor these: what weather adds to a clear day. */
+export const RAIN = "a thunderstorm", SNOW = "snowfall";
+const airs = (id: string, ground: { wet: number; cover: number; laden: number }) => drawn(KINDS.find((k) => k.id === id)!.w, 0, ground);
+const CLEAR = airs("clear", { wet: 0, cover: 0, laden: 0 }), STORM = airs("storm", { wet: 1, cover: 0, laden: 0 }), SNOWING = airs("snow", { wet: 0, cover: 1, laden: 1 });
 /** The route: seconds, then a view. Down from the opening view, low past homes, along a road, and off to Lewis Peak. */
 const ROUTE: [number, ...number[]][] = [
   [0, 1450, 150, 330, 2650, 1450, 0], [5, 2300, 700, 200, 2750, 1500, 10], [9, 2600, 1100, 60, 2800, 1465, 10], [14, 3000, 1500, 25, 3400, 1700, 10],
@@ -56,6 +63,7 @@ export class SpeedTest {
     delete document.body.dataset.sharp;
     v.hold(true);
     v.sharp = 1;
+    v.setAir(CLEAR); // the same weather every time, whatever it's like there today
     v.resize();
     this.tick ??= v.onFrame;
     v.onFrame = () => {};
@@ -157,6 +165,9 @@ export class SpeedTest {
     if (drive?.on) all["the car"] = this.hide(() => [drive.look.group]);
     if (wild) all["animals"] = this.hide(() => [wild.beasts.group]);
     all[ORDER] = this.asBefore();
+    const air = (a: Airs) => ({ off: () => v.setAir(a), on: () => v.setAir(CLEAR) });
+    all[RAIN] = air(STORM);
+    all[SNOW] = air(SNOWING);
     if (v.composer) all["smooth edges (4 samples)"] = { off: smooth(0), on: smooth(4) };
     if (v.filmed) Object.assign(all, {
       "Film look switch": { off: () => v.setFilm(null), on: () => v.setFilm({}) },

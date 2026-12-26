@@ -4,7 +4,7 @@
 import "./page.css";
 import { h } from "../app/dom.ts";
 import { r1 } from "./clock.ts";
-import { ORDER, SpeedTest, VIEWS } from "./test.ts";
+import { ORDER, RAIN, SNOW, SpeedTest, VIEWS } from "./test.ts";
 type Any = any; // eslint-disable-line -- see clock.ts
 
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -91,18 +91,18 @@ function finish(panel: HTMLElement, out: Any) {
 }
 
 /** The places it stands, as the results name them. */
-const SHOWN = ["opening", "ground", "car", "animals"];
+const EXTRA = [ORDER, RAIN, SNOW], SHOWN = ["opening", "ground", "car", "animals"];
 /** One table of what each part costs in each place, and one of how smoothly it moves. */
 function lists(o: Any): Node[] {
   const row = (tag: "th" | "td", name: string, cells: unknown[]) => h("tr", {}, h("th", {}, name), ...cells.map((c) => h(tag, {}, `${c ?? ""}`)));
-  const seen = SHOWN.map((n) => o.views?.[n]), parts = [...new Set(seen.flatMap((s) => Object.keys(s?.without ?? {})))].filter((k) => k !== ORDER);
+  const seen = SHOWN.map((n) => o.views?.[n]), parts = [...new Set(seen.flatMap((s) => Object.keys(s?.without ?? {})))].filter((k) => !EXTRA.includes(k));
   const runs = [o.runs?.drive, o.runs?.flight], late = (r: Any) => Object.entries(r?.whenLate ?? {}).slice(0, 4).map(([k, ms]) => `${k} ${ms}`).join(", ") || "nothing";
   return [
     h("p", { className: "small" }, `${o.about.card}, ${o.about.canvas?.join(" x ")}. Milliseconds a picture: 33 is 30 a second, 17 is 60. The screen asks every ${o.screen ?? "?"}.`),
     h("table", {}, row("th", "Standing still", SHOWN),
       row("td", "Everything", seen.map((s) => s?.all)), row("td", "of it, the page", seen.map((s) => s?.page)),
       ...parts.map((k) => row("td", k, seen.map((s) => s?.without[k]?.[0]))),
-      row("td", "older order adds", seen.map((s) => (s?.without[ORDER] ? r1(-s.without[ORDER][0]) : ""))),
+      ...EXTRA.map((k) => row("td", `${k} adds`, seen.map((s) => (s?.without[k] ? r1(-s.without[k][0]) : "")))),
       row("td", "with shadows redrawn", seen.map((s) => s?.redrawingShadows?.all))),
     h("table", {}, row("th", "Moving", ["drive", "flight"]),
       ...([["Usual", "usual"], ["Slowest 5%", "slowest5"], ["Worst", "worst"], ["Pictures", "pictures"], ["Over 34", "over34"], ["Over 100", "over100"]] as const).map(([name, k]) => row("td", name, runs.map((r) => r?.[k]))),
