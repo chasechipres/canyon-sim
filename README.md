@@ -353,7 +353,7 @@ packs a map on GitHub's machines, nine at once, when started by hand or when a p
   map tags committed, README.md updated with every change to the app, and the typecheck and tests before every push. See
   [CONTRIBUTING.md](CONTRIBUTING.md).
 - [CLAUDE.md](CLAUDE.md) has the same rules for Claude Code, plus how it should test, report progress and treat
-  other agents.
+  other agents, and [Ponytail](https://github.com/DietrichGebert/ponytail)'s rules for keeping changes small.
 
 ## The simulations that were here
 
