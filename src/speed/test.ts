@@ -221,7 +221,7 @@ export class SpeedTest {
   }
   /** Stand by the nearest herd. */
   async visit(): Promise<number> {
-    const { v } = this, wild = await this.canyon.explore.animals(), herd = await wild.find();
+    const { v } = this, wild = await this.canyon.explore.animals(), herd = (await wild.find("elk")) ?? (await wild.find("deer"));
     if (!herd) throw new Error("no animals around here");
     await v.terrain.under(...herd.home);
     const { from, to } = wild.stand(herd), p = v.camera.position;

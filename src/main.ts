@@ -4,7 +4,7 @@ import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { shell } from "./app/shell.ts";
 import type { Wildfire } from "./app/wildfire.ts";
-import type { Exploring } from "./explore/open.ts";
+import { exploring, type Exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
 import { SPEED } from "./map/files.ts";
 import { loadFirst } from "./map/load.ts";
@@ -66,6 +66,7 @@ async function main() {
   let out: Exploring | null = null;
   const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row], {
     tick: (dt) => out?.tick(dt), still: () => { calm.still(); out?.away(); }, back: calm.light });
+  out = exploring(view, first.meta, page.say, row, calm.still);
   view.onFrame = page.tick;
   view.onTrouble = page.say;
   view.controls.onTwo = () => keep(HANDS, "yes");
@@ -85,7 +86,6 @@ async function main() {
   await film.begin();
   await view.prepare().catch((e) => console.warn(`couldn't get ready ahead: ${e.message}`)); // then it's done on the way
   document.body.dataset.sharp = "yes";
-  out = (await import("./explore/open.ts")).exploring(view, first.meta, page.say, row, calm.still);
   if (SPEED || new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
 }
 

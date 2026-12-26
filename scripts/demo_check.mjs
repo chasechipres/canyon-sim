@@ -47,11 +47,18 @@ const simulate = async (page, id) => {
 
 /** Nothing but the canyon to begin with, and nothing of a simulation until it's asked for. */
 async function arrive(page, asked) {
-  await page.waitForSelector("#animals");
   const wrong = [], on = await buttons(page);
   if (on.join() !== FIRST) wrong.push(`the first screen has these buttons: ${on.join(", ")}`);
+  // On its side too.
+  const size = page.viewportSize();
+  if (size.width < 500) {
+    await page.setViewportSize({ width: size.height, height: size.width });
+    const out = await page.evaluate(() => [...document.querySelectorAll(".start button, .corner button")].filter((b) => b.offsetWidth).filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map((b) => b.ariaLabel || b.textContent));
+    if (out.length || (await buttons(page)).join() !== FIRST) wrong.push(`with the phone on its side these don't fit, or some are missing: ${out.join(", ")}`);
+    await page.setViewportSize(size);
+  }
   if (await page.evaluate(() => !!window.canyon.session)) wrong.push("something is being simulated before anyone asked");
-  const early = asked().filter((u) => /wildfire-|storm-|creeks|\/worker-|rain\.worker|\/fire\/|\/(car|animals)\.glb/.test(u));
+  const early = asked().filter((u) => /wildfire-|storm-|creeks|\/worker-|rain\.worker|\/fire\/|\/(car|animals|wildlife)\.glb/.test(u));
   if (early.length) wrong.push(`fetched before anyone asked for it: ${early.slice(0, 3).join(", ")}`);
   return wrong;
 }
@@ -477,9 +484,23 @@ async function drive(page, touch) {
   await run(0.1);
   check(await page.evaluate(() => !document.body.dataset.driving && document.querySelector(".drive").hidden && !window.canyon.view.controls.busy), "getting out left the car's view on");
   await press("#animals");
+  await page.waitForSelector("#finder:not([hidden])");
+  const list = await page.evaluate(() => { const r = document.getElementById("finder").getBoundingClientRect(); return { in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, kinds: document.querySelectorAll("#finder button:not(:disabled) small").length, counts: document.getElementById("find-moose").textContent }; });
+  check(list.in && list.kinds > 6 && /\d+ recorded/.test(list.counts), `the list of animals: ${JSON.stringify(list)}`);
+  await press("#find-elk");
   await page.waitForFunction(() => /sighting/.test(document.querySelector(".hint").textContent) && window.canyon.view.flight, null, { polling: 300 });
   const herd = await page.evaluate(() => { const { view, explore } = window.canyon; Object.assign(view.flight, { t: 1 }); view.still(); for (let k = 0; k < 60; k++) view.onFrame(1 / 30); view.still(); return { ...explore.wild.beasts.drawn, says: document.querySelector(".hint").textContent }; });
   check(herd.near + herd.far > 0, `no animals to see: ${JSON.stringify(herd)}`);
+  // Along with a bird, and back.
+  await press("#animals");
+  await press("#find-raven");
+  await page.waitForFunction(() => window.canyon.explore.wild.following, null, { polling: 300 });
+  await run(8);
+  const bird = await page.evaluate(() => { const { view } = window.canyon; view.still(); return { off: view.camera.position.distanceTo(view.controls.target), up: view.controls.target.y - view.terrain.heightAt(view.controls.target.x, view.controls.target.z), bar: !!document.querySelector(".along button")?.offsetWidth }; });
+  check(bird.off < 8 && bird.up > 5 && bird.bar, `flying along with a raven: ${JSON.stringify(bird)}`);
+  await press("#leave-bird");
+  await run(0.1);
+  check(await page.evaluate(() => !window.canyon.explore.wild.following && !window.canyon.view.controls.busy && document.querySelector(".along").hidden), "it still flies along after Stop");
   await simulate(page, "wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 300 });
   check(await page.evaluate(() => !window.canyon.explore.wild.beasts.group.visible), "the animals stayed out in a simulation");
@@ -555,6 +576,9 @@ async function visit(name, screen) {
   const sizes = new Map(), began = Date.now(), fileOf = (u) => ROOT + new URL(u).pathname.replace("/canyon-sim", "").replace(/\/$/, "/index.html");
   // Simple shading: there is no graphics card here. The phone picks it by itself.
   await page.goto(`${url}?quality=low`);
+  // Everything on the first screen is there as soon as the canyon is, not once the hills, the trees and the look have come too.
+  await page.waitForSelector("#loading.done", { state: "attached" });
+  if ((await buttons(page)).join() !== FIRST) wrong.push(`when the canyon came up there were only these buttons: ${(await buttons(page)).join(", ")}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
   const seen = (Date.now() - began) / 1000, [e, n, high] = FROM[name];
   wrong.push(...await arrive(page, () => [...sizes.keys()]));

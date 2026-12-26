@@ -1,13 +1,13 @@
-// Exploring with nothing being simulated: a car to drive on the canyon's roads, and the animals that live here. main.ts fetches this
-// after everything else, and it fetches the car when someone gets in and the animals when the camera comes down near the ground.
+// Exploring with nothing being simulated: a car to drive on the canyon's roads, and the animals that live here. This much comes with the
+// page, so its two buttons are always there however slow the rest is. It fetches the car when someone gets in and the animals when the camera comes down near the ground.
 //   exploring(...) puts two buttons in the row it's given. Call .tick(dt) every picture while exploring, and .away() when a
 //   simulation opens: the car and the animals go, and come back with the next tick.
 import { h } from "../app/dom.ts";
 import type { Meta } from "../map/decode.ts";
-import { fromSite, type Pictures } from "../scene/models.ts";
+import type { Pictures } from "../scene/models.ts";
 import type { View } from "../scene/view.ts";
-import { EVENING } from "../weather/presets.ts";
 import type { Drive } from "./drive.ts";
+import type { Finder } from "./finder.ts";
 import type { Wild } from "./wild.ts";
 
 /** What the car and the animals need of the page. */
@@ -15,7 +15,7 @@ export interface Land {
   meta: Meta;
   view: View;
   /** The day it is, for coats, antlers and who is where. */
-  date: number;
+  readonly date: number;
   /** Metres east and north of the region's corner, from a place in the picture and back. */
   place(x: number, z: number): [number, number];
   world(e: number, n: number): [number, number];
@@ -31,19 +31,26 @@ export class Exploring {
   private free = true;
   private coming: { drive?: Promise<Drive>; wild?: Promise<Wild> } = {};
   private again = 0;
+  private finder: Promise<Finder> | null = null;
   private readonly out: HTMLButtonElement;
+  private readonly see: HTMLButtonElement;
 
   /** @param still stops the slow sway of the first look */
-  constructor(private readonly land: Land, row: HTMLElement, private readonly still: () => void, private readonly from: Pictures) {
+  constructor(private readonly land: Land, private readonly row: HTMLElement, private readonly still: () => void, private readonly from?: Pictures) {
     this.out = h("button", { id: "drive", onclick: () => void this.getIn() }, "Drive");
-    row.append(this.out, h("button", { id: "animals", onclick: () => void this.findOne() }, "Find animals"));
+    this.see = h("button", { id: "animals", "aria-expanded": "false", onclick: () => void this.look() }, "Find animals");
+    row.append(this.out, this.see);
   }
 
+  private async pictures(): Promise<Pictures> {
+    return this.from ?? (await import("../scene/models.ts")).fromSite;
+  }
   private async getIn() {
     this.out.disabled = true;
+    if (this.finder) void this.finder.then((f) => f.show(false));
     this.still();
     try {
-      this.drive ??= await (this.coming.drive ??= import("./drive.ts").then((m) => m.Drive.load(this.land, this.from)));
+      this.drive ??= await (this.coming.drive ??= Promise.all([import("./drive.ts"), this.pictures()]).then(([m, from]) => m.Drive.load(this.land, from)));
       if (this.free && !(await this.drive.begin(() => this.free))) this.land.say("There's no road near here. Move closer to one and try again.");
     } catch (e) {
       console.warn(`the car didn't load: ${(e as Error).message}`);
@@ -53,28 +60,23 @@ export class Exploring {
     this.out.disabled = false;
   }
   private animals(): Promise<Wild> {
-    return (this.coming.wild ??= import("./wild.ts").then((m) => m.Wild.load(this.land, this.from)).then((w) => (this.wild = w)));
+    return (this.coming.wild ??= Promise.all([import("./wild.ts"), this.pictures()]).then(([m, from]) => m.Wild.load(this.land, from)).then((w) => (this.wild = w)));
   }
   private failed = (e: Error) => {
     console.warn(`the animals didn't load: ${e.message}`);
     this.coming.wild = undefined;
     this.again = performance.now() + 20000;
   };
-  private async findOne() {
-    const { land } = this;
+  /** Open or close the list of animals. */
+  private async look() {
     this.still();
     try {
-      const herd = await (await this.animals()).find();
-      if (!herd || !this.free) return void (herd || land.say("No animals would live around here. Try further up the canyon."));
-      const { NAMES } = await import("./wild.ts"), n = herd.animals.length, name = NAMES[herd.group.kind], { view } = land;
-      await view.terrain.under(...herd.home);
-      if (!this.free) return;
-      const { from, to } = this.wild!.stand(herd), eye = view.camera.position;
-      view.flyTo(eye.clone().set(...from), eye.clone().set(...to), matchMedia("(prefers-reduced-motion: reduce)").matches);
-      land.say(`${n === 1 ? `A ${name[1]}` : `${name[0]}, ${n} together`}. A likely place, not a sighting.`, 8);
+      this.finder ??= import("./finder.ts").then((m) => new m.Finder(this.land, () => this.animals().catch((e: Error) => { this.failed(e); throw e; }), this.row, this.see, () => this.free));
+      (await this.finder).show();
     } catch (e) {
-      this.failed(e as Error);
-      land.say("The animals didn't load. Try again.");
+      console.warn(`the list of animals didn't load: ${(e as Error).message}`);
+      this.finder = null;
+      this.land.say("The animals didn't load. Try again.");
     }
   }
 
@@ -89,11 +91,13 @@ export class Exploring {
   away() {
     this.free = false;
     this.drive?.end(true);
+    this.wild?.leave();
+    if (this.finder) void this.finder.then((f) => f.show(false));
     if (this.wild) this.wild.beasts.group.visible = false;
   }
 }
 /** `from` is for scripts that read the models from disk. */
-export function exploring(view: View, meta: Meta, say: Land["say"], row: HTMLElement, still: () => void, from: Pictures = fromSite): Exploring {
+export function exploring(view: View, meta: Meta, say: Land["say"], row: HTMLElement, still: () => void, from?: Pictures): Exploring {
   const half = meta.size_m / 2;
-  return new Exploring({ meta, view, say, date: Date.parse(EVENING.date), place: (x, z) => [x + half, half - z], world: (e, n) => [e - half, half - n] }, row, still, from);
+  return new Exploring({ meta, view, say, get date() { return view.date; }, place: (x, z) => [x + half, half - z], world: (e, n) => [e - half, half - n] }, row, still, from);
 }
