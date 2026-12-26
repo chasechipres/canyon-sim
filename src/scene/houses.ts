@@ -2,7 +2,7 @@
 // windows, doors, decks and trim standing on them (houseLayout.ts decides where). All of it is a guess that fits what
 // was measured. One set of parts serves the whole map: the graphics card draws each part many times in one go.
 import * as THREE from "three";
-import { NOISE_GLSL } from "./fireGlsl.ts";
+import { NOISE_GLSL } from "./groundGlsl.ts";
 import type { Building } from "../map/decode.ts";
 import { joinWalls, layOut, type House, type Shell, type Wall } from "./houseLayout.ts";
 import type { Models } from "./models.ts";
@@ -40,8 +40,6 @@ export interface Homes {
   shells: Shell[];
   /** Middle of each in the world. */
   middle: [number, number][];
-  /** When each caught fire, as buildings.ts keeps them. */
-  when: THREE.DataTexture;
 }
 export interface Dressed {
   homes: Homes;
@@ -55,9 +53,8 @@ export interface Dressed {
 interface Stock {
   mesh: THREE.InstancedMesh;
   room: number;
-  of: { q: Dressed; k: number }[];
 }
-const EXTRA = [["aTrim", 3], ["aDoor", 3], ["aWho", 1], ["aWhen", 1]] as const;
+const EXTRA = [["aTrim", 3], ["aDoor", 3], ["aWho", 1]] as const;
 
 export class Houses {
   readonly group = new THREE.Group();
@@ -65,7 +62,7 @@ export class Houses {
   onBuilt: () => void = () => {};
   readonly drawn = { homes: 0, windowsOnly: 0, parts: 0, triangles: 0, draws: 0 };
   private readonly models: Models["house"];
-  /** Sky, clock and snow, which every part's shader reads. */
+  /** Sky and snow, which every part's shader reads. */
   private readonly shared: Record<string, { value: unknown }>;
   private readonly ground: (x: number, z: number) => number;
   private readonly road: (x: number, z: number) => [number, number] | null;
@@ -139,8 +136,6 @@ export class Houses {
     s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 vFace;\nvoid main() {").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFace = normal;");
       s.fragmentShader = s.fragmentShader
         .replace("void main() {", `varying vec3 vFace;\nuniform highp sampler2D uStyle, uWallC;${PATTERN}${NOISE_GLSL}\nvoid main() {`)
-        // Fire shows through a burning home in ragged patches that climb, with charred wood between them.
-        .replace("burn * flick * (isRoof ?", "burn * flick * vec3(1.0, 0.8, 0.55) * (0.1 + 1.1 * smoothstep(0.42, 0.7, fbm(vec2(vPos.x + vPos.z, vPos.y - uTime * 1.6) * 0.5 + vId))) * (isRoof ?")
         .replace("diffuseColor.rgb = paint;", `
   {
     ivec2 me = ivec2(int(vId + 0.5), 0);
@@ -174,10 +169,9 @@ export class Houses {
         .replace("#include <common>", `#include <common>
   attribute vec2 aKind;
   attribute vec3 aTrim, aDoor;
-  attribute float aWho, aWhen;
-  uniform float uNow;
+  attribute float aWho;
   flat varying float vKind, vWho;
-  varying float vSky, vAge;
+  varying float vSky;
   varying vec3 vPaint, vAt, vOwn, vFace;`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
   vKind = aKind.x;
@@ -186,15 +180,14 @@ export class Houses {
   vOwn = position;
   vFace = mat3(instanceMatrix) * normal;
   vPaint = aKind.x < 0.5 ? aTrim : aDoor;
-  vAt = (instanceMatrix * vec4(position, 1.0)).xyz;
-  vAge = uNow - aWhen;`);
+  vAt = (instanceMatrix * vec4(position, 1.0)).xyz;`);
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>
   flat varying float vKind, vWho;
-  varying float vSky, vAge;
+  varying float vSky;
   varying vec3 vPaint, vAt, vOwn, vFace;
   uniform vec3 uTop, uHorizon;
-  uniform float uNight, uTime, uSnow;
+  uniform float uNight, uSnow;
   float roll(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }${PATTERN}`)
         .replace("#include <map_fragment>", `
   int kind = int(vKind + 0.5);
@@ -210,9 +203,7 @@ export class Houses {
   else if (kind == 8) paint = vec3(0.235, 0.14, 0.08);
   float sees = mix(0.35, 1.0, vSky);
   if (!pane && facing.y > 0.7) paint = mix(paint, vec3(0.9, 0.93, 0.97), uSnow * 0.9);
-  diffuseColor.rgb = paint * sees;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), smoothstep(300.0, 2400.0, vAge));
-  if (vAge > 2700.0 && roll(floor(vAt * 1.3)) < smoothstep(2700.0, 4500.0, vAge)) discard;`)
+  diffuseColor.rgb = paint * sees;`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = pane ? 0.08 : kind == 3 ? 0.45 : roughness;")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(lean, 0.0)).xyz);")
         .replace("#include <emissivemap_fragment>", `
@@ -225,11 +216,7 @@ export class Houses {
     float room = roll(vec3(floor(vAt.y / 2.7), vWho, floor((vAt.x + vAt.z) / 3.0)));
     float blind = step(1.45 - 1.1 * room, vOwn.y) * step(0.45, room);
     vec3 inside = (mix(vec3(0.022, 0.02, 0.017), vec3(0.2, 0.185, 0.155), blind) * (1.0 - 0.9 * uNight)) * max(0.15, uHorizon.g) + uNight * step(0.5, room) * vec3(1.0, 0.56, 0.2) * (0.55 + 0.4 * blind);
-    totalEmissiveRadiance += (mirrored * glance * 1.1 + inside * (1.0 - glance)) * (1.0 - smoothstep(200.0, 900.0, vAge)) * mix(0.6, 1.0, vSky);
-  }
-  if (vAge > 0.0) {
-    float burn = smoothstep(0.0, 400.0, vAge) * (1.0 - smoothstep(3600.0, 5400.0, vAge));
-    totalEmissiveRadiance += vec3(1.0, 0.34, 0.06) * burn * (0.7 + 0.3 * sin(uTime * 9.0 + vWho * 7.0 + vAt.x)) * (pane ? 3.8 : 1.0);
+    totalEmissiveRadiance += (mirrored * glance * 1.1 + inside * (1.0 - glance)) * mix(0.6, 1.0, vSky);
   }`);
     };
     return mat;
@@ -257,7 +244,7 @@ export class Houses {
       old.mesh.dispose();
     }
     this.group.add(mesh);
-    const s = { mesh, room, of: [] };
+    const s = { mesh, room };
     this.stock.set(name, s);
     return s;
   }
@@ -304,7 +291,6 @@ export class Houses {
     const m = new THREE.Matrix4(), turn = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3();
     for (const [name, of] of lists) {
       const s = this.ask(name, of.length), g = s.mesh.geometry, [trim, door, who] = ["aTrim", "aDoor", "aWho"].map((a) => g.getAttribute(a) as THREE.BufferAttribute);
-      s.of = of;
       of.forEach(({ p, q, k }, i) => {
         s.mesh.setMatrixAt(i, m.compose(at.set(p.x, p.y, p.z), turn.setFromAxisAngle(UP, p.turn), size.set(p.sx, p.sy, p.sz)));
         trim.setXYZ(i, ...(q.colours[k].trim as [number, number, number]));
@@ -317,18 +303,7 @@ export class Houses {
       c.draws++;
       c.triangles += (of.length * (g.index ?? g.getAttribute("position")).count) / 3;
     }
-    this.burn();
     if (!this.late) this.onBuilt();
-  }
-
-  /** Pass each part when its building caught fire. */
-  burn() {
-    for (const s of this.stock.values()) {
-      if (!s.mesh.count) continue;
-      const when = s.mesh.geometry.getAttribute("aWhen") as THREE.BufferAttribute;
-      s.of.forEach(({ q, k }, i) => when.setX(i, (q.homes.when.image.data as Float32Array)[k]));
-      when.needsUpdate = true;
-    }
   }
 }
 

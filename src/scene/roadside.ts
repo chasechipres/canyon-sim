@@ -3,7 +3,7 @@
 // the map's; its evenness, the tracks and every blade of grass are a guess.
 import * as THREE from "three";
 import type { RoadLine } from "./cover.ts";
-import { NOISE_GLSL } from "./fireGlsl.ts";
+import { NOISE_GLSL } from "./groundGlsl.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 

@@ -1,8 +1,8 @@
 // Reads the real map from disk for tests and scripts. Not used by the app.
 import { existsSync, readFileSync } from "node:fs";
-import type { Features, Grids, Meta, Roof } from "./decode.ts";
+import type { Grids, Meta, Roof } from "./decode.ts";
 import { decodeFire, decodeGround, decodeTrees, unzip, type TileGround, type TileTrees } from "./tiles.ts";
-import { joinFeatures, joinGrids, squaresIn, type Slot, type SquareFile, type Window } from "./window.ts";
+import { joinGrids, squaresIn, type SquareFile, type Window } from "./window.ts";
 import { gunzipSync } from "node:zlib";
 
 const dir = new URL("../../public/data/", import.meta.url);
@@ -13,19 +13,16 @@ const json = <T>(f: string) => JSON.parse(readFileSync(new URL(f, dir), "utf8"))
 export interface FileMap {
   meta: Meta;
   window: Window;
-  features: Features;
-  slots: Slot[];
   grids: Grids;
-  /** Elevation at the centre of each sim cell, m. */
+  /** Elevation at the centre of each cell, m. */
   elev: Float32Array;
 }
 
-/** The map as a fire sees it, in the window with this south-west corner. The tests and the calibration keep to the one
- * from before the map grew, so their numbers can be compared. */
+/** What grows on a part of the map, with this south-west corner. */
 export function readMap(window: Window = { x: 0, y: 0 }): FileMap {
   const meta = json<Meta>("meta.json"), names = squaresIn(meta, window);
   const fire = names.map((q) => decodeFire(new Uint8Array(gunzipSync(bytes(`fire/${q}.bin`))), meta.elev.base_m, meta.elev.step_m));
-  return { meta, window, ...joinFeatures(window, names, names.map(readSquare)), ...joinGrids(meta, window, fire) };
+  return { meta, window, ...joinGrids(meta, window, fire) };
 }
 
 export const readSquare = (name: string): SquareFile => json(`squares/${name}.json`);

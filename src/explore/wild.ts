@@ -1,7 +1,7 @@
 // The canyon's animals: fetches the ground around the camera, puts herds where they'd suit, and moves and draws the ones close enough
 // to see. Nothing is fetched until the camera comes down near the ground.
 import { Matrix4, Vector3 } from "three";
-import { Chase } from "../crews/chase.ts";
+import { Chase } from "./chase.ts";
 import { loadGrids, loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
 import { Beasts } from "./beasts.ts";
@@ -157,13 +157,13 @@ export class Wild {
     return birds;
   }
 
-  /** The nearest of a kind, for someone who'd like to see one. */
-  async find(kind: Anyone): Promise<Herd | Soarer | null> {
+  /** The nearest of a kind, for someone who'd like to see one. Not one they've `been` to. */
+  async find(kind: Anyone, been: ReadonlySet<Herd | Soarer> = new Set()): Promise<Herd | Soarer | null> {
     const { x, z } = this.land.view.controls.target, near = this.around(x, z), { day } = this.now;
     if (flies(kind)) {
       await this.rest;
       for (const s of near) {
-        const mine = this.sky(s).filter((b) => b.bird.kind === kind).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+        const mine = this.sky(s).filter((b) => b.bird.kind === kind && !been.has(b)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
         if (mine.length) return mine[0];
       }
       return null;
@@ -174,7 +174,7 @@ export class Wild {
     for (let k = 0; k < has.length; k += k ? 1 : 3) {
       const some = has.slice(k, k ? k + 1 : 3);
       await Promise.all(some.map((s) => this.bring(s)));
-      const mine = some.flatMap((s) => { const h = this.squares.get(s.name); return Array.isArray(h) ? h : []; }).filter((h) => h.group.kind === kind).sort((a, b) => off(a) - off(b));
+      const mine = some.flatMap((s) => { const h = this.squares.get(s.name); return Array.isArray(h) ? h : []; }).filter((h) => h.group.kind === kind && !been.has(h)).sort((a, b) => off(a) - off(b));
       if (mine.length) return mine[0];
     }
     return null;
@@ -182,18 +182,19 @@ export class Wild {
 
   /** Fly along with a bird until someone has had enough. */
   follow(b: Soarer) {
-    if (this.after) this.leave();
+    this.leave(false);
     this.after = b;
-    this.chase.begin(0.5, 0.12, BEHIND);
+    this.chase.begin(0.5, 0.12, BEHIND, true);
     this.land.view.eyeUp = 1;
   }
   get following(): boolean {
     return !!this.after;
   }
-  leave() {
+  /** @param back whether to go back to where they were before */
+  leave(back = true) {
     if (!this.after) return;
     this.after = null;
-    this.chase.end();
+    this.chase.end(back);
     this.land.view.eyeUp = 4;
     this.land.view.film?.keep.copy(NOTHING);
     this.onLeave();
@@ -220,7 +221,7 @@ export class Wild {
       if (cost < least) [least, best] = [cost, a];
     }
     const px = x + Math.cos(best) * far, pz = z + Math.sin(best) * far;
-    return { from: [px, Math.max(y + up, terrain.heightAt(px, pz) + Math.min(3, 0.2 * far)), pz], to: [x, y - Math.min(1.6, 0.14 * far), z] }; // a little below them: the words are at the bottom
+    return { from: [px, Math.max(y + up, terrain.heightAt(px, pz) + Math.min(3, 0.2 * far)), pz], to: [x, matchMedia("(max-height: 480px)").matches ? y : y - Math.min(1.6, 0.14 * far), z] }; // a little below them: the words are at the bottom, but on a phone held sideways
   }
 
   private readonly seat = new Vector3();
@@ -236,7 +237,8 @@ export class Wild {
       void this.bring(s);
       break;
     }
-    const { herds } = this, { day } = this.now, close = herds.filter((h) => Math.hypot(h.home[0] - p.x, h.home[1] - p.z) < REACH);
+    // The day first: when it has moved on, the herds there were are gone.
+    const { day } = this.now, { herds } = this, close = herds.filter((h) => Math.hypot(h.home[0] - p.x, h.home[1] - p.z) < REACH);
     // Someone hanging in the air close by is a small worry.
     const eye: Threat | null = threat ?? (over < 40 ? { x: p.x, z: p.z, heard: 45, feared: 5 } : null);
     for (const h of close) {

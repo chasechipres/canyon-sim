@@ -88,7 +88,7 @@ const note = async (when) => {
   console.log(JSON.stringify(row));
 };
 
-await page.goto(`${url}?quality=low&smoke=simple`);
+await page.goto(`${url}?quality=low`);
 await page.waitForSelector("body[data-sharp]", { state: "attached" });
 await page.evaluate(async () => {
   const { view } = window.canyon;
