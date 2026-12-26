@@ -97,7 +97,7 @@ export function decodeTrees(b: Uint8Array, base: number): TileTrees {
   };
 }
 
-/** One square of what the fire runs on, row 0 in the north. */
+/** One square of what grows there (files in fire/, made when the app simulated wildfires), row 0 in the north. */
 export interface FireSquare {
   elev: Float32Array;
   fuel: Uint8Array;

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Car, SHOULDER } from "../src/explore/car.ts";
 import { antlers, flyersIn, groupsIn, readGround, type Ground, type Moment } from "../src/explore/habitat.ts";
-import { absent, about, EVERYONE, FEW, known, recorded, WALKERS, type Kind } from "../src/explore/kinds.ts";
+import { absent, about, EVERYONE, FEW, flies, known, recorded, WALKERS, type Anyone, type Kind } from "../src/explore/kinds.ts";
+import { nextKind } from "../src/explore/next.ts";
 import { Soarer } from "../src/explore/soar.ts";
 import { Herd } from "../src/explore/herd.ts";
 import { Ways, type Spot } from "../src/explore/ways.ts";
@@ -172,6 +173,22 @@ test("a bird circles near home, over any hill, and doesn't turn on the spot", ()
     }
     assert.ok(turned > 12, "it never circled");
   }
+});
+
+test("Next goes round every kind that's out, never the same twice running, with birds only now and then", () => {
+  const out: Anyone[] = EVERYONE.filter((k) => k !== "crane" && k !== "vulture");
+  for (const luck of [0, 0.37, 0.999]) {
+    const trail: Anyone[] = ["elk"];
+    for (let i = 0; i < 60; i++) trail.push(nextKind(out, trail, luck)!);
+    trail.forEach((k, i) => {
+      assert.ok(out.includes(k), `${k} isn't out`);
+      if (i) assert.notEqual(k, trail[i - 1]);
+      if (i > 1 && flies(k)) assert.ok(!flies(trail[i - 1]) && !flies(trail[i - 2]), `birds too close together: ${trail.slice(i - 2, i + 1)}`);
+    });
+    assert.equal(new Set(trail.slice(0, 25)).size, out.length, `only ${[...new Set(trail.slice(0, 25))]}`);
+  }
+  assert.equal(nextKind([], ["elk"], 0.5), null);
+  assert.equal(nextKind(["elk"], ["elk"], 0.5), "elk"); // the only one out: another herd
 });
 
 test("antlers come and go with the seasons", () => {

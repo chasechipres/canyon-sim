@@ -3,7 +3,7 @@
     npm run map -- --list data/demo-map.json   # the 12 km map around Tollgate Canyon, into public/data/
     python3 scripts/demo_map.py                # needs pillow 11.3 or newer, for AVIF
 
-Coarse ground and photos cover the whole 12 km. The finest are kept only where the demo's fire burns, and trees only as far
+Coarse ground and photos cover the whole 12 km. The finest are kept only near where it begins, and trees only as far
 as the view shows them. src/map/files.ts takes the packs apart again, and has the same rule for what goes in which.
 Photos become WebP, each on its own: 16 to a picture had to be unpacked 16 at a time, 26 MB, and phones ran out of memory.
 The packs are JSON, which every host serves as it is."""

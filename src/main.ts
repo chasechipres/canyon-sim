@@ -3,8 +3,8 @@ import { h } from "./app/dom.ts";
 import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { shell } from "./app/shell.ts";
-import type { Wildfire } from "./app/wildfire.ts";
-import { exploring, type Exploring } from "./explore/open.ts";
+import { Skies } from "./app/skies.ts";
+import { exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
 import { SPEED } from "./map/files.ts";
 import { loadFirst } from "./map/load.ts";
@@ -63,24 +63,25 @@ async function main() {
   } }, "Detailed trees and homes");
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
   const film = filmSwitch(view), calm = explore(view, first.meta), row = h("div", { className: "row" });
-  let out: Exploring | null = null;
-  const page = shell(first, view, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row], {
-    tick: (dt) => out?.tick(dt), still: () => { calm.still(); out?.away(); }, back: calm.light });
-  out = exploring(view, first.meta, page.say, row, calm.still);
-  view.onFrame = page.tick;
+  const skies = new Skies(view, first.meta, (...what) => page.say(...what));
+  const page = shell(view, skies, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row]);
+  const out = exploring(view, first.meta, page.say, row, calm.still);
+  view.onFrame = (dt) => {
+    page.tick();
+    skies.tick(dt);
+    out.tick(dt);
+  };
   view.onTrouble = page.say;
   view.controls.onTwo = () => keep(HANDS, "yes");
 
+  skies.begin();
   await calm.begin();
   loading.classList.add("done");
   performance.mark("canyon");
   if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold Shift and drag to turn and tilt.", 10);
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
-  const fire = () => page.running() as Wildfire | null;
-  Object.assign(window, { canyon: { view, first, page, get explore() { return out; }, get app() { return fire()?.app; }, get session() { return fire()?.session; }, get watch() { return fire()?.watching.watch; } } });
-  const again = new URLSearchParams(location.search).get("replay");
-  if (again) await ((await page.open("wildfire")) as Wildfire | null)?.replay(again);
+  Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
   await view.sharpen();
   if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
   await film.begin();
@@ -91,7 +92,8 @@ async function main() {
 
 function about(meta: Meta): HTMLElement {
   return h("details", { className: "about" }, h("summary", {}, "About"),
-    h("p", {}, "Tollgate Canyon is a real place near Park City, Utah. Its land, trees and roofs are measured; walls, windows and plants up close are guesses. What you simulate here is for learning, not a forecast. In a real emergency, follow official orders."),
+    h("p", {}, "Tollgate Canyon is a real place near Park City, Utah. Its land, trees and roofs are measured; walls, windows and plants up close are guesses. The weather is a forecast model's, drawn to look right: check a real forecast before you go."),
+    h("p", { className: "small" }, "Weather: Open-Meteo (CC BY 4.0), asked for the canyon and nowhere else."),
     h("p", { className: "small" }, `Map: ${Object.values(meta.sources).map((x) => x.name).join("; ")}.`));
 }
 void main();

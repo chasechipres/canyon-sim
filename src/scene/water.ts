@@ -2,7 +2,7 @@
 // shows through looking down, and the sky takes over toward the horizon.
 import * as THREE from "three";
 import type { Pond } from "../map/window.ts";
-import { NOISE_GLSL } from "./fireGlsl.ts";
+import { NOISE_GLSL } from "./groundGlsl.ts";
 
 export function ponds(list: Pond[], half: number, zero: number, time: { value: number }): THREE.Mesh {
   const pos: number[] = [];
