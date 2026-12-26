@@ -2,7 +2,6 @@
 import type { Road } from "../map/decode.ts";
 
 export type Spot = [number, number];
-/** Same as in sim/access.ts. */
 const EXIT = new Set(["motorway", "motorway_link", "trunk", "trunk_link"]), NOT_A_WAY_IN = new Set(["track", "path", "footway"]);
 
 export class Roads {

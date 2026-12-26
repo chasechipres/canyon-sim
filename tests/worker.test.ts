@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cellAt, emptyPlan } from "../src/map/scenario.ts";
+import { cellAt } from "../src/map/scenario.ts";
 import { infoOf, windowAt } from "../src/map/window.ts";
 import type { Meta } from "../src/map/decode.ts";
 import { add, noFire } from "../src/sim/frame.ts";
@@ -27,7 +27,7 @@ test("the worker sends every cell that catches, once", async () => {
     const window = windowAt(meta, ...START), info = infoOf(meta, window), [col, row] = cellAt(info, START[0] - window.x, START[1] - window.y);
     say({ type: "load", dir: "", window });
     await until(() => got.some((m) => m.type === "ready"));
-    const spec: RunSpec = { seed: 1, start: Date.parse(EVENING.date), weather: EVENING.weather, before: [], embers: true, starts: [{ t: 0, col, row }], plan: emptyPlan(info.n * info.rows), tags: [] };
+    const spec: RunSpec = { seed: 1, start: Date.parse(EVENING.date), weather: EVENING.weather, before: [], starts: [{ t: 0, col, row }] };
     say({ type: "run", run: 1, spec });
     let f: Frame | null = null, steps = 0, cells = 0, acres = 0;
     for (let t = 600; t <= 3600; t += 600) {

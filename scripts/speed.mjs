@@ -26,7 +26,7 @@ for (const [name, [quality, options]] of Object.entries(sizes).filter(([n]) => !
     await page.screenshot({ path: `pictures/speed-${name}.png`, timeout: 120_000 });
     // A page closed in the middle has to go on after the part that closed it.
     if (soft) {
-      await page.evaluate(() => { const k = JSON.parse(localStorage["canyon.speed"]); localStorage["canyon.speed"] = JSON.stringify({ ...k, ended: false, begun: 6 }); });
+      await page.evaluate(() => { const k = JSON.parse(localStorage["canyon.speed.explore"]); localStorage["canyon.speed.explore"] = JSON.stringify({ ...k, ended: false, begun: 6 }); });
       await page.reload();
       await page.waitForSelector("body[data-speed=done]", { state: "attached", timeout: 300_000 });
       const { wrong, runs, views } = await page.evaluate(() => window.speed);

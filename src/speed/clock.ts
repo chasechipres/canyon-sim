@@ -43,8 +43,6 @@ export class Books {
 export function follow(canyon: Any): Books {
   const b = new Books(), { view: v } = canyon, gl = v.renderer.getContext(), film = v.film, houses = v.buildings.houses;
   b.watch(v, "onFrame", "page and panels");
-  b.watch(v, "setMoment", "flames for the moment");
-  b.watch(v, "setFrame", "fire onto the map");
   b.watch(v.terrain, "update", "ground: which tiles");
   b.watch(v.terrain, "build", "ground: build a tile");
   b.watch(v.terrain, "drop", "ground: drop a tile");
@@ -52,19 +50,16 @@ export function follow(canyon: Any): Books {
   b.watch(v.forest, "update", "trees: which squares");
   b.watch(v.forest, "gather", "trees: pick the near ones");
   b.watch(v.buildings, "update", "homes: which squares");
-  b.watch(v.buildings, "setMarks", "homes: tint");
-  b.watch(v.buildings, "setBurning", "homes: burning");
   b.watch(v.buildings, "dress", "homes: dress a square");
   b.watch(houses, "update", "homes: windows and doors");
-  b.watch(houses, "burn", "homes: burning");
   b.watch(v.cover, "update", "ground cover picture");
   b.watch(v.brush, "update", "brush and grass: plant");
   b.watch(v.roadside, "update", "roadside: plant");
-  b.watch(v.plume, "update", "simple smoke");
-  b.watch(v.layer, "draw", "fuller smoke");
-  b.watch(v.layer, "wants", "fuller smoke");
   b.watch(film, "render", "film look");
-  if (canyon.watch) b.watch(canyon.watch, "tick", "firefighters");
+  const { drive, wild } = canyon.explore ?? {};
+  b.watch(drive, "tick", "the car");
+  b.watch(wild, "tick", "animals");
+  b.watch(wild, "bring", "animals: find where they'd be");
   b.watch(v.renderer.shadowMap, "render", "shadows: list");
   b.watch(v.renderer, "render", "list what to draw");
   for (const k of ["texImage2D", "texSubImage2D", "texStorage2D", "texImage3D", "texSubImage3D", "generateMipmap"]) b.watch(gl, k, "send pictures to the card");

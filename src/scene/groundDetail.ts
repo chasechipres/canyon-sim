@@ -83,8 +83,8 @@ export function groundDetail(surface: THREE.DataArrayTexture, cover: Cover, ligh
       .replace("void main() {", `${light ? "" : "#define RICH\n"}${GLSL}\nvoid main() {`)
       .replace(HOOK, `float close = 1.0 - smoothstep(70.0, 140.0, far);
 vec3 stepX = dFdx(vAt), stepY = dFdy(vAt);
-vec3 calm = season(texture2D(uPhoto, vTileAt, 3.0).rgb);
-if (close > 0.0) groundDetail(ground, up, calm, vAt, far, stepX, stepY);
+vec2 wideX = 8.0 * dFdx(vTileAt), wideY = 8.0 * dFdy(vTileAt); // three sizes softer
+if (close > 0.0) groundDetail(ground, up, season(textureGrad(uPhoto, vTileAt, wideX, wideY).rgb), vAt, far, stepX, stepY);
 float near = (1.0 - smoothstep(60.0, 420.0, far)) * (1.0 - close);`);
   };
 }

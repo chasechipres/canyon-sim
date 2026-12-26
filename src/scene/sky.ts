@@ -37,7 +37,7 @@ export class Sky {
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(1, 48, 24),
       new THREE.ShaderMaterial({
-        uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false,
+        uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false,
         vertexShader: `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`,
         fragmentShader: `
           varying vec3 vDir; uniform vec3 uTop, uHorizon, uSun, uToSun; uniform float uNight;
@@ -57,7 +57,7 @@ export class Sky {
     );
     this.plain = this.dome.material as THREE.Material;
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -10;
+    this.dome.renderOrder = 100; // last, and only where nothing hides it
     const s = this.sun.shadow;
     this.sun.castShadow = true;
     s.mapSize.set(shadowPx, shadowPx);

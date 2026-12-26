@@ -144,13 +144,13 @@ export class RainScene {
   }
   /** Say which roads are under water, for the ground to draw it on (floodwater.ts), with a sign over each stretch. */
   private mark(f: FloodFrame | null) {
-    const { overlay } = this.view.terrain, out = overlay.image.data as Uint8Array, was = this.marked, now = f?.shut ?? [];
+    const was = this.marked, now = f?.shut ?? [];
     this.marked = f;
     if (!was?.shut.length && !now.length) return;
-    for (const i of was?.shut ?? []) out[4 * i] = 0;
-    for (const i of now) out[4 * i] = 255;
-    overlay.clearUpdateRanges();
-    overlay.needsUpdate = true;
+    const marks = this.view.terrain.marks(), out = marks.image.data as Uint8Array;
+    for (const i of was?.shut ?? []) out[i] = 0;
+    for (const i of now) out[i] = 255;
+    marks.needsUpdate = true;
     for (const i of now) {
       if (this.signOf.has(i)) continue;
       const [x, z] = this.spotOf(i), near = [...new Set(this.signOf.values())].find((k) => {

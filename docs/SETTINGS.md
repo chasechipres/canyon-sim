@@ -2,7 +2,7 @@
 
 Every number in the fire that can be changed. Written by `npm run settings` from `src/sim/settings.ts`; edit that file, not this one.
 
-18 of the 32 are this project's own estimates. Those are the first to doubt.
+14 of the 28 are this project's own estimates. Those are the first to doubt.
 
 ## Spread
 
@@ -48,10 +48,6 @@ Every number in the fire that can be changed. Written by `npm run settings` from
 | `homeHeat` | Flame strength that lights a home in a minute, kW/m | 6000 | 1000 to 30000 | Estimate. This project |
 | `homeEmbers` | How easily embers light a home | 3.3x | 0 to 15 | Estimate. This project. Goes with the embers thrown: no test fire here lost homes |
 | `homeBurns` | How long a home burns, min | 75 | 10 to 300 | Estimate. This project |
-| `hardenedEmbers` | Ember exposure left after hardening | 0.55 | 0 to 1 | Estimate. Set against five California fires (Zamanialaei and others 2025) |
-| `hardenedFlames` | Flame exposure left after hardening | 0.65 | 0 to 1 | Estimate. As above |
-| `clearEdgeEmbers` | Ember exposure left after clearing 5 feet | 0.8 | 0 to 1 | Estimate. As above |
-| `clearEdgeFlames` | Flame exposure left after clearing 5 feet | 0.8 | 0 to 1 | Estimate. As above |
 
 ## Tanks
 

@@ -1,6 +1,7 @@
-// The speed test. It turns one part of the picture off at a time and times what's left, flies one fixed route and notes
-// what held up each slow picture, and times the fire by its size. Nothing here is loaded unless it's asked for.
+// The speed test. It turns one part of the picture off at a time and times what's left, drives and flies one fixed
+// route each and notes what held up each slow picture. Nothing here is loaded unless it's asked for.
 // Sharpness is held still throughout: the app lowers it by itself when it's slow, which would hide the slow part.
+import { nearFirst } from "../scene/view.ts";
 import { at, CardClock, follow, middle, r1, type Books } from "./clock.ts";
 type Any = any; // eslint-disable-line -- see clock.ts
 
@@ -12,7 +13,8 @@ export const VIEWS: Record<string, [number, number, number, number, number, numb
   ground: [2690, 1370, 28, 2800, 1465, 6],
   road: [4215, 1735, 5, 4270, 1700, 3],
 };
-const START: [number, number] = [2105, 595];
+/** Not a part, but what the older order of drawing takes on top. */
+export const ORDER = "older order, sky first";
 /** The route: seconds, then a view. Down from the opening view, low past homes, along a road, and off to Lewis Peak. */
 const ROUTE: [number, ...number[]][] = [
   [0, 1450, 150, 330, 2650, 1450, 0], [5, 2300, 700, 200, 2750, 1500, 10], [9, 2600, 1100, 60, 2800, 1465, 10], [14, 3000, 1500, 25, 3400, 1700, 10],
@@ -31,10 +33,6 @@ const screen = () => new Promise<number>((ok) => requestAnimationFrame((ms) => {
 
 export class SpeedTest {
   readonly v: Any;
-  /** The fire, once a wildfire has been opened. */
-  get s(): Any {
-    return this.canyon.session;
-  }
   readonly out: Any = {};
   readonly gl: WebGL2RenderingContext;
   readonly card: CardClock;
@@ -58,11 +56,9 @@ export class SpeedTest {
     delete document.body.dataset.sharp;
     v.hold(true);
     v.sharp = 1;
-    v.insist = true;
     v.resize();
     this.tick ??= v.onFrame;
     v.onFrame = () => {};
-    if (this.s) this.s.playing = false;
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Shift", bubbles: true })); // stops the demo's slow turning
     v.controls.autoRotate = false;
     this.out.about.canvas = [v.canvas.width, v.canvas.height];
@@ -95,7 +91,6 @@ export class SpeedTest {
     const page = performance.now() - t;
     v.renderer.setRenderTarget(null);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.px);
-    if (v.layer && v.drawnFull) await v.layer.device.queue.onSubmittedWorkDone();
     return { page, all: performance.now() - t };
   }
   /** So many pictures first, unmeasured. */
@@ -158,6 +153,10 @@ export class SpeedTest {
       "homes": this.hide(() => [v.buildings.group]),
       "Detail switch": { off: () => v.setDetail(false), on: () => v.setDetail(true) },
     };
+    const { drive, wild } = this.canyon.explore ?? {};
+    if (drive?.on) all["the car"] = this.hide(() => [drive.look.group]);
+    if (wild) all["animals"] = this.hide(() => [wild.beasts.group]);
+    all[ORDER] = this.asBefore();
     if (v.composer) all["smooth edges (4 samples)"] = { off: smooth(0), on: smooth(4) };
     if (v.filmed) Object.assign(all, {
       "Film look switch": { off: () => v.setFilm(null), on: () => v.setFilm({}) },
@@ -167,6 +166,22 @@ export class SpeedTest {
     all["sharpness at 70%"] = sharp(0.7);
     all["sharpness at 50%"] = sharp(0.5);
     return all;
+  }
+  /** Draw in three.js's own order with the sky first, as before, to see what near to far saves. */
+  private asBefore() {
+    const { v } = this, r = v.renderer, { dome } = v.sky, skies = () => [dome.material].flat() as Any[];
+    return {
+      off: () => {
+        r.setOpaqueSort(null);
+        dome.renderOrder = -10;
+        for (const m of skies()) m.depthTest = false;
+      },
+      on: () => {
+        r.setOpaqueSort(nearFirst);
+        dome.renderOrder = 100;
+        for (const m of skies()) m.depthTest = true;
+      },
+    };
   }
   /** Time a view with everything on, then without each part, then with everything again. */
   async view(name: string, only?: RegExp) {
@@ -191,85 +206,61 @@ export class SpeedTest {
     return res;
   }
 
-  // ---------------------------------------------------------------- the fire
-  /** Open a wildfire, as its button does, and wait for the fuller smoke where there is any. */
-  private async open() {
-    const { v } = this;
-    await this.canyon.page.open("wildfire");
-    this.s.playing = false;
-    v.stopFlight();
-    for (let k = 0; k < 100 && !v.layer && /loading/.test(v.whySimple); k++) await wait(100);
-    v.insist = true;
-    if (v.layer) v.layer.smoke.scale = v.light ? 0.4 : 0.5;
+  // ---------------------------------------------------------------- the car and the animals
+  /** Get in the car on the road nearest to where the road view looks, and let the camera settle behind it. */
+  async getIn() {
+    const { v } = this, ex = this.canyon.explore;
+    await this.stand(VIEWS.road);
+    await ex.getIn();
+    const { drive } = ex;
+    if (!drive?.on) throw new Error("no road to drive on");
+    for (let k = 0; k < (this.quick ? 3 : 90); k++) drive.tick(1 / 60);
+    await v.arrive();
+    await this.warm(6);
+    return drive;
   }
-  async light(settings?: Any) {
-    if (!this.s) await this.open();
-    const { app } = this.canyon, { s } = this, [x, z] = app.world(...START), ready = async () => { while (!s.ready) await wait(30); };
-    await ready();
-    s.clear();
-    app.numbers = settings ?? {};
-    s.spec.settings = settings;
-    await app.reach(x, z, true);
-    await ready();
-    s.ignite(...app.cell(x, z));
-    s.playing = false;
-  }
-  /** Run the fire on as fast as it goes, and show that moment. Says how long it took. */
-  async burn(hours: number): Promise<number> {
-    const { s, v } = this, t = hours * 3600, from = performance.now();
-    s.send({ type: "until", t });
-    while (s.ahead < t) await wait(4);
-    const ms = performance.now() - from;
-    s.seek(t);
-    v.setMoment(t, 0);
-    return ms;
-  }
-  /** The opening view with the fuller smoke, the simple smoke and none. */
-  async smoke(name: string) {
-    const { v } = this, layer = v.layer, res: Any = ((this.out.smoke ??= {})[name] = { flames: v.flames.length, acres: Math.round((this.s.stats?.burnedHa ?? 0) * 2.471) });
-    v.setMoment(this.s.now, 1);
-    const both = layer ? ["fuller", "simple", "none"] : ["simple", "none"];
-    for (const kind of both) {
-      this.say(`${name}: ${kind} smoke`);
-      v.layer = kind === "fuller" ? layer : null;
-      if (kind !== "fuller") layer?.show(false);
-      const hide = this.hide(() => [v.plume.group]);
-      if (kind === "none") hide.off();
-      await this.warm(40);
-      res[kind] = await this.time(1200);
-      hide.on();
+  /** Stand by the nearest herd. */
+  async visit(): Promise<number> {
+    const { v } = this, wild = await this.canyon.explore.animals(), herd = await wild.find();
+    if (!herd) throw new Error("no animals around here");
+    await v.terrain.under(...herd.home);
+    const { from, to } = wild.stand(herd), p = v.camera.position;
+    for (let k = 0; k < 2; k++) {
+      v.flyTo(p.clone().set(...from), p.clone().set(...to), true);
+      await v.arrive();
     }
-    v.layer = layer;
-    return res;
+    for (let k = 0; k < 3; k++) wild.tick(1 / 60, null);
+    await this.warm(6);
+    return herd.animals.length;
   }
-
-  /** Firefighters at work, and the drone's heat picture. */
-  async crews() {
-    const { v, canyon } = this, res: Any = (this.out.crews = {});
-    this.say("firefighters");
-    await this.light({ engines: 8, handCrews: 4, dozers: 2, aircraft: 4, firstCrews: 5, allCrews: 0.5 });
-    await this.burn(1.5);
-    v.onFrame = this.tick;
-    for (let k = 0; k < 400 && !(canyon.watch?.poses.size > 0); k++, await wait(10)) await this.one();
-    const { watch } = canyon;
-    if (!watch) return;
-    res.units = watch.poses.size;
-    v.onFrame = () => {};
-    const group = this.hide(() => [watch.stage.group]);
-    group.off();
-    res.without = await this.time();
-    group.on();
-    v.onFrame = () => watch.tick(1 / 60);
-    res.with = await this.time();
-    watch.open("drone");
-    await this.warm(60);
-    res.heat = await this.time();
-    watch.drone.setHot(false);
-    await this.warm(20);
-    res.plainFromThere = await this.time();
-    watch.drone.setHot(true);
-    watch.close();
-    v.onFrame = () => {};
+  /** Drive up the road by itself: foot down, and put back in the lane where it runs wide, so every run goes the same way. */
+  async trip(name: string, seconds: number) {
+    const drive = await this.getIn(), wild = await this.canyon.explore.animals();
+    this.say("driving");
+    drive.thumb.go = true;
+    let wide = 0;
+    const from = drive.car.gone, got = await this.run(name, seconds, (_, dt) => {
+      drive.tick(Math.min(0.06, dt));
+      wild.tick(Math.min(0.06, dt), drive.threat);
+      if (drive.car.rough && drive.car.on) {
+        drive.right();
+        wide++;
+      }
+    });
+    Object.assign(got, { metres: Math.round(drive.car.gone - from), wide });
+    drive.end(true);
+    return got;
+  }
+  /** How long apart the screen asks for pictures when there's nothing to draw: no drawing can go faster than that. */
+  async screen() {
+    const gaps: number[] = [];
+    let last = await screen();
+    for (let k = 0; k < (this.quick ? 5 : 90); k++) {
+      const now = await screen();
+      gaps.push(now - last);
+      last = now;
+    }
+    return (this.out.screen = r1(at(gaps, 0.5)));
   }
 
   // ---------------------------------------------------------------- smoothness
@@ -323,19 +314,6 @@ export class SpeedTest {
       const k = Math.max(1, ROUTE.findIndex((r) => r[0] > t)), a = ROUTE[k - 1], b = ROUTE[k], q = ease(Math.min(1, (t - a[0]) / (b[0] - a[0])));
       this.place(a.slice(1).map((v, i) => v + (b[i + 1] - v) * q));
     });
-  }
-
-  /** Stand still while the fire plays on from an hour, at so many fire seconds a second. */
-  async play(name: string, seconds: number, speed: number) {
-    const { v, s } = this, was = s.speed;
-    this.say(`playing: ${name}`);
-    v.onFrame = this.tick;
-    s.speed = speed;
-    const got = await this.run(name, seconds, () => (s.playing = true));
-    s.playing = false;
-    s.speed = was;
-    v.onFrame = () => {};
-    return got;
   }
 
   /** About how much graphics memory the scene's shapes, pictures and drawing surfaces take, MB. */

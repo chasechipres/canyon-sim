@@ -29,8 +29,6 @@ export class Mover {
   onTwo: () => void = () => {};
   /** Fly somewhere: north up, looking straight down, or the whole canyon. */
   onFly: (to: "north" | "down" | "home") => void = () => {};
-  /** One finger or the left button paints instead of moving. */
-  painting: () => boolean = () => false;
   private grip: Grip | null = null;
   private held: Held = { x: 0, y: 0, zoom: 0, twist: 0 };
   /** The last tenth of a second, for flicks. */

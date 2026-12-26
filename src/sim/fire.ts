@@ -1,9 +1,8 @@
 // The fire. Each 10 m cell carries a spread rate, direction and shape worked out from its fuel, slope, wind and
 // moisture. Fire moves from cell to cell along 16 directions; a cell catches when fire has covered the distance to
-// it, however the rate changed on the way. On top of that: treetops, embers, homes, tanks and roads out.
+// it, however the rate changed on the way. On top of that: treetops, embers, homes and tanks.
 //
 // Plain TypeScript with no browser needed: it runs in a Web Worker in the app and under node in tests.
-import { Access, BLOCK } from "./access.ts";
 import { CROWNING, SURFACE, TORCHING, crownBed, crownFire, flameLength, runningCrownRate, torchingIntensity } from "./crown.ts";
 import { fuelModel } from "./fuelModels.ts";
 import { HELD, crossing, crossingOver } from "./gaps.ts";
@@ -26,10 +25,6 @@ export interface Structure {
   /** Footprint centre, in cells. */
   col: number;
   row: number;
-  /** Ember-resistant vents, Class A roof, enclosed eaves. */
-  hardened: boolean;
-  /** Nothing that burns within 1.5 m (5 ft) of the walls. */
-  clearEdge: boolean;
 }
 
 export interface Hazard {
@@ -51,8 +46,6 @@ export interface FireInput {
   hazards: Hazard[];
   /** How wide the road in a cell is, m, or 0. Without it no fire gets across a road but by embers. */
   gaps?: Uint8Array;
-  /** Leave out to skip road checks. */
-  access?: Access;
   seed: number;
   /** Clock time at t = 0, ms since 1970. */
   start: number;
@@ -85,7 +78,6 @@ export interface Stats {
   homes: number;
   homesLost: number;
   homesThreatened: number;
-  homesCutOff: number;
   spotFires: number;
   /** Fastest spread at the front now, m/s, and tallest flames, m. */
   fastest: number;
@@ -118,19 +110,14 @@ const BETWEEN = DIRS.map(([c, r]): [number, number, number, number] | null => {
   return Math.abs(c) === 2 ? [sx, 0, sx, sy] : [0, sy, sx, sy];
 });
 
-// Hardening and clearing let some exposure through: see the "Homes" settings. `npm run calibrate` compares them with five
-// real California fires (Zamanialaei and others 2025, doi.org/10.1038/s41467-025-63386-2). Clearing the first 1.5 m cuts
-// losses 12 to 18% here and 17% there. Hardening with defensible space does better here (about 75%) than there (up to
-// 52%), so the app calls its results for full protection optimistic.
-
 const MINUTE = 60;
 const WEATHER_EVERY = 600;
 /** Minutes between updates of the fire line. */
 const CREWS_EVERY = 5;
 /** Cells along one side of the blocks that share a wind before the terrain bends it: 100 m at 10 m a cell. */
 const WIND_BLOCK = 10;
-/** Flames over about 1.2 m (4 ft, 346 kW/m) stop people on foot: the usual fire line safety limit. */
-const TOO_HOT_TO_PASS = 346;
+/** Buildings are looked at a block of the window at a time, this many cells on a side (findBusy). */
+const BLOCK = 8;
 /** Winds kept at a time, a power of two: neighbours share one, and a front needs far fewer than the map has. */
 const WINDS = 65536;
 /** Spread numbers kept at a time, a power of two: every cell of a small map, and far more than a front needs on a big one.
@@ -228,15 +215,11 @@ export class Fire {
   readonly structures: Structure[];
   readonly structState: Uint8Array;
   readonly structLitAt: Float32Array;
-  readonly cutOff: Uint8Array;
-  /** When each structure first lost its way out; Infinity if it never did. */
-  readonly cutOffAt: Float32Array;
   private exposure: Float32Array;
   private limit: Float32Array;
   private near: { cells: Int32Array; w: Float32Array }[];
   private structAt: Int32Array;
   readonly hazards: (Hazard & { state: 0 | 1 | 2; failsAt: number })[];
-  private access?: Access;
 
   /** Every changeable number, with this fire's changes. */
   readonly set: Settings;
@@ -295,8 +278,6 @@ export class Fire {
     const S = this.structures.length;
     this.structState = new Uint8Array(S);
     this.structLitAt = new Float32Array(S).fill(Infinity);
-    this.cutOff = new Uint8Array(S);
-    this.cutOffAt = new Float32Array(S).fill(Infinity);
     this.exposure = new Float32Array(S);
     // Each building has its own luck: it catches once its exposure passes this. On average that takes 1.
     this.limit = Float32Array.from(this.structures, (s) => -Math.log(Math.max(1e-9, 1 - luck(this.seed, HOME, this.place(s.cells[0])))));
@@ -306,7 +287,6 @@ export class Fire {
     // 30 m is less than a block, so what's near a building is in its block or one beside it.
     this.blockOf = Int32Array.from(this.structures, (s) => ((Math.min(this.rows - 1, Math.max(0, Math.round(s.row))) / BLOCK) | 0) * Math.ceil(this.n / BLOCK) + ((Math.min(this.n - 1, Math.max(0, Math.round(s.col))) / BLOCK) | 0));
     this.hazards = input.hazards.map((h) => ({ ...h, state: 0, failsAt: Infinity }));
-    this.access = input.access;
     this.gaps = input.gaps;
 
     this.fuel = input.fuel;
@@ -356,7 +336,7 @@ export class Fire {
     const now = new Map(f.structures.map((s, k) => [spot(s, 0, 0), k]));
     this.structures.forEach((s, k) => {
       const to = now.get(spot(s, dc, dr));
-      if (to !== undefined) for (const a of ["structState", "structLitAt", "cutOff", "cutOffAt", "exposure", "limit"] as const) f[a][to] = this[a][k];
+      if (to !== undefined) for (const a of ["structState", "structLitAt", "exposure", "limit"] as const) f[a][to] = this[a][k];
     });
     const tanks = new Map(f.hazards.map((h) => [spot(h, 0, 0), h]));
     for (const { state, failsAt, ...h } of this.hazards) Object.assign(tanks.get(spot(h, dc, dr)) ?? {}, { state, failsAt });
@@ -868,7 +848,7 @@ export class Fire {
         for (let dc = -1; dc <= 1; dc++) {
           const cc = c + dc, rr = r + dr;
           const s = cc < 0 || rr < 0 || cc >= n || rr >= rows ? -1 : this.structAt[rr * n + cc];
-          if (s >= 0) this.expose(s, this.set.homeEmbers * catches * (dc || dr ? 0.12 : 0.6) * this.weakness(s, "embers"), "embers");
+          if (s >= 0) this.expose(s, this.set.homeEmbers * catches * (dc || dr ? 0.12 : 0.6), "embers");
         }
       }
       if (this.state[j] !== UNBURNED || !this.burnable[j]) continue;
@@ -884,13 +864,6 @@ export class Fire {
         this.events.push({ t: this.t, kind: "spot", text: `Embers started a new fire ${Math.round((dist * 3.281) / 50) * 50} ft ahead`, col: j % n, row: (j / n) | 0 });
       }
     }
-  }
-
-  private weakness(s: number, to: "embers" | "flames"): number {
-    const b = this.structures[s];
-    const { hardenedEmbers, hardenedFlames, clearEdgeEmbers, clearEdgeFlames } = this.set;
-    const [hard, clear] = to === "embers" ? [hardenedEmbers, clearEdgeEmbers] : [hardenedFlames, clearEdgeFlames];
-    return (b.hardened ? hard : 1) * (b.clearEdge ? clear : 1);
   }
 
   private expose(s: number, amount: number, why: string) {
@@ -955,29 +928,9 @@ export class Fire {
       }
       const heat = ground + neighbours;
       this.structState[s] = heat > 50 ? THREATENED : FINE;
-      if (heat > 0) hits.push([s, (this.weakness(s, "flames") * heat) / this.set.homeHeat, ground >= neighbours ? "flames nearby" : "a burning neighbour"]);
+      if (heat > 0) hits.push([s, heat / this.set.homeHeat, ground >= neighbours ? "flames nearby" : "a burning neighbour"]);
     }
     for (const [s, x, why] of hits) this.expose(s, x, why);
-    if (!this.access || Math.round(this.t / MINUTE) % 2) return;
-    const before = this.homesCut();
-    const { n, rows } = this;
-    this.access.cutOff((i) => {
-      const c = i % n, r = (i / n) | 0;
-      for (let rr = Math.max(0, r - 1); rr <= Math.min(rows - 1, r + 1); rr++) for (let cc = Math.max(0, c - 1); cc <= Math.min(n - 1, c + 1); cc++) {
-        const j = rr * n + cc;
-        if (this.state[j] === BURNING && this.intensity[this.slot[j]] > TOO_HOT_TO_PASS) return true;
-      }
-      return false;
-    }, this.cutOff, busy);
-    for (let s = 0; s < this.cutOff.length; s++) if (this.cutOff[s] && this.cutOffAt[s] === Infinity) this.cutOffAt[s] = this.t;
-    const now = this.homesCut();
-    if (now >= before + 5) this.events.push({ t: this.t, kind: "road", text: `Fire on the road: ${now} homes have no way out` });
-  }
-
-  private homesCut(): number {
-    let k = 0;
-    this.structures.forEach((b, s) => (k += b.kind === "home" && this.cutOff[s] ? 1 : 0));
-    return k;
   }
 
   private lightAround(col: number, row: number, radius: number) {
@@ -1012,7 +965,7 @@ export class Fire {
           const o = this.structAt[j];
           if (o < 0 || seen.has(o)) continue;
           seen.add(o);
-          this.expose(o, (burst ? 1.5 : 0.6) * this.weakness(o, "flames"), what.toLowerCase());
+          this.expose(o, burst ? 1.5 : 0.6, what.toLowerCase());
         }
       }
     });
@@ -1036,7 +989,7 @@ export class Fire {
     const open = this.lineCells ? (this.edges()[0]?.needs.size ?? 0) : 0;
     return {
       t: this.t, burnedHa: this.burnedCells * ha, crownHa: this.crownCells * ha, flamingCells: this.flaming.length, homes, homesLost,
-      homesThreatened, homesCutOff: this.homesCut(), spotFires: this.spots, fastest, tallest, leftMap: this.leftMap,
+      homesThreatened, spotFires: this.spots, fastest, tallest, leftMap: this.leftMap,
       out: !this.active.length && !this.flaming.length && !this.structState.includes(ON_FIRE) && !this.hazards.some((h) => h.state === 1),
       line, contained: line ? this.lineCells / (this.lineCells + open) : 0,
     };

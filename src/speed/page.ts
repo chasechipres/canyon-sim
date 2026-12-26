@@ -4,13 +4,12 @@
 import "./page.css";
 import { h } from "../app/dom.ts";
 import { r1 } from "./clock.ts";
-import { SmokeTest } from "./smoke.ts";
-import { SpeedTest } from "./test.ts";
+import { ORDER, SpeedTest, VIEWS } from "./test.ts";
 type Any = any; // eslint-disable-line -- see clock.ts
 
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** What's done so far, kept in the browser, so that a page the phone closes can go on where it stopped. */
-const KEY = "canyon.speed.smoke", OLD = 12 * 3600e3;
+const KEY = "canyon.speed.explore", OLD = 12 * 3600e3;
 interface Kept {
   at: number;
   /** Parts begun. If the page is new and there's no `ended`, the last of them is the one that closed it. */
@@ -49,14 +48,14 @@ export async function begin(): Promise<void> {
   } catch { /* then they keep it awake */ }
   let n = 0;
   // The flight comes last: it moves the most in and out of memory, and what a phone can't take must not lose the rest.
-  const smoke = new SmokeTest(t), burning = async (hours: number) => { if (!t.s?.spec.starts.length) await t.light(); await t.burn(hours); await smoke.stand(); };
   const steps: [string, () => Promise<unknown>][] = [
-    ["an hour of fire", async () => { await burning(1); await smoke.compare("1 h", ["light", "now", "finer", "simple", "none"]); }],
-    ["watching the lighter smoke", async () => { await burning(1); await smoke.watch("light", 8); }],
-    ["watching the smoke as it was", async () => { await burning(1); await smoke.watch("now", 8); }],
-    ["watching the simple smoke", async () => { await burning(1); await smoke.watch("simple", 8); }],
-    ["six hours of fire", async () => { await burning(6); await smoke.compare("6 h", ["light", "now", "finer", "simple", "none"]); }],
-    ["flying", async () => { t.s?.clear(); await smoke.wear("none"); await t.route("flight", v.light ? 0.7 : 1); }],
+    ["how often the screen asks", () => t.screen()],
+    ["the opening view", async () => { await t.stand(VIEWS.opening); await t.view(SHOWN[0]); }],
+    ["close to the ground", async () => { await t.stand(VIEWS.ground); await t.view(SHOWN[1]); }],
+    ["in the car", async () => { const d = await t.getIn(); await t.view(SHOWN[2]); d.end(true); }],
+    ["by the animals", async () => { out.herd = await t.visit(); await t.view(SHOWN[3], /animals|sharpness at 50/); }],
+    ["driving", () => t.trip("drive", 25)],
+    ["flying", () => t.route("flight", v.light ? 0.7 : 1)],
   ];
   const save = (ended = false) => keep({ at: Date.now(), begun: n, ended, out, wrong });
   if (done) wrong.push(`the page closed during part ${done}, ${steps[done - 1][0]}. It went on from the next.`);
@@ -72,7 +71,7 @@ export async function begin(): Promise<void> {
       wrong.push(`${name}: ${(e as Error).message}`);
     }
     (out.held ??= {})[n] = t.memory();
-    Object.assign(out, { wrong, simple: v.layer || !t.s ? "" : v.whySimple });
+    out.wrong = wrong;
     save();
     far.replaceChildren(...lists(out));
     await wait(200);
@@ -91,18 +90,24 @@ function finish(panel: HTMLElement, out: Any) {
   panel.replaceChildren(h("h2", {}, "Speed test: done"), h("p", {}, "Take a screenshot of this and send it to Claude."), ...lists(out), again);
 }
 
+/** The places it stands, as the results name them. */
+const SHOWN = ["opening", "ground", "car", "animals"];
+/** One table of what each part costs in each place, and one of how smoothly it moves. */
 function lists(o: Any): Node[] {
-  const line = (name: string, value: unknown) => [h("dt", {}, name), h("dd", {}, `${value ?? "?"}`)], f = o.runs?.flight;
-  const NAMES: Any = { light: "lighter", now: "as it was", finer: "lighter, sharper", simple: "simple", none: "none" };
-  const group = (title: string, value: string, all: Any) => h("dl", {}, ...line(title, value), ...Object.entries(all ?? {}).flatMap(([k, v]) => line(NAMES[k] ?? k, v)));
+  const row = (tag: "th" | "td", name: string, cells: unknown[]) => h("tr", {}, h("th", {}, name), ...cells.map((c) => h(tag, {}, `${c ?? ""}`)));
+  const seen = SHOWN.map((n) => o.views?.[n]), parts = [...new Set(seen.flatMap((s) => Object.keys(s?.without ?? {})))].filter((k) => k !== ORDER);
+  const runs = [o.runs?.drive, o.runs?.flight], late = (r: Any) => Object.entries(r?.whenLate ?? {}).slice(0, 4).map(([k, ms]) => `${k} ${ms}`).join(", ") || "nothing";
   return [
-    h("p", { className: "small" }, `${o.about.card}, ${o.about.canvas?.join(" x ")}. Milliseconds a picture; 33 is 30 a second.`),
-    ...Object.entries(o.kinds ?? {}).map(([when, all]) => group(`Smoke, ${when}`, "", all)),
-    group("Watching: usual / slowest 5% / worst", "", o.watched),
-    ...Object.entries(o.parts ?? {}).map(([k, all]) => { const [n, u, kind] = k.split(" "); return group(`Parts, ${n} ${u}, ${NAMES[kind]}`, "", all); }),
-    h("dl", {}, ...line("Flying: usual / slowest 5% / worst", f ? `${f.usual} / ${f.slowest5} / ${f.worst}` : "?"), ...line("Over 34, 50, 100 ms", f ? `${f.over34}, ${f.over50}, ${f.over100} of ${f.pictures}` : "?"),
-      ...line("Held up by", Object.entries(f?.whenLate ?? {}).slice(0, 4).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing"), ...line("Seconds until it moves", o.loaded)),
-    ...(o.gone ? [h("p", { className: "small" }, `The new smoke stopped: ${o.gone}.`)] : []),
+    h("p", { className: "small" }, `${o.about.card}, ${o.about.canvas?.join(" x ")}. Milliseconds a picture: 33 is 30 a second, 17 is 60. The screen asks every ${o.screen ?? "?"}.`),
+    h("table", {}, row("th", "Standing still", SHOWN),
+      row("td", "Everything", seen.map((s) => s?.all)), row("td", "of it, the page", seen.map((s) => s?.page)),
+      ...parts.map((k) => row("td", k, seen.map((s) => s?.without[k]?.[0]))),
+      row("td", "older order adds", seen.map((s) => (s?.without[ORDER] ? r1(-s.without[ORDER][0]) : ""))),
+      row("td", "with shadows redrawn", seen.map((s) => s?.redrawingShadows?.all))),
+    h("table", {}, row("th", "Moving", ["drive", "flight"]),
+      ...([["Usual", "usual"], ["Slowest 5%", "slowest5"], ["Worst", "worst"], ["Pictures", "pictures"], ["Over 34", "over34"], ["Over 100", "over100"]] as const).map(([name, k]) => row("td", name, runs.map((r) => r?.[k]))),
+      row("td", "Page, usual", runs.map((r) => r?.page?.[0]))),
+    h("p", { className: "small" }, `Driving held up by: ${late(runs[0])}. Flying: ${late(runs[1])}. Moves after ${o.loaded ?? "?"} s.`),
     ...(o.hid ? [h("p", { className: "small" }, "The page was hidden for a while, so some numbers may be off.")] : []),
     ...(o.wrong ?? []).map((w: string) => h("p", { className: "small" }, `Didn't work: ${w}`)),
   ];

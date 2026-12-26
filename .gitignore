@@ -17,7 +17,7 @@ __pycache__/
 public/data/
 public/data.new/
 dist-map/
-# Map tags you add in the app can describe real homes. They live in your browser; exported copies stay out of git.
+# Map tags exported from older versions can describe real homes. They stay out of git.
 *.tags.json
 private/
 pictures/
