@@ -1,17 +1,16 @@
 # CLAUDE.md
 
-canyon-sim: Tollgate Canyon (near Park City, Utah) in 3D from real public map data, to explore and run simulations on, in the
-browser. Wildfire is the first; rain and others follow. Vite + TypeScript + three.js; simulations run in Web Workers. Map data
-is prepared by `scripts/prep_data.py` (Python) into `public/data/`. See README.md for setup and docs/PLAN.md for the
-design and the order of work.
+canyon-sim: Tollgate Canyon (near Park City, Utah) in 3D from real public map data, to explore in the browser: look around, drive,
+find animals, under the real weather. Vite + TypeScript + three.js. Map data is prepared by `scripts/prep_data.py` (Python) into
+`public/data/`. See README.md for setup.
 
-- `src/sim/`: the simulation. No browser, DOM or three.js here, so tests and scripts run the same code as the app.
-- `src/app/shell.ts` is the page and knows no simulation: a bare first screen, one small card to set a simulation up, then the canyon with a few
-  words over it. Each simulation plugs in through `src/app/simulations.ts` and is only fetched when picked. Fewer controls win: start with everything
-  chosen, and add one only if people can't do without it.
-- `src/map/`: map files. `src/weather/`: live and past weather.
-- Random draws in the simulation go through `luck()` in `src/sim/luck.ts`, keyed by what they're for. Never use
-  `Math.random()` there: comparing two runs depends on both facing the same luck.
+- `src/app/`: the page. `shell.ts` is the bare first screen, `skies.ts` the weather button and its menu. Fewer controls win: start with
+  everything chosen, and add one only if people can't do without it.
+- `src/weather/`: the weather as numbers, no browser drawing here, so tests run it. `src/scene/`: drawing. `air.ts` is what the weather does to
+  every material at once.
+- `src/explore/`: the car and the animals. `src/map/`: map files.
+- It has to run well on a phone. Work things out per corner and not per pixel where that's enough, and say what a change costs.
+- The simulations that used to be here (wildfire, floods) are in the git history. Don't bring parts of them back unless asked.
 
 ## Rules
 
@@ -35,15 +34,13 @@ design and the order of work.
   VMs for heavy prep). No paid APIs, no API keys in the browser.
 - **Map tags stay private.** Until December 2026 people could tag tanks, woodpiles and the like in the app and export them. Those
   files can describe real people's homes: never commit them, never send them anywhere, and never add them to the public site. `*.tags.json` and `private/` are git-ignored and refused by the hook.
-- Fire model numbers come from published sources (Rothermel 1972, Albini 1976, Scott & Burgan 2005, Anderson
-  1983). Cite the source next to any constant you add, or mark it "estimate" and list it in the README. Keep
-  `tests/` checking the model against BehavePlus values.
+- Say where a number comes from next to any constant you add, or mark it an estimate, "by eye".
 
 ## Working with Opus 5.6
 
 - **Test once.** Run the tests for what you changed, once, then `npm run typecheck` and `npm test` once at the end. Don't benchmark,
   compare old and new, or re-run passing tests unless the user asks. For a bug that's hard to reproduce, or a
-  risky change (fire model numbers or the map data prep), check as much as you need to.
+  risky change (the map data prep), check as much as you need to.
 - **Stay on task.** Do what was asked. If you notice other work worth doing, list it at the end of your report and leave it alone.
 - **Say what you're doing.** Before starting, state your plan in a few lines. Give a short update when you start
   a major new part, change plan, or launch something slow.

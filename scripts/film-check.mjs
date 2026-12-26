@@ -54,7 +54,10 @@ try {
     const { view, first } = window.canyon, S = first.meta.size_m, gl = view.renderer.getContext(), px = new Uint8Array(4), ext = gl.getExtension("WEBGL_debug_renderer_info");
     view.hold(true);
     delete document.body.dataset.sharp; // no trading sharpness for speed while timing
-    view.setTime(new Date("2026-08-21T00:30:00Z"), 0.15);
+    const { skies } = window.canyon;
+    document.getElementById("weather-clear").click();
+    skies.set(18.5, 232);
+    skies.finish();
     view.onFrame = () => {}; // and the clock stands still
     const done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), out = { card: gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER), size: [view.canvas.width, view.canvas.height], ms: {}, flight: {}, shots: {} };
     const spot = (e, n, up) => view.camera.position.clone().set(e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + up, S / 2 - n);

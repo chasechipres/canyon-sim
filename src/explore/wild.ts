@@ -1,7 +1,7 @@
 // The canyon's animals: fetches the ground around the camera, puts herds where they'd suit, and moves and draws the ones close enough
 // to see. Nothing is fetched until the camera comes down near the ground.
 import { Matrix4, Vector3 } from "three";
-import { Chase } from "../crews/chase.ts";
+import { Chase } from "./chase.ts";
 import { loadGrids, loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
 import { Beasts } from "./beasts.ts";

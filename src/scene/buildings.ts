@@ -1,15 +1,13 @@
 // Buildings. Where the lidar could measure a roof, every face is drawn at its real height and slope, in its colour in
 // the photo; where trees hide parts of it, a plain shape fitted to what shows. The rest get their mapped outline and a plain ridged roof, which is a guess. Walls, windows, doors and
-// overhangs are always a guess: nothing free shows them. Drawn on at first, then built from Blender parts (houses.ts). The graphics card gets when each one caught, so they burn and
-// collapse in step with the moment being shown.
+// overhangs are always a guess: nothing free shows them. Drawn on at first, then built from Blender parts (houses.ts).
 import * as THREE from "three";
 import type { Building, Meta, Road, Roof } from "../map/decode.ts";
-import type { Pond, Slot, Window } from "../map/window.ts";
+import type { Pond } from "../map/window.ts";
 import type { RoadLine } from "./cover.ts";
 import type { Shell as Walls } from "./houseLayout.ts";
 import type { Dressed, Houses } from "./houses.ts";
 import type { Models } from "./models.ts";
-import { NEVER } from "../sim/messages.ts";
 import type { Patch } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 import { ponds } from "./water.ts";
@@ -166,8 +164,6 @@ interface Block {
   count: number;
   mesh: THREE.Mesh | null;
   water: THREE.Mesh | null;
-  /** When each caught: one pixel a building. */
-  when: THREE.DataTexture | null;
   /** The roofs the lidar gave, whole or as a plain shape. */
   roofs: Map<number, Roof>;
   list: Building[];
@@ -178,7 +174,6 @@ interface Block {
 }
 
 type Loader = (square: string) => Promise<{ buildings: Building[]; roofs: Roof[]; water: Pond[]; roads: Road[] }>;
-type Clock = { uNow: { value: number }; uTime: { value: number } };
 
 export class Buildings {
   readonly group = new THREE.Group();
@@ -191,7 +186,7 @@ export class Buildings {
   private readonly half: number;
   private readonly load: Loader;
   private readonly terrain: Terrain;
-  private readonly clock: Clock;
+  private readonly time: { value: number };
   /** How near the camera has to be for a square to be drawn, m. */
   private readonly reach: number;
   private readonly light: boolean;
@@ -199,44 +194,27 @@ export class Buildings {
   private tidy: Models["house"]["tidy"] | null = null;
   private busy = 0;
   private missing = 0;
-  // The buildings in the fire window, in the simulation's order.
-  private centers: [number, number, number][] = [];
-  /** Where each square's buildings start in that order. */
-  private readonly first = new Map<string, number>();
-  private burning: Float32Array = new Float32Array(0);
 
-  constructor(meta: Meta, load: Loader, terrain: Terrain, clock: Clock, reach: number, light: boolean) {
+  constructor(meta: Meta, load: Loader, terrain: Terrain, time: { value: number }, reach: number, light: boolean) {
     this.light = light;
     this.load = load;
     this.terrain = terrain;
-    this.clock = clock;
+    this.time = time;
     this.reach = reach;
     this.half = meta.size_m / 2;
     this.side = meta.square_m;
     const [west, south, east, north] = meta.whole;
     for (let y = 0; y * this.side < north - south; y++) for (let x = 0; x * this.side < east - west; x++) {
-      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, when: null, roofs: new Map(), list: [], shells: [], roads: [], dressed: null });
+      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, roofs: new Map(), list: [], shells: [], roads: [], dressed: null });
     }
-  }
-
-  /** The fire window moved: these are its buildings now, in metres from its south-west corner. */
-  setWindow(list: Building[], slots: Slot[], corner: Window) {
-    this.centers = list.map((b) => {
-      const ax = longAxis(b.ring);
-      return [ax.cx + corner.x - this.half, this.half - ax.cy - corner.y, Math.hypot(ax.half, ax.wide) + 4];
-    });
-    this.first.clear();
-    slots.forEach((s, i) => s.k || this.first.set(s.square, i));
-    this.setBurning(new Float32Array(list.length).fill(NEVER));
   }
 
   private async ask(q: Block) {
     q.state = "loading";
     this.busy++;
     try {
-      const { buildings, roofs, water, roads } = await this.load(q.name), n = Math.max(1, buildings.length);
+      const { buildings, roofs, water, roads } = await this.load(q.name);
       q.count = buildings.length;
-      q.when = new THREE.DataTexture(new Float32Array(n).fill(NEVER), n, 1, THREE.RedFormat, THREE.FloatType);
       const o: Shell = { pos: [], id: [], colour: [], wall: [] }, by = (q.roofs = new Map(roofs.map((r) => [r.b, r])));
       q.list = buildings;
       q.roads = roads.map((r) => ({ line: r.line.map(([x, y]): [number, number] => [x - this.half, this.half - y]), width: r.width, paved: PAVED.test(r.kind) }));
@@ -247,14 +225,13 @@ export class Buildings {
       geo.setAttribute("aColour", new THREE.BufferAttribute(new Uint8Array(o.colour), 3, true));
       geo.setAttribute("aWall", new THREE.Float32BufferAttribute(o.wall, 4));
       geo.computeVertexNormals();
-      q.mesh = new THREE.Mesh(geo, this.material(q.when));
+      q.mesh = new THREE.Mesh(geo, this.material());
       q.mesh.castShadow = q.mesh.receiveShadow = true;
       if (buildings.length) this.group.add(q.mesh);
-      q.water = water.length ? ponds(water, this.half, this.terrain.zero, this.clock.uTime) : null;
+      q.water = water.length ? ponds(water, this.half, this.terrain.zero, this.time) : null;
       if (q.water) this.group.add(q.water);
       q.state = "ready";
       this.dress(q);
-      this.show(q);
       this.onBuilt();
     } catch {
       q.state = "new";
@@ -264,23 +241,20 @@ export class Buildings {
     }
   }
 
-  private material(when: THREE.Texture): THREE.Material {
+  private material(): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide });
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uWhen: { value: when }, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow });
+      s.uniforms.uSnow = this.terrain.uniforms.uSnow;
       s.vertexShader = s.vertexShader
         .replace("#include <common>", `#include <common>
 attribute vec2 aId;
 attribute vec3 aColour;
 attribute vec4 aWall;
-uniform highp sampler2D uWhen;
-uniform float uNow;
-varying float vAge, vPart;
+varying float vPart;
 flat varying float vId;
 varying vec4 vWall;
 varying vec3 vRoofColour, vPos;`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
-vAge = uNow - texelFetch(uWhen, ivec2(int(aId.x + 0.5), 0), 0).r;
 vPart = aId.y;
 vId = aId.x;
 vPos = position;
@@ -288,11 +262,11 @@ vWall = aWall;
 vRoofColour = pow(aColour, vec3(2.2));`);
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>
-varying float vAge, vPart;
+varying float vPart;
 flat varying float vId;
 varying vec4 vWall;
 varying vec3 vRoofColour, vPos;
-uniform float uTime, uSnow;
+uniform float uSnow;
 float dice(float k) { return fract(sin(vId * 12.9898 + k * 78.233) * 43758.5453); }`)
         .replace("#include <map_fragment>", `
 bool isRoof = vPart > 0.5 && vPart < 1.5, isWall = vPart < 0.5;
@@ -345,17 +319,8 @@ if (isRoof) {
   paint *= 1.0 + close * (0.22 * (chips - 0.5) - 0.16 * smoothstep(0.75, 1.0, rows));
   paint = mix(paint, vec3(0.92, 0.94, 0.98), uSnow);
 }
-diffuseColor.rgb = paint;
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.03, 0.028), smoothstep(300.0, 2400.0, vAge));
-// The roof falls in over the hour or so a house burns.
-if (vPart > 0.5 && vAge > 2700.0 && fract(sin(dot(floor(vPos.xz * 0.9), vec2(12.99, 78.23))) * 43758.5) < smoothstep(2700.0, 4500.0, vAge)) discard;`)
-        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.12, glass);")
-        .replace("#include <emissivemap_fragment>", `
-if (vAge > 0.0) {
-  float burn = smoothstep(0.0, 400.0, vAge) * (1.0 - smoothstep(3600.0, 5400.0, vAge));
-  float flick = 0.7 + 0.3 * sin(uTime * 9.0 + vId * 7.0 + vPos.x + vPos.y * 2.0);
-  totalEmissiveRadiance += vec3(1.0, 0.34, 0.06) * burn * flick * (isRoof ? 2.6 : 1.3 + 2.5 * glass);
-}`);
+diffuseColor.rgb = paint;`)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.12, glass);");
     };
     mat.customProgramCacheKey = () => "building";
     return mat;
@@ -371,14 +336,14 @@ if (vAge > 0.0) {
       }
     }
     this.tidy = models && models.house.tidy;
-    this.houses = models && new models.house.Houses(models.house, { ...sky, uNow: this.clock.uNow, uTime: this.clock.uTime, uSnow: this.terrain.uniforms.uSnow }, (x, z) => this.terrain.heightAt(x, z), (x, z) => this.nearestRoad(x, z), this.light);
+    this.houses = models && new models.house.Houses(models.house, { ...sky, uSnow: this.terrain.uniforms.uSnow }, (x, z) => this.terrain.heightAt(x, z), (x, z) => this.nearestRoad(x, z), this.light);
     if (this.houses) {
       this.houses.onBuilt = () => this.onDressed();
       this.group.add(this.houses.group);
     }
     for (const q of this.blocks) if (q.mesh) {
       (q.mesh.material as THREE.Material).dispose();
-      q.mesh.material = this.material(q.when!);
+      q.mesh.material = this.material();
       this.dress(q);
     }
     this.onBuilt();
@@ -393,7 +358,7 @@ if (vAge > 0.0) {
       const a = longAxis(b.ring);
       return [a.cx - this.half, this.half - a.cy];
     });
-    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(this.tidy!), middle, when: q.when! });
+    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(this.tidy!), middle });
     this.houses.surface(q.mesh.material as THREE.Material, q.dressed);
   }
   /** Every road in the squares that have loaded. */
@@ -427,51 +392,15 @@ if (vAge > 0.0) {
       this.group.remove(q.mesh!);
       q.mesh!.geometry.dispose();
       (q.mesh!.material as THREE.Material).dispose();
-      q.when!.dispose();
       if (q.water) {
         this.group.remove(q.water);
         q.water.geometry.dispose();
         (q.water.material as THREE.Material).dispose();
       }
-      Object.assign(q, { mesh: null, water: null, when: null, state: "new", list: [], shells: [], roads: [], dressed: null });
+      Object.assign(q, { mesh: null, water: null, state: "new", list: [], shells: [], roads: [], dressed: null });
     }
   }
   get settled(): boolean {
     return this.busy === 0 && this.missing === 0 && !this.houses?.behind;
-  }
-
-  /** Pass one square its part of what's burning. Squares outside the fire window have none. */
-  private show(q: Block) {
-    if (!q.when) return;
-    const at = this.first.get(q.name), when = q.when.image.data as Float32Array;
-    when.fill(NEVER);
-    if (at !== undefined) when.set(this.burning.subarray(at, at + q.count));
-    q.when.needsUpdate = true;
-  }
-
-  /** When each building in the window caught fire. Extra values for tagged sheds and vehicles are ignored. */
-  setBurning(at: Float32Array) {
-    this.burning = at;
-    this.blocks.forEach((q) => this.show(q));
-    this.houses?.burn();
-  }
-
-  /** The building in the fire window at world x, z, or -1. */
-  pick(x: number, z: number): number {
-    let best = -1, bd = Infinity;
-    this.centers.forEach(([cx, cz, r], k) => {
-      const d = Math.hypot(cx - x, cz - z);
-      if (d < r && d < bd) {
-        bd = d;
-        best = k;
-      }
-    });
-    return best;
-  }
-  get count(): number {
-    return this.centers.length;
-  }
-  center(k: number): [number, number] {
-    return [this.centers[k][0], this.centers[k][1]];
   }
 }

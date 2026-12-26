@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readGround, readMap, readRoofs, readSquare, readTrees } from "../src/map/readFiles.ts";
-import { squaresIn, wellInside, windowAt } from "../src/map/window.ts";
+import { squaresIn } from "../src/map/window.ts";
 
 const map = readMap();
 const n = map.meta.grid.px;
@@ -19,23 +19,10 @@ test("map layers cover the same square and hold sensible values", () => {
   assert.ok(map.grids.canopyDensity.every((v) => v < 0.6), "bulk density above anything LANDFIRE maps");
 });
 
-test("a fire window holds the place it was moved to, and stays on the map", () => {
-  const m = { ...map.meta, whole: [-15000, -6000, 12000, 12000] as typeof map.meta.whole, square_m: 3000, size_m: 12000 };
-  for (let e = m.whole[0] + 50; e < m.whole[2]; e += 400) for (let n = m.whole[1] + 50; n < m.whole[3]; n += 400) {
-    const w = windowAt(m, e, n);
-    assert.ok(e >= w.x && e < w.x + m.size_m && n >= w.y && n < w.y + m.size_m, `${e}, ${n} is outside ${w.x}, ${w.y}`);
-    assert.ok(w.x >= m.whole[0] && w.y >= m.whole[1] && w.x + m.size_m <= m.whole[2] && w.y + m.size_m <= m.whole[3]);
-    assert.ok(wellInside(m, w, e, n), `moving to ${e}, ${n} would ask to move again`);
-  }
-  // Files count from the north-west corner.
-  assert.deepEqual(squaresIn(m, { x: 0, y: 0 }).slice(0, 5), ["5-0", "6-0", "7-0", "8-0", "5-1"]);
-  assert.equal(squaresIn(m, { x: -15000, y: -6000 }).at(-1), "3-5");
-});
-
-const [WEST, SOUTH, EAST, NORTH] = map.meta.whole, squares = [...new Set(map.slots.map((s) => s.square))];
+const [WEST, SOUTH, EAST, NORTH] = map.meta.whole;
 
 test("trees stand inside their squares, on the ground, with believable sizes, and match the cover layer", async () => {
-  // Only the fire window: that's the part the simulation's own grid can be compared with.
+  // Only the 12 km around the canyon: that's the part with cover on a grid to compare with.
   const { trees, elev, size_m: S } = map.meta, side = trees.file_m, across = S / side, cells = side / 10;
   const left = (map.window.x - WEST) / side, top = (NORTH - map.window.y - S) / side;
   let wooded = 0, withTree = 0, total = 0, off = 0;
@@ -77,7 +64,6 @@ test("most roofs were measured, and the numbers make sense", () => {
   assert.equal(measured, map.meta.roofs.measured + (map.meta.roofs.fitted ?? 0));
   assert.equal(all, map.meta.roofs.of);
   assert.ok(measured / all > 0.7);
-  assert.ok(squares.length > 1 && map.features.buildings.length === map.slots.length);
 });
 
 test("every tile is there, and all sizes agree on how high the ground is", async () => {
@@ -89,7 +75,7 @@ test("every tile is there, and all sizes agree on how high the ground is", async
   }
   for (let x = 0; x * map.meta.trees.file_m < EAST - WEST; x++) for (let y = 0; y * map.meta.trees.file_m < NORTH - SOUTH; y++) need(`trees/${x}-${y}.bin`);
   assert.deepEqual(missing, []);
-  // Look the same spots up at every level and in the simulation's own grid. Metres east and south in the fire window.
+  // Look the same spots up at every level and in the 10 m grid. Metres east and south in the canyon's 12 km.
   for (const [e, s] of [[2500, 9900], [3840, 1500], [11000, 3000], [6010, 6010], [812, 11333]]) {
     const cell = map.elev[Math.floor(s / 10) * n + Math.floor(e / 10)], we = e + map.window.x - WEST, ws = s + NORTH - map.window.y - S;
     for (let l = 1; l < ground.levels; l++) {
@@ -111,7 +97,7 @@ test("neighbouring ground tiles meet without a step, also between squares of the
 test("roads are cut where squares meet, and join up again", () => {
   // Every cut end on a line between squares needs a partner on the other side at the same spot.
   const ends = new Map<string, number>(), q = map.meta.square_m, S = map.meta.size_m;
-  for (const r of map.features.roads) for (const [x, y] of [r.line[0], r.line.at(-1)!]) {
+  for (const name of squaresIn(map.meta, map.window)) for (const r of readSquare(name).roads) for (const [x, y] of [r.line[0], r.line.at(-1)!]) {
     const on = (v: number) => v > 1 && v < S - 1 && Math.abs(v - Math.round(v / q) * q) < 0.01;
     if (on(x) || on(y)) ends.set(`${r.id} ${x.toFixed(1)} ${y.toFixed(1)}`, (ends.get(`${r.id} ${x.toFixed(1)} ${y.toFixed(1)}`) ?? 0) + 1);
   }
@@ -120,7 +106,7 @@ test("roads are cut where squares meet, and join up again", () => {
   assert.ok(alone.length <= 0.05 * ends.size, `${alone.length} of ${ends.size} road ends don't join: ${alone.slice(0, 3).map((a) => a[0])}`);
 });
 
-test("lakes and ponds are water in the fire's fuel, at the height of the ground there", () => {
+test("lakes and ponds are water in the plants' grid too, at the height of the ground there", () => {
   let checked = 0;
   for (const name of squaresIn(map.meta, map.window)) for (const w of readSquare(name).water ?? []) {
     const area = Math.abs(w.ring.reduce((s, a, k) => { const b = w.ring[(k + 1) % w.ring.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;

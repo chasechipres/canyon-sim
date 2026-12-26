@@ -10,10 +10,10 @@ the same rules ([CLAUDE.md](CLAUDE.md)).
   for Claude attribution. A newer push to the same pull request cancels the older run.
 - The **pr-text** check refuses attribution in the pull request's title, body and commits. The footer Claude's cloud
   sessions add to a body by themselves is removed for you.
-- **pictures**, **data** and **webgpu** run only when started by hand or from a label of that name (`map` for data).
+- **pictures** and **data** run only when started by hand or from a label of that name (`map` for data).
   Anything new that isn't a check on every change should work the same way.
 - Pull requests are **squash-merged**, so the title becomes the commit on `main`. Write it as a short
-  imperative subject (≤ 72 characters), like "Add fuel break tool". Merged branches are deleted automatically.
+  imperative subject (≤ 72 characters), like "Add valley fog". Merged branches are deleted automatically.
 
 ## Make the change
 

@@ -30,7 +30,6 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: npm run typecheck
       - run: npm test
-      - run: npm run testfires -- --seconds 40
       - run: npm run build
       - run: npm run budget
       - name: No Claude attribution in this push's commit messages

@@ -6,9 +6,9 @@
 import * as THREE from "three";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { MIST_TALL, air } from "./air.ts";
 import { SkyPicture } from "./filmSky.ts";
 import type { Sky } from "./sky.ts";
-import type { Plume } from "./smoke.ts";
 
 /** What can be turned on by itself, to see what each part does. */
 export interface FilmParts {
@@ -26,8 +26,6 @@ export const ALL_PARTS: FilmParts = { sky: true, shadows: true, haze: true, corn
 // Three shadow pictures of one sun: crisp around the camera, softer to a few hundred metres, and whole hills. three.js
 // would count them as three suns, so its lighting code is taught that the second and third only bring shadows. With one
 // light, as in the plain look, it stays as it was.
-/** The plain look's haze. */
-const FOG = 0.00004;
 const REACH = [70, 420, 4200], LOOP = "#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )";
 const CASCADE = /* glsl */ `
 #if NUM_DIR_LIGHTS > 2 && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2 && defined( RE_Direct )
@@ -149,20 +147,24 @@ const COMPOSE = /* glsl */ `
 ${COMMON}
 uniform sampler2D uPicture, uAir;
 uniform vec2 uPx;
-uniform float uBase, uThick, uHaze, uGlare, uSmoky;
-uniform vec3 uPlume;
+uniform float uBase, uThick, uHaze, uGlare;
+uniform vec4 uMist;
 float shaded;
+/** Mist lies lower and thins out sooner than haze. */
+float mistUpTo(vec3 ray, float far) {
+  if (uMist.x <= 0.0) return 0.0;
+  float k = ray.y / ${MIST_TALL.toFixed(1)}, start = uMist.x * exp(clamp((uMist.y - uEye.y) / ${MIST_TALL.toFixed(1)}, -30.0, 1.5));
+  return start * (abs(k * far) < 1e-4 ? far : (1.0 - exp(-clamp(k * far, -30.0, 30.0))) / k);
+}
 /** What a colour looks like through the air between here and that many metres off. */
 vec3 through(vec3 c, vec3 ray, float far, float sun, float glare) {
-  vec3 thin = exp(-airUpTo(uEye, ray, far, uBase, uThick) * vec3(0.78, 1.0, 1.32));
+  vec3 thin = exp(-airUpTo(uEye, ray, far, uBase, uThick) * vec3(0.78, 1.0, 1.32) - mistUpTo(ray, far));
   vec3 hue = skyAt(normalize(vec3(ray.x, max(ray.y, 0.035), ray.z)), 4.0) * (1.0 + uGlare * glare);
   return c * thin + hue * (1.0 - thin) * mix(shaded, 1.0, sun);
 }
 void main() {
   vec4 seen = textureLod(uPicture, vUv, 0.0);
   vec3 c = seen.rgb;
-  // Smoke has no distance of its own. It leaves how much shows through it instead, and stands where the fire is.
-  float clear = uSmoky > 0.0 ? clamp(seen.a, 0.0, 1.0) : 1.0;
   float d = textureLod(uDepth, vUv, 0.0).r;
   vec3 p = worldAt(vUv, d), ray = p - uEye;
   float far = length(ray);
@@ -178,17 +180,16 @@ void main() {
     sum += vec4(q.rg * w, 0.0, w);
   }
   vec2 air = sum.rg / sum.w;
-  if (d < 1.0) c *= mix(vec3(1.0), mix(vec3(air.r), vec3(1.0), 0.25 * smoothstep(0.1, 1.2, c)), clear); // sunlit spots keep more of their light
+  if (d < 1.0) c *= mix(vec3(1.0), mix(vec3(air.r), vec3(1.0), 0.25 * smoothstep(0.1, 1.2, c)), 1.0); // sunlit spots keep more of their light
   if (uHaze > 0.0) {
     float toward = max(dot(ray, uToSun), 0.0), glare = pow(toward, 6.0);
     shaded = mix(0.55, 0.16, toward * toward); // what still lights the air where the sun doesn't
-    vec3 behind;
-    if (d < 1.0) behind = through(c, ray, far, air.g, glare);
+    if (d < 1.0) c = through(c, ray, far, air.g, glare);
     else {
       float near = 1.0 - exp(-airUpTo(uEye, ray, 5000.0, uBase, uThick));
-      behind = c * (1.0 - near * (1.0 - mix(shaded, 1.0, air.g)));
+      c *= 1.0 - near * (1.0 - mix(shaded, 1.0, air.g));
+      c = mix(skyAt(normalize(vec3(ray.x, max(ray.y, 0.035), ray.z)), 4.0), c, exp(-mistUpTo(ray, 6000.0)));
     }
-    c = clear < 0.995 ? mix(through(c, ray, min(far, distance(uPlume, uEye)), 1.0, glare), behind, clear) : behind;
   }
   gl_FragColor = vec4(max(c, 0.0), 1.0);
 }`;
@@ -306,15 +307,13 @@ export class Film extends Pass {
   readonly keep = new THREE.Matrix4().multiplyScalar(0);
   private readonly lit = REACH.map(() => new THREE.Vector3(1e9, 0, 0));
   private readonly fixed = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
-  /** About where the smoke is, for how much haze lies in front of it. */
-  readonly fireAt = new THREE.Vector3();
   private fresh = 3;
   /** 0 with the sun low, 1 with it high: the air is clearer then and the light white. */
   private day = 0;
   private time = 0;
 
   /** `light` is for phones: smaller shadow pictures. */
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly sky: Sky, private readonly plume: Plume, light: boolean) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera, private readonly sky: Sky, light: boolean) {
     super();
     this.needsSwap = false;
     teach();
@@ -334,7 +333,7 @@ export class Film extends Pass {
     const s = (this.shared = { uDepth: { value: null as THREE.Texture | null }, uSky: this.skyPicture.now, uBack: { value: this.back }, uEye: { value: camera.position }, uToSun: { value: sky.toSun }, uPx: { value: new THREE.Vector2() }, uBase: { value: 0 }, uThick: { value: 0 } });
     this.air = pass(AIR, { ...s, uShade0: { value: null }, uShade1: { value: null }, uShade2: { value: null }, uShadeAt: { value: this.fixed }, uCorners: { value: 1 }, uShafts: { value: 1 }, uTick: { value: 0 } });
     this.smooth = pass(SMOOTH, { uAir: { value: null }, uStep: { value: new THREE.Vector2() } });
-    this.compose = pass(COMPOSE, { ...s, uPicture: { value: null }, uAir: { value: this.half[0].texture }, uHaze: { value: 1 }, uGlare: { value: 0.5 }, uSmoky: { value: 0 }, uPlume: { value: this.fireAt } });
+    this.compose = pass(COMPOSE, { ...s, uPicture: { value: null }, uAir: { value: this.half[0].texture }, uHaze: { value: 1 }, uGlare: { value: 0.5 }, uMist: { value: air.mist } });
     this.measure = pass(METER, { uPicture: { value: null } });
     this.adapt = pass(ADAPT, { uMeter: { value: this.meter.texture }, uWas: { value: null }, uRate: { value: 1 } });
     this.blur = pass(BLUR, { ...s, uPicture: { value: null }, uLast: { value: this.last }, uShutter: { value: 0 }, uKeep: { value: this.keep } });
@@ -359,9 +358,6 @@ export class Film extends Pass {
       s.shadow.map?.dispose();
       s.shadow.map = null;
     }
-    this.plume.leaveClear(on && this.parts.haze);
-    if (!on) Object.assign(sky.onSmoke, { grey: 0, share: 1 });
-    sky.fog.density = on ? 0.00012 : FOG; // for the fuller smoke, which has haze of its own
     sky.dome.material = on && this.parts.sky ? this.skyPicture.dome : sky.plain;
     this.again();
   }
@@ -376,15 +372,11 @@ export class Film extends Pass {
     this.sky.sun.shadow.needsUpdate = true;
   }
   /** The hour or the clouds changed: `sky` has the plain look's lights for it. The sun's height and direction in radians. */
-  setSun(elevation: number, azimuth: number, cloud: number) {
+  setSun(elevation: number, azimuth: number, cloud: number, gloom: number, moved: boolean) {
     this.day = THREE.MathUtils.smoothstep(elevation, 0.1, 0.6);
-    // The sun is as strong at dusk as at noon, only deep red, and the exposure is up because the ground is dark. Smoke faces
-    // the sun, so without this it would shine like a lamp. By eye.
-    const high = elevation < -0.0175 ? 1 : THREE.MathUtils.smoothstep(elevation, 0.03, 0.3); // below that, the moon
-    Object.assign(this.sky.onSmoke, { grey: 0.6 * (1 - high), share: 0.3 + 0.7 * high });
-    if (this.parts.sky) this.skyPicture.paint(this.sky, elevation, azimuth, cloud, this.fresh > 0);
+    if (this.parts.sky) this.skyPicture.paint(this.sky, elevation, azimuth, cloud, gloom, this.fresh > 0);
     else this.skyPicture.copy(this.sky);
-    this.again();
+    if (moved) this.again();
   }
   override setSize(w: number, h: number) {
     for (const t of this.full) t.setSize(w, h);
@@ -425,7 +417,7 @@ export class Film extends Pass {
   override render(r: THREE.WebGLRenderer, _: THREE.WebGLRenderTarget, land: THREE.WebGLRenderTarget, dt: number) {
     const { camera: c, parts, shared, half, full } = this, tone = r.toneMapping, clear = r.autoClear;
     this.time += dt;
-    if (parts.sky) this.skyPicture.step(this.sky);
+    if (parts.sky) this.skyPicture.step(this.sky, dt, this.flash);
     for (const s of this.suns) {
       s.color.copy(this.sky.sun.color);
       s.intensity = this.sky.sun.intensity;
@@ -443,7 +435,7 @@ export class Film extends Pass {
     const px = shared.uPx.value as THREE.Vector2;
     this.back.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse);
     shared.uBase.value = this.floor;
-    shared.uThick.value = (this.haze * (1 - 0.5 * this.day) * (1 - 0.68 * this.high)) / 9000;
+    shared.uThick.value = (this.haze * (1 - 0.5 * this.day) * (1 - 0.68 * this.high)) / 9000 + Math.max(0, 2.6 / this.sight - 2.6 / 40000);
     const shades = this.suns.map((s) => s.shadow.map?.depthTexture ?? null), shafts = parts.haze && parts.shadows && shades.every((t) => t);
     this.suns.forEach((s, k) => this.fixed[k].copy(s.shadow.matrix));
     if (parts.corners || shafts) {
@@ -459,7 +451,7 @@ export class Film extends Pass {
       r.clear();
       r.setClearColor(0, 1);
     }
-    this.put(this.compose, full[0], { uPicture: land.texture, uHaze: parts.haze ? 1 : 0, uSmoky: this.plume.shown ? 1 : 0 });
+    this.put(this.compose, full[0], { uPicture: land.texture, uHaze: parts.haze ? 1 : 0 });
     let at = full[0];
     const seen = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     if (this.fresh) this.last.copy(seen);
@@ -482,6 +474,9 @@ export class Film extends Pass {
     r.setRenderTarget(null);
     r.autoClear = clear;
   }
+  /** How far one can see, m, and a flash of lightning, 0 to 1. */
+  sight = 49000;
+  flash = 0;
   /** Where haze is thickest, m above the map's lowest point. */
   floor = 200;
   private plainEnd: FullScreenQuad | null = null;

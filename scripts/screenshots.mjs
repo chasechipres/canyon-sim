@@ -11,8 +11,7 @@ let bad = 0;
 const watch = (page, who) => {
   page.setDefaultTimeout(150_000);
   page.on("console", (m) => {
-    // The app looks for NOAA's newest weather run, and the browser notes each one that isn't there yet. That's expected.
-    if (m.type() === "error" && !/hrrrzarr/.test(m.location().url)) bad++;
+    if (m.type() === "error") bad++;
     if (m.type() !== "debug") log.push(`[${who} ${m.type()}] ${m.text()}`);
   });
   page.on("pageerror", (e) => {
@@ -35,7 +34,7 @@ const snap = (page, name) => page.screenshot({ path: `pictures/${name}.png`, tim
 /** Stand somewhere and look somewhere. Metres east and north of the region's corner (data/region.json), and above the ground, so
  * the same numbers show the same view whatever the size of the map. */
 const look = (page, ...p) => page.evaluate(([x, y, up, tx, ty, tup]) => {
-  const { view, app } = window.canyon, S = app.first.meta.size_m, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n];
+  const { view, first } = window.canyon, S = first.meta.size_m, at = (e, n, h) => [e - S / 2, view.terrain.heightAt(e - S / 2, S / 2 - n) + h, S / 2 - n];
   view.flyTo(view.camera.position.clone().set(...at(x, y, up)), view.controls.target.clone().set(...at(tx, ty, tup)), true);
 }, p);
 /** The views to compare from one version to the next. */
@@ -55,43 +54,26 @@ const VIEWS = {
   "view-reservoir": [-12000, 900, 300, -13200, 2300, 0],
   "view-all": [-1500, -13000, 11000, -1500, 2500, 0],
 };
-/** Light a fire at a place on the map, in the same metres. */
-const light = (page, e, n) => page.evaluate(async ([e, n]) => {
-  const { app } = window.canyon;
-  await app.again();
-  app.spot = app.world(e, n);
-  await app.start(async () => {});
-}, [e, n]);
-/** Burn for a while, then hold that moment. */
-const burn = async (page, minutes) => {
-  await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; window.until = m * 60; s.send({ type: "until", t: window.until }); }, minutes);
-  await page.waitForFunction(() => window.canyon.session.ahead >= window.until);
-  await page.evaluate(() => window.canyon.session.seek(window.until));
-  await page.waitForTimeout(2500);
-};
-
 const open = async (page, quality) => {
   await page.goto(`${url}?quality=${quality}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
   await page.waitForTimeout(1500);
 };
-/** Ask for a wildfire, as its button does. */
-const wildfire = async (page) => {
-  await page.click("#simulate");
-  await page.click("#simulate-wildfire");
-  await page.waitForFunction(() => window.canyon.session?.ready);
-};
-/** Send someone to fight it, from the firefighters' button. */
-const send = async (page, who) => {
-  if ((await page.getAttribute("#crews-menu", "aria-expanded")) !== "true") await page.click("#crews-menu");
-  await page.click(`label:has(#crews-${who})`);
-};
-const home = (page) => page.evaluate(() => { const v = window.canyon.view; v.flyHome(); v.flight.t = 0.999; });
+/** Weather picked for a picture, already settled: a kind, an hour and a day of the year. Without a kind it's the real one. */
+const sky = (page, kind, hour, day) => page.evaluate(([kind, hour, day]) => {
+  const { skies, view } = window.canyon;
+  document.getElementById(`weather-${kind ?? "now"}`).click();
+  if (kind) skies.set(hour, day);
+  if (view.flight) view.flight.t = 0.9999;
+  for (let k = 0; k < 4; k++) { skies.finish(); view.still(); }
+}, [kind, hour, day]);
+/** The canyon under each. */
+const SKIES = { clear: [18, 200], clouds: [15, 200], fog: [9, 270], rain: [15, 150], storm: [17, 210], snow: [13, 20] };
 
 // Full quality, one picture at a time: software 3D is far too slow to run it live.
 const fine = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 watch(fine, "full quality");
-await step("full quality", async () => { await open(fine, "high"); await wildfire(fine); });
+await step("full quality", async () => { await open(fine, "high"); });
 await fine.evaluate(() => {
   window.canyon.view.hold(true);
   document.getElementById("ui").style.display = "none";
@@ -100,6 +82,7 @@ const keep = async (name) => {
   const png = await fine.evaluate(() => { const { view } = window.canyon; view.still(); return view.canvas.toDataURL("image/png"); });
   writeFileSync(`pictures/${name}.png`, Buffer.from(png.split(",")[1], "base64"));
 };
+await step("a clear afternoon", () => sky(fine, "clear", 18, 215));
 for (const [name, where] of Object.entries(VIEWS)) await step(name, async () => {
   await look(fine, ...where);
   await fine.evaluate(() => window.canyon.view.arrive());
@@ -108,221 +91,42 @@ for (const [name, where] of Object.entries(VIEWS)) await step(name, async () => 
   await fine.evaluate(() => { for (let k = 0; k < 3; k++) window.canyon.view.still(); });
   await keep(name);
 });
-await step("fire at full quality", async () => {
-  await light(fine, 2105, 595);
-  await burn(fine, 60);
-  for (const [name, ...where] of [["fire-fine", 300, 200, 700, 2300, 1300, 0], ["fire-fine-close", 0, 0, 0, 0, 0, 0]]) {
-    if (where[0]) await look(fine, ...where);
-    else {
-      const at = await fine.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]), S = window.canyon.app.first.meta.size_m; return [b.x + S / 2, S / 2 - b.z]; });
-      await look(fine, at[0] - 250, at[1] - 300, 110, at[0], at[1], 10);
-    }
-    await fine.evaluate(async () => { const { view } = window.canyon; await view.arrive(); view.fillSky(); for (let k = 0; k < 4; k++) view.still(); });
-    await keep(name);
-  }
+for (const [kind, [hour, day]] of Object.entries(SKIES)) await step(`${kind} at full quality`, async () => {
+  await look(fine, ...VIEWS[kind === "snow" || kind === "rain" ? "view-trees-close" : "view-homes"]);
+  await sky(fine, kind, hour, day);
+  await fine.evaluate(() => window.canyon.view.arrive());
+  await keep(`weather-${kind}`);
 });
 await fine.close();
 
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-watch(page, "desktop");
-await step("canyon", async () => {
-  await open(page, "low");
-  await snap(page, "canyon");
-  await wildfire(page);
-  await snap(page, "setup");
-});
-await step("fire", async () => {
-  await light(page, 2105, 595);
-  await burn(page, 60);
-  await home(page);
-  await page.waitForTimeout(1500);
-  await snap(page, "fire");
-});
-await step("fire close", async () => {
-  const at = await page.evaluate(() => { const f = window.canyon.view.flames, b = f.reduce((a, q) => (q.tall > a.tall ? q : a), f[0]); const S = window.canyon.app.first.meta.size_m; return [b.x + S / 2, S / 2 - b.z]; });
-  await look(page, at[0] - 330, at[1] - 420, 150, at[0], at[1], 10);
-  await page.waitForTimeout(2500);
-  await snap(page, "fire-close");
-});
-await step("firefighters", async () => {
-  await send(page, "typical");
-  await burn(page, 90);
-  await page.waitForFunction(() => window.canyon.session.stats.line > 0);
-  log.push(`firefighters: ${await page.evaluate(() => { const s = window.canyon.session.stats; return `${Math.round(s.line)} m of line, ${Math.round(100 * s.contained)}% held`; })}`);
-  await snap(page, "firefighters");
-  await send(page, "none");
-});
-/** Go through the firefighters' card and the drone, as someone would. */
-const watchAll = async (page, name) => {
-  await send(page, "big");
-  await page.click("#watch-crews");
-  await page.waitForFunction(() => window.canyon.session.spec.settings.aircraft === 8 && !window.canyon.session.catchingUp);
-  await burn(page, 100);
-  await page.waitForSelector(".kind");
-  await page.waitForTimeout(3000);
-  await snap(page, `${name}-crews`);
-  for (const craft of ["engine", "crew", "dozer", "helicopter"]) {
-    await page.click(`.kind[data-craft=${craft}]`);
-    await page.waitForFunction(() => document.querySelector(".watch .doing")?.textContent);
-    if (craft === "helicopter") { // the moment of its last drop
-      const at = await page.evaluate(() => { const { watch } = window.canyon, u = watch.unit, d = u.drops.filter((q) => q.t < 6000).at(-1); window.canyon.session.seek(d.t + 1.2); return d.t; });
-      log.push(`${name}: helicopter dropped at ${(at / 60).toFixed(1)} min`);
-    }
-    await page.evaluate(() => window.canyon.view.arrive());
-    await page.waitForTimeout(6000);
-    await snap(page, `${name}-${craft}`);
-    log.push(`${name} ${craft}: ${(await page.innerText(".watch")).replaceAll("\n", " ").slice(0, 160)}`);
-    await page.click(".watch .x[aria-label='Stop watching']");
-    await page.click("#crews-menu");
-    await page.click("#watch-crews");
-  }
-  await page.click(".watch .x[aria-label='Stop watching']");
-  await page.click("#crews-menu");
-  await page.click("#watch-drone");
-  await page.waitForSelector(".hot");
-  await page.waitForTimeout(6000);
-  await snap(page, `${name}-heat`);
-  await page.click(".watch .row button:nth-child(2)");
-  await page.waitForTimeout(4000);
-  if (await page.evaluate(() => window.canyon.view.lens !== null)) throw new Error("the heat picture stayed on");
-  await page.click(".watch .x");
-  if (!(await page.isHidden(".watch"))) throw new Error("the card didn't close");
-};
-await step("firefighters and drone to watch", async () => {
-  await watchAll(page, "watch");
-  await send(page, "none");
-});
-await step("live weather", async () => {
-  await page.click("#again");
-  await page.click("label:has(#weather-live)");
-  await page.waitForFunction(() => window.canyon.app.conditions.id === "live");
-  log.push(`live weather: ${await page.textContent("label:has(#weather-live) small")}, ${await page.evaluate(() => (window.canyon.app.conditions.winds ? "with" : "without"))} NOAA's wind`);
-  await snap(page, "live");
-});
-await step("their own weather", async () => {
-  await page.click("#own-weather summary");
-  await page.evaluate(() => { const i = document.getElementById("own-wind"); i.value = "15"; i.dispatchEvent(new Event("input")); });
-  await snap(page, "own-weather");
-});
-await page.close();
-
-// The replay of a real fire, from its button to its last hour and back.
-const past = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-watch(past, "replay");
-await step("replay", async () => {
-  await open(past, "low");
-  await wildfire(past);
-  await past.click("#replay-parleys-canyon-2021");
-  await past.waitForFunction(() => window.canyon.app.past && window.canyon.session.ready && window.canyon.session.spec.starts.length === 2);
-  await burn(past, 300);
-  log.push(`replay after 5 h: ${await past.evaluate(() => document.querySelector(".tally").innerText.replaceAll("\n", ", "))}`);
-  if (await past.evaluate(() => !document.querySelector("#crews-record").checked)) throw new Error("the crews on record didn't come");
-  if (!(await past.evaluate(() => window.canyon.view.edgeShown))) throw new Error("the real edge isn't there");
-  await snap(past, "replay");
-  await past.click("#again");
-  await past.waitForFunction(() => !window.canyon.app.past && window.canyon.session.ready && !window.canyon.session.spec.starts.length && !window.canyon.view.edgeShown);
-});
-await past.close();
-
-// A fire that outgrows the square it's simulated in: the square gets bigger, and what has burned stays where it was.
-const far = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-watch(far, "outgrown");
-await step("outgrown", async () => {
-  await open(far, "low");
-  await wildfire(far);
-  await far.evaluate(() => {
-    const { app } = window.canyon, weather = { windSpeed: 13, windGust: 20, windFromDeg: 250, tempC: 33, rh: 8, solar: 500, rain: 0, snowDepth: 0, liveHerb: 30, liveWoody: 70 };
-    app.setConditions({ id: "own", start: Date.parse("2026-08-20T10:00-06:00"), weather, before: [] });
-  });
-  await light(far, 3500, 3000);
-  await burn(far, 60);
-  const look = () => far.evaluate(() => { const { app, session } = window.canyon, f = session.frame, w = app.first.window; return { from: [w.x, w.y, w.wide ?? 12000, w.tall ?? 12000], start: session.spec.starts.map((s) => app.cellWorld(s.col, s.row)), east: w.x + 10 * (f.box.c + f.box.w), acres: session.stats.burnedHa * 2.471, over: session.stats.leftMap }; });
-  const before = await look();
-  await burn(far, 480);
-  const after = await look();
-  log.push(`outgrown: ${JSON.stringify(before)}, then ${JSON.stringify(after)}`);
-  if (after.from[2] <= before.from[2]) throw new Error("the square didn't grow");
-  if (after.east <= before.from[0] + before.from[2]) throw new Error("the fire didn't pass the old edge");
-  if (String(after.start) !== String(before.start)) throw new Error("the fire's start moved");
-  await far.evaluate((e) => { const { app, view } = window.canyon; view.lookAt(...app.world(e - 1500, 4000), 5000); view.flight.t = 0.999; }, before.from[0] + before.from[2]);
-  await far.waitForTimeout(4000);
-  await snap(far, "outgrown");
-});
-await far.close();
-
-const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-watch(phone, "phone");
-await step("phone", async () => {
-  await open(phone, "low");
-  await snap(phone, "phone-canyon");
-  await wildfire(phone);
-  await snap(phone, "phone-setup");
-  const was = await phone.evaluate(() => window.canyon.app.spot);
-  await phone.touchscreen.tap(120, 300); // a real tap on the canyon moves the marker
-  await phone.waitForFunction((was) => window.canyon.app.spot.join() !== was.join(), was);
-  await light(phone, 2105, 595);
-  await phone.waitForFunction(() => window.canyon.session.spec.starts.length === 1);
-  await burn(phone, 60);
-  await snap(phone, "phone");
-});
-await step("firefighters and drone on a phone", () => watchAll(phone, "watch-phone"));
-await phone.close();
-
-/** A storm on both screens, from its two sliders to a flooded road, and what a picture costs with and without it. */
-const storm = async (name, options, quality) => {
+/** Both screens as someone sees them: the real weather, its menu, then each kind, and what a picture costs in each. */
+for (const [name, options] of Object.entries({ computer: { viewport: { width: 1280, height: 800 } }, phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } })) {
   const page = await browser.newPage(options);
-  watch(page, `storm ${name}`);
-  await step(`storm, ${name}`, async () => {
-    await open(page, quality);
-    const cost = () => page.evaluate(async () => {
+  watch(page, name);
+  await step(name, async () => {
+    await open(page, "low");
+    await page.waitForFunction(() => /°F/.test(document.getElementById("weather").textContent));
+    log.push(`${name}: the weather is "${await page.innerText("#weather")}"`);
+    await page.evaluate(() => { window.canyon.view.hold(true); delete document.body.dataset.sharp; }); // no trading sharpness for speed while timing
+    await sky(page);
+    await snap(page, `${name}-now`);
+    await page.click("#weather");
+    await snap(page, `${name}-menu`);
+    await page.click("#weather");
+    const cost = () => page.evaluate(() => {
       const { view } = window.canyon, gl = view.renderer.getContext(), T = [];
-      view.hold(true);
-      await view.arrive();
-      for (let k = 0; k < 7; k++) { const t = performance.now(); view.onFrame(0.016); view.still(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); T.push(performance.now() - t); }
-      view.hold(false);
-      const { render, memory } = view.renderer.info;
-      return `${T.sort((a, b) => a - b)[3].toFixed(0)} ms, ${render.calls} calls, ${render.triangles} triangles, ${memory.geometries} geometries, ${memory.textures} textures, heap ${Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6)} MB`;
+      for (let k = 0; k < 9; k++) { const t = performance.now(); view.onFrame(0.016); view.still(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); T.push(performance.now() - t); }
+      const { render } = view.renderer.info;
+      return `${T.sort((a, b) => a - b)[4].toFixed(0)} ms, ${render.calls} calls, ${render.triangles} triangles`;
     });
-    log.push(`${name} before: ${await cost()}`);
-    await page.click("#simulate");
-    await page.waitForTimeout(600);
-    await snap(page, `storm-${name}-pick`);
-    await page.click("#simulate-rain");
-    await page.waitForFunction(() => window.canyon.page.running()?.scene);
-    await page.waitForTimeout(800);
-    await snap(page, `storm-${name}-question`);
-    await page.click("#go");
-    await page.waitForFunction(() => window.canyon.page.running().scene.result);
-    const at = async (minutes) => {
-      await page.evaluate((s) => { const r = window.canyon.page.running(); if (document.getElementById("play").hasAttribute("data-on")) document.getElementById("play").click(); r.scene.now = s; }, minutes * 60);
-      await page.waitForTimeout(2500);
-    };
-    await at(30);
-    log.push(`${name} in the rain: ${await cost()}`);
-    await snap(page, `storm-${name}-rain`);
-    const worst = await page.evaluate(() => window.canyon.page.running().scene.frames.reduce((a, f) => (f.shut.length > a.shut.length ? f : a)).t / 60);
-    await at(worst);
-    log.push(`${name} at its highest: ${await cost()}`);
-    await snap(page, `storm-${name}-flood`);
-    await page.click("#storm-menu");
-    await page.waitForTimeout(500);
-    await snap(page, `storm-${name}-now`);
-    await page.click("#storm-menu");
-    await page.click("#see");
-    await page.waitForTimeout(500);
-    await page.evaluate(async () => { const { view } = window.canyon; if (view.flight) view.flight.t = 0.999; await new Promise((ok) => setTimeout(ok, 3000)); await view.arrive(); });
-    await page.waitForTimeout(3000);
-    log.push(`${name} by a flooded road: ${await cost()}`);
-    await snap(page, `storm-${name}-road`);
-    await page.click("#leave");
-    await page.waitForTimeout(1500);
-    log.push(`${name} after: ${await cost()}`);
-    await snap(page, `storm-${name}-after`);
+    for (const [kind, [hour, day]] of Object.entries(SKIES)) {
+      await sky(page, kind, hour, day);
+      log.push(`${name}, ${kind}: ${await cost()}`);
+      await snap(page, `${name}-${kind}`);
+    }
   });
   await page.close();
-};
-await storm("computer", { viewport: { width: 1280, height: 800 } }, "low");
-await storm("phone", { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, "low");
+}
 await browser.close();
 log.push(bad ? `${bad} problems` : "No problems");
 console.log(log.lines.join("\n"));

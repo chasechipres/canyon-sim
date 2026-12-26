@@ -19,7 +19,7 @@ export class Mover {
   readonly target = new THREE.Vector3();
   /** How far back it may go, m. */
   furthest = FAR;
-  /** Something else moves the camera, like the one that follows a fire crew. */
+  /** Something else moves the camera, like the one that follows the car. */
   busy = false;
   /** A tap or a click, in pixels on the page. */
   onTap: (x: number, y: number) => void = () => {};

@@ -1,12 +1,12 @@
-// The canyon surface: tiles of lidar ground draped with the aerial photo, coarse far away and fine up close, with fire,
-// burn scars, snow, plans and the fuel map drawn on it. A tile is replaced by its four quarters once they've all
+// The canyon surface: tiles of lidar ground draped with the aerial photo, coarse far away and fine up close, wet or
+// under snow as the weather has it. A tile is replaced by its four quarters once they've all
 // arrived, so there is never a hole, only ground that sharpens.
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
 import type { Ground } from "../map/load.worker.ts";
 import { RELIEF, type Patch } from "../map/tiles.ts";
 import { photoTexture, unpack } from "./picture.ts";
-import { FIRE_GLSL, NOISE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
+import { NOISE_GLSL, SEASON_GLSL, type Season } from "./groundGlsl.ts";
 
 export type TileLoader = (level: number, x: number, y: number) => Promise<{ ground: Ground; photo: Blob }>;
 
@@ -49,10 +49,10 @@ export class Terrain {
   /** Edges of the map in the world: x to the east, z to the south. */
   readonly edge: { west: number; north: number; east: number; south: number };
   readonly group = new THREE.Group();
-  private marked: THREE.DataTexture | null = null;
   readonly uniforms: {
-    uMarks: { value: THREE.Texture | null };
+    /** How much of the ground is under snow, how much the branches hold, and how wet everything is: each 0 to 1. */
     uSnow: { value: number };
+    uLaden: { value: number };
     uWet: { value: number };
   };
   /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
@@ -62,7 +62,6 @@ export class Terrain {
   /** Height above sea level of world y = 0. */
   readonly zero: number;
   private readonly load: TileLoader;
-  private readonly fire: FireMap;
   /** The biggest tiles, enough to cover the map. */
   private readonly roots: Tile[] = [];
   private readonly rootSide: number;
@@ -86,7 +85,7 @@ export class Terrain {
   private readonly alive = new Set<Tile>();
   private readonly look = { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), box: new THREE.Box3() };
 
-  constructor(meta: Meta, load: TileLoader, fire: FireMap, private readonly season: Season, light: boolean) {
+  constructor(meta: Meta, load: TileLoader, private readonly season: Season, light: boolean) {
     const S = meta.size_m, [west, south, east, north] = meta.whole;
     this.edge = { west: west - S / 2, north: S / 2 - north, east: east - S / 2, south: S / 2 - south };
     this.rootSide = meta.ground.root_m;
@@ -95,12 +94,11 @@ export class Terrain {
     this.corner = [west, north];
     this.zero = meta.elev.min_m;
     this.load = load;
-    this.fire = fire;
     this.segments = light ? 64 : 128;
     // A tile splits when the camera is closer than this many of its sides: about one photo pixel per screen pixel.
     this.reach = light ? 1.3 : 1.6;
     this.most = light ? 95 : 180;
-    this.uniforms = { uMarks: { value: null }, uSnow: { value: 0 }, uWet: { value: 0 } };
+    this.uniforms = { uSnow: { value: 0 }, uLaden: { value: 0 }, uWet: { value: 0 } };
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
     this.across = Math.round((east - west) / this.fineSide);
     this.down = Math.round((north - south) / this.fineSide);
@@ -127,20 +125,6 @@ export class Terrain {
     const up = new Int8Array(3 * (uv.length / 2));
     for (let k = 1; k < up.length; k += 3) up[k] = 127; // the real slope comes from the texture
     this.up = new THREE.BufferAttribute(up, 3, true);
-  }
-
-  /** One number for every cell of the window that's simulated, for a storm to say which roads are under water (floodwater.ts). Made
-   * the first time it's asked for. */
-  marks(): THREE.DataTexture {
-    const { n, rows } = this.fire, was = this.marked?.image;
-    if (was?.width === n && was.height === rows) return this.marked!;
-    this.marked?.dispose();
-    const t = (this.marked = new THREE.DataTexture(new Uint8Array(n * rows), n, rows, THREE.RedFormat));
-    t.magFilter = t.minFilter = THREE.LinearFilter;
-    t.unpackAlignment = 1;
-    t.needsUpdate = true;
-    this.uniforms.uMarks.value = t;
-    return t;
   }
 
   /** Grid corner i along side s, going round so the skirt faces outward. */
@@ -269,7 +253,7 @@ export class Terrain {
     mat.userData = { photo, slope, relief };
     mat.customProgramCacheKey = () => `ground ${[...this.finish.keys()].sort()}`;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, this.season, this.fire.uniforms, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
+      Object.assign(s.uniforms, this.uniforms, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nvarying vec2 vTileAt;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;\nvTileAt = uv;");
@@ -280,11 +264,9 @@ varying vec2 vTileAt;
 uniform sampler2D uPhoto, uSlope;
 uniform float uSnow, uWet, uCorners;
 uniform vec4 uEdge;
-${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
-        // Snow, fire, ash and embers take the most work here, so only ground that has them does it.
+${NOISE_GLSL}${SEASON_GLSL}`)
         .replace("#include <map_fragment>", `
 if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
-vec2 mapAt = fireUv(vAt.xz);
 vec2 sl = texture2D(uSlope, (vTileAt * uCorners + 0.5) / (uCorners + 1.0)).xy * 2.0 - 1.0;
 vec3 up = vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y);
 vec3 ground = season(texture2D(uPhoto, vTileAt).rgb);
@@ -299,29 +281,14 @@ if (near > 0.0) {
   up = normalize(up + loud * soft * 0.5 * vec3(noise(vAt.xz * 5.0) - 0.5, 0.0, noise(vAt.zx * 5.0 + 9.0) - 0.5));
 }
 ground *= 1.0 - 0.3 * uWet;
-if (uSnow > 0.0) ground = mix(ground, vec3(0.90, 0.93, 0.98), uSnow * smoothstep(0.5, 0.85, up.y + 0.3 * (fbm(vAt.xz * 0.06) - 0.5)));
-// Ragged edges: look the fire up a few metres off, differently from place to place.
-vec2 wobble = vec2(0.0), cellAt = mapAt * uCells;
-vec4 fire = vec4(0.0);
-if (all(greaterThan(cellAt, uBurnt.xy)) && all(lessThan(cellAt, uBurnt.zw))) {
-  wobble = (vec2(noise(vAt.xz * 0.11), noise(vAt.zx * 0.11 + 40.0)) - 0.5) * 14.0 / uSize;
-  fire = fireAt(mapAt + wobble);
-}
-if (fire.z > 0.0) {
-  vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
-  ground = mix(ground, ash, fire.z * 0.93);
+// Snow doesn't hold on cliffs, and melts away in patches: from slopes that face the sun first.
+if (uSnow > 0.0) {
+  float bare = 0.75 * fbm(vAt.xz * 0.06) + 0.35 * sl.y + 0.12, held = smoothstep(0.5, 0.85, up.y + 0.3 * (bare - 0.5));
+  ground = mix(ground, vec3(0.90, 0.93, 0.98), held * smoothstep(-0.12, 0.12, uSnow * 1.25 - bare));
 }
 diffuseColor.rgb = ground;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);")
-        .replace("#include <emissivemap_fragment>", `
-if (fire.x > 0.0) {
-  float flick = fbm(vAt.xz * 0.09 + vec2(uTime * 1.6, -uTime * 1.2));
-  totalEmissiveRadiance += mix(vec3(1.0, 0.2, 0.02), vec3(1.0, 0.62, 0.2), fire.y) * fire.x * (0.5 + 5.0 * fire.y) * (0.35 + 1.2 * flick);
-}
-if (fire.w > 0.0) {
-  float seam = smoothstep(0.52, 0.72, fbm(vAt.xz * 0.35 + uTime * 0.03));
-  totalEmissiveRadiance += vec3(1.0, 0.16, 0.02) * fire.w * seam * 0.9;
-}`);
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness - 0.35 * uWet * (1.0 - uSnow);");
       this.finish.forEach((f) => f(s));
     };
     return mat;
