@@ -439,6 +439,17 @@ diffuseColor.rgb = ground;`)
     return (height[k] * (1 - tx) + height[k + 1] * tx) * (1 - ty) + (height[k + w] * (1 - tx) + height[k + w + 1] * tx) * ty - this.zero;
   }
 
+  /** The ground as it's drawn: flat between the corners of a grid some metres wide, so up to half a metre off `heightAt`. For what has feet. */
+  drawnAt(x: number, z: number): number {
+    const c = Math.min(this.across - 1, Math.max(0, ((x - this.edge.west) / this.fineSide) | 0)), r = Math.min(this.down - 1, Math.max(0, ((z - this.edge.north) / this.fineSide) | 0)), t = this.best[r * this.across + c];
+    if (!t?.ground) return 0;
+    const { px, height } = t.ground, n = this.segments, w = px + 3, f = px / n, at = (i: number, j: number) => height[(j * f + 1) * w + i * f + 1];
+    const fx = Math.min(n - 0.001, Math.max(0, ((x - t.left) / t.side) * n)), fy = Math.min(n - 0.001, Math.max(0, ((z - t.top) / t.side) * n)), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j;
+    const right = at(i + 1, j), below = at(i, j + 1);
+    if (u + v < 1) return at(i, j) * (1 - u - v) + right * u + below * v - this.zero;
+    return at(i + 1, j + 1) * (u + v - 1) + below * (1 - u) + right * (1 - v) - this.zero;
+  }
+
   /** Where a line of sight meets the ground, or null. */
   hit(ray: THREE.Ray): THREE.Vector3 | null {
     const p = new THREE.Vector3();
