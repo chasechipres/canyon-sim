@@ -94,7 +94,9 @@ class Bed {
   readonly mesh: THREE.InstancedMesh;
   private readonly tint: THREE.InstancedBufferAttribute;
   private n = 0;
-  constructor(shape: THREE.BufferGeometry, mat: THREE.Material, readonly most: number) {
+  readonly most: number;
+  constructor(shape: THREE.BufferGeometry, mat: THREE.Material, most: number) {
+    this.most = most;
     this.mesh = new THREE.InstancedMesh(shape, mat, most);
     this.tint = new THREE.InstancedBufferAttribute(new Uint8Array(3 * most), 3, true);
     shape.setAttribute("aTint", this.tint);
@@ -128,8 +130,20 @@ interface Set {
   wide: [number, number];
 }
 
+/** Side of a plot, m: a whole number of them fits the finest ground. And milliseconds an update may work out new ones for, an estimate. */
+const PLOT = 12.5, SPELL = 2;
+/** A square of ground and what stands on it, worked out once and kept while it's near. */
+interface Plot extends Patch {
+  /** Shrubs, then grass, SIZE numbers for each: foot x, y, z, size, the way it's turned (cosine, sine), red, green, blue, leafy or not, and which shape. */
+  plants: [number[], number[]];
+  /** To be worked out, again or for the first time. */
+  old: boolean;
+}
+const SIZE = 11;
+
 export class Brush {
   readonly group = new THREE.Group();
+  private readonly plots = new Map<number, Plot>();
   /** How much road there is at a spot, 0..1: nothing grows on it. */
   road: (x: number, z: number) => number = () => 0;
   /** Different plants are standing: shadows need another look. */
@@ -142,7 +156,12 @@ export class Brush {
   private set: Set;
   private readonly uniforms: Record<string, { value: unknown }>;
 
-  constructor(private readonly terrain: Terrain, season: Season, private readonly light: boolean) {
+  // Not in the constructor's arguments: the tests run this file as it is, and Node can't take that shorthand.
+  private readonly terrain: Terrain;
+  private readonly light: boolean;
+  constructor(terrain: Terrain, season: Season, light: boolean) {
+    this.terrain = terrain;
+    this.light = light;
     this.reach = light ? 55 : 110;
     this.uniforms = { ...season, uEye: { value: this.last }, uReach: { value: this.reach }, uSnow: terrain.uniforms.uSnow };
     this.set = this.plain = this.simple();
@@ -221,26 +240,74 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4,
     this.group.remove(...this.set.beds.map((b) => b.mesh));
     this.set = plants ? this.fine! : this.plain;
     this.group.add(...this.set.beds.map((b) => b.mesh));
+    this.plots.clear(); // they're planted closer together
     this.stale = true;
   }
 
-  /** Finer ground or a finer photo arrived in a square: plant again if any of these stand there. */
-  again(where: Patch) {
-    this.stale ||= reaches(where, this.last.x, this.last.z, this.reach + 5);
+  /** Something plants go by arrived in a square: finer ground, roads, or, with `finer` false, only a photo that some were waiting for. */
+  again(where: Patch, finer = true) {
+    for (const o of this.plots.values()) if (o.left < where.left + where.side && o.left + PLOT > where.left && o.top < where.top + where.side && o.top + PLOT > where.top) {
+      o.old ||= finer;
+      this.stale ||= o.old;
+    }
+  }
+  /** Some of the plants in reach are still to be worked out: it goes on with every update. */
+  get behind(): boolean {
+    return this.stale;
   }
 
   update(p: THREE.Vector3) {
     if (!this.stale && Math.hypot(p.x - this.last.x, p.z - this.last.z) < this.reach * (this.set === this.plain ? 0.12 : 0.06)) return;
     this.stale = false;
     this.last.copy(p);
-    const { set } = this, up = p.y - this.terrain.heightAt(p.x, p.z), m = new THREE.Matrix4(), rgb = [0, 0, 0], soft = [0, 0, 0], fine = set !== this.plain;
+    const { set, plots, reach } = this, up = p.y - this.terrain.heightAt(p.x, p.z), m = new THREE.Matrix4(), fine = set !== this.plain;
     for (const b of set.beds) b.clear();
-    if (up < this.reach) for (const k of [0, 1]) {
-      const step = set.step[k], R = set.reach[k];
-      for (let j = Math.ceil((p.z - R) / step); j * step < p.z + R; j++) for (let i = Math.ceil((p.x - R) / step); i * step < p.x + R; i++) {
-        const x = (i + 0.9 * (dice(i, j, 10 + k) - 0.5)) * step, z = (j + 0.9 * (dice(i, j, 20 + k) - 0.5)) * step, off = Math.hypot(x - p.x, z - p.z);
-        if (off > R || !this.terrain.covers(x, z, 2)) continue;
-        if (!this.terrain.photoAt(x, z, rgb, soft)) continue;
+    for (const [key, o] of plots) if (!reaches(o, p.x, p.z, reach + 2 * PLOT)) plots.delete(key);
+    if (up < reach) {
+      const near: { o: Plot; d: number }[] = [], { west, north } = this.terrain.edge;
+      for (let r = Math.floor((p.z - reach - north) / PLOT); north + r * PLOT < p.z + reach; r++) for (let c = Math.floor((p.x - reach - west) / PLOT); west + c * PLOT < p.x + reach; c++) {
+        const key = r * 65536 + c, left = west + c * PLOT, top = north + r * PLOT, square = { left, top, side: PLOT };
+        if (!reaches(square, p.x, p.z, reach)) continue;
+        let o = plots.get(key);
+        if (!o) plots.set(key, (o = { ...square, plants: [[], []], old: true }));
+        near.push({ o, d: Math.hypot(left + PLOT / 2 - p.x, top + PLOT / 2 - p.z) });
+      }
+      let spent = 0;
+      for (const { o } of near.sort((a, b) => a.d - b.d)) {
+        if (o.old && spent > SPELL) this.stale = true;
+        else if (o.old) {
+          const from = performance.now();
+          this.grow(o);
+          spent += performance.now() - from;
+        }
+        for (const k of [0, 1]) for (let q = o.plants[k], R = set.reach[k], i = 0; i < q.length; i += SIZE) {
+          const x = q[i], z = q[i + 2], off = Math.hypot(x - p.x, z - p.z);
+          if (off > R) continue;
+          const bed = k === 0 ? set.shrub(q[i + 9] > 0, q[i + 10], Math.hypot(off, up)) : set.grass(q[i + 10], Math.hypot(off, up));
+          const size = fine && k ? q[i + 3] * 1.25 * Math.min(1, (3 * (R - off)) / R) : q[i + 3]; // the tallest blades reach the top, most don't; smaller toward the edge
+          // The Blender plants are 1 wide each way from the stem, the simple ones half that.
+          const wide = (size * set.wide[k]) / (fine ? 2 : 1), c = q[i + 4] * wide, s = q[i + 5] * wide;
+          bed.add(m.set(c, 0, s, x, 0, size, 0, q[i + 1], -s, 0, c, z, 0, 0, 0, 1), q[i + 6], q[i + 7], q[i + 8]);
+        }
+      }
+    }
+    for (const b of set.beds) b.done();
+    if (fine) this.onGrown();
+  }
+
+  /** Work out what stands on a plot, whoever looks at it. It stays old where the photo isn't here yet. */
+  private grow(o: Plot) {
+    const { set, terrain } = this, fine = set !== this.plain, rgb = [0, 0, 0], soft = [0, 0, 0];
+    o.old = !terrain.photoAt(o.left + PLOT / 2, o.top + PLOT / 2, rgb, soft);
+    if (!o.old) for (const k of [0, 1]) {
+      const step = set.step[k], out: number[] = (o.plants[k] = []);
+      for (let j = Math.ceil(o.top / step); j * step < o.top + PLOT; j++) for (let i = Math.ceil(o.left / step); i * step < o.left + PLOT; i++) {
+        const x = (i + 0.9 * (dice(i, j, 10 + k) - 0.5)) * step, z = (j + 0.9 * (dice(i, j, 20 + k) - 0.5)) * step;
+        if (!terrain.covers(x, z, 2)) continue;
+        if (!terrain.photoAt(x, z, rgb, soft)) {
+          o.old = true;
+          continue;
+        }
         const own = dice(i, j, 30 + k), light = rgb[0] + rgb[1] + rgb[2], around = soft[0] + soft[1] + soft[2], green = rgb[1] - rgb[2] - 0.08 * light;
         if (rgb[0] - rgb[2] < 14 && rgb[1] - rgb[2] < 14 && light > 210 || light > 560) continue; // road, roof, gravel or rock
         if (this.road(x, z) > 0.3) continue;
@@ -253,21 +320,16 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4,
         } else {
           if (light > 520 || own > 0.75) continue; // bare dirt
           size = 0.22 + 0.33 * dice(i, j, 41);
-          if (fine) size *= 1.25 * Math.min(1, (3 * (R - off)) / R); // the tallest blades reach the top, most don't; smaller toward the edge
         }
-        const bed = k === 0 ? set.shrub(leafy, dice(i, j, 70), Math.hypot(off, up)) : set.grass(dice(i, j, 70), Math.hypot(off, up));
-        // The Blender plants are 1 wide each way from the stem, the simple ones half that.
-        const a = own * 40, wide = (size * set.wide[k]) / (fine ? 2 : 1), c = Math.cos(a) * wide, s = Math.sin(a) * wide;
-        m.set(c, 0, s, x, 0, size, 0, this.terrain.heightAt(x, z) - 0.05, -s, 0, c, z, 0, 0, 0, 1);
-        const lift = (0.9 + 0.25 * dice(i, j, 50)) * (fine ? Math.min(1, 330 / Math.max(1, around)) : 1), [r, g, b] = [0, 1, 2].map((q) => (0.5 * rgb[q] + 0.5 * soft[q]) * lift);
+        const lift = (0.9 + 0.25 * dice(i, j, 50)) * (fine ? Math.min(1, 330 / Math.max(1, around)) : 1);
+        let [r, g, b] = [0, 1, 2].map((q) => (0.5 * rgb[q] + 0.5 * soft[q]) * lift);
         if (fine && k === 0 && !leafy) {
           // Sage is greyer than the ground it stands on, and the same silvery green all over.
           const l = (r + g + b) / 3;
-          bed.add(m, 0.5 * r + 0.5 * l * 0.98, 0.5 * g + 0.5 * l * 1.06, 0.5 * b + 0.5 * l * 0.92);
-        } else bed.add(m, r, g, b);
+          [r, g, b] = [0.5 * r + 0.5 * l * 0.98, 0.5 * g + 0.5 * l * 1.06, 0.5 * b + 0.5 * l * 0.92];
+        }
+        out.push(x, terrain.heightAt(x, z) - 0.05, z, size, Math.cos(own * 40), Math.sin(own * 40), r, g, b, leafy ? 1 : 0, dice(i, j, 70));
       }
     }
-    for (const b of set.beds) b.done();
-    if (fine) this.onGrown();
   }
 }

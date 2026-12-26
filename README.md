@@ -224,6 +224,9 @@ npm run demo                                         # the small demo, in dist-d
   itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture.
+- The brush and grass around you are worked out in squares of 12.5 m, once, and kept while they're near. So is the picture of roads and shade under
+  the ground's detail: only its new edge is drawn. In a 20-second drive on a computer without a graphics card, the page's own work
+  went over 8 ms 22 times, down from 70, for the same plants. How that feels on a real computer or phone hasn't been measured.
 - Everything is drawn from near to far, the sky last, so what a hill or a tree hides costs next to nothing.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
   A phone closes a page that holds too much.
