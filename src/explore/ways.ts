@@ -24,6 +24,8 @@ interface Bit {
   way: Way;
   long: number;
 }
+/** A way to somewhere: which bit comes after each, when leaving it at its start and at its end. */
+export type Trip = Map<Bit, [Bit | null, Bit | null]>;
 /** A place on a road. */
 export interface On {
   bit: Bit;
@@ -121,8 +123,8 @@ export class Ways {
   }
 
   /** The point `metres` further on, in the lane. Where roads meet it goes on as straight as it can, or leans left (1) or right (-1).
-   * Also how sharply the road turns on the way there: radians. */
-  ahead(on: On, heading: Spot, metres: number, lean = 0): { x: number; z: number; turn: number; ends: boolean } {
+   * On a `trip` it goes the way of that. Also how sharply the road turns on the way there: radians. */
+  ahead(on: On, heading: Spot, metres: number, lean = 0, trip: Trip | null = null): { x: number; z: number; turn: number; ends: boolean } {
     let { bit } = on, dir = this.along(on, heading), [ax, az] = this.at[bit.a], forward = (this.at[bit.b][0] - ax) * dir[0] + (this.at[bit.b][1] - az) * dir[1] > 0;
     let left = metres, x = on.x, z = on.z, turn = 0, ends = false, room = forward ? bit.long - on.along : on.along;
     for (let k = 0; k < 200; k++) {
@@ -134,9 +136,10 @@ export class Ways {
       left -= room;
       const node = forward ? bit.b : bit.a;
       [x, z] = this.at[node];
+      const planned = lean ? null : trip?.get(bit)?.[forward ? 1 : 0];
       let next: Bit | null = null, best = -0.75, to: Spot = dir;
       for (const other of this.meets[node]) {
-        if (other === bit) continue;
+        if (other === bit || (planned && planned !== other)) continue;
         const from = other.a === node, [ex, ez] = this.at[from ? other.b : other.a], d: Spot = [(ex - x) / other.long, (ez - z) / other.long];
         const straight = d[0] * dir[0] + d[1] * dir[1], leftward = d[0] * dir[1] - d[1] * dir[0];
         const score = straight + 0.9 * lean * leftward + (other.way === bit.way ? 0.25 : other.way.name && other.way.name === bit.way.name ? 0.2 : 0);
@@ -154,5 +157,59 @@ export class Ways {
     }
     // The right-hand side, which is where the driver's right is: x east, z south.
     return { x: x - dir[1] * bit.way.lane, z: z + dir[0] * bit.way.lane, turn, ends };
+  }
+  /** The shortest way on from here to any of some places, without turning back on the road, and which place that is.
+   * Not by highway, nor round a corner too sharp to take. */
+  trip(on: On, heading: Spot, goals: On[], most = 5000): { trip: Trip; to: number; long: number } | null {
+    interface Leg { bit: Bit; end: 0 | 1; far: number; from: Leg | null }
+    const node = ({ bit, end }: Leg) => (end ? bit.b : bit.a), [dx, dz] = this.along(on, heading), way = (bit: Bit, end: 0 | 1): Spot => {
+      const [ax, az] = this.at[bit.a], [bx, bz] = this.at[bit.b], s = (end ? 1 : -1) / bit.long;
+      return [(bx - ax) * s, (bz - az) * s];
+    };
+    const w = way(on.bit, 1), end = w[0] * dx + w[1] * dz > 0 ? 1 : 0, done = new Map<Bit, number>(), heap: Leg[] = [{ bit: on.bit, end, far: end ? on.bit.long - on.along : on.along, from: null }];
+    const wanted = new Map(goals.map((g, i) => [g.bit, i]));
+    while (heap.length) {
+      // The nearest one first: a heap.
+      const leg = heap[0], last = heap.pop()!;
+      if (heap.length) {
+        let i = 0;
+        for (;;) {
+          let c = 2 * i + 1;
+          if (c >= heap.length) break;
+          if (c + 1 < heap.length && heap[c + 1].far < heap[c].far) c++;
+          if (heap[c].far >= last.far) break;
+          heap[i] = heap[c];
+          i = c;
+        }
+        heap[i] = last;
+      }
+      const been = done.get(leg.bit) ?? 0;
+      if (been & (1 << leg.end) || leg.far > most) continue;
+      done.set(leg.bit, been | (1 << leg.end));
+      const to = leg.from && wanted.get(leg.bit);
+      if (to !== null && to !== undefined) {
+        const trip: Trip = new Map();
+        for (let l: Leg = leg; l.from; l = l.from) {
+          const next = trip.get(l.from.bit) ?? [null, null];
+          next[l.from.end] = l.bit;
+          trip.set(l.from.bit, next);
+        }
+        return { trip, to, long: leg.far };
+      }
+      const at = node(leg), d = way(leg.bit, leg.end);
+      for (const bit of this.meets[at]) {
+        if (bit === leg.bit || ONE_WAY.test(bit.way.kind)) continue;
+        const out: 0 | 1 = bit.a === at ? 1 : 0, o = way(bit, out);
+        if (o[0] * d[0] + o[1] * d[1] < -0.3) continue;
+        const far = leg.far + bit.long;
+        let i = heap.length;
+        while (i && heap[(i - 1) >> 1].far > far) {
+          heap[i] = heap[(i - 1) >> 1];
+          i = (i - 1) >> 1;
+        }
+        heap[i] = { bit, end: out, far, from: leg };
+      }
+    }
+    return null;
   }
 }

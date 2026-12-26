@@ -337,6 +337,27 @@ async function drive(page, touch) {
   await run(12);
   const still = await where();
   check(still.mph < 1, `it still rolls at ${still.mph.toFixed()} mph`);
+  // Being driven, and taking over again.
+  await press("#self");
+  await run(20);
+  const driven = await where();
+  check(driven.mph > 3 && Math.hypot(driven.x - still.x, driven.z - still.z) > 40 && driven.over < 6.1, `after 20 s of being driven it's ${Math.hypot(driven.x - still.x, driven.z - still.z).toFixed()} m on, ${driven.over.toFixed(1)} m past the road's edge`);
+  check(await page.evaluate(() => !document.querySelector(".drive .pedals").checkVisibility() && document.getElementById("self").checkVisibility()), "the pedals stayed on screen while being driven");
+  // Up to some animals while the car waits, and on again.
+  await page.evaluate(() => window.canyon.explore.animals());
+  await page.waitForFunction(() => window.canyon.explore.wild?.herds.length, null, { polling: 300 });
+  await run(0.1);
+  await page.evaluate(() => { const { drive, wild } = window.canyon.explore, { car } = drive, off = (o) => Math.hypot(o.home[0] - car.x, o.home[1] - car.z); drive.watch([...wild.herds].sort((a, b) => off(a) - off(b))[0]); });
+  await run(6);
+  const look = await page.evaluate(() => { const { explore: { drive }, view } = window.canyon, r = document.getElementById("to-car").getBoundingClientRect(), [x, z] = drive.watched.home; return { mph: drive.car.speed * 2.237, off: Math.hypot(view.camera.position.x - x, view.camera.position.z - z), in: r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, pedals: document.querySelector(".drive .dash").checkVisibility() }; });
+  check(look.mph < 1 && look.off < 80 && look.in && !look.pedals, `a closer look at a herd from the car: ${JSON.stringify(look)}`);
+  await press("#to-car");
+  await run(8);
+  const on = await where();
+  check(on.mph > 3 && on.eye < 20, `after the look it does ${on.mph.toFixed()} mph with the camera ${on.eye.toFixed()} m behind`);
+  await press("#self");
+  await run(12);
+  check((await where()).mph < 1, "it drove on after they took over");
   await press("#get-out");
   await run(0.1);
   check(await page.evaluate(() => !document.body.dataset.driving && document.querySelector(".drive").hidden && !window.canyon.view.controls.busy), "getting out left the car's view on");

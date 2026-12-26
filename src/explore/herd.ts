@@ -91,8 +91,16 @@ export class Herd {
     const off = this.animals.map((a) => Math.hypot(a.x - this.home[0], a.z - this.home[1])).sort((a, b) => a - b);
     return off[Math.floor(0.85 * (off.length - 1))];
   }
+  /** Their middle is where they are, wherever they were going. */
+  private gather() {
+    const mean = (k: "x" | "z") => this.animals.reduce((t, a) => t + a[k], 0) / this.animals.length;
+    this.home = [mean("x"), mean("z")];
+  }
   /** Someone has come to look: stay about here for a bit, and one or two on their own get up. */
   stay(seconds: number) {
+    // On their way out? They stop where they are.
+    if (this.animals.some((a) => a.doing === "leave")) this.gather();
+    for (const a of this.animals) if (a.doing === "leave") a.doing = "walk";
     if (this.animals.length < 3) for (const a of this.animals) if (a.doing === "rest") Object.assign(a, { doing: "look", down: 0 });
     for (const a of this.animals) if (a.doing === "walk" || a.until < this.time + seconds) {
       if (a.doing === "walk") a.doing = "look";
@@ -124,6 +132,7 @@ export class Herd {
     let near = Infinity;
     if (threat) for (const a of this.animals) near = Math.min(near, Math.hypot(a.x - threat.x, a.z - threat.z));
     if (threat && near < threat.feared && this.time > this.calmAt) {
+      this.gather(); // scared again on the way, they'd else trail further behind each time
       const to = this.wayOut(threat), [hx, hz] = this.home;
       this.calmAt = this.time + 7;
       this.home = to;

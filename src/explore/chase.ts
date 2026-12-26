@@ -14,6 +14,10 @@ export class Chase {
   far = 100;
   near = 26;
   most = 6000;
+  /** On an upright phone, how far over the middle of the screen what's followed is, as a share of `far`: something covers the bottom. */
+  lift = 0.13;
+  /** No further back than this for now: something is in the way. */
+  room = Infinity;
   /** Someone tapped the canyon. */
   onTap: (x: number, y: number) => void = () => {};
   /** Someone moved it by hand. */
@@ -107,12 +111,11 @@ export class Chase {
   /** Once a frame: keep `aim` in the middle. `ahead` turns with what's followed, so the camera stays behind it. */
   hold(aim: THREE.Vector3, ahead: number, dt: number) {
     if (!this.on) return;
-    const { camera, controls } = this.view, a = ahead + this.yaw, level = Math.cos(this.pitch) * this.far;
-    camera.position.set(aim.x - Math.cos(a) * level, aim.y + Math.sin(this.pitch) * this.far, aim.z + Math.sin(a) * level);
+    const { camera, controls } = this.view, a = ahead + this.yaw, far = Math.min(this.far, this.room), level = Math.cos(this.pitch) * far;
+    camera.position.set(aim.x - Math.cos(a) * level, aim.y + Math.sin(this.pitch) * far, aim.z + Math.sin(a) * level);
     controls.target.copy(aim);
     if (innerHeight > innerWidth) {
-      // The card covers the bottom of a phone's screen: keep what's followed in the middle of the rest.
-      const down = 0.13 * this.far, tilt = Math.sin(this.pitch) * down, off = this.down.set(-Math.cos(a) * tilt, -Math.cos(this.pitch) * down, Math.sin(a) * tilt);
+      const down = this.lift * far, tilt = Math.sin(this.pitch) * down, off = this.down.set(-Math.cos(a) * tilt, -Math.cos(this.pitch) * down, Math.sin(a) * tilt);
       camera.position.add(off);
       controls.target.add(off);
     }

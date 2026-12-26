@@ -1,6 +1,6 @@
 // How the car drives. Simple on purpose: it goes where it's steered, grips less on dirt, slows uphill, and follows the bends by itself
 // a little, so holding one key or one button is enough to see the canyon. Every number is by feel. No browser or three.js here.
-import type { Feel, On, Spot, Ways } from "./ways.ts";
+import type { Feel, On, Spot, Trip, Ways } from "./ways.ts";
 
 export interface Hands {
   /** 0 to 1. Backing up is braking on once it has stopped. */
@@ -49,6 +49,12 @@ export class Car {
   get heading(): Spot {
     return [Math.cos(this.yaw), -Math.sin(this.yaw)];
   }
+  /** Where it goes on by itself when roads meet. Straight on without one. */
+  trip: Trip | null = null;
+  /** The fastest its road allows, m/s. */
+  get top(): number {
+    return this.rough || !this.on ? ROUGH.top : FEEL[this.on.way.feel].top;
+  }
   /** Whether it's on the ground beside the road. */
   get rough(): boolean {
     return !this.on || this.on.over > 0.6;
@@ -71,9 +77,9 @@ export class Car {
     let { top } = feel, bend = 0;
     if (on && this.speed > 0.5) {
       // Follow the road from here, and ease off for what's coming.
-      const near = this.ways.ahead(on, h, 5 + 0.75 * this.speed, steer), k = this.toward(near.x, near.z), far = this.ways.ahead(on, h, 8 + 1.5 * this.speed, steer);
+      const near = this.ways.ahead(on, h, 5 + 0.75 * this.speed, steer, this.trip), k = this.toward(near.x, near.z), far = this.ways.ahead(on, h, 8 + 1.5 * this.speed, steer, this.trip);
       const facing = Math.abs(this.ways.along(on, h)[0] * h[0] + this.ways.along(on, h)[1] * h[1]);
-      const over = this.ways.ahead(on, h, 6).ends; // the road stops here: turn round in it
+      const over = this.ways.ahead(on, h, 6, 0, this.trip).ends; // the road stops here: turn round in it
       bend = over ? TIGHT : k * (on.over > -0.5 ? 1 : clamp((facing - 0.4) / 0.4, 0, 1));
       const sharp = Math.max(Math.abs(k), far.turn / (6 + 1.5 * this.speed));
       top = Math.min(top, Math.max(5, 1.15 * Math.sqrt(feel.grip / Math.max(sharp, 1e-3))));

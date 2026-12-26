@@ -5,6 +5,7 @@ import { Car, SHOULDER } from "../src/explore/car.ts";
 import { antlers, flyersIn, groupsIn, readGround, type Ground, type Moment } from "../src/explore/habitat.ts";
 import { absent, about, EVERYONE, FEW, flies, known, recorded, WALKERS, type Anyone, type Kind } from "../src/explore/kinds.ts";
 import { nextKind } from "../src/explore/next.ts";
+import { clearTo, inSight, Lookout } from "../src/explore/sight.ts";
 import { Soarer } from "../src/explore/soar.ts";
 import { Herd } from "../src/explore/herd.ts";
 import { Ways, type Spot } from "../src/explore/ways.ts";
@@ -45,6 +46,20 @@ test("it turns off where it's steered, and starts a dead end facing out", () => 
   drive(car, 6, { go: 1 });
   assert.equal(car.on!.way.kind, "track");
   assert.ok(car.heading[1] < -0.9);
+});
+
+test("on a trip it takes the turnings of the shortest way, and never a highway", () => {
+  const ways = new Ways();
+  // A grid of four blocks, with a highway straight to the goal.
+  ways.add("a", [road("residential", [[0, 0], [200, 0], [400, 0], [600, 0]]), road("residential", [[200, 0], [200, 200], [200, 400]]), road("residential", [[200, 200], [400, 200], [600, 200]]), road("motorway", [[0, 0], [600, 200]])], same);
+  const car = new Car(ways, () => 0), goal = ways.near(560, -200, 20)!;
+  car.place(ways.near(20, 0, 50, [1, 0], (w) => w.kind !== "motorway")!, [1, 0]);
+  const found = ways.trip(car.on!, car.heading, [ways.near(200, -390, 20)!, goal]);
+  assert.equal(found?.to, 0); // the nearer of the two by road
+  car.trip = ways.trip(car.on!, car.heading, [goal])!.trip;
+  for (let k = 0; k < 60 * 90 && car.on!.bit !== goal.bit; k++) car.step(1 / 60, { go: car.speed < 12 ? 0.6 : 0, back: 0, steer: 0 });
+  assert.equal(car.on!.bit, goal.bit);
+  assert.equal(ways.trip(car.on!, car.heading, []), null);
 });
 
 test("where a road ends it turns round and drives back", () => {
@@ -129,6 +144,22 @@ test("a herd grazes where it is, and moves off from a car without crossing its r
   assert.ok(h.animals.every((a) => Math.hypot(a.x, a.z) > 60), "someone stayed by the car");
 });
 
+test("a herd on its way out stops where it is when someone comes to look", () => {
+  const herd = new Herd({ kind: "elk", x: 0, y: 0, grown: 6, males: 1, young: 2, rest: 0, seed: 5 }, 0, 0, () => true), car = { x: 25, z: 0, heard: 80, feared: 40 };
+  for (let t = 0; t < 4; t += 1 / 30) herd.step(1 / 30, car);
+  // Chased on and on, they stay together.
+  for (let t = 0; t < 60; t += 1 / 30) herd.step(1 / 30, { ...car, x: herd.animals[0].x + 20, z: herd.animals[0].z });
+  assert.ok(Math.max(...herd.animals.map((a) => Math.hypot(a.x - herd.animals[0].x, a.z - herd.animals[0].z))) < 60);
+  assert.ok(herd.spread < 150, `their middle is ${herd.spread.toFixed()} m from them`);
+  const { spread } = herd;
+  herd.stay(14);
+  const [x, z] = herd.home;
+  assert.ok(herd.spread < spread, "its middle isn't where they are");
+  for (let t = 0; t < 8; t += 1 / 30) herd.step(1 / 30, null);
+  assert.deepEqual(herd.home, [x, z]);
+  assert.ok(herd.animals.every((a) => a.speed < 0.5), "they ran on");
+});
+
 test("those lying down get up before they leave, and a third of a herd rests at noon", () => {
   const h = new Herd({ kind: "elk", x: 0, y: 0, grown: 12, males: 1, young: 0, rest: 0.5, seed: 9 }, 0, 0, () => true), lying = h.animals.filter((a) => a.down === 1);
   assert.ok(lying.length > 2 && lying.length < 11, `${lying.length} lie down`);
@@ -196,4 +227,44 @@ test("antlers come and go with the seasons", () => {
   assert.deepEqual((["deer", "elk", "moose"] as const).map((k) => antlers(k, SEP1)), [1, 1, 1]);
   assert.deepEqual((["deer", "elk", "moose"] as const).map((k) => antlers(k, JAN20)), [1, 1, 0]);
   assert.ok((["deer", "elk", "moose"] as const).every((k) => antlers(k, MAY1) < 0.3));
+});
+
+test("the camera comes in where a tree would hide the car, but looks under high leaves and over low ones", () => {
+  const car: [number, number, number] = [0, 1, 0], back: [number, number, number] = [-0.97, 0.24, 0], tree = { x: -8, z: 0, r: 2, tall: 12, foot: 0, kind: 2 };
+  assert.equal(clearTo([], car, back, 10), 10);
+  assert.equal(clearTo([{ ...tree, z: 5 }], car, back, 10), 10); // beside the way
+  assert.equal(clearTo([tree], car, back, 10), 10); // an aspen's leaves begin well over the camera
+  assert.equal(clearTo([{ ...tree, tall: 1 }], car, back, 10), 10);
+  const at = clearTo([{ ...tree, x: -10, kind: 1 }], car, back, 12);
+  assert.ok(at >= 6.4 && at < 8.5, `${at}`);
+  assert.equal(clearTo([{ ...tree, x: -3, kind: 1 }], car, back, 10), 6.4); // never on top of the car
+  assert.equal(clearTo([{ ...tree, x: -3, kind: 1 }], car, back, 5.5), 5.5); // unless they came nearer themselves
+});
+
+test("a tree in between hides an animal, but not one beside the way, a low bush or the bare trunk of an aspen", () => {
+  const eye: [number, number, number] = [0, 2, 0], deer: [number, number, number] = [60, 1, 0], oak = { x: 30, z: 0, r: 2.5, tall: 5, foot: 0, kind: 1 };
+  assert.ok(inSight([], eye, deer));
+  assert.ok(!inSight([oak], eye, deer));
+  assert.ok(inSight([{ ...oak, z: 4 }], eye, deer));
+  assert.ok(inSight([{ ...oak, tall: 1 }], eye, deer));
+  assert.ok(inSight([{ ...oak, kind: 2, tall: 14 }], eye, deer));
+  assert.ok(inSight([{ ...oak, x: 80 }], eye, deer) && inSight([{ ...oak, x: -5 }], eye, deer));
+  assert.ok(!inSight([{ ...oak, foot: 5 }, oak], eye, deer));
+});
+
+test("animals beside the road are pointed out once, on the right side, and only when they can be seen", () => {
+  const herd = (x: number, z: number) => ({ home: [x, z] }) as unknown as Herd, north: [number, number] = [0, -1], open = () => false;
+  assert.equal(new Lookout().look(0.1, [herd(-60, -40)], 0, 0, north, open)?.side, "left");
+  assert.equal(new Lookout().look(0.1, [herd(60, -40)], 0, 0, north, open)?.side, "right");
+  assert.equal(new Lookout().look(0.1, [herd(5, -90)], 0, 0, north, open)?.side, "ahead");
+  assert.equal(new Lookout().look(0.1, [herd(5, 90)], 0, 0, north, open), null); // behind the car
+  assert.equal(new Lookout().look(0.1, [herd(5, -400)], 0, 0, north, open), null);
+  const out = new Lookout(), near = herd(50, -50), far = herd(-90, -60);
+  assert.equal(out.look(0.1, [near], 0, 0, north, () => true), null);
+  assert.equal(out.look(0.4, [far, near], 0, 0, north, open)?.herd, near);
+  assert.equal(out.look(0.4, [far, near], 0, 0, north, open)?.herd, far);
+  assert.equal(out.look(0.4, [far, near], 0, 0, north, open), null); // both said
+  out.look(300, [], 1000, 1000, north, open);
+  assert.equal(out.herd, null);
+  assert.equal(out.look(0.4, [near], 0, 0, north, open)?.herd, near); // a good while later
 });

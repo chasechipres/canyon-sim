@@ -7,8 +7,9 @@ import type { Pictures } from "../scene/models.ts";
 import { Beasts } from "./beasts.ts";
 import { antlers, flyersIn, groups, groupsIn, momentAt, readGround, youngSize, type Ground, type Moment } from "./habitat.ts";
 import { Herd, type Threat } from "./herd.ts";
-import { flies, type Anyone, type Kind } from "./kinds.ts";
+import { flies, NAMES, type Anyone, type Kind } from "./kinds.ts";
 import type { Land } from "./open.ts";
+import { inSight, type Crown } from "./sight.ts";
 import { Soarer } from "./soar.ts";
 
 /** Squares whose herds are out are this close, m, once the camera is lower than LOW above the ground. */
@@ -178,6 +179,23 @@ export class Wild {
       if (mine.length) return mine[0];
     }
     return null;
+  }
+
+  /** What to call a herd, and whether trees or a hill hide most of it from a spot. */
+  called(h: Herd): string {
+    const n = h.animals.length, name = NAMES[h.group.kind];
+    return n === 1 ? `${/^[aeiou]/.test(name[0]) ? "An" : "A"} ${name[0]}` : `${n} ${name[1]}`;
+  }
+  hides(h: Herd, x: number, z: number): boolean {
+    const { terrain, forest } = this.land.view, eye = terrain.heightAt(x, z) + 2, [hx, hz] = h.home, half = 0.5 * Math.hypot(hx - x, hz - z), crowns: Crown[] = [];
+    const seen = h.animals.map((a): [number, number, number] => [a.x, terrain.heightAt(a.x, a.z) + 1, a.z]).filter(([ax, ay, az]) => {
+      for (let t = 0.1; t < 0.95; t += 0.05) if (terrain.heightAt(x + (ax - x) * t, z + (az - z) * t) > eye + (ay - eye) * t + 0.3) return false;
+      return true;
+    });
+    if (seen.length) forest.crowns((x + hx) / 2, (z + hz) / 2, half + 10, (cx, cz, r, tall, kind) => {
+      if (Math.abs((cx - x) * (hz - z) - (cz - z) * (hx - x)) < 2 * half * (h.spread + r + 3)) crowns.push({ x: cx, z: cz, r, tall, kind, foot: terrain.heightAt(cx, cz) });
+    });
+    return seen.filter((at) => inSight(crowns, [x, eye, z], at)).length < 0.3 * h.animals.length;
   }
 
   /** Fly along with a bird until someone has had enough. */

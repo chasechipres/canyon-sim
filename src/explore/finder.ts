@@ -6,16 +6,13 @@ import type { Herd } from "./herd.ts";
 import { absent, big, CREDIT, EVERYONE, flies, known, NAMES, recorded, type Anyone } from "./kinds.ts";
 import { nextKind } from "./next.ts";
 import type { Land } from "./open.ts";
+import { mark, seen } from "./seen.ts";
 import type { Soarer } from "./soar.ts";
 import type { Wild } from "./wild.ts";
-
-/** Kinds they've been to see, kept on this device. */
-const SEEN = "canyon.seen";
 
 export class Finder {
   private readonly card = h("section", { className: "choices finder", id: "finder", hidden: true, ariaLabel: "Animals to find" });
   private readonly along = h("div", { className: "along", hidden: true });
-  private readonly seen: Set<string>;
   private busy = false;
   private wild: Wild | null = null;
   /** Kinds in the order they were visited, and everyone they've been to: Next goes on to others. */
@@ -33,9 +30,6 @@ export class Finder {
    *  @param host what the list opens over, and the button that opens it
    *  @param free whether nothing else has begun meanwhile */
   constructor(private readonly land: Land, private readonly load: () => Promise<Wild>, host: HTMLElement, private readonly button: HTMLButtonElement, private readonly free: () => boolean) {
-    let kept = "";
-    try { kept = localStorage.getItem(SEEN) ?? ""; } catch { /* some browsers refuse */ }
-    this.seen = new Set(kept.split(" "));
     host.closest(".beside")!.before(this.card);
     this.along.append(this.name, this.onward, h("button", { id: "leave-animal", onclick: () => this.leave() }, "Done"));
     document.getElementById("ui")!.append(this.along);
@@ -59,7 +53,7 @@ export class Finder {
   private draw() {
     const now = momentAt(this.land.date, this.land.meta.center), rows = EVERYONE.map((kind) => ({ kind, why: absent(kind, now) })).sort((a, b) => Number(!!a.why) - Number(!!b.why));
     fill(this.card, h("div", { className: "kinds" }, ...rows.map(({ kind, why }) => h("button", { id: `find-${kind}`, disabled: !!why, onclick: () => void this.go(kind) },
-      h("strong", { className: this.seen.has(kind) ? "seen" : "" }, big(NAMES[kind][1])), h("small", {}, why ?? recorded(kind))))), h("p", { className: "small" }, `${CREDIT}. The animals you'll see are made up, in likely places.`));
+      h("strong", { className: seen().has(kind) ? "seen" : "" }, big(NAMES[kind][1])), h("small", {}, why ?? recorded(kind))))), h("p", { className: "small" }, `${CREDIT}. The animals you'll see are made up, in likely places.`));
   }
 
   /** On to another kind in another place. */
@@ -111,8 +105,7 @@ export class Finder {
       this.along.hidden = false;
       document.body.dataset.along = "yes";
       land.say(`${this.who(one, kind)}. A likely place, not a sighting. ${known(kind, ...land.place(x, z))}`, 12);
-      this.seen.add(kind);
-      try { localStorage.setItem(SEEN, [...this.seen].join(" ").trim()); } catch { /* it's only a tick */ }
+      mark(kind);
       // Get the next one ready once this one has been reached.
       this.soon = window.setTimeout(() => { if (!this.along.hidden) this.ahead = this.plan(); }, 4500);
     } catch (e) {
