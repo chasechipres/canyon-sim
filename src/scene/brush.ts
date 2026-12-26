@@ -1,9 +1,9 @@
 // Sagebrush, leafy shrubs and grass around the camera. The lidar can't tell single plants this low apart, so where each one
 // stands is a guess, led by the photo: shrubs where it's darker or greener than its surroundings (leafy ones where it's
-// greenest, sage elsewhere), grass between them, nothing on roads and bare dirt. Their colours are the photo's. For looks
-// only: the fire works from the measured cover. Simple crossed cards stand in until the Blender plants have loaded.
+// greenest, sage elsewhere), grass between them, nothing on roads and bare dirt. Their colours are the photo's.
+// Simple crossed cards stand in until the Blender plants have loaded.
 import * as THREE from "three";
-import { FIRE_GLSL, SEASON_GLSL, type FireMap, type Season } from "./fireGlsl.ts";
+import { SEASON_GLSL, type Season } from "./groundGlsl.ts";
 import type { Plants } from "./models.ts";
 import { BUMP } from "./treeModels.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
@@ -76,20 +76,18 @@ function clump(cards: number, u0: number, lean: number): THREE.BufferGeometry {
 
 const VERTEX = (s: THREE.WebGLProgramParametersWithUniforms) => {
   s.vertexShader = s.vertexShader
-    .replace("#include <common>", `#include <common>\nattribute vec3 aTint;\nuniform vec3 uEye;\nuniform float uReach;\nvarying vec3 vTint;\nvarying vec4 vFire;\nvarying vec2 vPic;\nvarying float vUp;${FIRE_GLSL}${SEASON_GLSL}`)
+    .replace("#include <common>", `#include <common>\nattribute vec3 aTint;\nuniform vec3 uEye;\nuniform float uReach, uSnow;\nvarying vec3 vTint;\nvarying vec2 vPic;\nvarying float vUp;${SEASON_GLSL}`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>
 vec3 foot = instanceMatrix[3].xyz;
-vFire = fireCell(ivec2(floor(fireUv(foot.xz) * uCells)));
-transformed *= (1.0 - smoothstep(uReach * 0.65, uReach * 0.95, distance(foot.xz, uEye.xz))) * (1.0 - 0.75 * vFire.z);
+transformed *= (1.0 - smoothstep(uReach * 0.65, uReach * 0.95, distance(foot.xz, uEye.xz)));
+transformed *= 1.0 - 0.85 * uSnow * (1.0 - smoothstep(0.5, 1.2, instanceMatrix[1].y)); // snow hides the grass
 vTint = season(pow(aTint, vec3(2.2)));
 vPic = uv;
 vUp = position.y;`);
 };
-const VARYINGS = "uniform float uSnow;\nvarying vec3 vTint;\nvarying vec4 vFire;\nvarying vec2 vPic;\nvarying float vUp;";
-const GLOW = "totalEmissiveRadiance += vec3(1.0, 0.4, 0.08) * vFire.x * (0.5 + 2.0 * vFire.y);";
+const VARYINGS = "uniform float uSnow;\nvarying vec3 vTint;\nvarying vec2 vPic;\nvarying float vUp;";
 const COVER = /* glsl */ `
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), uSnow * smoothstep(0.3, 0.8, vUp));
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.026, 0.023), vFire.z * 0.95);`;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), uSnow * (0.35 + 0.6 * smoothstep(0.3, 0.8, vUp)));`;
 
 /** Plants of one shape, up to `most` of them. */
 class Bed {
@@ -144,9 +142,9 @@ export class Brush {
   private set: Set;
   private readonly uniforms: Record<string, { value: unknown }>;
 
-  constructor(private readonly terrain: Terrain, fire: FireMap, season: Season, private readonly light: boolean) {
+  constructor(private readonly terrain: Terrain, season: Season, private readonly light: boolean) {
     this.reach = light ? 55 : 110;
-    this.uniforms = { ...fire.uniforms, ...season, uEye: { value: this.last }, uReach: { value: this.reach }, uSnow: terrain.uniforms.uSnow };
+    this.uniforms = { ...season, uEye: { value: this.last }, uReach: { value: this.reach }, uSnow: terrain.uniforms.uSnow };
     this.set = this.plain = this.simple();
     this.group.add(...this.set.beds.map((b) => b.mesh));
   }
@@ -164,8 +162,7 @@ vec4 pic = texture2D(uSprig, vPic);
 vec2 dx = dFdx(vPic * vec2(512.0, 256.0)), dy = dFdy(vPic * vec2(512.0, 256.0));
 if (pic.a * (1.0 + 0.45 * max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))))) < 0.4) discard;
 diffuseColor.rgb = vTint * (0.45 + 1.15 * pic.r) * (0.6 + 0.55 * vUp);${COVER}`)
-        .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
-        .replace("#include <emissivemap_fragment>", GLOW);
+        .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
     };
     const shrubs = new Bed(clump(light ? 3 : 5, 0, 0.12), mat, light ? 1500 : 6000), grass = new Bed(clump(light ? 2 : 3, 0.5, 0.2), mat, light ? 2500 : 14000);
     return { beds: [shrubs, grass], step: [1.6, 1.25], reach: [this.reach, this.reach], shrub: () => shrubs, grass: () => grass, wide: [1.35, 1.5] };
@@ -197,8 +194,7 @@ diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, 0.6, vUp); // darker near the 
 normal = bumped(uBumps, vPic, vViewPosition, normal, 0.9);`)
         .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
 reflectedLight.indirectDiffuse *= 1.25;
-reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4, 0.46, 0.26) * pow(saturate(0.35 - 0.65 * dot(normal, directLight.direction)), 1.3) * (1.0 - vFire.z) * RECIPROCAL_PI;`)
-        .replace("#include <emissivemap_fragment>", GLOW);
+reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4, 0.46, 0.26) * pow(saturate(0.35 - 0.65 * dot(normal, directLight.direction)), 1.3) * RECIPROCAL_PI;`);
     };
     const shade = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, map: leaf, alphaTest: 0.35 });
     const bed = (name: string, most: number, casts: boolean) => {
