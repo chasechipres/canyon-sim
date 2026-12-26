@@ -171,7 +171,7 @@ internet address. It's the only thing the page asks another site for. If it can'
 
 **What it costs to draw.** Clouds' shadows, mist and wind are worked out at the corners of shapes and not at every pixel, and rain or snow is one more thing to draw. Timed at a
 phone's size on a computer with no graphics card, so only the differences mean something: every kind is within 7% of a clear day from the first view and within 3% down among the trees, which is
-about as much as two runs differ. A clear day takes 5 to 9% less time than the version before, which drew the ground ready to burn. **No real phone has been timed with it yet.**
+about as much as two runs differ. A clear day takes 5 to 9% less time than the version before, which drew the ground ready to burn. On an iPhone, a thunderstorm and falling snow each added less than 1 ms a picture, too little to tell from none.
 
 ## The live site and the demo
 
@@ -229,7 +229,10 @@ npm run demo                                         # the small demo, in dist-d
   A phone closes a page that holds too much.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
-  one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
+  one layer of ground instead of two.
+- **On an iPhone** (December 26, 2026, the small demo's map, the plain look), a picture takes 5 to 7 ms standing still, and 10 to 12 when the
+  shadows are drawn anew. 60 pictures a second allows 17. How many it really shows isn't known: the test ran inside another page and
+  got 30, most likely because Safari holds such a page to that until someone taps it. The longest stop was 0.06 s in a flight and 0.11 s in a drive.
 
 ### From far away
 
@@ -260,8 +263,10 @@ view. It's light only: the photo and the measured ground don't change. All of it
 It's one pass in place of the plain look's, so turning it off gives back exactly the picture there was. If drawing falls
 behind, the app turns it off by itself before the picture gets blurry.
 
-What it costs, in milliseconds for the middle picture at 1600x900, in Chrome on GitHub's virtual Mac. No real computer or
-phone has been timed yet:
+On a real computer (GeForce RTX 4060, Chrome, 1920 pixels wide, December 25, 2026) it added 2.0 to 3.7 ms to a picture, standing still. That was a few
+versions ago, and it hasn't been timed there since. On a real phone it hasn't been timed at all: phones start with it off.
+
+An older timing of each view, in milliseconds for the middle picture at 1600x900, in Chrome on GitHub's virtual Mac:
 
 | | Off | On |
 |---|---|---|
