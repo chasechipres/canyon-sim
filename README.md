@@ -100,6 +100,14 @@ car when you get in (about 250 KB), the animals when you come down near the grou
 - **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around.
   It starts on the road nearest to what you're looking at, or at the mouth of Tollgate Canyon from high up. "Back on the road" helps
   if you get stuck.
+- **Drive for me** lets the car drive while you look around. It heads for the nearest animals that can be seen from a road, by the shortest way and never by highway, slows down beside
+  them and turns the view to them. "I'll drive", or the keys for Go and Brake, gives it back.
+- Animals within about 150 m that no tree or hill hides are pointed out as you come up to them, whoever is driving, with the side to look to. **Look** leaves the car standing and takes
+  you up to them, and "Back to the car" or Esc drives on. They're the same made-up ones in likely places, and the app says so.
+
+  ![Being driven past a herd of elk, and a closer look at them](docs/screenshots/look.webp)
+
+- The camera comes closer where a tree would stand between it and the car.
 - The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
 - It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.

@@ -83,7 +83,7 @@ export class Exploring {
   tick(dt: number) {
     const { land: { view }, drive, wild } = this, p = view.camera.position;
     this.free = true;
-    drive?.tick(dt);
+    drive?.tick(dt, wild);
     if (wild) wild.tick(dt, drive?.threat ?? null);
     else if (!this.coming.wild && document.body.dataset.sharp && performance.now() > this.again && p.y - view.terrain.heightAt(p.x, p.z) < LOW) void this.animals().catch(this.failed);
   }

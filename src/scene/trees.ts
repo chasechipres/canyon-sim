@@ -253,12 +253,12 @@ export class Forest {
     }));
   }
 
-  /** Every crown that reaches into a square of the world: its middle and radius. */
-  crowns(x: number, z: number, reach: number, each: (x: number, z: number, r: number) => void) {
+  /** Every crown that reaches into a square of the world: its middle and radius, its tree's height, and whether that's a conifer, oak, aspen or maple. */
+  crowns(x: number, z: number, reach: number, each: (x: number, z: number, r: number, tall: number, kind: number) => void) {
     for (const q of this.squares) for (const s of q.stands) {
       const b = s.far.geometry.boundingSphere!;
       if (Math.abs(b.center.x - x) > b.radius + reach || Math.abs(b.center.z - z) > b.radius + reach) continue;
-      for (let i = 0; i < s.count; i++) if (Math.abs(s.at[4 * i] - x) < reach + 6 && Math.abs(s.at[4 * i + 2] - z) < reach + 6) each(s.at[4 * i], s.at[4 * i + 2], s.shape[2 * i]);
+      for (let i = 0; i < s.count; i++) if (Math.abs(s.at[4 * i] - x) < reach + 6 && Math.abs(s.at[4 * i + 2] - z) < reach + 6) each(s.at[4 * i], s.at[4 * i + 2], s.shape[2 * i], s.at[4 * i + 3], s.shape[2 * i + 1] >> 1);
     }
   }
 
