@@ -85,8 +85,9 @@ export class Chase {
   get following(): boolean {
     return this.on;
   }
-  /** Go after something new. */
-  begin(yaw: number, pitch: number, far: number) {
+  /** Go after something new.
+   * @param soar take longer to something far off, and go over what's in between */
+  begin(yaw: number, pitch: number, far: number, soar = false) {
     const { camera, controls } = this.view;
     if (!this.on) {
       this.was.at.copy(camera.position);
@@ -100,7 +101,7 @@ export class Chase {
     this.from.at.copy(camera.position);
     this.from.aim.copy(controls.target);
     this.ease = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
-    this.lasts = NaN;
+    [this.lasts, this.over] = [soar ? NaN : 1.3, 0];
     Object.assign(this, { yaw, pitch, far });
   }
   /** Once a frame: keep `aim` in the middle. `ahead` turns with what's followed, so the camera stays behind it. */
@@ -117,7 +118,6 @@ export class Chase {
     }
     if (this.ease >= 1) return;
     if (Number.isNaN(this.lasts)) {
-      // Something far off: longer, and over what's in between.
       const off = this.from.at.distanceTo(camera.position);
       [this.lasts, this.over] = off < 400 ? [1.3, 0] : [Math.min(4, 1.3 + off / 900), Math.min(500, 0.16 * off)];
     }

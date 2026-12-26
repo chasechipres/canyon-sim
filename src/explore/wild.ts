@@ -184,7 +184,7 @@ export class Wild {
   follow(b: Soarer) {
     this.leave(false);
     this.after = b;
-    this.chase.begin(0.5, 0.12, BEHIND);
+    this.chase.begin(0.5, 0.12, BEHIND, true);
     this.land.view.eyeUp = 1;
   }
   get following(): boolean {
