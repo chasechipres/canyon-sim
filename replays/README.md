@@ -5,6 +5,16 @@ day's hourly weather, and compares what burns with what really burned.
 
 ## Scores
 
+**25 Dec 2026: fires can cross roads**
+
+Every road used to stop a fire dead. Now it can get over one (`src/sim/gaps.ts`), by a published chance, with nothing tuned.
+
+- **What the real fires did:** where these 42 burned up to a road the width of a street, 46% of its length had burned on both
+  sides. For a highway it's 49%, and for a freeway or a built-up block 28%. Roads slow fires down; they don't fence them in.
+- **What it does to the scores:** next to nothing, because crews hold most of these fires and few have many roads. Over all 42, three runs each, the
+  average miss in the final size goes from 5.30 to 5.35 times, and the shape at the real size stays at 0.43. On the app's own map the
+  Parleys Canyon Fire ends at 847 acres with its crews (846 before; really 543), and 5,521 with nobody there (4,185 before).
+
 **Third round, 24 Dec 2026: with firefighters, and 19 new fires**
 
 Each fire ran twice: with nobody there, and with the engines, crews, bulldozers and aircraft its own reports counted, at the

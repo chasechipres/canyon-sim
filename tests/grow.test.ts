@@ -57,7 +57,7 @@ test("a fire near the edge of its window carries on past it, as if the room had 
 });
 
 test("what's on screen stays put when the window grows", () => {
-  const step = (t: number, col: number): Step => ({ type: "step", run: 1, grown: 0, t, n: 10, rows: 8, cells: new Int32Array([6 * 10 + col]), lit: new Float32Array([t - 1]), look: new Uint8Array([1, 2, 3, 4]), structLit: new Float32Array([10, 20]), cutOffAt: new Float32Array([NEVER, 30]), tankAt: new Float32Array(0), stats: [], events: [{ t: 0, kind: "start", text: "", col, row: 6 }], shifts: [{ t: 300, there: { engines: 1, crews: 0, dozers: 0, aircraft: 0 }, day: true, open: true, stuck: [], built: [0, col, 6] }] });
+  const step = (t: number, col: number): Step => ({ type: "step", run: 1, grown: 0, t, n: 10, rows: 8, cells: new Int32Array([6 * 10 + col]), lit: new Float32Array([t - 1]), look: new Uint8Array([1, 2, 3, 4]), structLit: new Float32Array([10, 20]), stats: [], events: [{ t: 0, kind: "start", text: "", col, row: 6 }], shifts: [{ t: 300, there: { engines: 1, crews: 0, dozers: 0, aircraft: 0 }, day: true, open: true, stuck: [], built: [0, col, 6] }] });
   const by = { n: 310, rows: 12, dc: 300, dr: 0, building: [2, 0], of: 4 }, was = noFire(1, 10, 8);
   add(was, step(60, 5));
   const f = movedFrame(was, by), g = movedStep(step(120, 7), by);

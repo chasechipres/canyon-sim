@@ -120,6 +120,6 @@ export function drains(elev: Float32Array, n: number, size: number): Drains {
 }
 
 /** Every place in the list that drains to `q`, itself last. They stand together, just before it. */
-export function upstream(d: Drains, q: number): { from: number; to: number } {
+export function upstream(d: Pick<Drains, "area">, q: number): { from: number; to: number } {
   return { from: q - d.area[q] + 1, to: q };
 }

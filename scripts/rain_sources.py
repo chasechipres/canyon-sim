@@ -2,7 +2,8 @@
 
     python3 scripts/rain_sources.py FOLDER
 
-FOLDER holds the downloads as docs/SOURCES.md lists them: noaa-atlas14/*.csv, usda-soils/{shapes,horizons}.json.
+FOLDER holds the downloads as docs/SOURCES.md lists them: noaa-atlas14/*.csv and temporal/*.csv,
+usda-soils/{shapes,horizons}.json.
 Writes data/atlas14.json, data/soil.json and data/soil.png.
 """
 import json
@@ -22,6 +23,9 @@ CELL = 10
 # Height of each place asked about, m, from the app's own 10 m ground.
 PLACES = {"mouth": 1910.9, "middle": 2149.4, "highest": 2530.9}
 LONGEST = 24 * 60
+# How long storms are spread out: NOAA's area, and which of its curves. The big storms of the convective area were mostly in the warm season, the
+# season of the storms here. Of its storms with most of the rain in the first quarter, one in five was at least this bunched up.
+AREA, QUARTER, SHARE = "convective", "First Quartile", "20%"
 
 
 def atlas14():
@@ -41,6 +45,15 @@ def atlas14():
                 rows.append([float(v) for v in m[3].split(",")])
         assert len(tables) == 3 and all(len(t) == len(out["minutes"]) and all(len(r) == len(out["years"]) for r in t) for t in tables)
         out["places"].append({"name": name, "height_m": height, "inches": tables[0], "high": tables[1], "low": tables[2]})
+    out["spread"] = {"of": f"Atlas 14 Volume 1 temporal distributions, {AREA} area, {QUARTER.lower()}, {SHARE}: percent of the time, and of the rain fallen by then", "minutes": [], "time": [], "fallen": []}
+    for hours in (6, 12, 24):
+        lines = iter((SRC / "noaa-atlas14/temporal" / f"sa_{AREA}_{hours}h_temporal.csv").read_text().splitlines())
+        next(l for l in lines if l.startswith(QUARTER))
+        # The steps aren't the same from table to table, so each table's own first row goes along.
+        time, fallen = ([float(v) for v in next(l for l in lines if l.startswith(row)).split(",")[1:] if v] for row in ("percent of duration", SHARE))
+        assert len(time) == len(fallen) == 13 and (time[0], fallen[0], time[-1], fallen[-1]) == (0, 0, 100, 100) and fallen == sorted(fallen)
+        for key, v in (("minutes", hours * 60), ("time", time), ("fallen", fallen)):
+            out["spread"][key].append(v)
     (ROOT / "data/atlas14.json").write_text(json.dumps(out).replace("]], ", "]],\n") + "\n")
     print(f"rain: {len(out['minutes'])} lengths by {len(out['years'])} rarities at {len(PLACES)} places")
 

@@ -13,7 +13,7 @@ import { overRoad } from "../src/sim/rain/culverts.ts";
 import { drains } from "../src/sim/rain/drains.ts";
 import { PASSABLE, STOPS, type WetPlaces } from "../src/sim/rain/places.ts";
 import { expected } from "../src/sim/rain/usgs.ts";
-import { flowAt, lowest, reaches, type Section } from "../src/sim/rain/section.ts";
+import { flowAt, flowBy, GRAVELED, lowest, PAVEMENT, reaches, type Section } from "../src/sim/rain/section.ts";
 
 const dir = new URL("../public/data/", import.meta.url), bytes = (f: string) => new Uint8Array(gunzipSync(readFileSync(new URL(f, dir))));
 const meta = JSON.parse(readFileSync(new URL("meta.json", dir), "utf8")) as Meta, [west, south, east, north] = meta.whole;
@@ -126,10 +126,17 @@ for (const name of names) {
   console.log(`${beds.length} points on creeks, ${Math.round(file.length / 1024)} KB`);
 }
 
+// Which local roads are paved isn't listed: from county roads up they are, so are streets with homes close together, and the rest
+// are taken for gravel.
+const homes = new Map<number, number>(), BLOCK = 100, block = (x: number, y: number) => Math.floor((north - y) / BLOCK) * 1000 + Math.floor((x - west) / BLOCK);
+for (const name of names) for (const b of readSquare(name).buildings) if (b.area >= 70) homes.set(block(...b.ring[0]), (homes.get(block(...b.ring[0])) ?? 0) + 1);
+const built = (x: number, y: number) => [-1, 0, 1].reduce((sum, a) => sum + [-1, 0, 1].reduce((s, b) => s + (homes.get(block(x + a * BLOCK, y + b * BLOCK)) ?? 0), 0), 0) >= 15;
+
 const seen = new Set<number>();
 let far = 0;
 for (const name of names) for (const road of readSquare(name).roads as Road[]) {
   if (seen.has(road.id) || !STOPS.has(road.kind)) continue;
+  const half = Math.max(1, Math.round(road.width / 2 / STEP));
   // Points every 10 m, with the way the road runs.
   const pts: { x: number; y: number; dx: number; dy: number; z: number; side: number; creek: number; head: number }[] = [];
   let left = 0;
@@ -156,7 +163,7 @@ for (const name of names) for (const road of readSquare(name).roads as Road[]) {
     // Where the creek runs along the road, the flow that puts the road's middle under water, then 6 and 12 inches deep.
     const to = d.down[at] >= 0 ? d.cell[d.down[at]] : creek, cx = (to % cols) - (creek % cols), cy = Math.floor(creek / cols) - Math.floor(to / cols), along = Math.abs(cx * p.dx + cy * p.dy) / (Math.hypot(cx, cy) || 1);
     if (along < 0.7) continue;
-    const level = reaches(s, bed, mid), flows = PASSABLE.map((deep) => round(flowAt(s, bed, Math.max(level + 0.01, p.z + deep), d.slope[at])));
+    const level = reaches(s, bed, mid), flows = PASSABLE.map((deep) => round(flowBy(s, bed, Math.max(level + 0.01, p.z + deep), d.slope[at], mid - half, mid + half, road.width >= 8 || built(p.x, p.y) ? PAVEMENT : GRAVELED)));
     // Water that spills onto a wide flat rubs on more ground, and the formula can say it carries less than a moment before.
     for (const j of [1, 2]) flows[j] = Math.max(flows[j], flows[j - 1]);
     if (flows[0] < most(at)) out.roads.push([placeOf(p.x, p.y), creek, ...flows] as WetPlaces["roads"][number]);

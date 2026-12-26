@@ -49,13 +49,11 @@ export class Terrain {
   /** Edges of the map in the world: x to the east, z to the south. */
   readonly edge: { west: number; north: number; east: number; south: number };
   readonly group = new THREE.Group();
-  overlay!: THREE.DataTexture;
+  private marked: THREE.DataTexture | null = null;
   readonly uniforms: {
-    uOverlay: { value: THREE.Texture };
+    uMarks: { value: THREE.Texture | null };
     uSnow: { value: number };
     uWet: { value: number };
-    uBrush: { value: THREE.Vector4 };
-    uBrushColor: { value: THREE.Color };
   };
   /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
   onSharper: (where: Patch) => void = () => {};
@@ -71,17 +69,17 @@ export class Terrain {
   private readonly only: Meta["only"];
   private readonly corner: [number, number];
   /** Finest tiles across. */
-  private readonly across: number;
+  readonly across: number;
   private readonly down: number;
-  private readonly segments: number;
+  readonly segments: number;
   private readonly reach: number;
   private readonly most: number;
   private readonly index: THREE.BufferAttribute;
   private readonly uv: THREE.BufferAttribute;
   private readonly up: THREE.BufferAttribute;
   /** The finest loaded tile over each smallest square. */
-  private readonly best: (Tile | null)[];
-  private readonly fineSide: number;
+  readonly best: (Tile | null)[];
+  readonly fineSide: number;
   private busy = 0;
   private wanted: { tile: Tile; rank: number }[] = [];
   private frame = 0;
@@ -102,8 +100,7 @@ export class Terrain {
     // A tile splits when the camera is closer than this many of its sides: about one photo pixel per screen pixel.
     this.reach = light ? 1.3 : 1.6;
     this.most = light ? 95 : 180;
-    this.uniforms = { uOverlay: { value: null as unknown as THREE.Texture }, uSnow: { value: 0 }, uWet: { value: 0 }, uBrush: { value: new THREE.Vector4() }, uBrushColor: { value: new THREE.Color(1, 1, 1) } };
-    this.fit();
+    this.uniforms = { uMarks: { value: null }, uSnow: { value: 0 }, uWet: { value: 0 } };
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
     this.across = Math.round((east - west) / this.fineSide);
     this.down = Math.round((north - south) / this.fineSide);
@@ -132,17 +129,18 @@ export class Terrain {
     this.up = new THREE.BufferAttribute(up, 3, true);
   }
 
-  /** Make the coloured layer as big as the fire window. True if it's a new, empty one. */
-  fit(): boolean {
-    const { n, rows } = this.fire, was = this.overlay?.image;
-    if (was?.width === n && was.height === rows) return false;
-    this.overlay?.dispose();
-    const t = (this.overlay = new THREE.DataTexture(new Uint8Array(4 * n * rows), n, rows, THREE.RGBAFormat));
+  /** One number for every cell of the window that's simulated, for a storm to say which roads are under water (floodwater.ts). Made
+   * the first time it's asked for. */
+  marks(): THREE.DataTexture {
+    const { n, rows } = this.fire, was = this.marked?.image;
+    if (was?.width === n && was.height === rows) return this.marked!;
+    this.marked?.dispose();
+    const t = (this.marked = new THREE.DataTexture(new Uint8Array(n * rows), n, rows, THREE.RedFormat));
     t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.unpackAlignment = 1;
     t.needsUpdate = true;
-    t.onUpdate = () => (t.userData.sent = true);
-    this.uniforms.uOverlay.value = t;
-    return true;
+    this.uniforms.uMarks.value = t;
+    return t;
   }
 
   /** Grid corner i along side s, going round so the skirt faces outward. */
@@ -258,6 +256,11 @@ export class Terrain {
     for (const t of this.alive) (t.mesh!.material as THREE.Material).needsUpdate = true;
   }
 
+  /** Whether something by that name is laid over them. */
+  has(name: string): boolean {
+    return this.finish.has(name);
+  }
+
   private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, side: number): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     const relief = new THREE.DataTexture((g.relief ?? new Uint8Array(4).fill(128)) as Uint8Array<ArrayBuffer>, g.relief ? RELIEF : 1, g.relief ? RELIEF : 1);
@@ -274,10 +277,9 @@ export class Terrain {
         .replace("#include <common>", `#include <common>
 varying vec3 vAt;
 varying vec2 vTileAt;
-uniform sampler2D uPhoto, uSlope, uOverlay;
+uniform sampler2D uPhoto, uSlope;
 uniform float uSnow, uWet, uCorners;
-uniform vec4 uBrush, uEdge;
-uniform vec3 uBrushColor;
+uniform vec4 uEdge;
 ${NOISE_GLSL}${FIRE_GLSL}${SEASON_GLSL}`)
         // Snow, fire, ash and embers take the most work here, so only ground that has them does it.
         .replace("#include <map_fragment>", `
@@ -308,12 +310,6 @@ if (all(greaterThan(cellAt, uBurnt.xy)) && all(lessThan(cellAt, uBurnt.zw))) {
 if (fire.z > 0.0) {
   vec3 ash = mix(vec3(0.02, 0.018, 0.016), vec3(0.17, 0.16, 0.15), smoothstep(0.5, 0.8, fbm(vAt.xz * 0.14)));
   ground = mix(ground, ash, fire.z * 0.93);
-}
-vec4 over = texture2D(uOverlay, mapAt);
-ground = mix(ground, over.rgb, over.a * step(max(abs(mapAt.x - 0.5), abs(mapAt.y - 0.5)), 0.5));
-if (uBrush.w > 0.0) {
-  float d = distance(vAt.xz, uBrush.xy), line = max(1.2, fwidth(d) * 1.5);
-  ground = mix(ground, uBrushColor, max(1.0 - smoothstep(0.0, line, abs(d - uBrush.w)), step(d, uBrush.w) * 0.2));
 }
 diffuseColor.rgb = ground;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);")

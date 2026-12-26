@@ -1,9 +1,10 @@
 // Opens the built demo in a real browser, on a computer's screen and a phone's, and checks that it starts with only the canyon,
-// that a wildfire opens, spreads and brings in its steps one at a time, that fingers move the canyon and the panel on the
-// phone's, that nothing on the page complains, that nothing is fetched from anywhere else, and how much it downloads.
+// that a wildfire is set up with one card, spreads, and leaves the canyon the screen, that fingers move the canyon on the phone's and a
+// mouse and keys on the computer's, that the car drives and animals can be found, that a storm floods roads, that nothing on the page
+// complains, that nothing is fetched from anywhere else, and how much it downloads.
 // Run by .github/workflows/pages.yml before anything is published. To run it yourself: `npm run demo`, then this.
 // WHICH=site checks the live site instead (`npm run site`), and there also a fire that outgrows its square, and the replay.
-// BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
+// CHROME=path uses that browser instead of the installed Chrome. BROWSER=webkit tries Safari's engine, the one iPhones use. SCREENS=phone checks only that.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { gzipSync } from "node:zlib";
@@ -24,123 +25,103 @@ const server = createServer((q, r) => {
 }).listen(4175, "127.0.0.1");
 const url = "http://127.0.0.1:4175/canyon-sim/";
 const engine = process.env.BROWSER ?? "chromium";
-const browser = await playwright[engine].launch(engine === "chromium" ? { channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } : {});
+const browser = await playwright[engine].launch(engine === "chromium" ? { ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" }), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } : {});
 
 /** What a person sees: the buttons on the screen, by their words or labels. */
 const buttons = (page) => page.evaluate(() => [...document.querySelectorAll("#ui button")].filter((b) => b.offsetWidth && b.getClientRects().length).map((b) => b.ariaLabel || b.textContent));
-/** Open one of the wildfire's steps, however far they'd got. */
-const step = (page, id) => page.evaluate((id) => { if (document.getElementById(`open-${id}`).hidden) document.getElementById("every").click(); document.getElementById(`open-${id}`).click(); }, id);
-/** The fire at the spot the app picks. */
-const spot = async (page) => {
-  await page.evaluate(() => document.getElementById("spot").click());
+/** The start marker's point on the screen, and how many fires are burning. */
+const marker = (page) => page.evaluate(() => { const { page: shell, app, view, session } = window.canyon; shell.tick(0); const m = document.querySelector(".starts-here"), r = m.getBoundingClientRect(), card = document.querySelector(".setup").getBoundingClientRect(); return { x: r.left, y: r.top, shown: !m.hidden, label: m.firstChild.getBoundingClientRect().toJSON(), card: card.toJSON(), spot: app.spot.map(Math.round), exact: app.spot.join(), under: Math.round(view.terrain.heightAt(...app.spot)), starts: session.spec.starts.length }; });
+/** Start the fire that's set up. */
+const light = async (page) => {
+  await page.evaluate(() => document.getElementById("go").click());
   await page.waitForFunction(() => window.canyon.session.spec.starts.length === 1 && window.canyon.session.frame && !window.canyon.session.catchingUp, null, { polling: 250 });
 };
 
-/** Nothing but the canyon to begin with, and nothing of a fire until it's asked for. */
+/** The first screen's buttons. */
+const FIRST = "View,Drive,Find animals,Simulate something";
+/** Pick something to simulate, as someone would. */
+const simulate = async (page, id) => {
+  await page.locator("#simulate").click();
+  await page.locator(`#simulate-${id}`).click();
+};
+
+/** Nothing but the canyon to begin with, and nothing of a simulation until it's asked for. */
 async function arrive(page, asked) {
+  await page.waitForSelector("#animals");
   const wrong = [], on = await buttons(page);
-  if (on.join() !== "View,Simulate a wildfire") wrong.push(`the first screen has these buttons: ${on.join(", ")}`);
+  if (on.join() !== FIRST) wrong.push(`the first screen has these buttons: ${on.join(", ")}`);
   if (await page.evaluate(() => !!window.canyon.session)) wrong.push("something is being simulated before anyone asked");
-  const early = asked().filter((u) => /wildfire-|\/worker-|\/fire\//.test(u));
-  if (early.length) wrong.push(`fetched before anyone asked for a fire: ${early.slice(0, 3).join(", ")}`);
+  const early = asked().filter((u) => /wildfire-|storm-|creeks|\/worker-|rain\.worker|\/fire\/|\/(car|animals)\.glb/.test(u));
+  if (early.length) wrong.push(`fetched before anyone asked for it: ${early.slice(0, 3).join(", ")}`);
   return wrong;
 }
-/** Every step in turn, from the "Next" button: one more tab each time, and only that one open. */
-async function steps(page) {
-  const wrong = [], open = () => page.evaluate(() => ({ tabs: [...document.querySelectorAll('[role="tab"]')].filter((t) => !t.hidden).map((t) => t.textContent), on: document.querySelector('[role="tab"][aria-selected="true"]').textContent, pages: [...document.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hidden).length, focus: document.activeElement.textContent }));
-  for (const [k, name] of ["Weather", "Crews", "Protect", "Look closer", "Fine-tune"].entries()) {
-    await page.locator("#next").click();
-    const is = await open();
-    if (is.tabs.length !== k + 2 || is.on !== name || is.pages !== 1 || is.focus !== name) wrong.push(`Next led to ${JSON.stringify(is)}, not ${name}`);
+/** One card, with a place already chosen in the open, the weather, and one button. Nothing burns until that's pressed. */
+async function setting(page, name) {
+  await page.evaluate(() => { const { view, page } = window.canyon; page.tick(0); if (view.flight) view.flight.t = 0.999; view.still(); page.tick(0); });
+  const wrong = [], check = (ok, what) => ok || wrong.push(`setting up: ${what}`), first = await marker(page), over = (m) => m.label.right > m.card.left && m.label.left < m.card.right && m.y > m.card.top - 4 && m.label.top < m.card.bottom;
+  const size = page.viewportSize(), inside = (m) => m.shown && m.label.left >= 0 && m.label.right <= size.width && m.label.top >= 0 && m.y <= size.height && !over(m);
+  const on = await buttons(page);
+  check(on.join() === "View,Stop and go back to exploring,Or replay the 2021 Parleys Canyon Fire,Start the fire" || (!SITE && on.join() === "View,Stop and go back to exploring,Start the fire"), `it has these buttons: ${on.join(", ")}`);
+  check(inside(first) && !first.starts, `the marker is at ${JSON.stringify(first)}`);
+  // A tap puts it somewhere else, and so does dragging it.
+  const tap = (x, y) => (name === "phone" ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)), to = name === "phone" ? [70, 330] : [size.width - 260, 420];
+  // A tap waits to see if there's a second, and nothing is drawing. On a busy machine the finger can come up too late to be a tap: then again.
+  for (let k = 0; k < 6 && (await marker(page)).exact === first.exact; k++) {
+    await tap(...to);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.canyon.view.steer(0.016));
   }
-  if (await page.locator("#next").isVisible()) wrong.push("there's still a Next button after the last step");
-  await page.keyboard.press("ArrowRight");
-  if ((await open()).on !== "Fire") wrong.push("the arrow keys don't go round the tabs");
+  const tapped = await marker(page);
+  check(Math.hypot(tapped.x - to[0], tapped.y - to[1]) < 3 && !tapped.starts, `a tap at ${to} left the marker at ${tapped.x.toFixed()}, ${tapped.y.toFixed()}, ${tapped.starts} fires`);
+  if (name === "computer") {
+    const by = [tapped.x, tapped.label.top + 14], camera = () => page.evaluate(() => window.canyon.view.camera.position.toArray()), stood = await camera();
+    await page.mouse.move(...by);
+    await page.mouse.down();
+    for (let k = 1; k <= 5; k++) await page.mouse.move(by[0] - 24 * k, by[1] + 10 * k);
+    await page.mouse.up();
+    const dragged = await marker(page);
+    const went = Math.hypot(...(await camera()).map((v, i) => v - stood[i]));
+    check(Math.hypot(dragged.x - tapped.x + 120, dragged.y - tapped.y - 50) < 4 && went < 3, `dragging the marker by -120, 50 moved it by ${(dragged.x - tapped.x).toFixed()}, ${(dragged.y - tapped.y).toFixed()} and the camera by ${went.toFixed(1)} m`);
+  }
+  // Any weather, and their own.
+  const weather = () => page.evaluate(() => ({ on: document.querySelector('.weathers :checked')?.value ?? "none", ...window.canyon.app.conditions.weather.findLast((h) => h.time.getTime() <= window.canyon.app.conditions.start).w,
+    sliders: ["own-wind", "own-from", "own-dry"].map((id) => Number(document.getElementById(id).value)) }));
+  check((await weather()).on === "evening", "dry and windy isn't what it starts with");
+  await page.locator("label:has(#weather-spring)").click();
+  const spring = await weather();
+  check(spring.on === "spring" && spring.liveWoody > 100, `a cool spring day gave ${JSON.stringify(spring)}`);
+  await page.locator("#own-weather summary").click();
+  await page.evaluate(() => { for (const [id, v] of [["own-wind", 15], ["own-from", 90], ["own-dry", 80]]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event("input")); } });
+  const own = await weather();
+  check(own.on === "none" && own.sliders.join() === "15,90,80" && Math.abs(own.windSpeed - 15) < 3 && own.windGust > own.windSpeed, `their own weather came out as ${JSON.stringify(own)}`);
+  const low = await page.evaluate(() => { const go = document.getElementById("go").getBoundingClientRect(); return go.bottom <= innerHeight && go.height > 40; });
+  check(low, "with their own weather open, the start button isn't in view");
+  await page.locator("#own-weather summary").click();
+  await page.locator("label:has(#weather-evening)").click();
+  // Back to where it was, so the fire that follows is always the same one.
+  await page.evaluate((at) => { window.canyon.app.spot = at.split(",").map(Number); }, first.exact);
+  console.log(`${engine}, ${name}: the marker moves with a tap${name === "computer" ? " and a drag" : ""}, and any weather can be set${wrong.length ? ", with trouble" : ""}`);
   return wrong;
 }
 
-/** The phone's panel under a finger: up, down, and still scrolling inside. */
-async function panel(page) {
-  const wrong = [], cdp = engine === "chromium" ? await page.context().newCDPSession(page) : null;
-  const check = (ok, what) => ok || wrong.push(`panel: ${what}`);
-  /** One finger along a line, in the time a person takes. Chrome gets a real one, Safari's engine a made-up one. */
-  const swipe = async (x, from, to, ms = 250) => {
-    const steps = Math.max(3, Math.round(ms / 16));
-    if (!cdp) return page.evaluate(async ([x, from, to, steps]) => {
-      const on = document.elementFromPoint(x, from), send = (type, y) => on.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === "touchend" ? [] : [{ clientX: x, clientY: y }] }));
-      send("touchstart", from);
-      for (let k = 1; k <= steps; k++) {
-        await new Promise((ok) => setTimeout(ok, 16));
-        send("touchmove", from + ((to - from) * k) / steps);
+/** While it burns: the canyon, a few words, the clock, and nothing over anything else. */
+async function burning(page, screen) {
+  const wrong = [], on = await buttons(page), size = page.viewportSize();
+  if (on.join() !== "Start over,Firefighters,View,Stop and go back to exploring,Play") wrong.push(`while it burns there are these buttons: ${on.join(", ")}`);
+  for (const [width, height] of screen.hasTouch ? [[390, 844], [360, 640]] : [[1280, 760], [900, 600], [721, 600]]) {
+    await page.setViewportSize({ width, height });
+    const { hits, share, out } = await page.evaluate(() => {
+      const all = [".tally", ".corner > .row", ".timeline"].map((q) => [q, document.querySelector(q).getBoundingClientRect()]), hits = [], out = [];
+      for (const [i, [a, p]] of all.entries()) {
+        if (p.left < 0 || p.top < 0 || p.right > innerWidth || p.bottom > innerHeight) out.push(a);
+        for (const [b, q] of all.slice(i + 1)) if (p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) hits.push(`${a} and ${b}`);
       }
-      send("touchend");
-    }, [x, from, to, steps]);
-    // The times are said, not left to how fast this machine is: a flick is a flick because of them.
-    let timestamp = Date.now() / 1000;
-    const send = (type, ...ys) => cdp.send("Input.dispatchTouchEvent", { type, timestamp, touchPoints: ys.map((y) => ({ x, y, id: 0 })) });
-    await send("touchStart", from);
-    for (let k = 1; k <= steps; k++) {
-      timestamp += ms / steps / 1000;
-      await send("touchMove", from + ((to - from) * k) / steps);
-      await page.waitForTimeout(12);
-    }
-    await send("touchEnd");
-  };
-  const now = async () => {
-    await page.waitForTimeout(600);
-    return page.evaluate(() => {
-      const side = document.querySelector(".side"), r = side.getBoundingClientRect(), { view } = window.canyon;
-      return { top: Math.round(r.top), high: Math.round(r.height), bottom: Math.round(innerHeight - r.bottom), folded: side.classList.contains("folded"), tall: side.classList.contains("tall"), busy: side.classList.contains("pulled"), scrolled: document.querySelector(".body").scrollTop, tab: document.querySelector('[role="tab"][aria-selected="true"]').textContent, camera: view.camera.position.toArray().map(Math.round).join(), starts: window.canyon.session.spec.starts.length, page: [visualViewport.scale, scrollX, scrollY].join() };
+      return { hits, out, share: all.reduce((a, [, r]) => a + r.width * r.height, 0) / (innerWidth * innerHeight) };
     });
-  };
-  const grip = async () => (await page.locator(".grip").boundingBox()).y + 10;
-  await step(page, "protect");
-  await page.evaluate(() => { window.canyon.session.playing = false; document.querySelector("#own-plan").open = true; });
-  await swipe(200, await grip(), 200, 400);
-  const begin = await now(), asked = begin;
-  check(asked.tall && asked.tab === "Protect" && asked.scrolled === 0, `a pull right up at first left it at ${JSON.stringify(asked)}`);
-
-  await swipe(200, asked.top + 140, asked.top + 340, 700);
-  let is = await now();
-  check(!is.folded && !is.tall, `a slow pull down on what's in it left it at ${JSON.stringify(is)}`);
-  await swipe(200, is.top + 140, is.top + 370);
-  check((await now()).folded, "a pull down on what's in it didn't close it");
-  await swipe(200, await grip(), 560);
-  is = await now();
-  check(!is.folded && !is.tall, `a pull up on the handle left it at ${JSON.stringify(is)}`);
-  if (cdp) {
-    await swipe(200, is.top + 260, is.top + 130, 400);
-    is = await now();
-    check(!is.folded && is.scrolled > 40, `a swipe up inside didn't scroll it: ${JSON.stringify(is)}`);
-    await swipe(200, is.top + 140, is.top + 170, 400);
-    const back = await now();
-    check(!back.folded && back.scrolled < is.scrolled, `a swipe down inside didn't scroll it back: ${JSON.stringify(back)}`);
+    if (hits.length || out.length) wrong.push(`${width} wide, these overlap: ${hits}; these stick out: ${out}`);
+    if (share > 0.2) wrong.push(`${width} wide, ${(100 * share).toFixed()}% of the screen is covered while it burns`);
   }
-  await swipe(200, await grip(), 180, 400);
-  is = await now();
-  check(is.tall && is.high === asked.high, `a pull right up left it at ${JSON.stringify(is)}`);
-  await swipe(200, await grip(), 800, 300);
-  check((await now()).folded, "a long pull down didn't close it");
-  // By its name too; then a short flick.
-  const title = await page.locator(".side h2").boundingBox(), x = title.x + title.width / 2;
-  await swipe(x, title.y + 10, 560);
-  is = await now();
-  check(!is.folded && is.tab === "Protect", `a pull up on its name left it at ${JSON.stringify(is)}`);
-  await swipe(200, await grip(), (await grip()) + 60, 80);
-  check((await now()).folded, "a flick down didn't close it");
-  await page.locator(".grip").tap();
-  check(!(await now()).folded, "a tap on the handle didn't open it");
-  await page.locator(".grip").tap();
-  check((await now()).folded, "a tap on the handle didn't close it");
-  await page.locator(".grip").focus();
-  await page.keyboard.press("Enter");
-  check(!(await now()).folded, "Enter on the handle didn't open it");
-  await page.keyboard.press("Escape");
-  is = await now();
-  check(is.folded && !is.busy, "Escape didn't close it");
-  check(is.camera === begin.camera && is.starts === begin.starts, "pulling the panel moved the canyon or lit a fire");
-  check(is.bottom === 0 && is.page === "1,0,0", `the page moved: ${is.bottom}, ${is.page}`);
-  console.log(`${engine}: the panel goes up and down with a finger, a tap and a key${wrong.length ? ", with trouble" : ""}`);
+  await page.setViewportSize(size);
   return wrong;
 }
 
@@ -148,12 +129,9 @@ async function panel(page) {
  * touches. Safari's engine has no way to send two at once from outside, so there the page gets made-up ones, bar the taps. */
 async function fingers(page) {
   const wrong = [], cdp = engine === "chromium" ? await page.context().newCDPSession(page) : null;
-  // A made-up finger can't be captured, and OrbitControls asks for that.
-  if (!cdp) await page.evaluate(() => { const c = window.canyon.view.canvas; c.setPointerCapture = c.releasePointerCapture = () => {}; });
   const frame = () => page.evaluate(() => {
     const { view } = window.canyon;
-    view.touch.update(0.016); // what drawing does, without the slow part
-    view.controls.update();
+    view.steer(0.016); // what drawing does, without the slow part
     view.camera.updateMatrixWorld();
   });
   let last = [];
@@ -183,6 +161,7 @@ async function fingers(page) {
   const mark = (x, y) => page.evaluate(([x, y]) => (window.mark = window.canyon.view.pick(x, y)).distanceTo(window.canyon.view.camera.position), [x, y]);
   const seen = () => page.evaluate(() => [...window.canyon.view.project(window.mark), window.mark.distanceTo(window.canyon.view.camera.position)]);
   const check = (ok, what) => ok || wrong.push(`fingers: ${what}`);
+  await page.evaluate(() => { const { view } = window.canyon; view.flyHome(true); view.steer(0.03); });
   const begin = await now();
 
   await send([[200, 450]]);
@@ -219,8 +198,8 @@ async function fingers(page) {
   await send([]);
 
   // Taps: two are a zoom. One lights a fire, but only where a fire was asked for.
-  const starts = (await now()).starts, tap = async () => {
-    await page.touchscreen.tap(200, 300);
+  const starts = (await now()).starts, tap = async (x = 200, y = 300) => {
+    await page.touchscreen.tap(x, y);
     await frame();
   };
   far = await mark(200, 300);
@@ -231,8 +210,8 @@ async function fingers(page) {
   await page.waitForTimeout(500);
   await frame();
   check((await now()).starts === starts && (await seen())[2] < far * 0.6, "a double tap didn't zoom, or lit a fire");
-  const once = async () => {
-    await tap();
+  const once = async (...at) => {
+    await tap(...at);
     await page.waitForTimeout(500);
     await frame();
     await page.waitForTimeout(500);
@@ -252,18 +231,131 @@ async function fingers(page) {
   await page.locator("#view-menu").tap();
   const end = await now();
   check(end.page === "1,0,0,0,0", `the page itself moved or zoomed: ${end.page}`);
-  // Now ask for a fire, and light it with a tap.
-  await page.locator("#simulate").tap();
+  // While a fire is set up a tap only moves the marker, and while it burns it does nothing.
+  await simulate(page, "wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 250 });
-  await page.evaluate(() => window.canyon.view.stopFlight());
+  const settle = () => page.evaluate(() => { const { view, page } = window.canyon; page.tick(0); if (view.flight) view.flight.t = 0.999; view.still(); page.tick(0); });
+  await settle();
+  const was = await marker(page);
+  for (let k = 0; k < 6 && (await marker(page)).exact === was.exact; k++) await once(70, 330); // see setting(). Not on the marker, which would be a drag
+  const is = await marker(page);
+  check(is.spot.join() !== was.spot.join() && !is.starts, `a tap while setting up went from ${JSON.stringify(was.spot)} to ${JSON.stringify(is.spot)}, with ${is.starts} fires`);
+  await light(page);
+  await settle();
   await once();
-  await page.waitForFunction(() => window.canyon.session.spec.starts.length, null, { polling: 250, timeout: 60_000 }).catch(() => {});
-  const lit = await page.evaluate(() => ({ starts: window.canyon.session.spec.starts.length, folded: document.querySelector(".side").classList.contains("folded") }));
-  check(lit.starts === 1 && lit.folded, `a tap where a fire was asked for left ${JSON.stringify(lit)}`);
-  await once();
-  check((await now()).starts === 1, "a second tap lit another fire without asking");
+  await page.evaluate(() => window.canyon.page.tick(0));
+  check((await now()).starts === 1 && (await page.evaluate(() => document.querySelector(".starts-here").hidden)), "a tap while it burns lit another fire, or the marker stayed");
   await page.evaluate(() => document.getElementById("leave").click());
   console.log(`${engine}: fingers move, zoom, turn and tilt the canyon${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
+/** Move around with a real mouse, its wheel and the keys, the way Google Earth does it (src/scene/mouse.ts). */
+async function mouse(page) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`mouse: ${what}`), { mouse: m, keyboard } = page;
+  const frame = (n = 1) => page.evaluate((n) => { const { view } = window.canyon; for (; n > 0; n--) view.steer(0.03); view.camera.updateMatrixWorld(); }, n);
+  const mark = (x, y) => page.evaluate(([x, y]) => (window.mark = window.canyon.view.pick(x, y)).distanceTo(window.canyon.view.camera.position), [x, y]);
+  const seen = () => page.evaluate(() => [...window.canyon.view.project(window.mark), window.mark.distanceTo(window.canyon.view.camera.position)]);
+  const pose = () => page.evaluate(() => { const { view } = window.canyon; return { ...view.controls.pose, on: !!window.canyon.session, page: [visualViewport.scale, scrollX, scrollY].join() }; });
+  const drag = async (from, to, button = "left") => {
+    await m.move(...from);
+    await m.down({ button });
+    for (let k = 1; k <= 8; k++) {
+      await m.move(from[0] + ((to[0] - from[0]) * k) / 8, from[1] + ((to[1] - from[1]) * k) / 8);
+      await frame();
+    }
+    await page.waitForTimeout(150); // held still, so it's no flick
+    await frame();
+    await m.up({ button });
+    await frame();
+  };
+  await page.evaluate(() => { const { view } = window.canyon; view.flyHome(true); view.steer(0.03); });
+  const begin = await pose();
+  await m.move(700, 400);
+  await m.down();
+  await m.move(708, 400);
+  await frame();
+  await mark(708, 400);
+  for (const [x, y] of [[640, 460], [520, 560]]) {
+    await m.move(x, y);
+    await frame();
+  }
+  const [x, y] = await seen(), dragged = await pose();
+  check(Math.hypot(x - 520, y - 560) < 2, `a drag ended at 520, 560 and its ground at ${x.toFixed()}, ${y.toFixed()}`);
+  check(Math.abs(dragged.yaw - begin.yaw) < 0.001 && Math.abs(dragged.pitch - begin.pitch) < 0.001, "a drag turned the view");
+  await page.waitForTimeout(150);
+  await frame();
+  await m.up();
+
+  await m.move(800, 420);
+  const far = await mark(800, 420);
+  await m.wheel(0, -400);
+  await page.waitForTimeout(100);
+  await frame(30);
+  const [wx, wy, closer] = await seen();
+  check(closer < 0.7 * far && Math.hypot(wx - 800, wy - 420) < 3, `the wheel went from ${far.toFixed()} m to ${closer.toFixed()} m, at ${wx.toFixed()}, ${wy.toFixed()}`);
+
+  const before = await pose();
+  await keyboard.down("Shift");
+  await drag([700, 300], [860, 380]);
+  await keyboard.up("Shift");
+  const turned = await pose();
+  check(turned.pitch < before.pitch - 0.1 && turned.yaw > before.yaw + 0.3, `Shift and a drag went from ${JSON.stringify(before)} to ${JSON.stringify(turned)}`);
+  await drag([700, 300], [700, 200], "middle");
+  check((await pose()).pitch > turned.pitch + 0.1, "the middle button didn't tilt");
+  const back = await mark(700, 420);
+  await drag([700, 420], [700, 330], "right");
+  check((await seen())[2] > 1.2 * back, "a right drag up didn't go further out");
+  await mark(700, 420);
+  const double = (await seen())[2];
+  await m.dblclick(700, 420);
+  await frame(30);
+  check((await seen())[2] < 0.6 * double, "a double click didn't come closer");
+
+  const keys = await pose();
+  await keyboard.down("ArrowUp");
+  await frame(20);
+  await keyboard.up("ArrowUp");
+  await frame(20);
+  const gone = await pose();
+  check(Math.hypot(gone.x - keys.x, gone.z - keys.z) > 50 && Math.abs(gone.yaw - keys.yaw) < 0.001, "an arrow key didn't move the view");
+  await keyboard.press("n");
+  await frame(120);
+  await keyboard.press("u");
+  await frame(120);
+  const down = await pose();
+  check(Math.abs(down.yaw) < 0.01 && down.pitch > 1.5, `N and U led to ${JSON.stringify(down)}`);
+  await keyboard.press("r");
+  await frame(120);
+  check(Math.abs((await pose()).pitch - begin.pitch) < 0.01, "R didn't bring back the whole canyon");
+  await page.waitForTimeout(500);
+  await frame();
+  const end = await pose();
+  check(!end.on && end.page === "1,0,0", `it left ${JSON.stringify(end)}`);
+  console.log(`${engine}: a mouse and the keys move, zoom, turn and tilt the canyon${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
+/** Nobody touches it: the whole fire is in the picture, and the view sways. A touch stops that. */
+async function drift(page) {
+  const wrong = [], look = (seconds) => page.evaluate((seconds) => {
+    const { view, page } = window.canyon;
+    for (let t = 0; t < seconds; t += 0.05) view.steer(0.05);
+    view.camera.updateMatrixWorld();
+    const { x, z, radius } = page.running().subject(), at = view.camera.position;
+    let out = 0;
+    for (let k = 0; k < 12; k++) {
+      const p = at.clone().set(x + radius * Math.cos(k / 2), 0, z + radius * Math.sin(k / 2)), q = view.project(p.setY(view.terrain.heightAt(p.x, p.z)));
+      if (!q || q[0] < 0 || q[0] > innerWidth || q[1] < 0 || q[1] > innerHeight) out++;
+    }
+    return { at: at.toArray(), out, radius: Math.round(radius) };
+  }, seconds);
+  const one = await look(25), two = await look(5);
+  if (one.out || two.out) wrong.push(`left alone, the view lost sight of the fire: ${JSON.stringify([one, two])}`);
+  if (Math.hypot(...one.at.map((v, k) => v - two.at[k])) < 5) wrong.push("left alone, the view didn't move");
+  const still = await page.evaluate(() => { const { view } = window.canyon, c = view.camera.position; view.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 1, clientX: 600, clientY: 300, cancelable: true })); view.steer(0.5); const was = c.clone(); for (let k = 0; k < 100; k++) view.steer(0.05); return c.distanceTo(was); });
+  if (still > 1) wrong.push(`it went on moving by itself after a touch: ${still.toFixed(1)} m`);
+  console.log(`${engine}: left alone, the view keeps all ${two.radius} m of the fire in sight${wrong.length ? ", with trouble" : ""}`);
   return wrong;
 }
 
@@ -279,12 +371,13 @@ async function crews(page) {
     }
     throw new Error(`${what} never came`);
   };
+  await press("#crews-menu");
   const waits = await page.evaluate(() => document.querySelector("#watching").hidden);
   check(waits, "the way in to the firefighters showed before any were sent");
-  await step(page, "crews");
   await press("#crews-big");
   await until("#watching:not([hidden])");
   await press("#watch-crews");
+  check(await page.evaluate(() => document.querySelector("#tool-crews").hidden), "their list stayed open over the canyon");
   await page.evaluate(() => { const s = window.canyon.session; s.send({ type: "until", t: 3600 }); });
   await page.waitForFunction(() => { const s = window.canyon.session; return !s.catchingUp && s.shifts.length > 6; }, null, { polling: 500 });
   await until(".kind[data-craft=engine]");
@@ -300,13 +393,104 @@ async function crews(page) {
   await press("#watch-drone");
   await page.evaluate(() => window.canyon.view.onFrame(0.05));
   check(await page.evaluate(() => !window.canyon.view.lens && document.querySelector(".watch").hidden), "the drone stayed on");
-  await page.evaluate(() => { const { app, view } = window.canyon; app.setNumbers({}); view.flyHome(); view.flight.t = 0.999; view.still(); });
+  await page.evaluate(() => { const { app, view } = window.canyon; app.setCrews("none"); view.flyHome(); view.flight.t = 0.999; view.still(); });
   await page.waitForFunction(() => !window.canyon.session.catchingUp, null, { polling: 500 });
   console.log(`${engine}: an engine was followed ("${near.says}") and ${hot.spots} hot places marked${wrong.length ? ", with trouble" : ""}`);
   return wrong;
 }
 
-/** On the whole map only: a fire that burns past the square it started in, then a real fire's replay and back. */
+/** A storm, from its two sliders to the roads it floods, and back. */
+async function storm(page) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`storm: ${what}`), text = (q) => page.evaluate((q) => document.querySelector(q)?.innerText ?? "", q);
+  const set = (id, k) => page.evaluate(([id, k]) => { const i = document.getElementById(id); i.value = k; i.dispatchEvent(new Event("input")); }, [id, k]);
+  const press = (id) => page.evaluate((id) => document.getElementById(id).click(), id);
+  await simulate(page, "rain");
+  await page.waitForFunction(() => window.canyon.page.running()?.scene, null, { polling: 250 });
+  const on = await buttons(page);
+  check(on.join() === "View,Stop and go back to exploring,Start the storm", `it has these buttons: ${on.join(", ")}`);
+  check(/1\.7 inches/.test(await text("#much")), `once in 100 years for an hour is ${await text("#much")}, not NOAA's 1.72 inches`);
+  await set("long", 15);
+  check(/3\.2 inches/.test(await text("#much")), `once in 100 years for a day is ${await text("#much")}, not NOAA's 3.19 inches`);
+  await set("long", 4);
+  const began = Date.now();
+  await press("go");
+  await page.waitForFunction(() => window.canyon.page.running().scene.result, null, { polling: 250 });
+  const took = (Date.now() - began) / 1000;
+  const now = await page.evaluate(() => {
+    const { view, page } = window.canyon, { scene } = page.running();
+    view.hold(true);
+    document.getElementById("play").click();
+    scene.now = scene.frames.reduce((a, f) => (f.shut.length > a.shut.length ? f : a)).t;
+    view.onFrame(0.05);
+    view.still();
+    const { result, frame } = scene;
+    return { says: [...document.querySelectorAll(".tally p")].map((p) => p.textContent).join(", "), result, shut: frame.shut.length, marked: view.terrain.marks().image.data.reduce((a, v) => a + (v ? 1 : 0), 0) };
+  });
+  check(now.result.road > 0 && now.shut > 0 && now.marked === now.shut, `it left ${JSON.stringify(now)}`);
+  check(/in of rain, .* of road under water/.test(now.says) && (await page.locator("#see").isVisible()), `over the canyon it says "${now.says}"`);
+  await press("storm-menu");
+  check(/In all, this storm floods/.test(await text("#tool-storm")) && /rough/.test(await text("#tool-storm")), "it doesn't say what the storm came to, or that it's rough");
+  await press("again");
+  check((await page.locator("#rare").isVisible()) && !(await page.evaluate(() => window.canyon.page.running().started())), "Start over didn't lead back to the sliders");
+  await press("leave");
+  await page.evaluate(() => window.canyon.view.onFrame(0.05));
+  check(await page.evaluate(() => !window.canyon.view.terrain.marks().image.data.some((v) => v)), "roads stayed marked after it closed");
+  console.log(`${engine}: a 90 minute storm took ${took.toFixed(1)} s; ${now.says}${wrong.length ? ", with trouble" : ""}`);
+  return wrong;
+}
+
+/** While exploring: drive up the canyon with a thumb or the keys, get out, find some animals, and see that a simulation puts both away. */
+async function drive(page, touch) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`exploring: ${what}`), press = (what) => page.evaluate((q) => document.querySelector(q).click(), what);
+  /** Nothing moves by itself while the view is held: step it along, as drawing would. */
+  const run = (seconds) => page.evaluate((s) => { const { view } = window.canyon; for (let k = 0; k < s * 30; k++) { view.onFrame(1 / 30); view.steer(1 / 30); } }, seconds);
+  await page.waitForFunction(() => window.canyon.explore, null, { polling: 300 });
+  await run(0.1);
+  await press("#drive");
+  await page.waitForFunction(() => window.canyon.explore.drive?.on, null, { polling: 300 });
+  await run(2);
+  const where = () => page.evaluate(() => { const { car } = window.canyon.explore.drive, { view } = window.canyon; return { x: car.x, z: car.z, yaw: car.yaw, mph: car.speed * 2.237, over: car.on.over, road: car.on.way.name, eye: view.camera.position.distanceTo(view.controls.target) }; });
+  const from = await where();
+  const hold = async (on) => {
+    if (!touch) return on ? page.keyboard.down("ArrowUp") : page.keyboard.up("ArrowUp");
+    await page.evaluate((t) => document.querySelector(".pedals .go").dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: "touch", bubbles: true, cancelable: true })), on ? "pointerdown" : "pointerup");
+  };
+  await hold(true);
+  await run(15);
+  const going = await where();
+  check(going.mph > 5 && Math.hypot(going.x - from.x, going.z - from.z) > 40 && going.over < 6.1, // it may be turning round where the road ends
+     `after 15 s of Go it's ${Math.hypot(going.x - from.x, going.z - from.z).toFixed()} m away at ${going.mph.toFixed()} mph, ${going.over.toFixed(1)} m past the road's edge`);
+  check(going.eye < 20, `the camera is ${going.eye.toFixed()} m behind`);
+  if (touch) {
+    const box = await page.locator(".drive .steer").boundingBox(), go = await page.locator(".pedals .go").boundingBox();
+    check(box.x >= 0 && go.x + go.width <= 390 && box.x + box.width < go.x, "the thumbs' controls don't fit");
+    await page.evaluate(() => { const pad = document.querySelector(".steer"); for (const [t, x] of [["pointerdown", 100], ["pointermove", 40]]) pad.dispatchEvent(new PointerEvent(t, { pointerId: 8, pointerType: "touch", clientX: x, clientY: 760, bubbles: true, cancelable: true })); });
+    await run(0.5);
+    check(await page.evaluate(() => window.canyon.explore.drive.car.wheel > 0.6), "sliding left didn't steer left");
+    await page.evaluate(() => document.querySelector(".steer").dispatchEvent(new PointerEvent("pointerup", { pointerId: 8, pointerType: "touch", bubbles: true })));
+  }
+  await hold(false);
+  await run(12);
+  const still = await where();
+  check(still.mph < 1, `it still rolls at ${still.mph.toFixed()} mph`);
+  await press("#get-out");
+  await run(0.1);
+  check(await page.evaluate(() => !document.body.dataset.driving && document.querySelector(".drive").hidden && !window.canyon.view.controls.busy), "getting out left the car's view on");
+  await press("#animals");
+  await page.waitForFunction(() => /sighting/.test(document.querySelector(".hint").textContent) && window.canyon.view.flight, null, { polling: 300 });
+  const herd = await page.evaluate(() => { const { view, explore } = window.canyon; Object.assign(view.flight, { t: 1 }); view.still(); for (let k = 0; k < 60; k++) view.onFrame(1 / 30); view.still(); return { ...explore.wild.beasts.drawn, says: document.querySelector(".hint").textContent }; });
+  check(herd.near + herd.far > 0, `no animals to see: ${JSON.stringify(herd)}`);
+  await simulate(page, "wildfire");
+  await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 300 });
+  check(await page.evaluate(() => !window.canyon.explore.wild.beasts.group.visible), "the animals stayed out in a simulation");
+  await press("#leave");
+  await run(0.1);
+  check(await page.evaluate(() => window.canyon.explore.wild.beasts.group.visible), "the animals didn't come back after it");
+  console.log(`${engine}: drove ${Math.hypot(still.x - from.x, still.z - from.z).toFixed()} m on ${going.road || "a road"} at up to ${going.mph.toFixed()} mph; "${herd.says}", ${herd.near + herd.far} drawn, ${Math.round(herd.triangles)} triangles`);
+  return wrong;
+}
+
+/** On the whole map only: a fire that burns past the square it started in, then a real fire's replay, left halfway. */
 async function further(page) {
   const wrong = [], until = async (minutes) => {
     await page.evaluate((m) => { const s = window.canyon.session; s.playing = false; window.until = m * 60; s.send({ type: "until", t: window.until }); }, minutes);
@@ -314,26 +498,44 @@ async function further(page) {
     await page.evaluate(() => { window.canyon.session.seek(window.until); window.canyon.view.still(); });
   };
   const look = () => page.evaluate(() => { const { app, session } = window.canyon, w = app.first.window, { box } = session.frame, tall = w.tall ?? 12000; return { x: w.x, y: w.y, wide: w.wide ?? 12000, tall, north: w.y + tall - 10 * box.r, acres: Math.round(session.stats.burnedHa * 2.47105), start: app.cellWorld(session.spec.starts[0].col, session.spec.starts[0].row).join() }; });
-  await page.evaluate(() => document.getElementById("clear").click());
-  await spot(page);
+  await page.evaluate(() => document.getElementById("again").click());
+  await light(page);
+  // Real nights are calm, so a fire can take days to get that far. Here the afternoon's wind goes on blowing.
+  await page.evaluate(() => { const s = window.canyon.session, { w } = s.spec.weather.findLast((h) => h.time.getTime() <= s.spec.start); s.change({ weather: { ...w, windSpeed: 9, windGust: 14, windFromDeg: 225 } }); });
+  await page.waitForFunction(() => !window.canyon.session.catchingUp, null, { polling: 500 });
   const before = await look();
+  const began = await page.evaluate(() => window.canyon.app.spot);
   await until(600);
   const after = await look();
   if (after.tall <= before.tall || after.north <= before.y + before.tall) wrong.push(`the fire stopped at its square's edge: ${JSON.stringify([before, after])}`);
   if (after.start !== before.start) wrong.push("the fire's start moved when its square grew");
   console.log(`${engine}: after 10 hours ${after.acres} acres, ${((after.north - before.y - before.tall) / 1000).toFixed(1)} km past where the square ended, in ${after.wide / 1000} by ${after.tall / 1000} km`);
-  await page.evaluate(() => document.getElementById("clear").click());
+  await page.evaluate(() => document.getElementById("again").click());
   await page.evaluate(() => document.getElementById("replay-parleys-canyon-2021").click());
   await page.waitForFunction(() => { const { app, session } = window.canyon; return app.past && session.ready && session.spec.starts.length === 2; }, null, { polling: 500 });
   await until(300);
   const replay = await look();
   await page.evaluate(() => window.canyon.view.onFrame(0));
-  if (!(await page.evaluate(() => document.getElementById("real-edge").checked && window.canyon.view.edgeShown))) wrong.push("the real fire's edge and its switch don't agree");
+  if (!(await page.evaluate(() => /Blue line/.test(document.querySelector(".tally").textContent) && window.canyon.view.edgeShown))) wrong.push("the real fire's edge isn't there, or isn't explained");
   if (!(replay.acres > 100)) wrong.push(`the replay burned only ${replay.acres} acres in 5 hours`);
   console.log(`${engine}: 5 hours into the replay ${replay.acres} acres`);
-  await page.evaluate(() => document.getElementById("replay-leave").click());
-  await page.waitForFunction(() => { const { app, session } = window.canyon; return !app.past && session.ready && !session.spec.starts.length; }, null, { polling: 500 });
-  await spot(page);
+  // Leaving in the middle of it: its firefighters go too, and it's the canyon again.
+  await page.waitForFunction(() => {
+    const { view } = window.canyon;
+    if (view.flight) view.flight.t = 0.999; // be there, rather than fly
+    view.still();
+    view.onFrame(0.05);
+    return document.querySelector(".mark:not([hidden])");
+  }, null, { polling: 500 });
+  await page.evaluate(() => { window.app = window.canyon.app; document.getElementById("leave").click(); });
+  await page.waitForFunction(() => !window.app.past && !window.app.moving, null, { polling: 500 });
+  await page.waitForTimeout(500);
+  const on = await buttons(page);
+  if (on.join() !== FIRST) wrong.push(`after leaving the replay, these buttons: ${on.join(", ")}`);
+  await page.evaluate(() => document.getElementById("simulate-wildfire").click());
+  await page.waitForFunction(() => window.canyon.session?.ready && !window.canyon.session.spec.starts.length, null, { polling: 500 });
+  await page.evaluate((at) => { window.canyon.page.tick(0); window.canyon.app.spot = at; }, began);
+  await light(page);
   if ((await look()).start !== before.start) wrong.push("after the replay the same spot was somewhere else");
   return wrong;
 }
@@ -359,9 +561,12 @@ async function visit(name, screen) {
   const up = await page.evaluate(([e, n]) => { const { view, first } = window.canyon, half = first.meta.size_m / 2; return view.camera.position.y - view.terrain.heightAt(e - half, half - n); }, [e, n]);
   if (Math.abs(up - high) > 20) wrong.push(`the first view is from ${up.toFixed(0)} m up, not ${high}`);
   if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}-first.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
-  await page.locator("#simulate").click();
+  await simulate(page, "wildfire");
   await page.waitForFunction(() => window.canyon.session?.ready, null, { polling: 250 });
-  await spot(page);
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/${name}-setup.jpg`, type: "jpeg", quality: 80, timeout: 240_000 });
+  await page.evaluate(() => window.canyon.view.hold(true)); // drawing in software is slow
+  wrong.push(...await setting(page, name));
+  await light(page);
   // Software 3D is slow, so wind the clock on rather than wait: an hour in.
   await page.evaluate(() => { const s = window.canyon.session; s.playing = false; s.send({ type: "until", t: 3600 }); });
   await page.waitForFunction(() => window.canyon.session.ahead >= 3600, null, { polling: 500 });
@@ -369,40 +574,32 @@ async function visit(name, screen) {
     const { session, view } = window.canyon;
     session.seek(3600);
     view.hold(true);
+    if (view.flight) view.flight.t = 0.999;
     await view.arrive();
     for (let k = 0; k < 4; k++) view.still();
   });
   await page.waitForTimeout(500);
-  const now = await page.evaluate(() => ({ acres: window.canyon.session.stats.burnedHa * 2.47105, tally: window.canyon.page.running().headline(), detail: window.canyon.view.detail }));
-  // About 66 acres is normal at the spread speeds set on real fires. Well under that, something has stopped it.
-  if (!(now.acres > 40)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
+  wrong.push(...await drift(page));
+  const now = await page.evaluate(() => ({ acres: window.canyon.session.stats.burnedHa * 2.47105, tally: [...document.querySelectorAll(".tally p")].map((p) => p.textContent).join(", "), detail: window.canyon.view.detail }));
+  // About 40 acres is normal at the spread speeds set on real fires, as the evening's wind dies down. Well under that,
+  // something has stopped it.
+  if (!(now.acres > 25)) wrong.push(`after an hour only ${now.acres.toFixed(0)} acres have burned`);
   const mb = [...sizes.values()].reduce((a, b) => a + b, 0) / 1e6;
   // GitHub Pages squeezes text on the way.
   const sent = [...sizes].reduce((a, [u, n]) => a + (/\.(js|css|json|html)$|\/(\?.*)?$/.test(u) ? gzipSync(readFileSync(fileOf(u))).length : n), 0) / 1e6;
   const files = sizes.size;
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
-  wrong.push(...await steps(page));
-  if (name === "computer") {
-    await step(page, "protect");
-    await page.click("#compare");
-    await page.waitForSelector(".answer strong");
-    if (!(await page.locator(".plan").count())) wrong.push("trying what protects homes showed no plans");
-    await page.evaluate(() => { const go = document.querySelector("#compare"); if (go.textContent === "Stop") go.click(); });
-    for (const width of [1280, 900, 721]) {
-      await page.setViewportSize({ width, height: 600 });
-      const { over, low } = await page.evaluate(() => { const box = (q) => document.querySelector(q).getBoundingClientRect(), side = box(".side"); return { over: side.right > box("#view-menu").left, low: side.bottom > box(".timeline").top }; });
-      if (over || low) wrong.push(`${width} wide, the panel covers ${over ? "the round button" : "the clock"}`);
-    }
-    await page.setViewportSize(screen.viewport);
-  } else wrong.push(...await panel(page));
+  wrong.push(...await burning(page, screen));
   wrong.push(...await crews(page));
   if (SITE) wrong.push(...await further(page));
   // Back to exploring: nothing burning, nothing in the way.
   await page.evaluate(() => document.getElementById("leave").click());
   await page.waitForFunction(() => !window.canyon.view.flames.length, null, { polling: 250 });
   const left = await buttons(page);
-  if (left.join() !== "View,Simulate a wildfire") wrong.push(`back on the first screen, these buttons: ${left.join(", ")}`);
-  if (screen.hasTouch) wrong.push(...await fingers(page));
+  if (left.join() !== FIRST) wrong.push(`back on the first screen, these buttons: ${left.join(", ")}`);
+  wrong.push(...await (screen.hasTouch ? fingers(page) : mouse(page)));
+  wrong.push(...await drive(page, screen.hasTouch));
+  wrong.push(...await storm(page));
   await page.close();
   console.log(`${engine}, ${name}: up after ${seen.toFixed(0)} s, ${mb.toFixed(1)} MB in ${files} files, ${sent.toFixed(1)} MB as GitHub Pages sends it; after an hour: ${now.tally}; detailed trees and homes ${now.detail ? "on" : "off"}`);
   return wrong.map((w) => `${name}: ${w}`);

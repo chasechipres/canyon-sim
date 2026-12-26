@@ -38,6 +38,25 @@ export function plainStorm(mm: number, mins: number): Storm {
   return { step, mm: Array.from({ length: n }, (_, k) => mm * (under((k + 1) / n) - under(k / n))) };
 }
 
+/** How rain was spread over the storms NOAA measured: for each length in minutes, points of [percent of the time, percent of the rain fallen by then]. */
+export interface Spread {
+  minutes: number[];
+  time: number[][];
+  fallen: number[][];
+}
+/** A storm spread like that. Rain falls evenly between NOAA's points, and lengths between its tables are mixed from both. */
+export function spreadStorm(s: Spread, mm: number, mins: number): Storm {
+  const step = 5, n = Math.max(1, Math.round(mins / step)), last = s.minutes.length - 1;
+  const by = (table: number, share: number) => {
+    const x = s.time[table], y = s.fallen[table], k = Math.max(1, x.findIndex((v) => v >= 100 * share));
+    return (y[k - 1] + ((y[k] - y[k - 1]) * (100 * share - x[k - 1])) / (x[k] - x[k - 1])) / 100;
+  };
+  const above = s.minutes.findIndex((m) => m >= mins), b = above < 0 ? last : above, a = Math.max(0, b - 1);
+  const f = a === b ? 0 : Math.min(1, Math.max(0, Math.log(mins / s.minutes[a]) / Math.log(s.minutes[b] / s.minutes[a])));
+  const so = (k: number) => by(a, Math.min(1, k / n)) * (1 - f) + by(b, Math.min(1, k / n)) * f;
+  return { step, mm: Array.from({ length: n }, (_, k) => mm * (so(k + 1) - so(k))) };
+}
+
 /** A storm whose heaviest 5 minutes, 15 minutes, hour and so on are all as rare as each other: the amounts for each length are
  * laid out around the peak in turn, the "alternating block" way (Chow, Maidment and Mays 1988, section 14.4). The peak comes halfway
  * (estimate).

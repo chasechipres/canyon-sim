@@ -5,10 +5,12 @@ import type { PastFire } from "../map/pastFire.ts";
 import type { Window } from "../map/window.ts";
 import { add, moved, movedFrame, movedStep, noFire, type Grown } from "../sim/frame.ts";
 import { moveShift, type Shift } from "../sim/response.ts";
-import type { Frame, FromSim, Inspection, RunSpec, ToSim, WindField } from "../sim/messages.ts";
+import type { Frame, FromSim, RunSpec, ToSim, WindField } from "../sim/messages.ts";
 import { shiftWinds } from "../sim/windField.ts";
 
-export const LONGEST = 24 * 3600;
+/** A fire runs for a week at most: as long as the ready-made days' weather goes on, and longer than most real ones of this size
+ * take to be stopped. In weather that never changes a day is enough. */
+export const LONGEST = 7 * 86400, UNCHANGING = 86400;
 /** Seconds of watching the simulation keeps ahead by: a big fire takes longer to work out than a small one, so the work is
  * done while it's small. At least this many fire seconds. */
 const LEAD = 10, LEAST = 1800;
@@ -39,8 +41,6 @@ export class Session {
   private shown = blank(0);
   private coming: Track | null = null;
   private runs = 0;
-  private asks = 0;
-  private readonly answers = new Map<number, (s: Inspection) => void>();
   private readonly worker: Worker;
   private asked = 0;
 
@@ -68,7 +68,7 @@ export class Session {
   }
   /** Simulate somewhere else on the map, with no fire yet unless `c` has one. With a past fire, on the plants from
    * before it. */
-  move(window: Window, c: Pick<RunSpec, "plan" | "tags"> & Partial<RunSpec>, past?: PastFire) {
+  move(window: Window, c: Partial<RunSpec>, past?: PastFire) {
     this.spec = { ...this.spec, winds: undefined, crews: undefined, starts: [], ...c };
     this.now = this.far = 0;
     this.playing = this.ready = false;
@@ -78,10 +78,10 @@ export class Session {
     this.last = null;
     this.send({ type: "load", dir: this.dir, window, past });
   }
-  /** Carry on with the same fire in a bigger window. The plan and tags are the bigger window's. */
-  grow(window: Window, by: Grown, c: Pick<RunSpec, "plan" | "tags">) {
+  /** Carry on with the same fire in a bigger window. */
+  grow(window: Window, by: Grown) {
     const { dc, dr } = by, { starts, winds } = this.spec;
-    this.spec = { ...this.spec, ...c, winds: shiftWinds(winds, dc, dr), starts: starts.map((s) => ({ ...s, col: s.col + dc, row: s.row + dr })) };
+    this.spec = { ...this.spec, winds: shiftWinds(winds, dc, dr), starts: starts.map((s) => ({ ...s, col: s.col + dc, row: s.row + dr })) };
     this.times++;
     this.last = by;
     for (const t of [this.shown, this.coming]) if (t) {
@@ -117,10 +117,6 @@ export class Session {
       case "wind": if (m.run === this.runs && m.grown === this.times) this.onWind(m); break;
       case "cramped": if (m.run === this.runs) this.onCramped(m.window); break;
       case "stuck": this.onStuck(m.why); break;
-      case "inspect":
-        this.answers.get(m.ask)?.(m.spot);
-        this.answers.delete(m.ask);
-        break;
       case "step": {
         const track = this.coming ?? this.shown;
         if (m.run !== track.run) return;
@@ -153,13 +149,11 @@ export class Session {
     this.rerun();
   }
 
-  /** Light a fire at the moment on screen. */
-  ignite(col: number, row: number) {
-    const t = this.spec.starts.length ? Math.ceil(this.now / 60) * 60 : 0;
-    if (!this.spec.starts.length) this.now = 0;
-    this.spec.starts = [...this.spec.starts.filter((s) => s.t <= t), { t, col, row }];
+  /** Light a fire, from the beginning. */
+  light(c: Partial<RunSpec>) {
+    this.now = 0;
     this.playing = true;
-    this.rerun();
+    this.change(c);
   }
   /** Put the fires out and start with a clean canyon. */
   clear() {
@@ -171,18 +165,24 @@ export class Session {
 
   tick(dt: number) {
     if (!this.playing || this.coming || !this.shown.frame) return;
-    const pace = this.ahead >= LONGEST ? this.speed : Math.min(this.speed, (this.ahead - this.now) / EASE);
-    this.now = Math.min(this.now + dt * pace, this.ahead, LONGEST);
+    const { end } = this, pace = this.ahead >= end ? this.speed : Math.min(this.speed, (this.ahead - this.now) / EASE);
+    this.now = Math.min(this.now + dt * pace, this.ahead, end);
     this.far = Math.max(this.far, this.now + PEEK * this.speed);
-    if (this.now >= LONGEST) this.playing = false;
+    if (this.now >= end) this.playing = false;
     this.ask();
+  }
+  /** When there's nothing more to run: the weather ends, or the fire has gone out by itself, s. */
+  get end(): number {
+    const { weather, start, starts } = this.spec, last = (this.coming ?? this.shown).stats.at(-1);
+    if (last?.out && starts.length && last.t >= starts.at(-1)!.t) return last.t;
+    return Array.isArray(weather) && weather.length ? Math.max(3600, Math.min(LONGEST, Math.floor((weather.at(-1)!.time.getTime() - start) / 60e3) * 60)) : UNCHANGING;
   }
   seek(t: number) {
     this.now = Math.max(0, Math.min(t, this.ahead));
   }
   private ask() {
     if (!this.ready || !this.spec.starts.length) return;
-    const t = Math.min(LONGEST, Math.ceil((this.now + (this.playing ? Math.max(LEAD * this.speed, LEAST) : 0)) / 60) * 60);
+    const t = Math.min(this.end, Math.ceil((this.now + (this.playing ? Math.max(LEAD * this.speed, LEAST) : 0)) / 60) * 60);
     if (t <= this.asked) return;
     this.asked = t;
     this.send({ type: "until", t });
@@ -218,12 +218,8 @@ export class Session {
     return this.shown.frame;
   }
 
-  async inspect(col: number, row: number): Promise<Inspection> {
+  /** Once the land it burns on is loaded. */
+  async isReady(): Promise<void> {
     if (!this.ready) await new Promise<void>((go) => this.waiting.push(go));
-    const ask = ++this.asks;
-    return new Promise((ok) => {
-      this.answers.set(ask, ok);
-      this.send({ type: "inspect", ask, col, row });
-    });
   }
 }

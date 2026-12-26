@@ -1,0 +1,30 @@
+/* What's on screen while driving. Fetched with drive.ts, not with the page. */
+[data-driving] :is(.title, .start, .corner, .hint) { display: none; }
+.drive { position: fixed; inset: 0; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.drive button, .drive .steer { pointer-events: auto; touch-action: none; }
+.drive .dash { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 150px; padding: 8px 18px 9px; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.drive .dash b { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.drive .dash span { margin-left: 5px; color: var(--dim); font-size: 14px; }
+.drive .dash small { display: block; font-size: 13px; white-space: nowrap; }
+.drive .dash small:empty { display: none; }
+.drive .leave { position: absolute; top: calc(16px + env(safe-area-inset-top)); right: 16px; display: flex; gap: 8px; }
+.drive .leave button { background: var(--card); min-height: 42px; padding: 8px 16px; }
+.drive .how { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top)); transform: translateX(-50%); margin: 0; padding: 8px 14px; font-size: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; transition: opacity 0.6s; }
+.drive .how.gone { opacity: 0; }
+.drive .steer { position: absolute; left: calc(16px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); width: min(44vw, 210px); height: 104px; display: grid; place-items: center; background: #1d1a17a6; border: 1px solid var(--line); border-radius: 26px; }
+.drive .steer i { width: 62px; height: 62px; border-radius: 50%; background: #f4efe6; opacity: 0.9; box-shadow: 0 2px 10px #0006; }
+.drive .steer::before { content: "\2039"; position: absolute; left: 14px; } .drive .steer::after { content: "\203a"; position: absolute; right: 14px; }
+.drive .steer::before, .drive .steer::after { font-size: 34px; line-height: 1; color: var(--dim); }
+.drive .pedals { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; align-items: end; gap: 10px; }
+.drive .pedals button { width: 72px; height: 78px; border-radius: 20px; background: #1d1a17a6; font-weight: 600; }
+.drive .pedals .go { height: 104px; background: #f4efe6e6; color: #17130f; }
+.drive .pedals button.down { filter: brightness(0.75); }
+.drive:not(.touch) :is(.steer, .pedals) { display: none; }
+@media (max-width: 720px) {
+  .drive .leave { right: 10px; top: calc(10px + env(safe-area-inset-top)); }
+  .drive .how { left: 10px; right: 120px; transform: none; font-size: 13px; }
+  .drive.touch .dash { bottom: calc(136px + env(safe-area-inset-bottom)); padding: 5px 14px 6px; }
+  .drive .dash b { font-size: 24px; }
+}
+/* A phone on its side: the readout goes between the thumbs. */
+@media (max-height: 480px) { .drive.touch .dash { bottom: calc(14px + env(safe-area-inset-bottom)); } }

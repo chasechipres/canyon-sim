@@ -36,13 +36,16 @@ export function packBeds(b: Bed[], base: number): Uint8Array {
   });
   return out;
 }
-export function readBeds(raw: Uint8Array, base: number): Bed[] {
+/** `mine` picks the cells wanted, so the rest aren't kept. */
+export function readBeds(raw: Uint8Array, base: number, mine: (cell: number) => boolean = () => true): Bed[] {
   const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n = v.getUint32(0, true);
-  let cell = 0;
-  return Array.from({ length: n }, (_, k) => {
+  const out: Bed[] = [];
+  for (let k = 0, cell = 0; k < n; k++) {
+    cell += v.getUint32(4 + 4 * k, true);
+    if (!mine(cell)) continue;
     const deep = raw[4 + 10 * n + k], low = Math.max(0.03, (deep & 15) / 20);
-    return {
-      cell: (cell += v.getUint32(4 + 4 * k, true)),
+    out.push({
+      cell,
       z: base + v.getUint16(4 + 4 * n + 2 * k, true) * Z,
       flow: v.getUint16(4 + 6 * n + 2 * k, true) / FLOW,
       x: (raw[4 + 8 * n + k] - 128) / 6,
@@ -50,8 +53,9 @@ export function readBeds(raw: Uint8Array, base: number): Bed[] {
       low,
       high: low + Math.max(0.5, deep >> 4) / 5,
       reach: raw[4 + 11 * n + k] / 4,
-    };
-  });
+    });
+  }
+  return out;
 }
 
 /** The creeks of a window as lines to draw: one point for each cell, each joined to the next one down. Metres are the map's own. */

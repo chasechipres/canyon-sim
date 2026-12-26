@@ -16,8 +16,8 @@ export function lowest(s: Section, a = 0, b = s.ground.length - 1): number {
 
 /** Flow, m³/s, with the water at this level, counting only the water joined to the creek's bed. Manning's formula, with the
  * roughness of steep mountain creeks from Jarrett 1984: n = 0.39 S^0.38 R^-0.16, R in feet, on the slopes and depths he
- * measured (0.002 to 0.04, and half a foot to 7 feet). */
-export function flowAt(s: Section, bed: number, level: number, slope: number): number {
+ * measured (0.002 to 0.04, and half a foot to 7 feet), or with a roughness of its own. */
+export function flowAt(s: Section, bed: number, level: number, slope: number, rough?: number): number {
   const { ground: g, step } = s;
   if (level <= g[bed]) return 0;
   let a = bed, b = bed, area = 0, wet = 0;
@@ -35,8 +35,23 @@ export function flowAt(s: Section, bed: number, level: number, slope: number): n
       wet += Math.hypot(d, x);
     }
   }
-  const radius = area / wet, S = Math.min(0.04, Math.max(0.002, slope)), n = 0.39 * S ** 0.38 * Math.min(7, Math.max(0.5, radius * 3.281)) ** -0.16;
+  if (!area) return 0;
+  const radius = area / wet, S = Math.min(0.04, Math.max(0.002, slope)), n = rough ?? 0.39 * S ** 0.38 * Math.min(7, Math.max(0.5, radius * 3.281)) ** -0.16;
   return (area * radius ** (2 / 3) * Math.sqrt(slope)) / n;
+}
+
+/** Roughness (Manning's n) of a road's surface: asphalt from the Federal Highway Administration's HEC-22, and gravel from Chow
+ * 1959. */
+export const PAVEMENT = 0.016, GRAVELED = 0.025;
+
+/** The same where a road runs along a creek: over the road itself, from `a` to `b` in the section, water runs far faster than over
+ * a creek's stones and brush. Without that, a trickle down a street would seem to stand a foot deep. */
+export function flowBy(s: Section, bed: number, level: number, slope: number, a: number, b: number, rough: number): number {
+  const all = flowAt(s, bed, level, slope), ground = Array.from(s.ground.slice(a, b + 1)), low = lowest({ step: s.step, ground });
+  // Only once the water has got there.
+  if (reaches(s, bed, a + low) >= level) return all;
+  const road = { step: s.step, ground };
+  return all + Math.max(0, flowAt(road, low, level, slope, rough) - flowAt(road, low, level, slope));
 }
 
 /** The level at which water from the creek first gets to a place in the section: the highest ground on the way. */

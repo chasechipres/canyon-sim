@@ -7,7 +7,6 @@ const FT = 0.3048, CFS = FT ** 3;
 /** Inches across, for a road nobody has told us about. The community that looks after Tollgate Canyon Road wrote in 2023 that
  * it was replacing a pair of 24 inch pipes with a 36 inch one. An assumption everywhere else. */
 export const USUAL_INCHES = 24;
-export const SIZES = [18, 24, 36, 48, 60];
 
 /** Height of water above the pipe's bottom, m, that it takes to push `flow` m³/s into a round pipe `inches` across. */
 export function headFor(flow: number, inches: number, slope = 0.03): number {

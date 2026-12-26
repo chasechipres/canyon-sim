@@ -1,5 +1,5 @@
 // The way in to watching the firefighters and flying the drone: two buttons to put wherever firefighters are sent from.
-// They stay out of sight until there's a fire and someone has been sent to it. The rest is fetched only then.
+// They stay out of sight until someone has been sent to a fire. The rest is fetched only then.
 import { h } from "../app/dom.ts";
 import type { App } from "../app/state.ts";
 import { SETTINGS } from "../sim/settings.ts";
