@@ -1,10 +1,10 @@
 // Temporary: the phone's page run right through, quickly, to see that it works.
 import { chromium } from "playwright-core";
 const b = await chromium.launch({ channel: "chrome", args: ["--disable-gpu-watchdog", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const p = await (await b.newContext({ viewport: { width: 320, height: 200 } })).newPage();
+const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 0.6, isMobile: true, hasTouch: true })).newPage();
 p.on("pageerror", (e) => console.error(`crash: ${e.message}`));
 p.on("console", (m) => /rror|alid/.test(m.text()) && console.log(`said: ${m.text().slice(0, 500)}`));
-await p.goto("http://127.0.0.1:4173/?speed=quick&quality=high");
+await p.goto("http://127.0.0.1:4173/?speed=quick&quality=low&look=plain");
 const say = setInterval(() => p.textContent("#speed p").then((t) => console.log(`page: ${t}`), () => {}), 20_000);
 await p.waitForSelector("body[data-speed=done]", { state: "attached", timeout: 1_500_000 });
 clearInterval(say);
