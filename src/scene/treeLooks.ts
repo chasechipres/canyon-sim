@@ -197,7 +197,7 @@ bool wood = vTone.y < 0.5;
 float shaded = clamp(vTone.x, 0.0, 1.25); // on slivers thinner than a pixel the card's shade can run far past its ends
 vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
 if (!wood && !(abs(dot(flat_, normalize(vViewPosition))) > 0.16 + 0.12 * pic.b)) discard; // a card seen edge-on is only a streak
-if (!wood && pic.g > 0.12 && pic.b * 0.5 < vBare) discard; // the leaves are down, the twigs stay
+if (!wood && (vBare > 0.6 || (pic.g > 0.12 && pic.b * 0.5 < vBare))) discard; // the leaves are down, the branches stay
 if (!wood) pic.r = pow(pic.r, ${deep[0].toFixed(2)}) * ${deep[1].toFixed(2)};
 vec2 tone = vec2(pic.r * shaded, vTone.y);
 // Bark has its own colour; twigs among the leaves are brown; each leaf is a little different.

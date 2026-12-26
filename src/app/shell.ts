@@ -16,8 +16,8 @@ export function shell(view: View, weather: { button: HTMLElement; panel: HTMLEle
   const menu = h("div", { className: "menu", id: "menu" }, ...views);
   const eye = h("button", { id: "view-menu", className: "round", "aria-expanded": "false", "aria-controls": "menu", ariaLabel: "View", title: "View" });
   const title = h("header", { className: "title" }, h("h1", {}, "Tollgate Canyon"), weather.button, weather.panel);
-  const corner = h("div", { className: "corner" }, eye, menu), hint = h("div", { className: "hint", role: "status", hidden: true });
-  document.getElementById("ui")!.append(title, corner, h("div", { className: "start" }, h("div", { className: "beside" }, ...beside)), hint);
+  const corner = h("div", { className: "corner" }, eye, menu), start = h("div", { className: "start" }, h("div", { className: "beside" }, ...beside)), hint = h("div", { className: "hint", role: "status", hidden: true });
+  document.getElementById("ui")!.append(title, corner, start, hint);
 
   // One open at a time.
   const pairs = [[eye, menu], [weather.button, weather.panel]] as const;
@@ -26,6 +26,7 @@ export function shell(view: View, weather: { button: HTMLElement; panel: HTMLEle
     b.setAttribute("aria-expanded", String(!p.hidden));
   });
   for (const [b, p] of pairs) b.addEventListener("click", () => show(p.hidden ? p : null));
+  start.addEventListener("click", () => show(null));
   show(null);
 
   let until = 0;

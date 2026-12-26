@@ -114,7 +114,9 @@ places, and the app says so each time it takes you to one.
   3,600 mule deer, about 500 coyotes and 150 moose, and a few bears, mountain lions, bobcats, foxes and elk. 57% of the deer came by night.
 - They graze, wander, look up when you come near, and move off if you come too close. They never go on a road, so the car can't hit one.
 - **Birds** circle, climb and glide on to the next place, over the real slopes. Pick one and you fly along with it. Drag to look around, scroll or pinch to
-  go closer, and Stop or Esc to leave it. How they fly is by feel.
+  go closer. How they fly is by feel.
+- **Next** takes you on to another kind in another place, for as long as you like. It goes round the kinds that are out at this date and hour before it repeats one, takes a bird
+  only now and then, and doesn't go back to a herd you've been to until you've been to them all. Done or Esc brings the first screen back.
 
   ![Flying along with a golden eagle](docs/screenshots/eagle.webp)
 
