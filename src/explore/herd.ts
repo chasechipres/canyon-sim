@@ -1,7 +1,7 @@
 // What a herd does: graze, look up, wander a little, and move off when something comes too close. For show, and calm: nobody is ever hit,
 // because they stay well clear of the roads the car keeps to. No browser or three.js here.
-import type { Group, Kind } from "./habitat.ts";
-import { dice } from "./habitat.ts";
+import { dice, type Group } from "./habitat.ts";
+import type { Kind } from "./kinds.ts";
 
 export interface Threat {
   x: number;
@@ -23,10 +23,12 @@ export interface Animal {
   /** Head down to eat, 0 to 1, and turned to the side, radians. */
   graze: number;
   look: number;
+  /** Lying down, 0 to 1. */
+  down: number;
   /** A little lighter or darker than the next. */
   tone: number;
   /** What it's doing until when. */
-  doing: "eat" | "look" | "walk" | "leave";
+  doing: "eat" | "look" | "walk" | "leave" | "rest";
   until: number;
   to: [number, number];
 }
@@ -34,7 +36,11 @@ export interface Animal {
 /** Walking and leaving, m/s, how long a stride is at each, m, and the room each wants, m. By feel, from the animal's size. */
 const PACE: Record<Kind, { walk: number; run: number; step: number; bound: number; room: number }> = {
   deer: { walk: 1.0, run: 7, step: 1.15, bound: 2.9, room: 3 }, elk: { walk: 1.15, run: 6.5, step: 1.65, bound: 3.6, room: 4 }, moose: { walk: 1.2, run: 4.5, step: 2.1, bound: 3.4, room: 5 },
+  coyote: { walk: 1.4, run: 9, step: 0.85, bound: 2.3, room: 3 }, fox: { walk: 1.1, run: 8, step: 0.62, bound: 1.8, room: 3 }, bear: { walk: 1.1, run: 7, step: 1.15, bound: 2.1, room: 5 },
+  lion: { walk: 1.1, run: 9, step: 1.15, bound: 3, room: 5 }, crane: { walk: 0.7, run: 2.6, step: 0.95, bound: 1.3, room: 2 },
 };
+/** Hunters cover ground instead of standing in one place to eat. */
+const ROAMS: readonly Kind[] = ["coyote", "fox", "bear", "lion"];
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export class Herd {
@@ -57,9 +63,10 @@ export class Herd {
       const [ax, az] = this.room(k);
       this.animals.push({
         x: ax, z: az, yaw: facing + (this.dice() - 0.5) * 3, speed: 0, size: k < males ? 1.1 : 0.94 + 0.1 * this.dice(), male: k < males, young: k >= grown, stride: this.dice() * 6.28,
-        graze: 1, look: 0, tone: 0.86 + 0.28 * this.dice(), doing: this.dice() < 0.75 ? "eat" : "look", until: this.dice() * 9, to: [ax, az],
+        graze: 1, look: 0, down: 0, tone: 0.86 + 0.28 * this.dice(), doing: this.dice() < 0.75 ? "eat" : "look", until: this.dice() * 9, to: [ax, az],
       });
     }
+    for (const a of this.animals) if (this.dice() < group.rest) Object.assign(a, { doing: "rest", graze: 0, down: 1, until: 20 + 100 * this.dice() });
   }
   /** A free spot near the middle, clear of the others. */
   private room(k: number): [number, number] {
@@ -83,6 +90,14 @@ export class Herd {
   get spread(): number {
     const off = this.animals.map((a) => Math.hypot(a.x - this.home[0], a.z - this.home[1])).sort((a, b) => a - b);
     return off[Math.floor(0.85 * (off.length - 1))];
+  }
+  /** Someone has come to look: stay about here for a bit, and one or two on their own get up. */
+  stay(seconds: number) {
+    if (this.animals.length < 3) for (const a of this.animals) if (a.doing === "rest") Object.assign(a, { doing: "look", down: 0 });
+    for (const a of this.animals) if (a.doing === "walk" || a.until < this.time + seconds) {
+      if (a.doing === "walk") a.doing = "look";
+      a.until = this.time + seconds * (0.6 + 0.8 * this.dice());
+    }
   }
   /** Times it has been moved, for looking after a herd now and then. */
   steps = 0;
@@ -141,6 +156,9 @@ export class Herd {
       if (Math.abs(toward) > 2) turn = a.yaw + clamp(toward, -1, 1) * 0.5;
       a.doing = "look";
       a.until = Math.max(a.until, time + 1 + 3 * this.dice() * dt);
+    } else if (a.doing === "rest") {
+      look = 0.5 * Math.sin(time * 0.25 + 7 * a.tone);
+      if (time > a.until) [a.doing, a.until] = this.dice() < this.group.rest * 1.5 ? ["rest", time + 60] : ["look", time + 4];
     } else if (a.doing === "eat") {
       graze = 1;
       look = 0.25 * Math.sin(time * 0.35 + a.stride);
@@ -148,10 +166,11 @@ export class Herd {
     if (!threat && (a.doing === "eat" || a.doing === "look") && time > a.until) {
       const next = this.dice();
       a.until = time + 5 + 12 * this.dice();
+      const roams = ROAMS.includes(this.group.kind);
       if (next < 0.3) a.doing = "look";
-      else if (next < 0.62) {
+      else if (next < (roams ? 0.85 : 0.62)) {
         // A few steps to the next mouthful, not far from the rest.
-        const r = 4 + 9 * this.dice(), way = this.dice() * 6.28, x = a.x + 0.25 * (this.home[0] - a.x) + r * Math.cos(way), z = a.z + 0.25 * (this.home[1] - a.z) + r * Math.sin(way);
+        const r = (4 + 9 * this.dice()) * (roams ? 2.5 : 1), way = this.dice() * 6.28, x = a.x + 0.25 * (this.home[0] - a.x) + r * Math.cos(way), z = a.z + 0.25 * (this.home[1] - a.z) + r * Math.sin(way);
         if (this.free(x, z)) {
           a.doing = "walk";
           a.to = [x, z];
@@ -163,6 +182,9 @@ export class Herd {
       const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz);
       if (o !== a && d < pace.room && d > 0.01) turn += 0.6 * Math.sign(wrap(Math.atan2(-dz, dx) - turn)) * (1 - d / pace.room);
     }
+    // Up on its feet first.
+    a.down = Math.min(1, Math.max(0, a.down + (a.doing === "rest" ? dt / 2.5 : -dt / (a.doing === "leave" ? 0.5 : 1.6))));
+    if (a.down > 0.05) want = 0;
     a.speed = ease(a.speed, want, want > a.speed ? 2.2 : 3.5);
     a.yaw = wrap(a.yaw + clamp(wrap(turn - a.yaw) * 3, -2.6, 2.6) * dt * (want || look ? 1 : 0));
     const x = a.x + Math.cos(a.yaw) * a.speed * dt, z = a.z - Math.sin(a.yaw) * a.speed * dt;

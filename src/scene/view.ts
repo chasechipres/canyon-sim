@@ -409,6 +409,10 @@ export class View {
     }
     this.onFilm(this.filming);
   }
+  /** The hour it is in the picture. */
+  get date(): number {
+    return this.hour[0].getTime();
+  }
   setTime(date: Date, cloud: number) {
     this.hour = [date, cloud];
     const { elevation, azimuth } = sunPosition(date, this.meta.center.lat, this.meta.center.lon);

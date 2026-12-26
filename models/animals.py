@@ -1,4 +1,4 @@
-"""Mule deer, elk and moose for the canyon. Each is built from tapered pieces, melted into one skin, then thinned out: a shape for
+"""The canyon's animals: mule deer, elk, moose, coyote, red fox, black bear, mountain lion, sandhill crane, and five big birds on the wing. Each is built from tapered pieces, melted into one skin, then thinned out: a shape for
 close by and a plainer one for further off, with a bull's or buck's antlers apart. Real size for a grown cow or doe, in metres:
 shoulder heights are the middle of what the National Park Service gives for each (see README.md). x runs forward, y to the left,
 z up. Nothing is animated here. `_RIG` says how each corner moves, and the app's shader moves it (src/explore/beasts.ts): which leg (1 to 4: front left,
@@ -117,9 +117,10 @@ class Beast:
     def rig(self, v):
         """Leg, share of it, of the neck and of the head for each corner, from where it is."""
         out = np.zeros((len(v), 4), np.float32)
-        legs = [self.parts["front"], mirror(self.parts["front"]), self.parts["back"], mirror(self.parts["back"])]
+        legs = [(k, r) for k, name in ((0, "front"), (2, "back")) if name in self.parts for r in ((k, self.parts[name]), (k + 1, mirror(self.parts[name])))]
+        legs = [r for _, r in legs]
         best = np.zeros(len(v))
-        for k, rows in enumerate(legs):
+        for k, rows in legs:
             c = curve(rows, 8)
             d = np.linalg.norm(v[:, None, :3] - c[None, :, :3], axis=2) / np.maximum(c[None, :, 3], 0.03)
             hip = self.turns[k // 2][0][1]
@@ -265,12 +266,236 @@ MOOSE = dict(
 
 def moose_coat(v, part):
     x, y, z = v.T
-    c = np.tile([0.062, 0.038, 0.025], (len(v), 1)) * paint(v, 9)
-    c = over(c, is_(part, "torso") * smooth(1.62, 1.82, z) * 0.6, (0.125, 0.082, 0.05))  # the hump is paler
+    c = np.tile([0.021, 0.0145, 0.011], (len(v), 1)) * paint(v, 9)
+    c = over(c, is_(part, "torso") * smooth(1.62, 1.82, z) * 0.6, (0.045, 0.031, 0.022))  # the hump is paler
     c = over(c, is_(part, "head") * smooth(1.35, 1.65, x) * 0.6, (0.115, 0.082, 0.058))
     c = over(c, is_(part, "front", "back") * (1 - smooth(0.72, 1.05, z)), np.array([0.21, 0.165, 0.125]) * paint(v, 10))  # pale legs
     c = over(c, is_(part, "ear") * 0.4, (0.12, 0.085, 0.06))
     return over(c, is_(part, "front", "back") * (z < 0.07), (0.02, 0.017, 0.015))
+
+
+# ---------------------------------------------------------------- coyote and red fox: one build, two sizes and coats
+def dog(k, leg, tail):
+    """A coyote's build, `k` times its size, with its legs and its tail stretched."""
+    up = lambda z: k * (0.20 + (z - 0.20) + (leg - 1) * 0.30)
+    low = lambda z: k * z * (1 + (leg - 1) * 0.30 / 0.30) if z < 0.30 else up(z)
+    at = lambda rows, f=up: [(k * x, k * y, f(z), k * a, k * b) for x, y, z, a, b in rows]
+    return dict(
+        torso=at([(-0.36, 0, 0.42, 0.06, 0.045), (-0.30, 0, 0.415, 0.095, 0.072), (-0.18, 0, 0.405, 0.10, 0.078), (0.0, 0, 0.395, 0.112, 0.088), (0.15, 0, 0.39, 0.125, 0.09), (0.26, 0, 0.405, 0.115, 0.078), (0.33, 0, 0.425, 0.07, 0.055)]),
+        neck=at([(0.20, 0, 0.45, 0.085, 0.066), (0.30, 0, 0.495, 0.085, 0.066), (0.38, 0, 0.55, 0.07, 0.058), (0.44, 0, 0.60, 0.055, 0.05)]),
+        head=at([(0.42, 0, 0.625, 0.048, 0.05), (0.475, 0, 0.632, 0.055, 0.056), (0.53, 0, 0.61, 0.04, 0.036), (0.59, 0, 0.592, 0.025, 0.022), (0.635, 0, 0.585, 0.019, 0.017)]),
+        ear=at([(0.44, 0.03, 0.665, 0.02, 0.02), (0.435, 0.042, 0.71, 0.026, 0.011), (0.43, 0.05, 0.755, 0.008, 0.006)]),
+        tail=at([(-0.36, 0, 0.45, 0.032, 0.03), (-0.36 - 0.09 * tail, 0, 0.38, 0.045, 0.042), (-0.36 - 0.17 * tail, 0, 0.29, 0.056, 0.052), (-0.36 - 0.23 * tail, 0, 0.20, 0.046, 0.042), (-0.36 - 0.265 * tail, 0, 0.13, 0.014, 0.013)]),
+        front=at([(0.21, 0.052, 0.41, 0.066, 0.032), (0.215, 0.06, 0.31, 0.036, 0.025), (0.205, 0.06, 0.22, 0.02, 0.018), (0.21, 0.06, 0.11, 0.0145, 0.0135), (0.215, 0.06, 0.045, 0.0155, 0.0145), (0.235, 0.06, 0.016, 0.019, 0.02)], low),
+        back=at([(-0.24, 0.052, 0.42, 0.085, 0.036), (-0.235, 0.062, 0.335, 0.066, 0.034), (-0.265, 0.062, 0.255, 0.036, 0.023), (-0.325, 0.061, 0.19, 0.019, 0.0155), (-0.315, 0.06, 0.12, 0.0145, 0.013), (-0.295, 0.06, 0.045, 0.0145, 0.0135), (-0.275, 0.06, 0.016, 0.019, 0.02)], low))
+
+
+def dog_turns(k, leg):
+    up = lambda z: k * (z + (leg - 1) * 0.30)
+    return (((k * 0.21, up(0.41)), (k * 0.205, k * leg * 0.22)), ((k * -0.24, up(0.42)), (k * -0.325, k * leg * 0.19)))
+
+
+def coyote_coat(v, part):
+    x, y, z = v.T
+    c = np.tile([0.33, 0.255, 0.18], (len(v), 1)) * paint(v, 11)
+    c = over(c, is_(part, "torso", "neck", "tail") * smooth(0.42, 0.50, z + 0.06 * (x > 0.25)) * 0.55, np.array([0.15, 0.12, 0.092]) * paint(v, 12))  # a dark saddle
+    c = over(c, is_(part, "torso", "neck") * (1 - smooth(0.30, 0.37, z)) * 0.8, (0.45, 0.40, 0.33))
+    c = over(c, is_(part, "neck") * smooth(0.0, 0.05, 0.50 + 0.55 * (x - 0.3) - z) * 0.7, (0.46, 0.41, 0.34))  # throat
+    c = over(c, is_(part, "front", "back") * (1 - smooth(0.24, 0.36, z)) * 0.7, (0.30, 0.205, 0.125))
+    c = over(c, is_(part, "ear") * 0.6, (0.27, 0.165, 0.095))
+    c = over(c, is_(part, "head") * smooth(0.52, 0.58, x) * 0.6, (0.27, 0.19, 0.125))
+    c = over(c, is_(part, "head") * smooth(0.50, 0.60, x) * (z < 0.595) * 0.8, (0.50, 0.46, 0.40))
+    c = over(c, is_(part, "tail") * (z < 0.20), (0.03, 0.025, 0.022))
+    return over(c, is_(part, "head") * smooth(0.638, 0.648, x), (0.012, 0.011, 0.011))
+
+
+FOX = 0.80
+
+
+def fox_coat(v, part):
+    x, y, z = (v / FOX).T
+    c = np.tile([0.40, 0.165, 0.055], (len(v), 1)) * paint(v, 13)
+    c = over(c, is_(part, "torso") * (1 - smooth(0.32, 0.38, z)) * 0.7, (0.50, 0.44, 0.38))
+    c = over(c, is_(part, "neck") * smooth(0.0, 0.04, 0.50 + 0.55 * (x - 0.3) - z), (0.62, 0.58, 0.52))
+    c = over(c, is_(part, "front", "back") * (1 - smooth(0.20, 0.30, z)), (0.022, 0.017, 0.015))  # black stockings
+    c = over(c, is_(part, "ear") * (z > 0.72), (0.03, 0.022, 0.02))
+    c = over(c, is_(part, "head") * smooth(0.49, 0.57, x) * (z < 0.61), (0.62, 0.58, 0.52))
+    c = over(c, is_(part, "tail") * (z < 0.215), (0.66, 0.62, 0.56))  # white tip
+    return over(c, is_(part, "head") * smooth(0.638, 0.648, x), (0.012, 0.011, 0.011))
+
+
+# ---------------------------------------------------------------- black bear: round rump, low head, flat feet
+BEAR = dict(
+    torso=[(-0.70, 0, 0.62, 0.13, 0.11), (-0.60, 0, 0.615, 0.225, 0.20), (-0.38, 0, 0.60, 0.265, 0.245), (-0.08, 0, 0.575, 0.265, 0.26), (0.20, 0, 0.57, 0.255, 0.24), (0.42, 0, 0.60, 0.225, 0.19), (0.54, 0, 0.61, 0.13, 0.12)],
+    neck=[(0.34, 0, 0.66, 0.18, 0.155), (0.48, 0, 0.69, 0.175, 0.145), (0.60, 0, 0.71, 0.15, 0.13), (0.69, 0, 0.725, 0.125, 0.115)],
+    head=[(0.66, 0, 0.745, 0.115, 0.115), (0.76, 0, 0.75, 0.122, 0.118), (0.86, 0, 0.72, 0.085, 0.075), (0.95, 0, 0.695, 0.06, 0.052), (1.01, 0, 0.685, 0.046, 0.042)],
+    ear=[(0.70, 0.085, 0.835, 0.04, 0.025), (0.695, 0.105, 0.865, 0.052, 0.022), (0.69, 0.112, 0.885, 0.045, 0.018)],
+    tail=[(-0.76, 0, 0.62, 0.035, 0.035), (-0.80, 0, 0.58, 0.025, 0.025)],
+    front=[(0.36, 0.14, 0.60, 0.15, 0.085), (0.37, 0.165, 0.42, 0.096, 0.076), (0.365, 0.165, 0.27, 0.072, 0.062), (0.36, 0.165, 0.13, 0.055, 0.052), (0.375, 0.165, 0.06, 0.055, 0.056), (0.43, 0.165, 0.03, 0.034, 0.058)],
+    back=[(-0.44, 0.13, 0.58, 0.20, 0.105), (-0.43, 0.165, 0.42, 0.145, 0.095), (-0.46, 0.165, 0.28, 0.088, 0.068), (-0.52, 0.165, 0.15, 0.056, 0.052), (-0.50, 0.165, 0.06, 0.05, 0.054), (-0.41, 0.165, 0.03, 0.034, 0.058)],
+)
+
+
+def bear_coat(v, part):
+    x, y, z = v.T
+    c = np.tile([0.030, 0.020, 0.0145], (len(v), 1)) * paint(v, 15)  # most in the mountain West are brown, not black
+    c = over(c, is_(part, "head") * smooth(0.83, 0.92, x) * 0.9, (0.21, 0.135, 0.08))
+    return over(c, is_(part, "head") * smooth(1.025, 1.045, x) * (z > 0.67), (0.012, 0.011, 0.011))
+
+
+# ---------------------------------------------------------------- mountain lion: long and low, a small head, a thick tail as long as its back legs
+LION = dict(
+    torso=[(-0.60, 0, 0.56, 0.08, 0.065), (-0.52, 0, 0.56, 0.135, 0.10), (-0.32, 0, 0.545, 0.135, 0.105), (-0.05, 0, 0.525, 0.14, 0.115), (0.18, 0, 0.525, 0.155, 0.115), (0.36, 0, 0.545, 0.15, 0.10), (0.46, 0, 0.56, 0.09, 0.07)],
+    neck=[(0.30, 0, 0.585, 0.105, 0.085), (0.42, 0, 0.625, 0.10, 0.08), (0.52, 0, 0.66, 0.085, 0.074), (0.59, 0, 0.685, 0.072, 0.068)],
+    head=[(0.57, 0, 0.70, 0.068, 0.07), (0.64, 0, 0.71, 0.08, 0.08), (0.71, 0, 0.69, 0.06, 0.058), (0.765, 0, 0.672, 0.042, 0.042)],
+    ear=[(0.60, 0.05, 0.765, 0.022, 0.02), (0.595, 0.065, 0.80, 0.026, 0.014), (0.59, 0.07, 0.825, 0.012, 0.009)],
+    tail=[(-0.62, 0, 0.58, 0.038, 0.036), (-0.74, 0, 0.47, 0.034, 0.033), (-0.85, 0, 0.33, 0.034, 0.033), (-0.98, 0, 0.23, 0.035, 0.034), (-1.12, 0, 0.21, 0.034, 0.033), (-1.24, 0, 0.26, 0.022, 0.022)],
+    front=[(0.30, 0.075, 0.55, 0.09, 0.05), (0.305, 0.09, 0.40, 0.055, 0.042), (0.29, 0.09, 0.27, 0.037, 0.033), (0.295, 0.09, 0.13, 0.028, 0.027), (0.305, 0.09, 0.05, 0.03, 0.031), (0.34, 0.09, 0.022, 0.026, 0.036)],
+    back=[(-0.40, 0.075, 0.55, 0.13, 0.06), (-0.39, 0.095, 0.41, 0.10, 0.056), (-0.43, 0.095, 0.30, 0.058, 0.04), (-0.51, 0.094, 0.205, 0.031, 0.027), (-0.49, 0.092, 0.12, 0.026, 0.025), (-0.46, 0.092, 0.05, 0.028, 0.029), (-0.425, 0.092, 0.022, 0.026, 0.036)],
+)
+
+
+def lion_coat(v, part):
+    x, y, z = v.T
+    c = np.tile([0.36, 0.225, 0.125], (len(v), 1)) * paint(v, 17)
+    c = over(c, is_(part, "torso", "neck") * (1 - smooth(0.42, 0.50, z)) * 0.8, (0.52, 0.44, 0.35))
+    c = over(c, is_(part, "head") * smooth(0.70, 0.74, x) * (z < 0.69), (0.58, 0.52, 0.45))
+    c = over(c, is_(part, "tail") * smooth(1.10, 1.16, -x), (0.03, 0.022, 0.018))
+    c = over(c, is_(part, "ear") * 0.7, (0.05, 0.036, 0.03))
+    return over(c, is_(part, "head") * smooth(0.782, 0.795, x), (0.10, 0.04, 0.035))
+
+
+# ---------------------------------------------------------------- sandhill crane: grey, long legs and neck, a red forehead, a bustle of feathers
+CRANE = dict(
+    torso=[(-0.40, 0, 0.62, 0.03, 0.05), (-0.32, 0, 0.66, 0.08, 0.085), (-0.18, 0, 0.72, 0.115, 0.11), (0.0, 0, 0.745, 0.12, 0.115), (0.14, 0, 0.75, 0.09, 0.085), (0.22, 0, 0.77, 0.05, 0.05)],
+    neck=[(0.14, 0, 0.77, 0.06, 0.055), (0.22, 0, 0.86, 0.036, 0.034), (0.23, 0, 0.98, 0.026, 0.025), (0.225, 0, 1.08, 0.023, 0.022), (0.24, 0, 1.15, 0.023, 0.023)],
+    head=[(0.235, 0, 1.17, 0.027, 0.026), (0.275, 0, 1.178, 0.031, 0.028), (0.325, 0, 1.168, 0.014, 0.012), (0.40, 0, 1.155, 0.009, 0.008), (0.45, 0, 1.147, 0.006, 0.006)],
+    tail=[(-0.30, 0, 0.66, 0.06, 0.07), (-0.42, 0, 0.55, 0.06, 0.07), (-0.48, 0, 0.46, 0.02, 0.03)],
+    back=[(-0.05, 0.05, 0.66, 0.05, 0.035), (-0.03, 0.055, 0.55, 0.022, 0.02), (-0.055, 0.055, 0.36, 0.012, 0.012), (-0.04, 0.055, 0.18, 0.0095, 0.0095), (-0.03, 0.055, 0.04, 0.011, 0.011), (0.03, 0.055, 0.012, 0.009, 0.03)],
+)
+
+
+def crane_coat(v, part):
+    x, y, z = v.T
+    c = np.tile([0.30, 0.295, 0.29], (len(v), 1)) * paint(v, 19)
+    c = over(c, is_(part, "torso", "tail") * smooth(0.70, 0.80, z) * 0.45, (0.33, 0.225, 0.135))  # stained by mud
+    c = over(c, is_(part, "tail") * (z < 0.55) * 0.5, (0.12, 0.115, 0.11))
+    c = over(c, is_(part, "head") * smooth(0.25, 0.26, x) * (z > 1.18) * (x < 0.315), (0.42, 0.035, 0.03))
+    c = over(c, is_(part, "head") * smooth(0.31, 0.33, x), (0.06, 0.055, 0.05))
+    return over(c, is_(part, "back") * (1 - smooth(0.52, 0.60, z)), (0.045, 0.043, 0.04))
+
+
+# ---------------------------------------------------------------- big birds on the wing. The shader beats and lifts the wings: `_RIG` is 5 for
+# the left wing and 6 for the right, and how far out along it a corner is.
+def flyer(name, long, span, chord, tip, sweep, tail, fingers, coat):
+    """`long` beak to tail and `span` tip to tip, m; `chord` how deep the wing is at the body and `tip` further out; `sweep` how far the
+    hand leans back; `tail` its length and its half width at the end; `fingers` how many feathers stand apart at the tip."""
+    v, f, n, rig, part = [], [], 0, [], []
+
+    def add(a, b, r, p):
+        nonlocal n
+        v.append(a)
+        f.append(np.asarray(b) + n)
+        rig.append(r)
+        part.append(np.full(len(a), p))
+        n += len(a)
+
+    fat = 0.115 * long
+    a, b = piece([(-0.30 * long, 0, 0, 0.35 * fat, 0.4 * fat), (-0.16 * long, 0, -0.003, 0.8 * fat, 0.85 * fat), (0.05 * long, 0, -0.006, fat, fat), (0.22 * long, 0, 0, 0.8 * fat, 0.8 * fat), (0.33 * long, 0, 0.004, 0.55 * fat, 0.52 * fat), (0.40 * long, 0, 0.006, 0.5 * fat, 0.46 * fat), (0.46 * long, 0, 0, 0.16 * fat, 0.14 * fat)], 2)
+    b = [t for q in b for t in [(q[0], q[k], q[k + 1]) for k in range(1, len(q) - 1)]]
+    add(a, b, np.zeros((len(a), 4)), "body")
+    half, thick = span / 2, 0.006 + 0.012 * long
+    for s in (1, -1):
+        rows = 11
+        out = np.linspace(0, 1, rows)
+        front = 0.16 * long + 0.05 * span * np.sin(np.pi * np.clip(out / 0.75, 0, 1)) - sweep * np.clip(out - 0.5, 0, 1) ** 1.6
+        deep = chord * (1 - out) + tip * out
+        deep = deep * (1 - 0.35 * smooth(0.8, 1.0, out)) if not fingers else deep
+        top, low = [], []
+        for t, x, d in zip(out, front, deep):
+            y = s * (0.5 * fat + (half * (0.80 if fingers else 1.0) - 0.5 * fat) * t)
+            for u, lift in ((0, 0.0), (0.25, 1.0), (1, 0.05)):
+                top.append((x - u * d, y, lift * thick * (1 - 0.7 * t)))
+        low = [(x, y, z - 0.0035 * long) for x, y, z in top]
+        a = np.array(top + low)
+        m = len(top)
+        b = []
+        for k in range(rows - 1):
+            for u in range(2):
+                i, j = 3 * k + u, 3 * (k + 1) + u
+                up = [(i, j, i + 1), (i + 1, j, j + 1)]
+                b += up + [(q[0] + m, q[2] + m, q[1] + m) for q in up]
+        for k in range(fingers):
+            # Feathers past the end of the hand, spread like fingers.
+            x0, y0 = front[-1] - deep[-1] * (0.04 + 0.86 * k / fingers), s * half * 0.79
+            way = math.radians(18 - 62 * k / max(1, fingers - 1))
+            r = half * 0.23 * (1 - 0.25 * abs(k - 1.3) / fingers)
+            wide = 0.33 * deep[-1] / fingers * 1.5
+            d, e = np.array([math.sin(way), s * math.cos(way), 0]), np.array([math.cos(way), -s * math.sin(way), 0])
+            p0 = np.array([x0, y0, 0])
+            q = np.array([p0 + e * wide, p0 - e * wide, p0 + d * r * 0.7 + e * wide * 0.8, p0 + d * r * 0.7 - e * wide * 0.8, p0 + d * r])
+            i = len(a)
+            a = np.vstack([a, q, q - (0, 0, 0.003 * long)])
+            tri = [(0, 2, 1), (1, 2, 3), (2, 4, 3)]
+            b += [(i + p, i + o, i + w) for p, o, w in tri] + [(i + 5 + p, i + 5 + w, i + 5 + o) for p, o, w in tri]
+        b = np.array(b)
+        if s < 0:
+            b = b[:, ::-1]
+        r = np.zeros((len(a), 4))
+        r[:, 0], r[:, 1] = 5 if s > 0 else 6, np.clip((abs(a[:, 1]) - 0.5 * fat) / (half - 0.5 * fat), 0, 1)
+        add(a, b, r, "wing")
+    ln, w = tail
+    g = np.linspace(-1, 1, 7)
+    root = np.array([(-0.27 * long, 0.42 * fat * t, 0) for t in g])
+    end = np.array([(-0.27 * long - ln * (1 - 0.10 * t * t if name != "raven" else 1 - 0.42 * abs(t)), w * t, 0) for t in g])
+    a = np.vstack([root, end, root - (0, 0, 0.003), end - (0, 0, 0.003)])
+    b = [t for k in range(6) for t in ((k, k + 1, k + 7), (k + 1, k + 8, k + 7), (k + 14, k + 21, k + 15), (k + 15, k + 21, k + 22))]
+    add(a, np.array(b)[:, ::-1], np.zeros((len(a), 4)), "tail")
+    v, part = np.concatenate(v), np.concatenate(part)
+    col = coat(v / long, part, np.concatenate(rig)[:, 1])
+    put(name, v, np.concatenate(f), col, np.concatenate(rig))
+
+
+def hawk_coat(v, part, out):
+    x, y, z = v.T
+    c = np.tile([0.17, 0.105, 0.065], (len(v), 1))
+    c = over(c, (part == "body") * (z < 0.01) * (x < 0.28), (0.52, 0.42, 0.31))
+    c = over(c, (part == "wing") * (z < 0) * 0.85, (0.55, 0.46, 0.36))
+    c = over(c, (part == "wing") * smooth(0.80, 0.9, out) * 0.8, (0.06, 0.045, 0.036))
+    return over(c, part == "tail", (0.42, 0.14, 0.06))
+
+
+def golden_coat(v, part, out):
+    x, y, z = v.T
+    c = np.tile([0.062, 0.04, 0.027], (len(v), 1))
+    c = over(c, (part == "body") * (x > 0.27) * (z > -0.02), (0.25, 0.145, 0.06))  # a gold nape
+    return over(c, (part == "wing") * smooth(0.8, 0.9, out) * 0.7, (0.025, 0.02, 0.017))
+
+
+def bald_coat(v, part, out):
+    x, y, z = v.T
+    c = np.tile([0.042, 0.03, 0.023], (len(v), 1))
+    c = over(c, ((part == "body") & (x > 0.27)) | (part == "tail"), (0.80, 0.78, 0.74))
+    return over(c, (part == "body") & (x > 0.43), (0.62, 0.36, 0.05))
+
+
+def vulture_coat(v, part, out):
+    x, y, z = v.T
+    c = np.tile([0.032, 0.024, 0.02], (len(v), 1))
+    c = over(c, (part == "wing") * (z < 0) * smooth(0.0, 0.10, 0.10 - x + 0.02) * 0.85, (0.23, 0.215, 0.20))  # pale along the back edge below
+    return over(c, (part == "body") & (x > 0.36), (0.36, 0.07, 0.055))
+
+
+raven_coat = lambda v, part, out: np.tile([0.014, 0.014, 0.017], (len(v), 1)) * (1 + 0.4 * (v[:, 2:] > 0))
+
+
+def flyers():
+    # Lengths and wingspans: the middle of what the Cornell Lab's All About Birds gives.
+    flyer("hawk", 0.52, 1.23, 0.27, 0.17, 0.06, (0.15, 0.13), 4, hawk_coat)
+    flyer("golden", 0.77, 2.02, 0.36, 0.25, 0.10, (0.24, 0.15), 6, golden_coat)
+    flyer("bald", 0.83, 2.04, 0.36, 0.28, 0.06, (0.21, 0.16), 6, bald_coat)
+    flyer("vulture", 0.725, 1.74, 0.31, 0.23, 0.06, (0.21, 0.10), 6, vulture_coat)
+    flyer("raven", 0.62, 1.17, 0.24, 0.12, 0.12, (0.22, 0.09), 4, raven_coat)
 
 
 # ---------------------------------------------------------------- antlers, by themselves: only some wear them, and only part of the year
@@ -332,13 +557,24 @@ def all_antlers():
 
 
 if __name__ == "__main__":
-    fresh()
-    deer = Beast("deer", DEER, deer_coat, (0.795, 0.058, 1.318), (((0.33, 0.80), (0.342, 0.42)), ((-0.38, 0.82), (-0.50, 0.44))), 0.011, 3200, 420)
-    elk = Beast("elk", ELK, elk_coat, (1.155, 0.081, 1.80), (((0.46, 1.08), (0.482, 0.56)), ((-0.54, 1.12), (-0.708, 0.60))), 0.016, 3300, 420)
-    elk.eye_size = 0.02
-    moose = Beast("moose", MOOSE, moose_coat, (1.345, 0.093, 1.775), (((0.45, 1.42), (0.477, 0.76)), ((-0.62, 1.38), (-0.818, 0.77))), 0.018, 3200, 420)
-    moose.eye_size = 0.021
-    for b in (deer, elk, moose):
-        b.make()
-    all_antlers()
-    export("animals.glb")
+    BIG = [
+        ("deer", DEER, deer_coat, (0.795, 0.058, 1.318), (((0.33, 0.80), (0.342, 0.42)), ((-0.38, 0.82), (-0.50, 0.44))), 0.011, 3200, 420, 0.016),
+        ("elk", ELK, elk_coat, (1.155, 0.081, 1.80), (((0.46, 1.08), (0.482, 0.56)), ((-0.54, 1.12), (-0.708, 0.60))), 0.016, 3300, 420, 0.02),
+        ("moose", MOOSE, moose_coat, (1.345, 0.093, 1.775), (((0.45, 1.42), (0.477, 0.76)), ((-0.62, 1.38), (-0.818, 0.77))), 0.018, 3200, 420, 0.021),
+    ]
+    SMALL = [
+        ("coyote", dog(1.0, 1.15, 1.0), coyote_coat, (0.53, 0.034, 0.675), dog_turns(1.0, 1.15), 0.0075, 2000, 300, 0.0085),
+        ("fox", dog(FOX, 1.0, 1.35), fox_coat, (FOX * 0.53, FOX * 0.034, FOX * 0.63), dog_turns(FOX, 1.0), 0.006, 1800, 300, 0.007),
+        ("bear", BEAR, bear_coat, (0.845, 0.062, 0.765), (((0.36, 0.60), (0.365, 0.27)), ((-0.44, 0.58), (-0.47, 0.26))), 0.013, 2000, 320, 0.011),
+        ("lion", LION, lion_coat, (0.715, 0.046, 0.725), (((0.30, 0.55), (0.29, 0.27)), ((-0.40, 0.55), (-0.51, 0.205))), 0.009, 2200, 320, 0.0095),
+        ("crane", CRANE, crane_coat, (0.285, 0.024, 1.183), (((0.0, 0.66), (0.0, 0.36)), ((-0.05, 0.66), (-0.055, 0.36))), 0.008, 1400, 260, 0.006),
+    ]
+    # The three big ones, then everyone else: the second file is fetched after the first.
+    for file, beasts in (("animals.glb", BIG), ("wildlife.glb", SMALL)):
+        fresh()
+        for *what, eye in beasts:
+            b = Beast(*what)
+            b.eye_size = eye
+            b.make()
+        all_antlers() if beasts is BIG else flyers()
+        export(file)
