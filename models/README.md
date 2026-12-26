@@ -25,6 +25,7 @@ for s in aspen_leaves aspen conifer_leaves conifer broadleaf_leaves broadleaf br
 | `ground_surfaces.py` | `ground.webp` | Dry grass, green grass, dirt, gravel, rock, fallen leaves, asphalt and stony soil, 2 m each |
 | `car.py` | `car.glb` | A small off-road wagon of no real make, and its wheel. 9,000 triangles with four wheels |
 | `animals.py` | `animals.glb` | Mule deer, elk and moose, 3,200 triangles close by and 420 further off, and their antlers |
+| `animals.py` | `wildlife.glb` | Coyote, red fox, black bear, mountain lion and sandhill crane, 1,400 to 2,200 triangles close by and 260 to 320 further off, and five birds on the wing, about 700 each |
 
 Every tree and shrub comes near (6,000 to 9,000 triangles a tree, 324 a shrub) and mid-distance (240 to 810, and 6).
 `kit.py` and `plant.py` hold what the scripts share.
@@ -37,7 +38,8 @@ board sizes are ordinary ones and count as estimates. Douglas-fir was chosen bec
 low to high elevations ([Central Wasatch Commission](https://cwc.utah.gov/central-wasatch-dashboard/vegetation)); oak and
 maple sizes are the middle of what the lidar measured here.
 Animals' sizes are the National Park Service's for Yellowstone: mule deer about 3.5 feet at the shoulder, elk about 5 and moose 5.5 to 7.5, and
-coats go by its descriptions.
+coats go by its descriptions. Coyotes and foxes follow its numbers too, and bears those of Bryce Canyon's page. The birds' lengths and wingspans are the
+middle of what the Cornell Lab's [All About Birds](https://www.allaboutbirds.org) gives. The mountain lion's size and all the shapes are estimates.
 
 ## How they fit the app
 
