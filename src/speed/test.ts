@@ -240,12 +240,15 @@ export class SpeedTest {
     drive.thumb.go = true;
     let wide = 0;
     const from = drive.car.gone, got = await this.run(name, seconds, (_, dt) => {
-      drive.tick(Math.min(0.06, dt));
-      wild.tick(Math.min(0.06, dt), drive.threat);
-      if (drive.car.rough && drive.car.on) {
-        drive.right();
-        wide++;
+      // A quick run has only a few pictures: go a few seconds between them, to see that it gets somewhere.
+      for (let k = this.quick ? 80 : 1; k--; ) {
+        drive.tick(this.quick ? 0.05 : Math.min(0.06, dt));
+        if (drive.car.rough && drive.car.on) {
+          drive.right();
+          wide++;
+        }
       }
+      wild.tick(Math.min(0.06, dt), drive.threat);
     });
     Object.assign(got, { metres: Math.round(drive.car.gone - from), wide });
     drive.end(true);
