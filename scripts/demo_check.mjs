@@ -47,9 +47,16 @@ const simulate = async (page, id) => {
 
 /** Nothing but the canyon to begin with, and nothing of a simulation until it's asked for. */
 async function arrive(page, asked) {
-  await page.waitForSelector("#animals");
   const wrong = [], on = await buttons(page);
   if (on.join() !== FIRST) wrong.push(`the first screen has these buttons: ${on.join(", ")}`);
+  // On its side too.
+  const size = page.viewportSize();
+  if (size.width < 500) {
+    await page.setViewportSize({ width: size.height, height: size.width });
+    const out = await page.evaluate(() => [...document.querySelectorAll(".start button, .corner button")].filter((b) => b.offsetWidth).filter((b) => { const r = b.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight; }).map((b) => b.ariaLabel || b.textContent));
+    if (out.length || (await buttons(page)).join() !== FIRST) wrong.push(`with the phone on its side these don't fit, or some are missing: ${out.join(", ")}`);
+    await page.setViewportSize(size);
+  }
   if (await page.evaluate(() => !!window.canyon.session)) wrong.push("something is being simulated before anyone asked");
   const early = asked().filter((u) => /wildfire-|storm-|creeks|\/worker-|rain\.worker|\/fire\/|\/(car|animals)\.glb/.test(u));
   if (early.length) wrong.push(`fetched before anyone asked for it: ${early.slice(0, 3).join(", ")}`);
@@ -555,6 +562,9 @@ async function visit(name, screen) {
   const sizes = new Map(), began = Date.now(), fileOf = (u) => ROOT + new URL(u).pathname.replace("/canyon-sim", "").replace(/\/$/, "/index.html");
   // Simple shading: there is no graphics card here. The phone picks it by itself.
   await page.goto(`${url}?quality=low`);
+  // Everything on the first screen is there as soon as the canyon is, not once the hills, the trees and the look have come too.
+  await page.waitForSelector("#loading.done", { state: "attached" });
+  if ((await buttons(page)).join() !== FIRST) wrong.push(`when the canyon came up there were only these buttons: ${(await buttons(page)).join(", ")}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
   const seen = (Date.now() - began) / 1000, [e, n, high] = FROM[name];
   wrong.push(...await arrive(page, () => [...sizes.keys()]));

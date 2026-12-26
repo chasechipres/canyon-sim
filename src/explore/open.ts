@@ -1,10 +1,10 @@
-// Exploring with nothing being simulated: a car to drive on the canyon's roads, and the animals that live here. main.ts fetches this
-// after everything else, and it fetches the car when someone gets in and the animals when the camera comes down near the ground.
+// Exploring with nothing being simulated: a car to drive on the canyon's roads, and the animals that live here. This much comes with the
+// page, so its two buttons are always there however slow the rest is. It fetches the car when someone gets in and the animals when the camera comes down near the ground.
 //   exploring(...) puts two buttons in the row it's given. Call .tick(dt) every picture while exploring, and .away() when a
 //   simulation opens: the car and the animals go, and come back with the next tick.
 import { h } from "../app/dom.ts";
 import type { Meta } from "../map/decode.ts";
-import { fromSite, type Pictures } from "../scene/models.ts";
+import type { Pictures } from "../scene/models.ts";
 import type { View } from "../scene/view.ts";
 import { EVENING } from "../weather/presets.ts";
 import type { Drive } from "./drive.ts";
@@ -34,16 +34,19 @@ export class Exploring {
   private readonly out: HTMLButtonElement;
 
   /** @param still stops the slow sway of the first look */
-  constructor(private readonly land: Land, row: HTMLElement, private readonly still: () => void, private readonly from: Pictures) {
+  constructor(private readonly land: Land, row: HTMLElement, private readonly still: () => void, private readonly from?: Pictures) {
     this.out = h("button", { id: "drive", onclick: () => void this.getIn() }, "Drive");
     row.append(this.out, h("button", { id: "animals", onclick: () => void this.findOne() }, "Find animals"));
   }
 
+  private async pictures(): Promise<Pictures> {
+    return this.from ?? (await import("../scene/models.ts")).fromSite;
+  }
   private async getIn() {
     this.out.disabled = true;
     this.still();
     try {
-      this.drive ??= await (this.coming.drive ??= import("./drive.ts").then((m) => m.Drive.load(this.land, this.from)));
+      this.drive ??= await (this.coming.drive ??= Promise.all([import("./drive.ts"), this.pictures()]).then(([m, from]) => m.Drive.load(this.land, from)));
       if (this.free && !(await this.drive.begin(() => this.free))) this.land.say("There's no road near here. Move closer to one and try again.");
     } catch (e) {
       console.warn(`the car didn't load: ${(e as Error).message}`);
@@ -53,7 +56,7 @@ export class Exploring {
     this.out.disabled = false;
   }
   private animals(): Promise<Wild> {
-    return (this.coming.wild ??= import("./wild.ts").then((m) => m.Wild.load(this.land, this.from)).then((w) => (this.wild = w)));
+    return (this.coming.wild ??= Promise.all([import("./wild.ts"), this.pictures()]).then(([m, from]) => m.Wild.load(this.land, from)).then((w) => (this.wild = w)));
   }
   private failed = (e: Error) => {
     console.warn(`the animals didn't load: ${e.message}`);
@@ -93,7 +96,7 @@ export class Exploring {
   }
 }
 /** `from` is for scripts that read the models from disk. */
-export function exploring(view: View, meta: Meta, say: Land["say"], row: HTMLElement, still: () => void, from: Pictures = fromSite): Exploring {
+export function exploring(view: View, meta: Meta, say: Land["say"], row: HTMLElement, still: () => void, from?: Pictures): Exploring {
   const half = meta.size_m / 2;
   return new Exploring({ meta, view, say, date: Date.parse(EVENING.date), place: (x, z) => [x + half, half - z], world: (e, n) => [e - half, half - n] }, row, still, from);
 }
