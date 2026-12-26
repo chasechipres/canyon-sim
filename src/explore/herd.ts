@@ -93,6 +93,12 @@ export class Herd {
   }
   /** Someone has come to look: stay about here for a bit, and one or two on their own get up. */
   stay(seconds: number) {
+    if (this.animals.some((a) => a.doing === "leave")) {
+      // They were on their way out: they stop where they are.
+      const mean = (k: "x" | "z") => this.animals.reduce((t, a) => t + a[k], 0) / this.animals.length;
+      this.home = [mean("x"), mean("z")];
+      for (const a of this.animals) if (a.doing === "leave") a.doing = "walk";
+    }
     if (this.animals.length < 3) for (const a of this.animals) if (a.doing === "rest") Object.assign(a, { doing: "look", down: 0 });
     for (const a of this.animals) if (a.doing === "walk" || a.until < this.time + seconds) {
       if (a.doing === "walk") a.doing = "look";

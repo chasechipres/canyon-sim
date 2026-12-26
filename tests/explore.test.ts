@@ -144,6 +144,18 @@ test("a herd grazes where it is, and moves off from a car without crossing its r
   assert.ok(h.animals.every((a) => Math.hypot(a.x, a.z) > 60), "someone stayed by the car");
 });
 
+test("a herd on its way out stops where it is when someone comes to look", () => {
+  const herd = new Herd({ kind: "elk", x: 0, y: 0, grown: 6, males: 1, young: 2, rest: 0, seed: 5 }, 0, 0, () => true), car = { x: 25, z: 0, heard: 80, feared: 40 };
+  for (let t = 0; t < 4; t += 1 / 30) herd.step(1 / 30, car);
+  const { spread } = herd;
+  herd.stay(14);
+  const [x, z] = herd.home;
+  assert.ok(herd.spread < spread, "its middle isn't where they are");
+  for (let t = 0; t < 8; t += 1 / 30) herd.step(1 / 30, null);
+  assert.deepEqual(herd.home, [x, z]);
+  assert.ok(herd.animals.every((a) => a.speed < 0.5), "they ran on");
+});
+
 test("those lying down get up before they leave, and a third of a herd rests at noon", () => {
   const h = new Herd({ kind: "elk", x: 0, y: 0, grown: 12, males: 1, young: 0, rest: 0.5, seed: 9 }, 0, 0, () => true), lying = h.animals.filter((a) => a.down === 1);
   assert.ok(lying.length > 2 && lying.length < 11, `${lying.length} lie down`);
