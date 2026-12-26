@@ -117,6 +117,7 @@ the ground (about 500 KB).
 - Antlers grow and drop with the date, by the National Park Service's months for [elk](https://www.nps.gov/yell/learn/nature/elk.htm),
   [mule deer](https://www.nps.gov/yell/learn/nature/mule-deer.htm) and [moose](https://www.nps.gov/yell/learn/nature/moose.htm) in Yellowstone.
 - The shapes are made by [models/car.py and models/animals.py](models/). The car is no real make.
+- The two buttons come with the page, so they're there from the first look however slow the rest is. You can drive before the detailed trees have come.
 - `src/explore/open.ts` is the way in. It knows nothing about simulations: `main.ts` gives it a row over the big button, calls `tick` while
   exploring and `away` when a simulation opens.
 
