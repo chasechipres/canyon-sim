@@ -246,11 +246,11 @@ export class SpeedTest {
     await this.warm(6);
     return herd.animals.length;
   }
-  /** Drive up the road by itself: foot down, and put back in the lane where it runs wide, so every run goes the same way. */
+  /** Drive up the road by itself, as when it drives for someone but with its foot down, and put back in the lane where it runs wide, so every run goes the same way. */
   async trip(name: string, seconds: number) {
     const drive = await this.getIn(), wild = await this.canyon.explore.animals();
     this.say("driving");
-    drive.thumb.go = true;
+    drive.thumb.go = drive.car.follows = true;
     let wide = 0;
     const from = drive.car.gone, got = await this.run(name, seconds, (_, dt) => {
       // A quick run has only a few pictures: go a few seconds between them, to see that it gets somewhere.
@@ -264,6 +264,7 @@ export class SpeedTest {
       wild.tick(Math.min(0.06, dt), drive.threat);
     });
     Object.assign(got, { metres: Math.round(drive.car.gone - from), wide });
+    drive.car.follows = false;
     drive.end(true);
     return got;
   }

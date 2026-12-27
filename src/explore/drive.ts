@@ -5,7 +5,7 @@ import { fill, h } from "../app/dom.ts";
 import { Chase } from "./chase.ts";
 import { loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
-import { Car, wrap } from "./car.ts";
+import { Car, SHOULDER, wrap } from "./car.ts";
 import { CarLook } from "./carLook.ts";
 import type { Herd, Threat } from "./herd.ts";
 import type { Land } from "./open.ts";
@@ -106,7 +106,7 @@ export class Drive {
   /** Let the car drive itself, or take over. */
   private drives(on: boolean) {
     if (on === this.self) return;
-    this.self = on;
+    this.self = this.car.follows = on;
     this.bound = this.car.trip = null;
     this.planned = -1e9;
     this.letGo();
@@ -306,6 +306,7 @@ export class Drive {
     look.draw(car, dt, this.height, view.canvas.height);
     // The camera swings round behind the car a moment after it turns, and comes back there when nobody is looking around.
     const v = Math.abs(car.speed);
+    if (chase.held) this.handAt = this.time; // not while they're still looking
     this.behind = wrap(this.behind + wrap(car.yaw - this.behind) * (1 - Math.exp(-dt * (2.2 + 0.1 * v))));
     if (v > 1.5 && this.time > this.handAt + 1.8 && !(this.self && beside)) {
       const back = 1 - Math.exp(-dt * 2);
@@ -388,7 +389,7 @@ export class Drive {
       this.dash.road.textContent = road;
     }
     if (this.time > this.told + 14 && (this.time > 6 || (busy && this.time > 3))) this.how.classList.add("gone");
-    this.stuck = car.on && car.on.over > 2 && v < 1.5 ? this.stuck + dt : 0;
+    this.stuck = car.on && car.on.over > (v < 1.5 ? 2 : SHOULDER - 0.5) ? this.stuck + dt : 0;
     this.back.hidden = this.stuck < 1.5;
   }
 }

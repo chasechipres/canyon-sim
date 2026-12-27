@@ -22,10 +22,11 @@ const drive = (car: Car, seconds: number, hands: { go?: number; back?: number; s
   }
 };
 
-test("the car follows a bend by itself, stops, and backs up", () => {
+test("driving for someone, the car follows a bend by itself, stops, and backs up", () => {
   const ways = new Ways(), bend = Array.from({ length: 13 }, (_, k): Spot => [300 + 80 * Math.sin((k * Math.PI) / 12), 80 - 80 * Math.cos((k * Math.PI) / 12)]);
   ways.add("a", [road("residential", [[0, 0], [150, 0], ...bend, [0, 160]])], same);
   const car = new Car(ways, flat);
+  car.follows = true;
   car.place(ways.near(0, 0, 50)!, [1, 0]);
   drive(car, 38, { go: 1 }, () => assert.ok(car.on!.over < 0.5, `${car.on!.over} m past the edge`));
   assert.ok(car.heading[0] < -0.9 && car.speed > 10, "it never came round the bend");
@@ -35,6 +36,20 @@ test("the car follows a bend by itself, stops, and backs up", () => {
   assert.equal(car.speed, 0);
 });
 
+test("with someone at the wheel it goes only where it's steered, and slows down off the road", () => {
+  const ways = new Ways();
+  ways.add("a", [road("residential", [[0, 0], [200, 0], [400, 150]])], same);
+  const car = new Car(ways, flat);
+  car.place(ways.near(0, 0, 50)!, [1, 0]);
+  let least = Infinity;
+  drive(car, 40, { go: 1 }, () => {
+    assert.equal(car.yaw, 0);
+    if (car.on!.over > 0.6 && car.on!.over < 1) least = Math.min(least, car.speed);
+  });
+  assert.ok(least > 8, `a wheel on the verge took it down to ${least} m/s`);
+  assert.ok(car.on!.over > 3 && car.on!.over < SHOULDER + 0.01 && car.speed < 6.5, `${car.on!.over} m past the edge at ${car.speed} m/s`);
+});
+
 test("it turns off where it's steered, and starts a dead end facing out", () => {
   const ways = new Ways();
   ways.add("a", [road("residential", [[0, 0], [200, 0], [400, 0]]), road("track", [[200, 0], [200, 300]], 4), road("service", [[100, 0], [100, 80]], 5)], same);
@@ -42,7 +57,7 @@ test("it turns off where it's steered, and starts a dead end facing out", () => 
   car.place(ways.near(0, 0, 50)!, [-1, 0]);
   assert.ok(car.heading[0] > 0.99, "it faced the end of the road");
   while (car.x < 188) drive(car, 0.01, { go: car.speed < 8 ? 1 : 0 });
-  while (car.heading[1] > -0.85) drive(car, 0.01, { go: 0.5, steer: 1 });
+  while (car.heading[1] > -0.96) drive(car, 0.01, { go: 0.5, steer: 1 });
   drive(car, 6, { go: 1 });
   assert.equal(car.on!.way.kind, "track");
   assert.ok(car.heading[1] < -0.9);
@@ -53,6 +68,7 @@ test("on a trip it takes the turnings of the shortest way, and never a highway",
   // A grid of four blocks, with a highway straight to the goal.
   ways.add("a", [road("residential", [[0, 0], [200, 0], [400, 0], [600, 0]]), road("residential", [[200, 0], [200, 200], [200, 400]]), road("residential", [[200, 200], [400, 200], [600, 200]]), road("motorway", [[0, 0], [600, 200]])], same);
   const car = new Car(ways, () => 0), goal = ways.near(560, -200, 20)!;
+  car.follows = true;
   car.place(ways.near(20, 0, 50, [1, 0], (w) => w.kind !== "motorway")!, [1, 0]);
   const found = ways.trip(car.on!, car.heading, [ways.near(200, -390, 20)!, goal]);
   assert.equal(found?.to, 0); // the nearer of the two by road
@@ -62,11 +78,12 @@ test("on a trip it takes the turnings of the shortest way, and never a highway",
   assert.equal(ways.trip(car.on!, car.heading, []), null);
 });
 
-test("where a road ends it turns round and drives back", () => {
+test("driving for someone, it turns round where a road ends and drives back", () => {
   for (const width of [4, 7]) {
     const ways = new Ways();
     ways.add("a", [road("residential", [[0, 0], [200, 0]], width)], same);
     const car = new Car(ways, flat);
+    car.follows = true;
     car.place(ways.near(80, 0, 50)!, [1, 0]);
     drive(car, 30, { go: 1 });
     assert.ok(car.x < 180 && car.on!.over < 0.5 && car.speed > 4, `${width} m wide: at ${car.x.toFixed()}, ${car.on!.over.toFixed(1)} m past the edge, ${car.speed.toFixed(1)} m/s`);
@@ -97,6 +114,7 @@ test("on the real map: up Tollgate Canyon Road on one button", { skip: !have }, 
   const meta = JSON.parse(readFileSync(`${DATA}meta.json`, "utf8")) as Meta, half = meta.size_m / 2, ways = new Ways(), world = (e: number, n: number): Spot => [e - half, half - n];
   for (const f of readdirSync(`${DATA}squares`)) ways.add(f, (JSON.parse(readFileSync(`${DATA}squares/${f}`, "utf8")) as SquareFile).roads, world);
   const car = new Car(ways, flat);
+  car.follows = true;
   car.place(ways.near(...world(4690, 1621), 200)!, [-1, 0]);
   let off = 0;
   drive(car, 200, { go: 1 }, () => {

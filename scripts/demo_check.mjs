@@ -206,15 +206,15 @@ async function mouse(page) {
 
   const before = await pose();
   await keyboard.down("Shift");
-  await drag([700, 300], [860, 380]);
+  await drag([700, 380], [860, 300]);
   await keyboard.up("Shift");
   const turned = await pose();
   check(turned.pitch < before.pitch - 0.1 && turned.yaw > before.yaw + 0.3, `Shift and a drag went from ${JSON.stringify(before)} to ${JSON.stringify(turned)}`);
-  await drag([700, 300], [700, 200], "middle");
+  await drag([700, 200], [700, 300], "middle");
   check((await pose()).pitch > turned.pitch + 0.1, "the middle button didn't tilt");
-  const back = await mark(700, 420);
-  await drag([700, 420], [700, 330], "right");
-  check((await seen())[2] > 1.2 * back, "a right drag up didn't go further out");
+  const right = await pose();
+  await drag([700, 420], [860, 420], "right");
+  check((await pose()).yaw > right.yaw + 0.3, "a right drag didn't turn the view");
   await mark(700, 420);
   const double = (await seen())[2];
   await m.dblclick(700, 420);
@@ -322,6 +322,17 @@ async function drive(page, touch) {
     if (!touch) return on ? page.keyboard.down("ArrowUp") : page.keyboard.up("ArrowUp");
     await page.evaluate((t) => document.querySelector(".pedals .go").dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: "touch", bubbles: true, cancelable: true })), on ? "pointerdown" : "pointerup");
   };
+  if (!touch) {
+    // How far round to the right of the car the camera looks.
+    const right = () => page.evaluate(() => { const { view, explore: { drive: { car } } } = window.canyon, e = view.camera.matrixWorld.elements; return Math.sin(car.yaw + Math.atan2(-e[10], -e[8])); });
+    const was = await right(), m = page.mouse;
+    await m.move(700, 300);
+    await m.down();
+    await m.move(850, 300, { steps: 5 });
+    await m.up();
+    await run(0.1);
+    check(Math.abs(was) < 0.1 && (await right()) > 0.4, `dragging right in the car turned the view from ${was.toFixed(2)} to ${(await right()).toFixed(2)}`);
+  }
   await hold(true);
   await run(15);
   const going = await where();

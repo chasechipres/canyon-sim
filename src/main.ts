@@ -80,7 +80,7 @@ async function main() {
   await calm.begin();
   loading.classList.add("done");
   performance.mark("canyon");
-  if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold Shift and drag to turn and tilt.", 10);
+  if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });

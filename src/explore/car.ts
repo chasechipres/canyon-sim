@@ -1,5 +1,5 @@
-// How the car drives. Simple on purpose: it goes where it's steered, grips less on dirt, slows uphill, and follows the bends by itself
-// a little, so holding one key or one button is enough to see the canyon. Every number is by feel. No browser or three.js here.
+// How the car drives. Simple on purpose: it goes where it's steered, grips less on dirt, slows uphill, and eases off
+// before a sharp bend. It follows its road only while nobody is at the wheel. Every number is by feel. No browser or three.js here.
 import type { Feel, On, Spot, Trip, Ways } from "./ways.ts";
 
 export interface Hands {
@@ -16,6 +16,9 @@ const ROUGH = { top: 6, grip: 4 };
 /** Tightest turn, 1/m, and how far past the edge of a road it can get, m: a shoulder and a ditch, not someone's yard. */
 const TIGHT = 0.185;
 export const SHOULDER = 6;
+/** Share of a bend's fastest that it eases off to with someone at the wheel, so there's grip left to steer with. Metres past the edge
+ * at which it's as slow as the ground beside a road makes it. */
+const EASY = 0.85, VERGE = 3;
 export const BASE = 2.63, TRACK = 1.6;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -49,6 +52,8 @@ export class Car {
   get heading(): Spot {
     return [Math.cos(this.yaw), -Math.sin(this.yaw)];
   }
+  /** Whether it follows its road by itself: when it drives for someone, never while they steer. */
+  follows = false;
   /** Where it goes on by itself when roads meet. Straight on without one. */
   trip: Trip | null = null;
   /** The fastest its road allows, m/s. */
@@ -74,15 +79,16 @@ export class Car {
   private tick(dt: number, { go, back, steer }: Hands) {
     const h = this.heading, on = (this.on = this.ways.near(this.x, this.z, 60, h) ?? this.on), was = this.speed;
     const feel = this.rough || !on ? ROUGH : FEEL[on.way.feel];
-    let { top } = feel, bend = 0;
+    // A wheel on the verge slows it a little, and all of it out there a lot.
+    let bend = 0, top = !on || !this.rough ? feel.top : Math.max(ROUGH.top, FEEL[on.way.feel].top * (1 - (on.over - 0.6) / VERGE));
     if (on && this.speed > 0.5) {
-      // Follow the road from here, and ease off for what's coming.
+      // Ease off for what's coming, and follow the road from here if that's asked.
       const near = this.ways.ahead(on, h, 5 + 0.75 * this.speed, steer, this.trip), k = this.toward(near.x, near.z), far = this.ways.ahead(on, h, 8 + 1.5 * this.speed, steer, this.trip);
       const facing = Math.abs(this.ways.along(on, h)[0] * h[0] + this.ways.along(on, h)[1] * h[1]);
       const over = this.ways.ahead(on, h, 6, 0, this.trip).ends; // the road stops here: turn round in it
-      bend = over ? TIGHT : k * (on.over > -0.5 ? 1 : clamp((facing - 0.4) / 0.4, 0, 1));
-      const sharp = Math.max(Math.abs(k), far.turn / (6 + 1.5 * this.speed));
-      top = Math.min(top, Math.max(5, 1.15 * Math.sqrt(feel.grip / Math.max(sharp, 1e-3))));
+      if (this.follows) bend = over ? TIGHT : k * (on.over > -0.5 ? 1 : clamp((facing - 0.4) / 0.4, 0, 1));
+      const sharp = Math.max(this.follows ? Math.abs(k) : 0, far.turn / (6 + 1.5 * this.speed));
+      top = Math.min(top, Math.max(5, (this.follows ? 1.15 : EASY) * Math.sqrt(feel.grip / Math.max(sharp, 1e-3))));
       if (near.ends) top = Math.min(top, 5);
     }
     // Speed.
