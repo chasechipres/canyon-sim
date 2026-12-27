@@ -21,7 +21,7 @@ import { makeSeason } from "./groundGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
-import { Turns } from "./share.ts";
+import { nextPicture, Pauses, Turns } from "./share.ts";
 import { Sky } from "./sky.ts";
 import { Drift } from "./drift.ts";
 import { Flight } from "./flight.ts";
@@ -182,13 +182,15 @@ export class View {
     const clock = new THREE.Timer();
     this.loop = () => {
       clock.update();
-      if (!this.changing) this.draw(Math.min(0.06, clock.getDelta()));
+      if (this.changing) return;
+      this.draw(Math.min(0.06, clock.getDelta()));
+      Pauses.drawn();
     };
   }
   /** Fetch the first ground, then start drawing. */
   async begin(): Promise<void> {
     const { x, z } = this.middle;
-    await this.terrain.begin(x, z);
+    await Promise.all([this.terrain.begin(x, z), this.lookAfar()]); // before any ground is drawn, or its code would be made twice
     air.mist[1] = this.middle.y = this.terrain.heightAt(x, z);
     this.flyHome(true);
     this.renderer.setAnimationLoop(this.loop);
@@ -202,6 +204,10 @@ export class View {
   still() {
     this.draw(0.03);
   }
+  /** Everything the view from here needs has come. */
+  get settled(): boolean {
+    return this.terrain.settled && this.forest.settled && this.buildings.settled && !this.turns.behind && !this.brush.behind && !(this.detailed && this.turf?.behind);
+  }
   /** Fetch everything the view from here needs, without drawing. */
   async arrive(): Promise<void> {
     for (let k = 0; k < 600; k++) {
@@ -210,7 +216,7 @@ export class View {
       this.forest.update(this.camera.position);
       this.buildings.update(this.camera.position);
       this.plant(this.camera.position, 0);
-      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.turns.behind && !this.brush.behind && !(this.detailed && this.turf?.behind)) {
+      if (this.settled) {
         // Whoever waits for everything wants its shadows too.
         this.sky.sun.shadow.needsUpdate = true;
         this.film?.again();
@@ -225,7 +231,7 @@ export class View {
   onTrouble: (what: string) => void = () => {};
   private afar: typeof import("./afar.ts") | null = null;
   /** Clear light from far away, and how far back one may go. */
-  async lookAfar(): Promise<void> {
+  private async lookAfar(): Promise<void> {
     try {
       this.afar = await import("./afar.ts");
       this.afar.clear(this.terrain, this.light);
@@ -285,12 +291,24 @@ export class View {
     const [models, made] = await Promise.all([detail && this.fetchModels(), film && this.fetchFilm()]);
     if (detail && !models) this.detailed = false;
     if (film && !made) this.filming = false;
+    if (models) await this.unpackAhead(models);
     await this.change(() => {
       if (models && this.detailed) this.wear(models);
       if (made && this.filming) this.wearFilm({});
     });
     this.onDetail(this.detailed);
     this.onFilm(this.filming);
+  }
+
+  /** Hand the models' pictures to the graphics card one at a time, and get the trees ready, while the simple shapes are still shown. */
+  private async unpackAhead(models: Models) {
+    const { trees, brush, house, ground } = models;
+    for (const t of [...Object.values(trees), brush].flatMap((p) => [p.leaf, p.bumps]).concat(house.surface, ground)) {
+      await nextPicture();
+      this.renderer.initTexture(t);
+    }
+    await nextPicture();
+    await this.warm(this.forest.prepare(models));
   }
 
   /** Above 0 while the code for a new look is being made: the last picture stays up for that moment, and the page goes on. */

@@ -75,6 +75,6 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install "pyarrow>=18" "pyproj>=3.7"
-      - run: python scripts/wildlife.py
+      - run: python scripts/wildlife.py && cat data/wildlife.json
       - uses: actions/upload-artifact@v4
         with: { name: wildlife, path: data/wildlife.json, retention-days: 3 }

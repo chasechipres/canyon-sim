@@ -481,7 +481,9 @@ async function visit(name, screen) {
   // Everything on the first screen is there as soon as the canyon is, not once the hills, the trees and the look have come too.
   await page.waitForSelector("#loading.done", { state: "attached" });
   if ((await buttons(page)).join() !== FIRST(await sky(page))) wrong.push(`when the canyon came up there were only these buttons: ${(await buttons(page)).join(", ")}`);
+  if (!(await page.locator("#arriving .ring").count())) wrong.push("nothing said that it was still loading");
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
+  await page.waitForSelector("#arriving", { state: "detached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
   const seen = (Date.now() - began) / 1000, [e, n, high] = FROM[name];
   wrong.push(...await arrive(page, () => [...sizes.keys()]));
   const up = await page.evaluate(([e, n]) => { const { view, first } = window.canyon, half = first.meta.size_m / 2; return view.camera.position.y - view.terrain.heightAt(e - half, half - n); }, [e, n]);

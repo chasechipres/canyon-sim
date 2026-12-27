@@ -54,6 +54,7 @@ const VIEWS = {
 const open = async (page, quality) => {
   await page.goto(`${url}?quality=${quality}`);
   await page.waitForSelector("body[data-sharp]", { state: "attached" });
+  await page.waitForSelector("#arriving", { state: "detached" });
   await page.waitForTimeout(1500);
 };
 /** Weather picked for a picture, already settled: a kind, an hour and a day of the year. Without a kind it's the real one. */

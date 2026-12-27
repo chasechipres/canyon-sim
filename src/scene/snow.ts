@@ -157,7 +157,8 @@ uniform vec4 uLanesAt; // middle, half its side, and how far from a road it tell
 uniform float uLaden, uBanks; // uBanks: how far off the plowed banks still have a shape, m
 void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, float hollow, float far) {
   vec2 at = vAt.xz;
-  vec3 land = normalize(mix(vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y), up, smoothstep(140.0, 350.0, far)));
+  // Where it holds goes by how steep the land is. From far away up is drawn steeper than that (afar.ts), which is for the light alone.
+  vec3 slope = normalize(vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y)), land = normalize(mix(slope, up, smoothstep(140.0, 350.0, far)));
   // Roads first, as nothing below shows on them.
   vec2 c = (at - uLanesAt.xy) / uLanesAt.z;
   float inside = 1.0 - smoothstep(0.86, 1.0, max(abs(c.x), abs(c.y)));
@@ -188,11 +189,11 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
   }
   vec2 tilt = pressed;
   vec3 snow = lay;
-  float lies = smoothstep(0.5, 0.85, land.y) * smoothstep(0.25, 0.6, uSnow);
+  float lies = smoothstep(0.5, 0.85, slope.y) * smoothstep(0.25, 0.6, uSnow);
   if (road < 0.99) {
     // It doesn't hold on cliffs, melts in patches, from slopes that face the sun first, and the west wind scours what faces it.
     // Under a full cover gentle ground has no bare patches to look for.
-    float bare = 0.75 * (uSnow > 0.99 && land.y > 0.93 ? 0.45 : fbm(at * 0.06)) + 0.35 * sl.y + 0.12, holds = smoothstep(0.5, 0.85, land.y + 0.3 * (bare - 0.5) - 0.12 * max(0.0, -land.x));
+    float bare = 0.75 * (uSnow > 0.99 && slope.y > 0.93 ? 0.45 : fbm(at * 0.06)) + 0.35 * sl.y + 0.12, holds = smoothstep(0.5, 0.85, slope.y + 0.3 * (bare - 0.5) - 0.12 * max(0.0, -slope.x));
     lies = mix(holds * smoothstep(-0.12, 0.12, uSnow * 1.25 - bare), lies, road);
     // Drifts: long and low across the wind, and ripples on them close by.
     const mat2 WIND = mat2(0.82, 0.57, -0.57, 0.82);
