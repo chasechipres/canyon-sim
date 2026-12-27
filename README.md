@@ -168,7 +168,7 @@ internet address. It's the only thing the page asks another site for. If it can'
   middle of 1991 to 2020 at [Parleys Summit](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=684) (SNOTEL 684, 7,590 ft), measured by the Natural Resources
   Conservation Service. The canyon is lower, so in spring it's bare a few weeks before the station; how many is an estimate.
 - **Snow up close** (`src/scene/snow.ts`, `twigs.ts`): it drifts across the wind, thins out on steep slopes and ones that face south or west, and lets through the brush the
-  photo shows. Roads are plowed, with wheel tracks and a bank along each edge: paved ones show wet asphalt in the tracks, and dirt ones stay white, as a road district in the county
+  photo shows. Roads are plowed, with tire tracks where cars keep to their lanes and a bank along each edge: paved ones show wet asphalt in the tracks, and dirt ones stay white, as a road district in the county
   [says of its own](https://www.timberlinessdut.gov/winter-road-realities). Bare trees are drawn with their twigs, and evergreens stay green under lumps of snow. The shapes
   of drifts, tracks, banks and twigs are by eye.
 - Snow you picked covers the ground in about a minute, far faster than real snow.

@@ -13,10 +13,9 @@ const WIDEST = 16;
 const PATH = 3;
 
 /** How far it is to the middle of the nearest road, how wide that is and whether it's paved, as a picture around the camera.
- * Drawn while there's snow, and now and then: it reaches further than the car goes in some seconds. */
+ * Worked out while there's snow, and now and then: it reaches further than the car goes in some seconds. */
 export class Lanes {
-  readonly uniforms: { uLanes: { value: THREE.Texture | null }; uLanesAt: { value: THREE.Vector4 } } = { uLanes: { value: null }, uLanesAt: { value: new THREE.Vector4(1e9, 0, 1, RANGE) } };
-  private pen: CanvasRenderingContext2D | null = null;
+  readonly uniforms: { uLanes: { value: THREE.DataTexture | null }; uLanesAt: { value: THREE.Vector4 } } = { uLanes: { value: null }, uLanesAt: { value: new THREE.Vector4(1e9, 0, 1, RANGE) } };
   private stale = true;
   private readonly px: number;
   constructor(px: number) {
@@ -31,41 +30,37 @@ export class Lanes {
     const at = this.uniforms.uLanesAt.value, { px } = this, half = 256 * 2 ** Math.min(5, Math.max(0, Math.ceil(Math.log2(Math.max(up, 1) / 130))));
     if (!this.stale && half === at.z && Math.hypot(eye.x - at.x, eye.z - at.y) < half * 0.2) return;
     this.stale = false;
-    if (!this.pen) {
-      const c = document.createElement("canvas");
-      c.width = c.height = px;
-      this.pen = c.getContext("2d")!;
-      const t = (this.uniforms.uLanes.value = new THREE.CanvasTexture(c));
-      t.flipY = false;
-      t.generateMipmaps = false;
-      t.minFilter = THREE.LinearFilter;
-    }
-    const { pen } = this, size = (2 * half) / px, x0 = Math.round(eye.x / size) * size - half, z0 = Math.round(eye.z / size) * size - half, range = Math.max(RANGE, 5 * size), steps = Math.max(5, Math.min(9, Math.round(range / size)));
+    const t = (this.uniforms.uLanes.value ??= picture(px)), to = t.image.data as Uint8Array;
+    const size = (2 * half) / px, x0 = Math.round(eye.x / size) * size - half, z0 = Math.round(eye.z / size) * size - half, range = Math.max(RANGE, 5 * size);
     at.set(x0 + half, z0 + half, half, range);
-    pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.globalCompositeOperation = "source-over";
-    pen.fillStyle = "#000";
-    pen.fillRect(0, 0, px, px);
-    pen.setTransform(1 / size, 0, 0, 1 / size, -x0 / size, -z0 / size);
-    // The nearest road wins: each is drawn again and again, narrower and brighter.
-    pen.globalCompositeOperation = "lighten";
-    pen.lineCap = pen.lineJoin = "round";
+    to.fill(0);
     for (const { line, width, paved } of roads) {
       if (width < PATH) continue;
-      let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
-      for (const [x, z] of line) [west, east, north, south] = [Math.min(west, x), Math.max(east, x), Math.min(north, z), Math.max(south, z)];
-      if (west > x0 + 2 * half + range || east < x0 - range || north > z0 + 2 * half + range || south < z0 - range) continue;
-      const path = new Path2D();
-      line.forEach(([x, z], k) => (k ? path.lineTo(x, z) : path.moveTo(x, z)));
-      for (let k = 0; k < steps; k++) {
-        const off = range * (1 - (k + 0.5) / steps);
-        pen.lineWidth = 2 * off;
-        pen.strokeStyle = `rgb(${Math.round(255 * (1 - off / range))},${paved ? 255 : 0},${Math.round((255 * Math.min(WIDEST, width / 2)) / WIDEST)})`;
-        pen.stroke(path);
+      const wide = Math.round((255 * Math.min(WIDEST, width / 2)) / WIDEST);
+      for (let k = 0; k + 1 < line.length; k++) {
+        const ax = line[k][0] - x0, az = line[k][1] - z0, dx = line[k + 1][0] - x0 - ax, dz = line[k + 1][1] - z0 - az, long = dx * dx + dz * dz || 1;
+        const from = Math.max(0, Math.floor((Math.min(az, az + dz) - range) / size)), last = Math.min(px - 1, Math.ceil((Math.max(az, az + dz) + range) / size));
+        for (let j = from; j <= last; j++) {
+          // The bit of it that can be near this row, and so which spots to look at.
+          const z = (j + 0.5) * size, a = dz ? (z - range - az) / dz : 0, b = dz ? (z + range - az) / dz : 1, t0 = Math.min(1, Math.max(0, Math.min(a, b))), t1 = Math.max(0, Math.min(1, Math.max(a, b)));
+          const west = ax + Math.min(t0 * dx, t1 * dx) - range, east = ax + Math.max(t0 * dx, t1 * dx) + range;
+          for (let i = Math.max(0, Math.floor(west / size)); i <= Math.min(px - 1, Math.ceil(east / size)); i++) {
+            const x = (i + 0.5) * size, on = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / long)), near = 1 - Math.hypot(ax + on * dx - x, az + on * dz - z) / range, o = 4 * (j * px + i);
+            if (near * 255 <= to[o]) continue; // another road is nearer
+            to[o] = Math.round(near * 255);
+            to[o + 1] = paved ? 255 : 0;
+            to[o + 2] = wide;
+          }
+        }
       }
     }
-    this.uniforms.uLanes.value!.needsUpdate = true;
+    t.needsUpdate = true;
   }
+}
+function picture(px: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8Array(4 * px * px), px, px);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  return t;
 }
 
 /** Needs NOISE_GLSL before it. */
@@ -77,16 +72,19 @@ vec3 rise(vec2 p) {
   float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + vec2(1, 1));
   return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx));
 }
-/** A plowed road. \`off\` is metres from its middle, \`half_\` half its width, \`fresh\` how much has fallen since the plow. Gives its
- * colour, and how worn it is in \`worn\`. */
-vec3 plowed(float off, float half_, float paved, float fresh, vec2 at, vec3 under, out float worn) {
-  float mid = half_ > 3.0 ? half_ * 0.5 : 0.0, blots = noise(at * 0.13), bits = 0.6 * noise(at * 1.7) + 0.4 * noise(at * 6.1);
-  float track = exp(-pow((abs(off - mid + 0.5 * (noise(at * 0.045) - 0.5)) - 0.8) / 0.4, 2.0));
-  worn = clamp(track * (0.8 + 0.4 * blots) + 0.3 * (bits - 0.5), 0.0, 1.0) * (1.0 - 0.45 * fresh);
+/** A plowed road. \`off\` is metres from its middle, \`half_\` half its width, \`fresh\` how much has fallen since the plow, and \`blur\` how many
+ * metres across the road a pixel covers. Gives its colour, and how worn it is in \`worn\`. */
+vec3 plowed(float off, float half_, float paved, float fresh, float blur, vec2 at, vec3 under, out float worn) {
+  // Cars keep to the same lines the car here drives (ways.ts, car.ts): its wheels are 1.6 m apart, and tires about 25 cm wide.
+  float mid = half_ >= 3.5 ? half_ * 0.5 : 0.0, blots = noise(at * 0.13), bits = 0.6 * noise(at * 1.7) + 0.4 * noise(at * 6.1);
+  float wheel = abs(abs(off - mid + 0.22 * (noise(at * 0.035) - 0.5)) - 0.8);
+  float tire = (1.0 - smoothstep(0.1 - 0.5 * blur, 0.21 + blur, wheel + 0.04 * (bits - 0.5))) * 0.32 / (0.32 + 0.5 * blur);
+  float slush = 1.0 - smoothstep(0.12, 0.62 + blur, wheel + 0.2 * (bits - 0.5));
+  worn = tire * (1.0 - 0.45 * fresh);
   // Packed and sanded snow is greyer and a little brown, most where wheels go.
-  vec3 packed_ = mix(SNOW * (0.82 + 0.12 * bits), vec3(0.55, 0.525, 0.49), (0.06 + 0.26 * blots + 0.5 * worn) * (1.0 - 0.55 * fresh));
-  float dirt = 0.55 * smoothstep(0.62, 0.9, worn + 0.35 * (blots - 0.5)), tar = 0.3 + 0.64 * smoothstep(0.28, 0.62, worn + 0.25 * (blots - 0.4));
-  return mix(packed_, under * mix(0.8, 0.6, paved) * (0.75 + 0.5 * noise(at * 23.0)), mix(dirt, tar * (1.0 - 0.72 * fresh), paved));
+  vec3 packed_ = mix(SNOW * (0.82 + 0.12 * bits), vec3(0.55, 0.525, 0.49), (0.06 + 0.24 * blots + 0.3 * slush + 0.25 * tire) * (1.0 - 0.55 * fresh));
+  float dirt = 0.5 * tire * smoothstep(0.25, 0.65, blots), tar = 0.1 + 0.16 * slush + 0.66 * tire * (0.75 + 0.25 * blots);
+  return mix(packed_, under * mix(0.8, 0.6, paved) * (0.8 + 0.4 * bits), mix(dirt, tar * (1.0 - 0.72 * fresh), paved));
 }`;
 
 /** The ground under snow, for the ground's own shader: changes its colour and slope. `seen` is the photo's colour there and `around` the
@@ -105,9 +103,13 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
   const mat2 WIND = mat2(0.82, 0.57, -0.57, 0.82);
   vec2 q = WIND * at;
   float some = 1.0 - smoothstep(250.0, 900.0, far), close_ = 1.0 - smoothstep(45.0, 220.0, far);
-  vec3 a = rise(q * vec2(0.045, 0.11)), b = rise(q * vec2(0.24, 0.62) + 3.1);
+  vec2 stepX = dFdx(at), stepY = dFdy(at);
+  vec3 a = rise(q * vec2(0.045, 0.11)), b = vec3(0.5, 0.0, 0.0);
+  if (far < 220.0) b = rise(q * vec2(0.24, 0.62) + 3.1);
   vec2 tilt = (some * 2.6 * a.yz * vec2(0.045, 0.11) + close_ * 0.33 * b.yz * vec2(0.24, 0.62)) * WIND;
-  float grain = close_ * (noise(at * 9.0) - 0.5) + 1.3 * (1.0 - smoothstep(8.0, 40.0, far)) * (noise(at * 31.0) - 0.5);
+  float grain = 0.0;
+  if (far < 220.0) grain = close_ * (noise(at * 9.0) - 0.5);
+  if (far < 40.0) grain += 1.3 * (1.0 - smoothstep(8.0, 40.0, far)) * (noise(at * 31.0) - 0.5);
   // Brush and stones the photo shows as dark spots stick out of it, less where it lies deep.
   float dark = 1.0 - dot(seen, vec3(0.3, 0.6, 0.1)) / (dot(around, vec3(0.3, 0.6, 0.1)) + 0.004), deep = a.x;
   float through = smoothstep(0.16, 0.55, dark + 0.12 * (0.5 - deep) + 0.25 * grain) * 0.72;
@@ -124,13 +126,13 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
       float light = dot(around, vec3(0.3, 0.6, 0.1)), top = max(around.r, max(around.g, around.b)), low = min(around.r, min(around.g, around.b));
       float paved = max(smoothstep(0.3, 0.7, lane.g), (1.0 - smoothstep(0.16, 0.3, (top - low) / (top + 0.002))) * (1.0 - smoothstep(0.17, 0.26, light)));
       float worn, fresh = smoothstep(0.3, 1.0, uLaden);
-      vec3 lay = plowed(off, half_, paved, fresh, at, ground, worn);
       // What the plow pushed aside lies in a bank along the edge.
       float k = (edge - 0.85) / 0.75, near_ = 1.0 - smoothstep(90.0, 260.0, far);
       bank = inside * near_ * exp(-k * k);
       float e = 1.0 / float(textureSize(uLanes, 0).x);
       vec2 out_ = vec2(texture2D(uLanes, c * 0.5 + 0.5 - vec2(e, 0.0)).r - texture2D(uLanes, c * 0.5 + 0.5 + vec2(e, 0.0)).r, texture2D(uLanes, c * 0.5 + 0.5 - vec2(0.0, e)).r - texture2D(uLanes, c * 0.5 + 0.5 + vec2(0.0, e)).r);
       out_ /= max(length(out_), 1e-4);
+      vec3 lay = plowed(off, half_, paved, fresh, abs(dot(out_, stepX)) + abs(dot(out_, stepY)), at, ground, worn);
       tilt = tilt * (1.0 - 0.85 * road) + out_ * (-2.0 * k * bank * 0.55 * (0.6 + 0.8 * ragged)) - out_ * 0.12 * road * near_ * worn;
       snow = mix(snow * (1.0 + 0.05 * bank), lay * (1.0 + 0.1 * grain), road);
       through *= 1.0 - max(road, bank);

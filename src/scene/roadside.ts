@@ -145,7 +145,7 @@ if (diffuseColor.a < 0.02) discard;
 lean = vec3(s.g * 2.0 - 1.0, 0.0, 1.0 - s.b * 2.0) * mix(0.4, 0.15, max(worn, vRoad.w)) * (1.0 - smoothstep(12.0, 70.0, far));
 if (uSnow > 0.0) {
   float lies = smoothstep(0.25, 0.6, uSnow), pressed;
-  diffuseColor.rgb = mix(diffuseColor.rgb, plowed(side, half_, vRoad.w, smoothstep(0.3, 1.0, uLaden), at, diffuseColor.rgb, pressed), lies);
+  diffuseColor.rgb = mix(diffuseColor.rgb, plowed(side, half_, vRoad.w, smoothstep(0.3, 1.0, uLaden), fwidth(u), at, diffuseColor.rgb, pressed), lies);
   lean *= 1.0 - 0.7 * lies;
 }`)
         .replace("#include <normal_fragment_maps>", "normal = normalize(normal + (viewMatrix * vec4(lean, 0.0)).xyz);");
