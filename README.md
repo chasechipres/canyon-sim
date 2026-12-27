@@ -347,8 +347,9 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
 | Tree heights and the lidar | 4 cm | 7 cm |
 | Photo and roof edges, sideways | 1.4 m | 4.9 m |
 
-- The lidar and photo rows come from 8 of the 54 squares, spread over the map.
-- Of eight government survey marks on the map, four agree with the ground to 0.2 m, and one to 0.5 m on top of Lewis
+- These numbers are for the 27 by 18 km map this one was cut from on December 27, 2026: its files are the same, only fewer. The lidar and photo rows come from 8 of
+  that map's 54 squares.
+- Of eight government survey marks on that map, four agree with the ground to 0.2 m, and one to 0.5 m on top of Lewis
   Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
   its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
   some of the same lidar, so the marks are the more independent check.

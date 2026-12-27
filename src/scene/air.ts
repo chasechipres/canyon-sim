@@ -83,8 +83,8 @@ if (uBeam[0].w > 0.0 && dot(vViewPosition, vViewPosition) < 3e4) {
 #endif
 `;
 /** Mountain air is dry and clear: past 8 km haze thickens less than half as fast, so the ranges around keep their colours and shapes instead of
- * turning into one blue wall. In rain or fog nothing shows from that far anyway. By eye. */
-export const CLEARER = /* glsl */ `float clearer(float far) { return far - 0.6 * max(0.0, far - 8000.0); }`;
+ * turning into one blue wall. `dry` is 1 on a clear day and 0 when it rains, snows or is foggy: then it doesn't. By eye. */
+export const CLEARER = /* glsl */ `float clearer(float far, float dry) { return far - 0.6 * dry * max(0.0, far - 8000.0); }`;
 let taught = false;
 /** Call before the first material is made. */
 export function underAir() {
@@ -102,7 +102,7 @@ export function underAir() {
   c.lights_fragment_begin += BEAM;
   const lit = "#if defined(LAMBERT) || defined(PHONG) || defined(STANDARD) || defined(TOON)"; // the only ones with the corners' part
   c.fog_pars_fragment = `${lit}\nvarying float vMist;\n#else\nconst float vMist = 0.0;\n#endif\n${CLEARER}\n${c.fog_pars_fragment}`;
-  change("fog_fragment", "float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );", "float hazy = fogDensity * clearer(vFogDepth), fogFactor = 1.0 - exp( - hazy * hazy - vMist );");
+  change("fog_fragment", "float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );", "float hazy = fogDensity * clearer(vFogDepth, smoothstep(1e-4, 4.1e-5, fogDensity)), fogFactor = 1.0 - exp( - hazy * hazy - vMist );");
   // Fog is water: greyer than the haze behind it.
   change("fog_fragment", "fogColor, fogFactor", "mix(fogColor, vec3(dot(fogColor, vec3(0.3, 0.6, 0.1))), 0.75 * (1.0 - exp(-vMist))), fogFactor");
   for (const kind of ["lambert", "phong", "toon", "standard", "physical"] as const) Object.assign(THREE.ShaderLib[kind].uniforms, { uClouds: { value: air.clouds }, uMist: { value: air.mist }, uGale: { value: air.gale }, uBeam: { value: air.lamps } });

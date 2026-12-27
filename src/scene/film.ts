@@ -155,7 +155,7 @@ const COMPOSE = /* glsl */ `
 ${COMMON}
 uniform sampler2D uPicture, uAir;
 uniform vec2 uPx;
-uniform float uBase, uThick, uHaze, uGlare;
+uniform float uBase, uThick, uHaze, uGlare, uDry;
 uniform vec4 uMist;
 float shaded;
 ${CLEARER}
@@ -167,7 +167,7 @@ float mistUpTo(vec3 ray, float far) {
 }
 /** What a colour looks like through the air between here and that many metres off. */
 vec3 through(vec3 c, vec3 ray, float far, float sun, float glare) {
-  vec3 thin = exp(-airUpTo(uEye, ray, far, uBase, uThick) * clearer(far) / far * vec3(0.78, 1.0, 1.32) - mistUpTo(ray, far));
+  vec3 thin = exp(-airUpTo(uEye, ray, far, uBase, uThick) * clearer(far, uDry) / far * vec3(0.78, 1.0, 1.32) - mistUpTo(ray, far));
   vec3 hue = skyAt(normalize(vec3(ray.x, max(ray.y, 0.035), ray.z)), 4.0) * (1.0 + uGlare * glare);
   return c * thin + hue * (1.0 - thin) * mix(shaded, 1.0, sun);
 }
@@ -347,7 +347,7 @@ export class Film extends Pass {
     const s = (this.shared = { uDepth: { value: null as THREE.Texture | null }, uSky: this.skyPicture.now, uBack: { value: this.back }, uEye: { value: camera.position }, uToSun: { value: sky.toSun }, uPx: { value: new THREE.Vector2() }, uBase: { value: 0 }, uThick: { value: 0 } });
     this.air = pass(AIR, { ...s, uShade0: { value: null }, uShade1: { value: null }, uShade2: { value: null }, uShadeAt: { value: this.fixed }, uCorners: { value: 1 }, uShafts: { value: 1 }, uTick: { value: 0 } });
     this.smooth = pass(SMOOTH, { uAir: { value: null }, uStep: { value: new THREE.Vector2() } });
-    this.compose = pass(COMPOSE, { ...s, uPicture: { value: null }, uAir: { value: this.half[0].texture }, uHaze: { value: 1 }, uGlare: { value: 0.5 }, uMist: { value: air.mist } });
+    this.compose = pass(COMPOSE, { ...s, uPicture: { value: null }, uAir: { value: this.half[0].texture }, uHaze: { value: 1 }, uGlare: { value: 0.5 }, uDry: { value: 1 }, uMist: { value: air.mist } });
     this.measure = pass(METER, { uPicture: { value: null } });
     this.adapt = pass(ADAPT, { uMeter: { value: this.meter.texture }, uWas: { value: null }, uRate: { value: 1 } });
     this.blur = pass(BLUR, { ...s, uPicture: { value: null }, uLast: { value: this.last }, uShutter: { value: 0 }, uKeep: { value: this.keep } });
@@ -489,7 +489,7 @@ export class Film extends Pass {
       r.clear();
       r.setClearColor(0, 1);
     }
-    this.put(this.compose, full[0], { uPicture: land.texture, uHaze: parts.haze ? 1 : 0 });
+    this.put(this.compose, full[0], { uPicture: land.texture, uHaze: parts.haze ? 1 : 0, uDry: THREE.MathUtils.smoothstep(this.sight, 20000, 48000) });
     let at = full[0];
     const seen = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     if (this.fresh) this.last.copy(seen);
