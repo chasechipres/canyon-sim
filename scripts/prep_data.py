@@ -272,10 +272,16 @@ def prep_far(region: Region, out: Path) -> dict:
         h = heights(region.epsg, box[0], box[3], k, px + 3)
         meet(region, out, h, west - k, north + k, k)
         rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], n * tiles.PHOTO, log)
+        if int(level) < 2:  # the map's own two biggest sizes are made here too, with its own photo
+            wide = round(region.side / side * tiles.PHOTO)
+            for q in region.squares():
+                at = round((north - q.north) / side * tiles.PHOTO), round((q.west - west) / side * tiles.PHOTO)
+                own = Image.open(out / "photo" / f"2-{q.x}-{q.y}.avif").convert("RGB").resize((wide, wide), Image.Resampling.LANCZOS)
+                rgb[at[0] : at[0] + wide, at[1] : at[1] + wide] = np.asarray(own)
         for r in range(n):
             for c in range(n):
                 w, t = west + c * side, north - r * side
-                if w >= region.west and w + side <= region.east and t <= region.north and t - side >= region.south:
+                if int(level) >= 2 and w >= region.west and w + side <= region.east and t <= region.north and t - side >= region.south:
                     continue
                 name, G, P = f"{level}-{round((w - left) / side)}-{round((top - t) / side)}", tiles.GROUND, tiles.PHOTO
                 (out / "far/ground" / f"{name}.bin").write_bytes(tiles.pack(h[r * G : (r + 1) * G + 3, c * G : (c + 1) * G + 3], tiles.STEPS[int(level)]))
@@ -609,9 +615,9 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
     moved = [r.pop("moved") for r in shapes]
     (out / "roofs" / f"{q.name}.json").write_text(json.dumps(shapes, separators=(",", ":")))
     (out / "squares" / f"{q.name}.json").write_text(json.dumps(own, separators=(",", ":")))
-    _, fine = tiles.ground_tiles(S, close, q, region, out / "ground", WORK)
+    _, fine = tiles.ground_tiles(S, close, q, region, out / "ground")
     whole = S.n + 2 * MARGIN
-    tiles.photo_tiles(P, q, out / "photo", WORK, S, lidar.footprints(close, S, -MARGIN, -MARGIN, whole, 0.3), road_mask(S, features["roads"]))
+    tiles.photo_tiles(P, q, region, out / "photo", S, lidar.footprints(close, S, -MARGIN, -MARGIN, whole, 0.3), road_mask(S, features["roads"]))
     return {
         "low": low, "high": high, "buildings": len(place), "ponds": len(ponds), "roads": len(own["roads"]), "streams": len(own["streams"]), "empty": S.empty, "photo_gaps": P.gaps,
         "off": [r["off"] for r in shapes], "moved": moved, "faces": sum(len(r["faces"]) for r in shapes),
@@ -667,7 +673,6 @@ def main() -> None:
     if want:
         return
     log(guesses.improve(out, features["buildings"]))
-    tiles.top(region, out, WORK)
     far = prep_far(region, out)
     every = list(done.values())
     add = lambda k: sum(d[k] for d in every)
@@ -688,7 +693,7 @@ def main() -> None:
     }
     meta = {
         "region": region.name, "epsg": region.epsg, "size_m": region.size, "corner_utm": region.corner,
-        "whole": [region.west, region.south, region.east, region.north], "square_m": region.side,
+        "whole": [region.west, region.south, region.east, region.north], "fine": region.fine, "square_m": region.side,
         "center": region.raw["center"], "focus": region.raw["focus_m"], "grid": {"px": int(region.size / region.cell), "cell_m": region.cell},
         "elev": {"base_m": BASE_M, "step_m": ELEV_STEP_M, "min_m": round(min(d["low"] for d in every), 2), "max_m": round(max(d["high"] for d in every), 2)},
         "features": {"buildings": add("buildings"), "roads": add("roads"), "streams": add("streams"), "water": add("ponds")},

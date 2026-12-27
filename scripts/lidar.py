@@ -124,7 +124,7 @@ def find_trees(S: Surface, P: Photo, buildings, q: Square, fall, land) -> tuple[
     Columns: x, y, ground height, height, radius, kind, red, green, blue."""
     from scipy.spatial import cKDTree
 
-    block, pad, over = 1500, 24, 60  # trees up to 30 m past the edge are found too, so spacing there comes out right
+    block, pad, over = S.n // 4, 24, 60  # trees up to 30 m past the edge are found too, so spacing there comes out right
     rows, gone = [], 0
     for r in range(0, S.n, block):
         for c in range(0, S.n, block):
