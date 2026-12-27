@@ -6,7 +6,9 @@
 import * as THREE from "three";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { reaches, type Patch } from "../map/tiles.ts";
 import { MIST_TALL, air } from "./air.ts";
+import { Due } from "./due.ts";
 import { SkyPicture } from "./filmSky.ts";
 import type { Sky } from "./sky.ts";
 
@@ -26,7 +28,7 @@ export const ALL_PARTS: FilmParts = { sky: true, shadows: true, haze: true, corn
 // Three shadow pictures of one sun: crisp around the camera, softer to a few hundred metres, and whole hills. three.js
 // would count them as three suns, so its lighting code is taught that the second and third only bring shadows. With one
 // light, as in the plain look, it stays as it was.
-const REACH = [70, 420, 4200], LOOP = "#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )";
+const REACH = [70, 420, 4200], /** Seconds between two drawings of each at the least, unless the camera or the sun has moved on: by eye. */ LEAST = [0.1, 0.3, 0.8], LOOP = "#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )";
 const CASCADE = /* glsl */ `
 #if NUM_DIR_LIGHTS > 2 && defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 2 && defined( RE_Direct )
   getDirectionalLightInfo( directionalLights[ 0 ], directLight );
@@ -311,6 +313,7 @@ export class Film extends Pass {
    * noughts for nothing. */
   readonly keep = new THREE.Matrix4().multiplyScalar(0);
   private readonly lit = REACH.map(() => new THREE.Vector3(1e9, 0, 0));
+  private readonly due = REACH.map(() => new Due());
   private readonly fixed = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
   private fresh = 3;
   /** 0 with the sun low, 1 with it high: the air is clearer then and the light white. */
@@ -345,6 +348,12 @@ export class Film extends Pass {
     this.grade = pass(GRADE, { uPicture: { value: null }, uLevel: { value: null }, uGrade: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDay: { value: 0 }, uNight: { value: 0 }, uHigh: { value: 0 } });
   }
 
+  readonly all = ALL_PARTS;
+  /** Its own drawing code, to have made ahead of time: what's drawn in between, and what's drawn to the screen. */
+  get materials(): { steps: THREE.Material[]; last: THREE.Material[] } {
+    const { bloom } = this, own = [this.air, this.smooth, this.compose, this.measure, this.adapt, this.blur].map((q) => q.material as THREE.Material);
+    return { steps: [...own, ...this.skyPicture.materials, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial], last: [this.grade.material as THREE.Material] };
+  }
   /** Put the film's lights and sky in the scene, or take them out again. */
   wear(on: boolean) {
     this.fresh = 3;
@@ -371,17 +380,28 @@ export class Film extends Pass {
     const { bloom } = this;
     for (const t of [...this.full, ...this.half, bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.dispose();
   }
-  /** The sun moved or something new stands in its light. */
-  again(only?: number) {
-    this.lit.forEach((l, k) => (only === undefined || only === k) && (l.x = 1e9));
+  /** Draw every shadow anew, all in the next picture. */
+  again() {
+    for (const l of this.lit) l.x = 1e9;
     this.sky.sun.shadow.needsUpdate = true;
+  }
+  /** Something new stands in the sun, in a square or anywhere. Its shadows may wait for what comes right after it, the far ones longest:
+   * whoever moves meets something new many times a second. `most` is the last of the three it matters to. */
+  grown(where?: Patch, least = 0, most = 2) {
+    this.due.forEach((d, k) => {
+      const { x, z } = this.lit[k];
+      if (k <= most && (!where || reaches(where, x, z, 1.2 * this.suns[k].shadow.camera.right))) d.ask(Math.max(least, LEAST[k]));
+    });
+    this.sky.grown(where, least);
   }
   /** The hour or the clouds changed: `sky` has the plain look's lights for it. The sun's height and direction in radians. */
   setSun(elevation: number, azimuth: number, cloud: number, gloom: number, moved: boolean) {
     this.day = THREE.MathUtils.smoothstep(elevation, 0.1, 0.6);
     if (this.parts.sky) this.skyPicture.paint(this.sky, elevation, azimuth, cloud, gloom, this.fresh > 0);
     else this.skyPicture.copy(this.sky);
-    if (moved) this.again();
+    if (!moved) return;
+    if (this.fresh) this.again();
+    else this.due.forEach((d) => d.ask()); // it moves a quarter of a degree a minute: they can take turns
   }
   override setSize(w: number, h: number) {
     // Less than full sharpness gives sizes like 1170.3, and the pictures hold whole pixels only.
@@ -394,13 +414,18 @@ export class Film extends Pass {
   }
 
   /** Move each shadow picture along with the camera, only when it's needed. */
-  private follow() {
+  private follow(dt: number) {
     const { position: p } = this.camera, ahead = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    let drawn = 0;
     this.suns.forEach((s, k) => {
-      const R = k === 2 ? THREE.MathUtils.clamp(Math.round((4.5 * this.up) / 1400) * 1400, REACH[2], 8400) : REACH[k], x = p.x + ahead.x * R * 0.72, z = p.z + ahead.z * R * 0.72, was = this.lit[k];
-      if (s.shadow.camera.right === R && Math.hypot(x - was.x, z - was.z) < R * 0.12 && Math.abs(p.y - was.y) < R * 0.5) return;
+      const R = k === 2 ? THREE.MathUtils.clamp(Math.round((4.5 * this.up) / 1400) * 1400, REACH[2], 8400) : REACH[k], x = p.x + ahead.x * R * 0.72, z = p.z + ahead.z * R * 0.72, was = this.lit[k], due = this.due[k], off = Math.hypot(x - was.x, z - was.z);
+      due.tick(dt);
+      if (!due.ready && s.shadow.camera.right === R && off < R * 0.12 && Math.abs(p.y - was.y) < R * 0.5) return;
+      if (drawn && !this.fresh && off < R * 0.3) return; // one a picture is enough: this one's turn comes with the next
+      drawn++;
+      due.done();
       was.set(x, p.y, z);
-      const c = s.shadow.camera, px = (2 * R) / s.shadow.mapSize.x;
+      const c = s.shadow.camera, px = (c.userData.dot = (2 * R) / s.shadow.mapSize.x);
       c.left = c.bottom = -R;
       c.right = c.top = R;
       c.updateProjectionMatrix();
@@ -429,7 +454,7 @@ export class Film extends Pass {
       s.color.copy(this.sky.sun.color);
       s.intensity = this.sky.sun.intensity;
     }
-    if (parts.shadows) this.follow();
+    if (parts.shadows) this.follow(dt);
     if (!land.depthTexture) {
       land.depthTexture = new THREE.DepthTexture(land.width, land.height, THREE.UnsignedIntType);
       land.dispose(); // made again, with its distances, when next drawn into

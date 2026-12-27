@@ -82,9 +82,8 @@ async function main() {
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
   await view.sharpen();
-  if (rich) await view.setDetail(true); // after everything else, so it never delays the first look
-  await film.begin();
-  await view.prepare().catch((e) => console.warn(`couldn't get ready ahead: ${e.message}`)); // then it's done on the way
+  await view.finish(rich, film.wanted); // after everything else, so it never delays the first look
+  await view.prepare();
   document.body.dataset.sharp = "yes";
   if (new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
 }

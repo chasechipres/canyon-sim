@@ -33,6 +33,21 @@ test("a picture that got softer sharpens again once drawing keeps up, and a slow
   // Too slow at full sharpness, fine a step below it.
   const { turns } = run((sharp) => (sharp < 0 ? 0.02 : 0.05), 600);
   assert.ok(turns.filter(([way]) => way > 0).length <= 6, JSON.stringify(turns));
+
+  // A dense screen gives up a little sharpness for a steadier picture, but not where that doesn't help.
+  const dense = (cost: (sharp: number) => number) => {
+    const pace = new Pace();
+    let sharp = 0, steps = 0;
+    for (let t = 0; t < 120; t += cost(sharp)) {
+      const way = pace.turn(cost(sharp), sharp > -2);
+      steps += way && sharp + way <= 0 ? 1 : 0;
+      sharp = Math.min(0, sharp + way);
+    }
+    return { sharp, steps };
+  };
+  assert.equal(dense((sharp) => 0.026 + 0.006 * sharp).sharp, -1);
+  assert.deepEqual(dense(() => 0.0333), { sharp: 0, steps: 2 }, "a screen that asks for 30");
+  assert.equal(dense(() => 0.0167).steps, 0);
 });
 
 test("a night has light to see by under any sky, and a day none of it", () => {

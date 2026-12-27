@@ -7,6 +7,7 @@ import type { Meta } from "../map/decode.ts";
 import { ASPEN, EVERGREEN, MAPLE, type TileTrees } from "../map/tiles.ts";
 import type { Season } from "./groundGlsl.ts";
 import type { Models } from "./models.ts";
+import { finerThan, sendFirst } from "./spare.ts";
 import { disposeOwn } from "./terrain.ts";
 import { BARE, fineLook, plainLook, type TreeLook } from "./treeLooks.ts";
 import { SHAPES } from "./treeModels.ts";
@@ -106,6 +107,7 @@ export class Forest {
       mesh.customDepthMaterial = shades[k];
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = mesh.visible = false;
+      finerThan(1, mesh);
       this.group.add(mesh);
       return mesh;
     }));
@@ -250,7 +252,7 @@ export class Forest {
         tint.array.set(s.tint.subarray(4 * i, 4 * i + 4), 4 * j);
         form.array.set(s.shape.subarray(2 * i, 2 * i + 2), 2 * j);
       });
-      at.needsUpdate = tint.needsUpdate = form.needsUpdate = true;
+      sendFirst(list.length, at, tint, form);
     }));
   }
 

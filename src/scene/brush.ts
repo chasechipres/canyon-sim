@@ -7,6 +7,7 @@ import { NOISE_GLSL, SEASON_GLSL, type Season } from "./groundGlsl.ts";
 import type { Plants } from "./models.ts";
 import { BUMP } from "./treeModels.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
+import { finerThan, sendFirst } from "./spare.ts";
 import type { Terrain } from "./terrain.ts";
 
 /** Repeatable per-spot dice, 0..1. */
@@ -122,7 +123,7 @@ class Bed {
   done() {
     this.mesh.count = this.n;
     this.mesh.visible = this.n > 0;
-    this.mesh.instanceMatrix.needsUpdate = this.tint.needsUpdate = true;
+    if (this.n) sendFirst(this.n, this.mesh.instanceMatrix, this.tint);
   }
 }
 /** Shrubs, then grass: what to stand at a spot, given its dice and how far off it is. */
@@ -228,6 +229,7 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4,
       if (!shape) throw new Error(`${name} isn't in the model file`);
       const b = new Bed(shape, mat, most);
       b.mesh.castShadow = casts;
+      finerThan(0.3, b.mesh);
       b.mesh.customDepthMaterial = shade;
       return b;
     };

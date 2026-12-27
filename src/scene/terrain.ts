@@ -61,6 +61,16 @@ export class Terrain {
   /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
   onSharper: (where: Patch) => void = () => {};
   onFailed: () => void = () => {};
+  /** Hand a picture to the graphics card now, and not when it's first drawn. */
+  send: (t: THREE.Texture) => void = () => {};
+  /** When the next tile may be built, ms: one a picture, or several that arrive at once would hold it up. */
+  private slot = 0;
+  private async turn() {
+    const now = performance.now();
+    if (!this.frame) return; // nothing is drawn yet
+    this.slot = Math.max(now, this.slot + 14);
+    if (this.slot > now) await new Promise((ok) => setTimeout(ok, this.slot - now));
+  }
   private readonly levels: number;
   /** Height above sea level of world y = 0. */
   readonly zero: number;
@@ -184,8 +194,10 @@ export class Terrain {
     try {
       const got = await this.load(t.level, t.x, t.y);
       const photo = await unpack(got.photo);
+      await this.turn();
       t.photo = got.photo;
       this.build(t, got.ground, photoTexture(photo, got.photo));
+      for (const own of Object.values((t.mesh!.material as THREE.Material).userData)) this.send(own as THREE.Texture);
       t.state = "ready";
       this.alive.add(t);
       const n = 2 ** (this.levels - 1 - t.level);
