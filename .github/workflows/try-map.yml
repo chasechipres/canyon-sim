@@ -10,15 +10,29 @@ permissions:
   contents: read
 
 jobs:
-  wildlife:
+  far:
     if: github.event.label.name == 'try-map'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install "pyarrow>=18" "pyproj>=3.7"
-      - run: python scripts/wildlife.py && cat data/wildlife.json
-      - uses: actions/upload-artifact@v4
-        with: { name: wildlife, path: data/wildlife.json, retention-days: 3 }
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: |
+          mkdir -p /tmp/ft
+          cat > /tmp/try.py <<'END'
+          import resource, sys, time
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import photo
+          from pyproj import Transformer
+          from region import Region
+          import tiles
+          r = Region(Path("data/region.json")); x, y = r.corner; ll = Transformer.from_crs(r.epsg, 4326, always_xy=True)
+          for level, (w, s, e, n) in r.raw["far_m"].items():
+              t, side = time.time(), tiles.ROOT_M / 2 ** int(level); box = (x + w, y + s, x + e, y + n)
+              a = photo.overview(Path("/tmp/ft"), box, ll.transform_bounds(*box), r.raw["photo_year"], round((e - w) / side) * tiles.PHOTO, round((n - s) / side) * tiles.PHOTO, print)
+              print(level, a.shape, a[-2000:].mean((0, 1)).round(), a.mean((0, 1)).round(), f"{time.time() - t:.0f} s", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1000, "MB", flush=True)
+          END
+          python -u /tmp/try.py

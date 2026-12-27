@@ -196,15 +196,15 @@ def sharpen_fuel(lf: np.ndarray, veg: np.ndarray, roads: list[dict], q: Square, 
     return fuel
 
 
-def heights(epsg: int, west: float, north: float, k: float, n: int) -> np.ndarray:
-    """n by n heights from USGS, k metres apart, from one step north-west of a corner. Its files hold smaller versions of themselves: the
+def heights(epsg: int, west: float, north: float, k: float, wide: int, tall: int) -> np.ndarray:
+    """Heights from USGS, k metres apart, from one step north-west of a corner. Its files hold smaller versions of themselves: the
     smallest that's still finer than k is read, and only the parts of it that are needed."""
     import tifffile
     from scipy.ndimage import map_coordinates
 
-    x, y = west + (np.arange(n) - 1) * k, north - (np.arange(n) - 1) * k
+    x, y = west + (np.arange(wide) - 1) * k, north - (np.arange(tall) - 1) * k
     lon, lat = Transformer.from_crs(epsg, 4269, always_xy=True).transform(*np.meshgrid(x, y))
-    out = np.full((n, n), np.nan)
+    out = np.full((tall, wide), np.nan)
     for a in range(math.floor(lon.min()), math.floor(lon.max()) + 1):
         for b in range(math.floor(lat.min()), math.floor(lat.max()) + 1):
             here = (np.floor(lon) == a) & (np.floor(lat) == b)
@@ -266,20 +266,20 @@ def prep_far(region: Region, out: Path) -> dict:
     left, _, _, top = boxes["0"]
     for level, (west, south, east, north) in boxes.items():
         side = tiles.ROOT_M / 2 ** int(level)
-        n = round((east - west) / side)
-        log(f"far level {level}: {(east - west) / 1000:g} km square")
-        box, px, k = (x + west, y + south, x + east, y + north), n * tiles.GROUND, side / tiles.GROUND
-        h = heights(region.epsg, box[0], box[3], k, px + 3)
+        wide, tall = round((east - west) / side), round((north - south) / side)
+        log(f"far level {level}: {(east - west) / 1000:g} by {(north - south) / 1000:g} km")
+        box, k = (x + west, y + south, x + east, y + north), side / tiles.GROUND
+        h = heights(region.epsg, box[0], box[3], k, wide * tiles.GROUND + 3, tall * tiles.GROUND + 3)
         meet(region, out, h, west - k, north + k, k)
-        rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], n * tiles.PHOTO, log)
+        rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], wide * tiles.PHOTO, tall * tiles.PHOTO, log)
         if int(level) < 2:  # the map's own two biggest sizes are made here too, with its own photo
-            wide = round(region.side / side * tiles.PHOTO)
+            px = round(region.side / side * tiles.PHOTO)
             for q in region.squares():
                 at = round((north - q.north) / side * tiles.PHOTO), round((q.west - west) / side * tiles.PHOTO)
-                own = Image.open(out / "photo" / f"2-{q.x}-{q.y}.avif").convert("RGB").resize((wide, wide), Image.Resampling.LANCZOS)
-                rgb[at[0] : at[0] + wide, at[1] : at[1] + wide] = np.asarray(own)
-        for r in range(n):
-            for c in range(n):
+                own = Image.open(out / "photo" / f"2-{q.x}-{q.y}.avif").convert("RGB").resize((px, px), Image.Resampling.LANCZOS)
+                rgb[at[0] : at[0] + px, at[1] : at[1] + px] = np.asarray(own)
+        for r in range(tall):
+            for c in range(wide):
                 w, t = west + c * side, north - r * side
                 if int(level) >= 2 and w >= region.west and w + side <= region.east and t <= region.north and t - side >= region.south:
                     continue
