@@ -1,19 +1,22 @@
 // Temporary: how the first seconds go, for two builds on one machine. The page's own work, with the drawing itself skipped.
 import { createReadStream, existsSync, statSync } from "node:fs";
-import { createServer } from "node:http";
+import { createSecureServer } from "node:http2"; // as GitHub Pages: many files at once over one line
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import * as playwright from "playwright-core";
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".avif": "image/avif" };
+execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "/tmp/k.pem", "-out", "/tmp/c.pem", "-days", "2", "-subj", "/CN=localhost"], { stdio: "ignore" });
 const serve = (dir) => new Promise((ok) => {
-  const s = createServer((q, a) => {
-    const file = join(dir, normalize(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
+  const s = createSecureServer({ key: readFileSync("/tmp/k.pem"), cert: readFileSync("/tmp/c.pem") }, (q, a) => {
+    const file = join(dir, normalize(new URL(q.url, "https://x").pathname).replace(/\/$/, "/index.html"));
     if (!existsSync(file)) return a.writeHead(404).end();
     // As GitHub Pages does once its ten minutes are over: the browser asks about each file, and keeps what's still the same.
     const etag = `"${statSync(file).size}-${dir.length}"`;
     if (q.headers["if-none-match"] === etag) return a.writeHead(304, { etag, "cache-control": "no-cache" }).end();
     a.writeHead(200, { "content-type": kinds[extname(file)] ?? "application/octet-stream", "content-length": statSync(file).size, "cache-control": "no-cache", etag });
     createReadStream(file).pipe(a);
-  }).listen(0, "127.0.0.1", () => ok(`http://127.0.0.1:${s.address().port}/`));
+  }).listen(0, "127.0.0.1", () => ok(`https://localhost:${s.address().port}/`));
 });
 const [size, ...builds] = process.argv.slice(2), phone = size === "phone", quality = phone ? "low" : "high";
 const spy = () => {
@@ -72,14 +75,14 @@ const snow = () => {
   const v = { temperature_2m: -4, precipitation: 0, snowfall: 0, snow_depth: 0.3, weather_code: 3, cloud_cover: 75, cloud_cover_low: 60, cloud_cover_mid: 60, cloud_cover_high: 0, visibility: 40000, wind_speed_10m: 3, wind_direction_10m: 250, relative_humidity_2m: 70 };
   return JSON.stringify({ hourly: { time, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, time.map(() => x)])) } });
 };
-const browser = await playwright.chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] });
+const browser = await playwright.chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--ignore-certificate-errors"] });
 const options = phone ? { viewport: { width: 390, height: 664 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } : { viewport: { width: 1600, height: 900 } };
 const urls = {};
 for (const b of builds) { const [n, d] = b.split(/=(.*)/); urls[n] = await serve(d); }
 const plain = () => { const f = window.fetch; window.fetch = (u, o) => String(u).startsWith("https://api.open-meteo.com/") ? Promise.resolve(new Response(window.__snow, { headers: { "content-type": "application/json" } })) : f(u, o); };
 const median = (l) => l.sort((a, b) => a - b)[l.length >> 1], all = {};
 for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries(urls)) {
-  const context = await browser.newContext(options);
+  const context = await browser.newContext({ ...options, ignoreHTTPSErrors: true });
   await context.addInitScript(spy);
   await context.addInitScript(`window.__snow = ${JSON.stringify(snow())}; window.__old = ${name === "old"}; (${plain})()`);
   // Without a graphics card, putting the page together for each turn of the ring costs as much as a big picture.
@@ -99,7 +102,7 @@ for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries
       const got = await page.evaluate(() => {
         const m = window.__marks, p = window.__pictures, gaps = p.slice(1).map((t, k) => [p[k], t - p[k]]), r = Math.round;
         const part = (a, b) => { const g = gaps.filter(([t]) => t >= a && t < b).map((x) => x[1]); return `${g.length} pictures, ${g.filter((x) => x > 50).length} over 50 ms, worst ${r(Math.max(0, ...g))}`; };
-        const files = performance.getEntriesByType("resource").map((e) => [r(e.startTime), r(e.responseEnd), e.name.split("/").slice(-2).join("/").slice(0, 34)]).sort((a, b) => a[0] - b[0]);
+        const files = performance.getEntriesByType("resource").map((e) => [r(e.startTime), r(e.responseEnd), Math.round(e.encodedBodySize / 1024), e.name.split("/").slice(-2).join("/").slice(0, 34)]).sort((a, b) => a[0] - b[0]);
         return { first: r(m.first), worn: r(m.worn), sharp: r(m.sharp), settled: r(m.settled), open: r(m.signGone), drag: part(m.signGone, m.signGone + 3000), fly: part(m.signGone + 3000, m.signGone + 8000), files };
       });
       const { files, ...rest } = got;
@@ -115,7 +118,7 @@ for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries
 for (const [k, l] of Object.entries(all)) console.log(`MEDIAN ${size} ${k}: first look ${median(l.map((x) => x.first))}, open ${median(l.map((x) => x.open))}`);
 // When something fails or hangs, the sign still goes.
 for (const [what, on, how] of [["the detailed models fail", "**/models/**", (r) => r.abort()], ["a tree model hangs", "**/oak.glb", () => {}], ["every finer piece of ground fails", /ground\/[2-9]-/, (r) => r.abort()]]) {
-  const page = await (await browser.newContext(options)).newPage();
+  const page = await (await browser.newContext({ ...options, ignoreHTTPSErrors: true })).newPage();
   let hit = 0;
   await page.addInitScript(spy);
   await page.addInitScript("window.__old = false");

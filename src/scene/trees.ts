@@ -196,7 +196,7 @@ export class Forest {
     this.look.turn(this.season.uBare.value > BARE);
     const want = this.squares.filter((q) => q.state === "new" && performance.now() > q.retry && this.away(q, camera) < this.far && this.sees(this.west + q.x * this.side, this.north + q.y * this.side, this.side, camera)).sort((a, b) => this.away(a, camera) - this.away(b, camera));
     this.missing = want.length;
-    for (const q of want.slice(0, Math.max(0, (rush.on ? 8 : 3) - this.busy))) void this.ask(q);
+    for (const q of want.slice(0, Math.max(0, (rush.on ? 16 : 3) - this.busy))) void this.ask(q);
     for (const q of this.squares) {
       if (q.state !== "ready") continue;
       if (this.away(q, camera) > this.far * 1.6) {

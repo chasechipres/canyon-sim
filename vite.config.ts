@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 
 // BASE_PATH is set by the pages workflow (the site lives under /canyon-sim/ on GitHub Pages).
@@ -16,11 +18,20 @@ const webgpu = (): Plugin => ({
   transformIndexHtml: { order: "pre", handler: (page) => page.replace("/src/main.ts", "/src/gpu/main.ts").replace("%BASE_URL%data", "../data") },
 });
 
+/** Zips the Blender models in the finished site, under the same names: GitHub Pages sends them as they are. src/scene/models.ts unzips them. */
+const zipped = (dir: string): Plugin => ({
+  name: "zipped",
+  apply: "build",
+  closeBundle() {
+    for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" })) if (f.endsWith(".glb")) writeFileSync(`${dir}/${f}`, gzipSync(readFileSync(`${dir}/${f}`), { level: 9 }));
+  },
+});
+
 export default defineConfig(({ command }) => ({
   base: demo || (gpu && command === "build") ? "./" : (process.env.BASE_PATH ?? "/"),
   publicDir: small ? ".demo" : gpu && command === "build" ? false : "public",
   define: { __PACKED__: JSON.stringify(small), ...(gpu && { "import.meta.env.BASE_URL": '"../"' }) },
-  plugins: gpu ? [webgpu()] : [],
+  plugins: gpu ? [webgpu()] : small ? [] : [zipped(demo ? "dist-site/models" : "dist/models")],
   optimizeDeps: { exclude: gpu ? ["three"] : [] },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 1500, outDir: gpu ? "dist-site/webgpu" : small ? "dist-demo" : demo ? "dist-site" : "dist" },

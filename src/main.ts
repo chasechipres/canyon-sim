@@ -50,6 +50,7 @@ async function main() {
     else if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
     else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   });
+  rush.on = true;
   let first;
   try {
     first = await loadFirst();
@@ -65,6 +66,11 @@ async function main() {
     say.textContent = "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
     return;
   }
+  // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
+  const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || (light && (nav.deviceMemory ?? 8) <= 2));
+  if (rich) void view.fetchModels(); // everything has to come before anyone can move, so all of it at once
   try {
     await view.begin();
   } catch (e) {
@@ -73,10 +79,6 @@ async function main() {
   }
 
   // ---------------------------------------------------------------- the View menu
-  // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
-  const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
-  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
-  const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || (light && (nav.deviceMemory ?? 8) <= 2));
   const detail = h("button", { id: "detail", "aria-pressed": "false", onclick: () => {
     keep(LOOK, view.detail ? "simple" : "fine");
     void view.setDetail(!view.detail);
@@ -101,7 +103,6 @@ async function main() {
 
   skies.begin();
   await calm.stand(true);
-  rush.on = true;
   gate.show();
   performance.mark("canyon");
   // For the scripts that take pictures and check the site.

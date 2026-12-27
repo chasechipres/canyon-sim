@@ -269,7 +269,7 @@ export class View {
     return this.detailed;
   }
   /** Fetch the Blender models, for showing in place of the simple shapes. Null if they won't come. */
-  private async fetchModels(from?: Pictures): Promise<Models | null> {
+  async fetchModels(from?: Pictures): Promise<Models | null> {
     try {
       return await (this.models ??= import("./models.ts").then((m) => m.loadModels(this.light, from ?? m.fromSite)));
     } catch (e) {

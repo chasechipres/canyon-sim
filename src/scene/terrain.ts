@@ -425,7 +425,7 @@ diffuseColor.rgb = ground;`)
     if (this.next.length) this.sendNext();
     this.wanted.sort((a, b) => a.rank - b.rank);
     for (const { tile } of this.wanted) {
-      if (this.busy >= (rush.on ? 3 * AT_ONCE : AT_ONCE)) break;
+      if (this.busy >= (rush.on ? 64 : AT_ONCE)) break;
       void this.ask(tile);
     }
     if (this.alive.size > this.most) {

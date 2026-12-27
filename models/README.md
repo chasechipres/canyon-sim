@@ -27,7 +27,8 @@ for s in aspen_leaves aspen conifer_leaves conifer broadleaf_leaves broadleaf br
 | `animals.py` | `animals/*` | Thirteen kinds, each its own shape and two pictures: its colours, and which way every hair or feather leans. Mule deer, elk and moose with antlers, coyote, red fox, black bear, mountain lion, sandhill crane, and five birds on the wing. 4,400 to 6,400 triangles close by, 500 to 700 further off |
 
 Every tree and shrub comes near (6,000 to 9,000 triangles a tree, 324 a shrub) and mid-distance (240 to 810, and 6).
-`kit.py` and `plant.py` hold what the scripts share.
+`kit.py` and `plant.py` hold what the scripts share. After a plant's script, run `python lighter.py oak` (or without a name, for all): it rounds the numbers in
+its `.glb` so they squeeze well, and makes the half-size pictures for phones in `phone/`.
 
 `panels.py` is sheet metal for the car: a skin given as a function, and panels cut out of it with rounded edges. It writes its own small `.glb`.
 
