@@ -30,7 +30,7 @@
 @media (max-width: 1240px) { .drive .how { left: 16px; transform: none; max-width: calc(100vw - 420px); } }
 @media (max-width: 720px) {
   .drive .leave { right: 10px; top: calc(10px + env(safe-area-inset-top)); gap: 6px; }
-  .drive .leave button { padding: 8px 12px; font-size: 14px; white-space: nowrap; }
+  .drive .leave button { padding: 8px clamp(6px, 2.4vw, 12px); font-size: 14px; white-space: nowrap; }
   .drive .how { left: 10px; right: 10px; top: calc(62px + env(safe-area-inset-top)); max-width: none; font-size: 14px; text-align: center; }
   .drive.touch:not(.self) .dash { bottom: calc(136px + env(safe-area-inset-bottom)); padding: 5px 14px 6px; }
   .drive .dash b { font-size: 24px; }

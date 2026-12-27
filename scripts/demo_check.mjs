@@ -323,7 +323,7 @@ async function drive(page, touch) {
     check(at.road === road && says === next, `it starts on ${at.road}, and the button says "${says}"`);
     if (k < 2) await press("#from");
   }
-  await run(1);
+  await run(5); // the view flies there
   const from = await where();
   check(from.eye < 1e4, "getting in early lost the car");
   const hold = async (on) => {
