@@ -66,6 +66,9 @@ float mistTo(vec3 at) {
  * the ground lie further apart than the beam is wide, and only while it's on. Rough ground throws some light back to where it came
  * from, which the usual shading leaves out: without it a flat road would stay black. */
 const BEAM = /* glsl */ `
+#ifndef LAMP
+#define LAMP(facing) sqrt(facing)
+#endif
 #ifdef STANDARD
 if (uBeam[0].w > 0.0 && dot(vViewPosition, vViewPosition) < 3e4) {
   vec3 ray = geometryPosition * mat3(viewMatrix) + cameraPosition - uBeam[0].xyz;
@@ -73,7 +76,7 @@ if (uBeam[0].w > 0.0 && dot(vViewPosition, vViewPosition) < 3e4) {
   if (ahead > 0.0) {
     float rise = ray.y / ahead - uBeam[1].y, off2 = far2 / (ahead * ahead) - 1.0;
     float beam = uBeam[0].w * exp(-4.0 * off2 - uBeam[1].w * rise * rise) * saturate(1.0 - far2 / 25600.0) / (1.0 + far2 / 676.0);
-    vec3 lit = vec3(1.0, 0.93, 0.8) * beam * sqrt(saturate(dot(geometryNormal * mat3(viewMatrix), -ray)) * inversesqrt(far2)) * RECIPROCAL_PI * material.diffuseContribution;
+    vec3 lit = vec3(1.0, 0.93, 0.8) * beam * LAMP(saturate(dot(geometryNormal * mat3(viewMatrix), -ray)) * inversesqrt(far2)) * RECIPROCAL_PI * material.diffuseContribution;
     reflectedLight.directDiffuse += lit / (1.0 + lit); // snow would blind the camera otherwise
   }
 }

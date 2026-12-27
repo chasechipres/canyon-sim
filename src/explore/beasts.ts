@@ -74,6 +74,8 @@ export class Beasts {
   readonly drawn = { near: 0, far: 0, triangles: 0 };
   private readonly beds = new Map<string, Bed>();
   private readonly shade: THREE.InstancedMesh;
+  /** How much light snow on the ground throws back up at them, 0 where there's none. */
+  readonly below = { value: 0 };
   private readonly near: number;
   private readonly far: number;
   /** Small devices draw without the film look, which opens up the shade: there the coats are lighter instead. */
@@ -100,7 +102,7 @@ export class Beasts {
     const have = this.looks.get(kind);
     if (have) return have instanceof Promise ? have : undefined;
     const coming = look(kind, this.from).then(async (l) => {
-      const mat = coat(kind, l, this.bright);
+      const mat = coat(kind, l, this.bright, this.below);
       for (const [name, g] of l.shapes) this.bed(name, g, mat, name === kind ? Math.min(CLOSE, MOST[kind]) : MOST[kind]);
       await this.warm();
       this.looks.set(kind, l);
@@ -200,15 +202,15 @@ export class Beasts {
 }
 
 /** Its coat: the colour and the lean of every tuft come from its two pictures. */
-function coat(kind: Anyone, { bends: { front, back, neck }, coat: map, facing: normalMap }: Look, bright: number): THREE.Material {
+function coat(kind: Anyone, { bends: { front, back, neck }, coat: map, facing: normalMap }: Look, bright: number, uBelow: { value: number }): THREE.Material {
   const mat = new THREE.MeshStandardMaterial({ map, normalMap, roughness: 0.92, color: new THREE.Color().setScalar(bright) });
   mat.customProgramCacheKey = () => (flies(kind) ? "bird" : "animal");
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uFront: { value: new THREE.Vector4(...front) }, uBack: { value: new THREE.Vector4(...back) }, uNeck: { value: new THREE.Vector4(...neck) }, uEat: { value: new THREE.Vector2(...(EAT[kind as Kind] ?? [0, 0])) } });
+    Object.assign(s.uniforms, { uBelow, uFront: { value: new THREE.Vector4(...front) }, uBack: { value: new THREE.Vector4(...back) }, uNeck: { value: new THREE.Vector4(...neck) }, uEat: { value: new THREE.Vector2(...(EAT[kind as Kind] ?? [0, 0])) } });
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\n${POSE}`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = normal, posed = position;\npose(posed, objectNormal);\nvTone = aTone;")
       .replace("#include <begin_vertex>", "vec3 transformed = posed;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vTone;")
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uBelow;\nvarying float vTone;")
       .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= vTone;")
       // The picture holds which way it leans and, in blue, how wet it looks: eyes and noses.
       .replace("#include <normal_fragment_maps>", `vec3 lean = texture2D(normalMap, vNormalMapUv).xyz;
@@ -218,6 +220,13 @@ normal = normalize(tbn * vec3(lean.xy, sqrt(max(0.05, 1.0 - dot(lean.xy, lean.xy
 roughnessFactor = mix(roughnessFactor, 0.12, wet);`)
       // Hair hardly shines: with the usual shine a dark coat would look pale.
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nfloat shine = mix(0.3, 1.0, wet);\nmaterial.specularColor *= shine;\nmaterial.specularColorBlended *= shine;\nmaterial.specularF90 *= shine;")
+      // A lamp falls square on a flank and only skims the ground it stands on, so all of it would make them glow. LAMP is in air.ts. By eye.
+      // Snow throws the moon's and the sky's light back up at them, as it does at its own banks (scene/banks.ts).
+      .replace("#include <lights_fragment_begin>", `#define LAMP(facing) (0.75 * pow(facing, 0.8))
+#include <lights_fragment_begin>
+#if NUM_HEMI_LIGHTS > 0 && NUM_DIR_LIGHTS > 0
+irradiance += uBelow * (1.0 - dot(normal, viewMatrix[1].xyz)) * 0.8 * (hemisphereLights[0].skyColor + mix(0.8, 0.3, smoothstep(1.4, 2.4, directionalLights[0].color.g)) * directionalLights[0].color * max(0.0, dot(directionalLights[0].direction, viewMatrix[1].xyz)));
+#endif`)
       // Sun shines through a wing, and a body gets some of it back off the ground.
       .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
 #if NUM_DIR_LIGHTS > 0

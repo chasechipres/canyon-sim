@@ -17,18 +17,34 @@ const BARE = [0.05, 0.05, 0.4, 0.2];
 const ROOM = 0.2, NEAREST = 6.4;
 
 /** How far from the car the camera can stand, up to `far`, along the way it looks from. `from` is the car and `way` points at the camera, 1 m long. */
-export function clearTo(crowns: Iterable<Crown>, from: [number, number, number], way: [number, number, number], far: number): number {
+export function clearTo(crowns: Iterable<Crown>, from: Place, way: Place, far: number): number {
   let best = far;
-  for (const c of crowns) {
-    const dx = c.x - from[0], dz = c.z - from[2];
-    for (let d = 2; d < best; d += 0.5) {
-      const y = from[1] + way[1] * d - c.foot;
-      if (y > c.tall || y < BARE[c.kind] * c.tall) continue;
-      const r = (c.kind ? c.r : c.r * (1 - y / c.tall)) + ROOM;
-      if ((way[0] * d - dx) ** 2 + (way[2] * d - dz) ** 2 < r * r) best = d - 0.5;
-    }
-  }
+  for (const c of crowns) for (let d = 2; d < best; d += 0.5) if (within(c, from, way, d)) best = d - 0.5;
   return Math.max(Math.min(far, NEAREST), best);
+}
+type Place = [number, number, number];
+/** Whether a spot is among a tree's leaves: `d` metres from somewhere, that way. */
+function within(c: Crown, from: Place, way: Place, d: number): boolean {
+  const y = from[1] + way[1] * d - c.foot;
+  if (y > c.tall || y < BARE[c.kind] * c.tall) return false;
+  const r = (c.kind ? c.r : c.r * (1 - y / c.tall)) + ROOM;
+  return (from[0] + way[0] * d - c.x) ** 2 + (from[2] + way[2] * d - c.z) ** 2 < r * r;
+}
+/** How far the camera can swing round to see past leaves, radians. */
+const TURNS = [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6];
+/** Which way round the camera should stand to see the car past the leaves, as an angle from where it would be: the one with the least of
+ * them in between, and the least turning. It stays near where it is `now`, so it doesn't swing to and fro.
+ * @param from where the car is, and will be soon
+ * @param way points at the camera from the car, 1 m long, that far round */
+export function pastLeaves(crowns: Crown[], from: Place[], way: (turn: number) => Place, now: number): number {
+  let best = 0, least = Infinity;
+  for (const turn of TURNS) {
+    let cost = 0.5 * Math.abs(turn) + 0.4 * Math.abs(turn - now);
+    // Nearer than NEAREST: past that, coming closer is enough.
+    for (const f of from) for (let d = 1.5, to = way(turn); d < NEAREST; d += 0.7) if (crowns.some((c) => within(c, f, to, d))) cost += 0.1;
+    if (cost < least) [least, best] = [cost, turn];
+  }
+  return best;
 }
 
 /** Whether no crown stands in the way from one point to another. Leaves count as solid, a little inside a crown's edge. */

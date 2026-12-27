@@ -6,11 +6,13 @@ import { antlers, flyersIn, groupsIn, readGround, type Ground, type Moment } fro
 import { absent, about, EVERYONE, FEW, flies, known, recorded, WALKERS, type Anyone, type Kind } from "../src/explore/kinds.ts";
 import { past } from "../src/map/around.ts";
 import { nextKind } from "../src/explore/next.ts";
-import { clearTo, inSight, Lookout } from "../src/explore/sight.ts";
+import { Rough } from "../src/explore/rough.ts";
+import { clearTo, inSight, Lookout, pastLeaves } from "../src/explore/sight.ts";
 import { Soarer } from "../src/explore/soar.ts";
 import { Herd } from "../src/explore/herd.ts";
 import { Ways, type Spot } from "../src/explore/ways.ts";
-import type { Meta, Road } from "../src/map/decode.ts";
+import { PLACES } from "../src/app/pins.ts";
+import type { Building, Meta, Road } from "../src/map/decode.ts";
 import { decodePlants, unzip } from "../src/map/tiles.ts";
 import type { SquareFile } from "../src/map/window.ts";
 
@@ -23,10 +25,11 @@ const drive = (car: Car, seconds: number, hands: { go?: number; back?: number; s
   }
 };
 
-test("the car follows a bend by itself, stops, and backs up", () => {
+test("driving for someone, the car follows a bend by itself, stops, and backs up", () => {
   const ways = new Ways(), bend = Array.from({ length: 13 }, (_, k): Spot => [300 + 80 * Math.sin((k * Math.PI) / 12), 80 - 80 * Math.cos((k * Math.PI) / 12)]);
   ways.add("a", [road("residential", [[0, 0], [150, 0], ...bend, [0, 160]])], same);
   const car = new Car(ways, flat);
+  car.follows = true;
   car.place(ways.near(0, 0, 50)!, [1, 0]);
   drive(car, 38, { go: 1 }, () => assert.ok(car.on!.over < 0.5, `${car.on!.over} m past the edge`));
   assert.ok(car.heading[0] < -0.9 && car.speed > 10, "it never came round the bend");
@@ -36,6 +39,20 @@ test("the car follows a bend by itself, stops, and backs up", () => {
   assert.equal(car.speed, 0);
 });
 
+test("with someone at the wheel it goes only where it's steered, and slows down off the road", () => {
+  const ways = new Ways();
+  ways.add("a", [road("residential", [[0, 0], [200, 0], [400, 150]])], same);
+  const car = new Car(ways, flat);
+  car.place(ways.near(0, 0, 50)!, [1, 0]);
+  let least = Infinity;
+  drive(car, 40, { go: 1 }, () => {
+    assert.equal(car.yaw, 0);
+    if (car.on && car.on.over > 0.6 && car.on.over < 1) least = Math.min(least, car.speed);
+  });
+  assert.ok(least > 8, `a wheel on the verge took it down to ${least} m/s`);
+  assert.ok(car.x > 300 && !car.on && car.speed < 12.5, `at ${car.x}, ${car.speed} m/s`);
+});
+
 test("it turns off where it's steered, and starts a dead end facing out", () => {
   const ways = new Ways();
   ways.add("a", [road("residential", [[0, 0], [200, 0], [400, 0]]), road("track", [[200, 0], [200, 300]], 4), road("service", [[100, 0], [100, 80]], 5)], same);
@@ -43,7 +60,7 @@ test("it turns off where it's steered, and starts a dead end facing out", () => 
   car.place(ways.near(0, 0, 50)!, [-1, 0]);
   assert.ok(car.heading[0] > 0.99, "it faced the end of the road");
   while (car.x < 188) drive(car, 0.01, { go: car.speed < 8 ? 1 : 0 });
-  while (car.heading[1] > -0.85) drive(car, 0.01, { go: 0.5, steer: 1 });
+  while (car.heading[1] > -0.96) drive(car, 0.01, { go: 0.5, steer: 1 });
   drive(car, 6, { go: 1 });
   assert.equal(car.on!.way.kind, "track");
   assert.ok(car.heading[1] < -0.9);
@@ -54,6 +71,7 @@ test("on a trip it takes the turnings of the shortest way, and never a highway",
   // A grid of four blocks, with a highway straight to the goal.
   ways.add("a", [road("residential", [[0, 0], [200, 0], [400, 0], [600, 0]]), road("residential", [[200, 0], [200, 200], [200, 400]]), road("residential", [[200, 200], [400, 200], [600, 200]]), road("motorway", [[0, 0], [600, 200]])], same);
   const car = new Car(ways, () => 0), goal = ways.near(560, -200, 20)!;
+  car.follows = true;
   car.place(ways.near(20, 0, 50, [1, 0], (w) => w.kind !== "motorway")!, [1, 0]);
   const found = ways.trip(car.on!, car.heading, [ways.near(200, -390, 20)!, goal]);
   assert.equal(found?.to, 0); // the nearer of the two by road
@@ -63,26 +81,94 @@ test("on a trip it takes the turnings of the shortest way, and never a highway",
   assert.equal(ways.trip(car.on!, car.heading, []), null);
 });
 
-test("where a road ends it turns round and drives back", () => {
+test("driving for someone, it turns round where a road ends and drives back", () => {
   for (const width of [4, 7]) {
     const ways = new Ways();
     ways.add("a", [road("residential", [[0, 0], [200, 0]], width)], same);
     const car = new Car(ways, flat);
+    car.follows = true;
     car.place(ways.near(80, 0, 50)!, [1, 0]);
-    drive(car, 30, { go: 1 });
+    drive(car, 24, { go: 1 });
     assert.ok(car.x < 180 && car.on!.over < 0.5 && car.speed > 4, `${width} m wide: at ${car.x.toFixed()}, ${car.on!.over.toFixed(1)} m past the edge, ${car.speed.toFixed(1)} m/s`);
   }
 });
 
-test("however it's steered, it stays out of yards, and driveways aren't roads", () => {
+test("driving for someone it stays by the road, and driveways aren't roads", () => {
   const ways = new Ways();
   ways.add("a", [road("residential", [[0, 0], [2000, 0]]), road("service", [[300, 0], [300, 200]], 5)], same);
   assert.equal(ways.near(300, -150, 60), null);
   const car = new Car(ways, flat);
+  car.follows = true;
   for (const steer of [1, -1]) {
     car.place(ways.near(280, 0, 50)!, [1, 0]);
     drive(car, 12, { go: 1, steer }, () => assert.ok(Math.abs(car.z) <= 3.5 + SHOULDER + 1e-6));
   }
+});
+
+test("off the road it keeps out of yards, ponds and trunks, wades slowly, and can always back out", () => {
+  const ways = new Ways(), rough = new Rough(ways), square = (x: number, z: number, r: number): [number, number][] => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+  ways.add("a", [road("residential", [[0, 0], [100, 0]])], same);
+  const building = (ring: [number, number][]) => ({ ring }) as Building;
+  rough.add({ buildings: [building(square(60, 40, 5)), building(square(60, 10, 4))], water: [{ id: "", name: "", ring: square(0, 100, 10), level: 0 }], streams: [{ id: 1, kind: "stream", name: "", line: [[-100, 200], [100, 200]] }] }, (x, z) => [x, z]);
+  rough.add({ buildings: [{ kind: "mast", ring: square(300, 0, 4) }], water: [], streams: [] }, (x, z) => [x, z]);
+  assert.ok(rough.hit(300, 0, 1) && !rough.hit(306, 0, 1), "a radio tower is solid, and no one's yard");
+  rough.trees = [{ x: 200, z: 0, r: 3, tall: 16, foot: 0, kind: 1 }];
+  const car = new Car(ways, flat);
+  car.hit = (x, z, wide) => rough.hit(x, z, wide);
+  car.wet = (x, z) => rough.wet(x, z);
+  const run = (x: number, z: number, yaw: number, seconds: number, each = () => {}) => {
+    Object.assign(car, { x, z, yaw, speed: 0, wheel: 0 });
+    drive(car, seconds, { go: 1 }, each);
+    const at = [car.x, car.z];
+    drive(car, 8, { back: 1 });
+    assert.ok(Math.hypot(car.x - at[0], car.z - at[1]) > 6, `stuck at ${at}`);
+    return at;
+  };
+  // Heading for a house: 8 m off its wall, less the car's own half width and length.
+  assert.ok(Math.abs(run(60, 90, Math.PI / 2, 10)[1] - (45 + 8 + 0.95 + 0.55 * 2.63)) < 0.3);
+  assert.ok(run(0, 140, Math.PI / 2, 10)[1] > 110);
+  assert.ok(run(170, 0, 0, 10)[0] < 200);
+  // Past a trunk it only brushes, it goes on.
+  assert.ok(run(170, 0.9, 0, 12)[0] > 210);
+  let least = Infinity;
+  run(0, 240, Math.PI / 2, 9, () => rough.wet(car.x, car.z) && (least = Math.min(least, car.speed)));
+  assert.ok(least < 9 && car.z < 200, `${least} m/s in the stream`);
+  // By a road that passes a house closely it isn't pushed off the road.
+  car.place(ways.near(20, 0, 50)!, [1, 0]);
+  drive(car, 4, { go: 1 }, () => assert.ok(Math.abs(car.z - 1.75) < 0.01));
+});
+
+test("toward the end of the country it loses its go, and every other way it has it all", () => {
+  const ways = new Ways(), car = new Car(ways, flat);
+  car.end = (x) => ({ x: -1, z: 0, far: 500 - x });
+  let hardest = 0;
+  drive(car, 90, { go: 1 }, () => (hardest = Math.max(hardest, -car.push)));
+  assert.ok(car.x > 480 && car.x < 501 && hardest < 3, `${car.x} at ${car.speed} m/s, ${hardest} m/s²`);
+  drive(car, 8, { back: 1 });
+  assert.ok(car.x < 480);
+  car.yaw = Math.PI;
+  drive(car, 6, { go: 1 });
+  assert.ok(car.speed > 9);
+  // Driving for someone, it turns round there.
+  ways.add("a", [road("residential", [[0, 0], [900, 0]])], same);
+  car.place(ways.near(300, 0, 50)!, [1, 0]);
+  car.follows = true;
+  let furthest = 0;
+  drive(car, 28, { go: 1 }, () => (furthest = Math.max(furthest, car.x)));
+  assert.ok(furthest < 500 && car.x < 380 && Math.cos(car.yaw) < -0.9, `out to ${furthest}, now at ${car.x}`);
+});
+
+test("every pin is inside what the car can reach", () => {
+  for (const { name, at } of PLACES) assert.ok(past(...at).by < -120, name);
+});
+
+test("a hill too steep to climb stops it, and it backs off again", () => {
+  const ways = new Ways(), car = new Car(ways, (x) => Math.max(0, x) * 1.2);
+  Object.assign(car, { x: -30, z: 0, yaw: 0 });
+  drive(car, 20, { go: 1 });
+  assert.ok(car.x < 25 && Math.abs(car.speed) < 1, `${car.x} m up at ${car.speed} m/s`);
+  drive(car, 6, { back: 1 });
+  assert.ok(car.x < 0);
 });
 
 const DATA = "public/data/", have = existsSync(`${DATA}meta.json`);
@@ -98,6 +184,7 @@ test("on the real map: up Tollgate Canyon Road on one button", { skip: !have }, 
   const meta = JSON.parse(readFileSync(`${DATA}meta.json`, "utf8")) as Meta, half = meta.size_m / 2, ways = new Ways(), world = (e: number, n: number): Spot => [e - half, half - n];
   for (const f of readdirSync(`${DATA}squares`)) ways.add(f, (JSON.parse(readFileSync(`${DATA}squares/${f}`, "utf8")) as SquareFile).roads, world);
   const car = new Car(ways, flat);
+  car.follows = true;
   car.place(ways.near(...world(4690, 1621), 200)!, [-1, 0]);
   let off = 0;
   drive(car, 200, { go: 1 }, () => {
@@ -252,6 +339,16 @@ test("the camera comes in where a tree would hide the car, but looks under high 
   assert.ok(at >= 6.4 && at < 8.5, `${at}`);
   assert.equal(clearTo([{ ...tree, x: -3, kind: 1 }], car, back, 10), 6.4); // never on top of the car
   assert.equal(clearTo([{ ...tree, x: -3, kind: 1 }], car, back, 5.5), 5.5); // unless they came nearer themselves
+});
+
+test("the camera swings round a tree, to the open side, and back when it's gone", () => {
+  const oak = { x: -4, z: 1.5, r: 2, tall: 6, foot: 0, kind: 1 }, car: [number, number, number][] = [[0, 1.5, 0]];
+  const way = (turn: number): [number, number, number] => [-Math.cos(turn), 0.2, Math.sin(turn)]; // more than nothing goes toward z
+  assert.equal(pastLeaves([], car, way, 0.4), 0);
+  const turn = pastLeaves([oak], car, way, 0);
+  assert.ok(turn < -0.1, `${turn}`);
+  assert.equal(pastLeaves([{ ...oak, z: -1.5 }], car, way, 0), -turn);
+  assert.equal(pastLeaves([{ ...oak, x: -9 }], car, way, 0), 0, "coming closer is enough");
 });
 
 test("a tree in between hides an animal, but not one beside the way, a low bush or the bare trunk of an aspen", () => {
