@@ -10,7 +10,7 @@ Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other
 
 | Snow | Rain |
 | --- | --- |
-| ![Snow falling on a white canyon with bare trees](docs/screenshots/snow.webp) | ![Rain over the canyon under a grey sky](docs/screenshots/rain.webp) |
+| ![Snow falling on evergreens and bare oaks and aspens](docs/screenshots/snow.webp) | ![Rain over the canyon under a grey sky](docs/screenshots/rain.webp) |
 
 | Lewis Peak | Toward I-80 |
 | --- | --- |
@@ -159,7 +159,7 @@ internet address. It's the only thing the page asks another site for. If it can'
 | Clouds | How much sky they cover: low, middle and high | Their shapes and where they are; high cloud counts for a third, as the sun shines through |
 | Light | The sun's place. Less sun and more grey the more it's covered | How dark rain and storm clouds are |
 | Rain | How hard. Drops fall at 8 m/s and slant with the wind | How many are drawn, and how fast the ground gets wet and dries |
-| Snow | How hard, and how deep it lies. Flakes fall at about 1 m/s | Snow melts first on slopes that face south, and stays on evergreens |
+| Snow | How hard, and how deep it lies. Flakes fall at about 1 m/s | Drifts, plowed roads, and where it melts or blows away first: see below |
 | Wind | Speed, gusts and direction: clouds drift, trees lean and rock, grass bends | How far they bend and how gusts come and go |
 | Haze and fog | How far you can see | Fog lies in the valley floors and thins out 100 m up |
 | Thunderstorm | When there is one | Soft flashes at least 8 seconds apart, and none if your device is set to reduce motion |
@@ -167,6 +167,10 @@ internet address. It's the only thing the page asks another site for. If it can'
 - **Leaves and snow go with the date.** Aspen, oak and maple are bare from November to May. In weather you picked, the snow on the ground is what's usual for that day: the
   middle of 1991 to 2020 at [Parleys Summit](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=684) (SNOTEL 684, 7,590 ft), measured by the Natural Resources
   Conservation Service. The canyon is lower, so in spring it's bare a few weeks before the station; how many is an estimate.
+- **Snow up close** (`src/scene/snow.ts`, `twigs.ts`): it drifts across the wind, thins out on steep slopes and ones that face south or west, and lets through the brush the
+  photo shows. Roads are plowed, with wheel tracks and a bank along each edge: paved ones show wet asphalt in the tracks, and dirt ones stay white, as a road district in the county
+  [says of its own](https://www.timberlinessdut.gov/winter-road-realities). Bare trees are drawn with their twigs, and evergreens stay green under lumps of snow. The shapes
+  of drifts, tracks, banks and twigs are by eye.
 - Snow you picked covers the ground in about a minute, far faster than real snow.
 - The amounts for each kind are in `src/weather/kinds.ts`. Light, moderate and heavy rain are the National Weather Service's words for how hard it falls.
 - `src/app/skies.ts` is the button, the menu and the clock. To change how weather is drawn, start at `drawn` in `src/weather/weather.ts`.
@@ -175,6 +179,7 @@ internet address. It's the only thing the page asks another site for. If it can'
 **What it costs to draw.** Clouds' shadows, mist and wind are worked out at the corners of shapes and not at every pixel, and rain or snow is one more thing to draw. Timed at a
 phone's size on a computer with no graphics card, so only the differences mean something: every kind is within 7% of a clear day from the first view and within 3% down among the trees, which is
 about as much as two runs differ. A clear day takes 5 to 9% less time than the version before, which drew the ground ready to burn. On an iPhone, a thunderstorm and falling snow each added less than 1 ms a picture, too little to tell from none.
+Driving through snow, timed the same way, takes within 4% of what it takes in summer: under full snow the ground skips the close-up surfaces it hides.
 
 ## The live site and the demo
 

@@ -25,7 +25,8 @@ if (afar > 0.0) {
   #endif
   bend = clamp(bend * (1.5 + 0.8 * noon), RELIEF_SIZES > 1 ? -0.8 : -0.55, 0.75);
   open_ = 1.0 + afar * 0.62 * bend;
-  ground *= 1.0 + afar * (0.26 + 0.12 * noon) * bend;
+  hollow = 1.0 + afar * (0.26 + 0.12 * noon) * bend;
+  ground *= hollow;
   // Slopes a little steeper to the light than they are, as on a shaded map, and their edges crisper (by eye).
   vec2 lean = up.xz + afar * ((0.28 + 0.3 * noon) * up.xz + (0.75 + 0.55 * noon) * (up.xz - all_));
   lean *= min(1.0, 0.93 / max(length(lean), 1e-4));

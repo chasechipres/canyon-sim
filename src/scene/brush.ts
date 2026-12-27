@@ -3,7 +3,7 @@
 // greenest, sage elsewhere), grass between them, nothing on roads and bare dirt. Their colours are the photo's.
 // Simple crossed cards stand in until the Blender plants have loaded.
 import * as THREE from "three";
-import { SEASON_GLSL, type Season } from "./groundGlsl.ts";
+import { NOISE_GLSL, SEASON_GLSL, type Season } from "./groundGlsl.ts";
 import type { Plants } from "./models.ts";
 import { BUMP } from "./treeModels.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
@@ -80,14 +80,15 @@ const VERTEX = (s: THREE.WebGLProgramParametersWithUniforms) => {
     .replace("#include <begin_vertex>", `#include <begin_vertex>
 vec3 foot = instanceMatrix[3].xyz;
 transformed *= (1.0 - smoothstep(uReach * 0.65, uReach * 0.95, distance(foot.xz, uEye.xz)));
-transformed *= 1.0 - 0.85 * uSnow * (1.0 - smoothstep(0.5, 1.2, instanceMatrix[1].y)); // snow hides the grass
+transformed.y -= 0.26 * uSnow / max(0.1, instanceMatrix[1].y); // they stand in the snow: only tips of the grass show (by eye)
 vTint = season(pow(aTint, vec3(2.2)));
 vPic = uv;
 vUp = position.y;`);
 };
-const VARYINGS = "uniform float uSnow;\nvarying vec3 vTint;\nvarying vec2 vPic;\nvarying float vUp;";
+const VARYINGS = `uniform float uSnow, uLaden;\nvarying vec3 vTint;\nvarying vec2 vPic;\nvarying float vUp;\n${NOISE_GLSL}`;
 const COVER = /* glsl */ `
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), uSnow * (0.35 + 0.6 * smoothstep(0.3, 0.8, vUp)));`;
+// Snow sits on them in lumps, most while it falls.
+if (uSnow > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), 0.9 * smoothstep(0.0, 0.2, (0.2 + 0.38 * uLaden) * uSnow * smoothstep(0.15, 0.75, vUp) - 0.62 * noise(vPic * 38.0) + 0.02));`;
 
 /** Plants of one shape, up to `most` of them. */
 class Bed {
@@ -163,7 +164,7 @@ export class Brush {
     this.terrain = terrain;
     this.light = light;
     this.reach = light ? 55 : 110;
-    this.uniforms = { ...season, uEye: { value: this.last }, uReach: { value: this.reach }, uSnow: terrain.uniforms.uSnow };
+    this.uniforms = { ...season, uEye: { value: this.last }, uReach: { value: this.reach }, uSnow: terrain.uniforms.uSnow, uLaden: terrain.uniforms.uLaden };
     this.set = this.plain = this.simple();
     this.group.add(...this.set.beds.map((b) => b.mesh));
   }
