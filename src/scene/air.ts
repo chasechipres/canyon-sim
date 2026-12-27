@@ -83,7 +83,7 @@ if (uBeam[0].w > 0.0 && dot(vViewPosition, vViewPosition) < 3e4) {
 #endif
 `;
 /** Mountain air is dry and clear: past 8 km haze thickens less than half as fast, so the ranges around keep their colours and shapes instead of
- * turning into one blue wall. `dry` is 1 on a clear day and 0 when it rains, snows or is foggy: then it doesn't. By eye. */
+ * turning into one blue wall. `dry` is 1 on a clear day and 0 when it rains, snows or is foggy, and in the film look at night: then it doesn't. By eye. */
 export const CLEARER = /* glsl */ `float clearer(float far, float dry) { return far - 0.6 * dry * max(0.0, far - 8000.0); }`;
 let taught = false;
 /** Call before the first material is made. */

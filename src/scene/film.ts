@@ -489,7 +489,7 @@ export class Film extends Pass {
       r.clear();
       r.setClearColor(0, 1);
     }
-    this.put(this.compose, full[0], { uPicture: land.texture, uHaze: parts.haze ? 1 : 0, uDry: THREE.MathUtils.smoothstep(this.sight, 20000, 48000) });
+    this.put(this.compose, full[0], { uPicture: land.texture, uHaze: parts.haze ? 1 : 0, uDry: THREE.MathUtils.smoothstep(this.sight, 20000, 48000) * (1 - this.sky.uniforms.uNight.value) });
     let at = full[0];
     const seen = new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     if (this.fresh) this.last.copy(seen);

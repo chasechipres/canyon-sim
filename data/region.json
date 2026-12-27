@@ -2,7 +2,7 @@
   "name": "Tollgate Canyon",
   "note": "Everything is in metres from corner_utm (UTM zone 12N, EPSG:26912), so places stay put however the map grows or shrinks. whole_m is the detailed map's west, south, east and north edge, in whole squares of square_m. size_m is twice how far the middle of the app's world is from the corner. far_m is how far the mountains around go, for each level of tiles: whole tiles of the level before. center is where weather is asked for, focus_m where the view starts. How far anyone may go is in src/map/around.ts.",
   "corner_utm": [455691, 4512298],
-  "whole_m": [-3000, 0, 9000, 12000],
+  "whole_m": [-3000, 1000, 9000, 13000],
   "square_m": 3000,
   "size_m": 12000,
   "cell_m": 10,
@@ -11,5 +11,5 @@
   "epsg": 26912,
   "photo_year": 2024,
   "fall_days": ["2024-10-23", "2025-10-28", "2025-11-02"],
-  "far_m": {"0": [-27000, -24000, 33000, 36000], "1": [-15000, -12000, 21000, 24000], "2": [-9000, -6000, 15000, 18000], "3": [-6000, -3000, 12000, 15000]}
+  "far_m": {"0": [-27000, -23000, 33000, 37000], "1": [-15000, -11000, 21000, 25000], "2": [-9000, -5000, 15000, 19000], "3": [-6000, -2000, 12000, 16000]}
 }
