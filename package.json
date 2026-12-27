@@ -18,7 +18,8 @@
     "data": "python3 scripts/prep_data.py",
     "data:check": "python3 scripts/check_map.py",
     "screenshots": "node scripts/screenshots.mjs",
-    "budget": "node scripts/budget.mjs"
+    "budget": "node scripts/budget.mjs",
+    "speed": "node scripts/speed.mjs"
   },
   "engines": {
     "node": ">=22.18"

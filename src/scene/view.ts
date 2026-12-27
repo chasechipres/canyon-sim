@@ -31,6 +31,11 @@ import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
 
+type Drawn = Parameters<NonNullable<Parameters<THREE.WebGLRenderer["setOpaqueSort"]>[0]>>[0];
+/** Which of two things to draw first. */
+export const nearFirst = (a: Drawn, b: Drawn) =>
+  a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(a.object.frustumCulled) - Number(b.object.frustumCulled) || a.z - b.z || a.id - b.id;
+
 export class View {
   readonly terrain: Terrain;
   readonly buildings: Buildings;
@@ -83,7 +88,7 @@ export class View {
     r.shadowMap.type = THREE.PCFShadowMap;
     // Near to far, so what a hill or a tree hides costs nothing: three.js goes by material first, and every piece of ground
     // has its own. What always follows the camera, like the trees and homes close by, isn't culled, and comes before the rest.
-    r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || Number(a.object.frustumCulled) - Number(b.object.frustumCulled) || a.z - b.z || a.id - b.id);
+    r.setOpaqueSort(nearFirst);
     this.canvas = r.domElement;
     this.canvas.addEventListener("webglcontextrestored", () => void repaint());
     host.appendChild(this.canvas);

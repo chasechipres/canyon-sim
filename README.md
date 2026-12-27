@@ -38,6 +38,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run map` | Download the map that goes with this version of the code |
 | `npm run data:check` | Compare the map with its sources |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
+| `npm run speed`, or `?speed` in the address | [Find out what's slow](#what-makes-it-slow) on this device |
 | `npm run screenshots` | Take pictures of every screen in a real browser |
 | `npm run site`, `WHICH=site npm run demo:check` | Build [the live site](#the-live-site-and-the-demo) and check it in a real browser |
 | `npm run demo`, `npm run demo:check` | The same for the small demo |
@@ -332,6 +333,20 @@ New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs
 `npm run screenshots` takes pictures in a real browser, with the real weather and every kind. On GitHub, label a pull request `pictures` to run it there.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
+
+## What makes it slow
+
+Add `?speed` to the address, on a phone or a computer, and leave the page alone for about four minutes. The test (`src/speed/`, fetched
+only then) ends with its results on one screen. It sends nothing. `npm run speed` does the same in Chrome, at a computer's size and a phone's.
+
+- It stands in four places: the opening view, close to the ground, in the car and by a herd. In each it turns one part off at a time
+  and times what's left, waiting for the graphics card to finish each picture. What a part costs is the difference.
+  It does so on a clear September afternoon, whatever the real weather and hour, then says what a thunderstorm and falling snow add.
+- It drives up a road, then flies one fixed route, and notes which part of the app had the page's time in each slow picture.
+- Each part is written down as it ends. If a phone closes the page, opening it again says in which part and goes on with the
+  next. The flight comes last, because it moves the most in and out of memory.
+- `?speed=quick` only checks that it works.
+- Sharpness is held still meanwhile. The app lowers it by itself when it's slow, which would hide the slow part.
 
 ## The map
 
