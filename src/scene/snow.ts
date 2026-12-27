@@ -100,9 +100,9 @@ vec3 rise(vec2 p) {
 vec3 packedSnow(float across, float half_, float fresh, float far, vec2 at, out float cut, out vec2 bumps) {
   cut = 0.0;
   bumps = vec2(0.0);
-  float worn = 0.5, blots = noise(at * 0.21), soft = 1.0 - 0.6 * fresh;
+  float worn = 0.5, blots = noise(at * 0.21), soft = 1.0 - 0.3 * fresh;
   if (far < 160.0) {
-    float seen_ = 1.0 - smoothstep(50.0, 160.0, far), wander = 0.5 * (noise(at * 0.03) - 0.5);
+    float seen_ = 1.0 - smoothstep(50.0, 160.0, far), wander = 0.12 * (sin(at.x * 0.057) + sin(at.y * 0.049 + 1.7));
     // Where tires mostly go: the lines the car here drives too (ways.ts), its wheels 1.6 m apart.
     float mid = half_ >= 3.5 ? half_ * 0.5 : 0.0, wheel = abs(abs(across) - mid) - 0.8;
     worn = exp(-wheel * wheel * 3.0);
@@ -149,27 +149,12 @@ uniform float uLaden, uBanks; // uBanks: how far off the plowed banks still have
 void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, float hollow, float far) {
   vec2 at = vAt.xz;
   vec3 land = normalize(mix(vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y), up, smoothstep(140.0, 350.0, far)));
-  // It doesn't hold on cliffs, melts in patches, from slopes that face the sun first, and the west wind scours what faces it.
-  float bare = 0.75 * fbm(at * 0.06) + 0.35 * sl.y + 0.12, held = smoothstep(0.5, 0.85, land.y + 0.3 * (bare - 0.5) - 0.12 * max(0.0, -land.x));
-  float lies = held * smoothstep(-0.12, 0.12, uSnow * 1.25 - bare);
-  // Drifts: long and low across the wind, and ripples on them close by.
-  const mat2 WIND = mat2(0.82, 0.57, -0.57, 0.82);
-  vec2 q = WIND * at;
-  float some = 1.0 - smoothstep(250.0, 900.0, far), close_ = 1.0 - smoothstep(45.0, 220.0, far);
-  vec3 a = rise(q * vec2(0.045, 0.11)), b = vec3(0.5, 0.0, 0.0);
-  if (far < 220.0) b = rise(q * vec2(0.24, 0.62) + 3.1);
-  vec2 tilt = (some * 2.6 * a.yz * vec2(0.045, 0.11) + close_ * 0.33 * b.yz * vec2(0.24, 0.62)) * WIND;
-  float grain = 0.0;
-  if (far < 220.0) grain = close_ * (noise(at * 9.0) - 0.5);
-  if (far < 40.0) grain += 1.3 * (1.0 - smoothstep(8.0, 40.0, far)) * (noise(at * 31.0) - 0.5);
-  // Brush and stones the photo shows as dark spots stick out of it, less where it lies deep.
-  float dark = 1.0 - dot(seen, vec3(0.3, 0.6, 0.1)) / (dot(around, vec3(0.3, 0.6, 0.1)) + 0.004), deep = a.x;
-  float through = smoothstep(0.16, 0.55, dark + 0.12 * (0.5 - deep) + 0.25 * grain) * 0.72;
-  vec3 snow = SNOW * (0.93 + 0.09 * deep + 0.05 * grain) * mix(1.0, hollow, 0.85);
-  // Roads.
+  // Roads first, as nothing below shows on them.
   vec2 c = (at - uLanesAt.xy) / uLanesAt.z;
   float inside = 1.0 - smoothstep(0.86, 1.0, max(abs(c.x), abs(c.y)));
   float road = 0.0, bank = 0.0;
+  vec2 pressed = vec2(0.0);
+  vec3 lay = SNOW;
   if (inside > 0.0) {
     vec4 lane = texture2D(uLanes, c * 0.5 + 0.5);
     if (lane.r > 0.004) {
@@ -182,22 +167,40 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
       vec2 out_ = across < 0.0 ? -right : right;
       float edge = off - half_ + (0.35 + 0.5 * (1.0 - near_)) * (ragged - 0.5);
       road = inside * (1.0 - smoothstep(-0.12, 0.14 + 0.6 * (1.0 - near_), edge));
-      float cut;
-      vec2 bumps;
-      vec3 lay = packedSnow(across, half_, smoothstep(0.3, 1.0, uLaden), far, at, cut, bumps);
-      lay = mix(lay, cleared(across, at, ground), smoothstep(0.3, 0.7, lane.a));
+      float cut = 0.0;
+      vec2 bumps = vec2(0.0);
+      if (road > 0.0) lay = packedSnow(across, half_, smoothstep(0.3, 1.0, uLaden), far, at, cut, bumps);
+      if (lane.a > 0.3) lay = mix(lay, cleared(across, at, ground), smoothstep(0.3, 0.7, lane.a));
       // What the plow pushed aside lies in a bank along the edge. Close by that has a shape of its own (banks.ts).
       float k = (edge - 0.85) / 0.75;
       bank = inside * near_ * smoothstep(uBanks * 0.6, uBanks * 0.95, far) * exp(-k * k);
-      tilt = tilt * (1.0 - 0.9 * road) + road * (right * cut + bumps) + out_ * (-2.0 * k * bank * 0.55 * (0.6 + 0.8 * ragged));
-      snow = mix(snow * (1.0 + 0.05 * bank), lay, road);
-      through *= 1.0 - max(road, bank);
-      lies = mix(lies, held * smoothstep(0.25, 0.6, uSnow), road);
+      pressed = road * (right * cut + bumps) + out_ * (-2.0 * k * bank * 0.55 * (0.6 + 0.8 * ragged));
     }
   }
-  lies *= 1.0 - through;
+  vec2 tilt = pressed;
+  vec3 snow = lay;
+  float lies = smoothstep(0.5, 0.85, land.y) * smoothstep(0.25, 0.6, uSnow);
+  if (road < 0.99) {
+    // It doesn't hold on cliffs, melts in patches, from slopes that face the sun first, and the west wind scours what faces it.
+    float bare = 0.75 * fbm(at * 0.06) + 0.35 * sl.y + 0.12, holds = smoothstep(0.5, 0.85, land.y + 0.3 * (bare - 0.5) - 0.12 * max(0.0, -land.x));
+    lies = mix(holds * smoothstep(-0.12, 0.12, uSnow * 1.25 - bare), lies, road);
+    // Drifts: long and low across the wind, and ripples on them close by.
+    const mat2 WIND = mat2(0.82, 0.57, -0.57, 0.82);
+    vec2 q = WIND * at;
+    float some = 1.0 - smoothstep(250.0, 900.0, far), close_ = 1.0 - smoothstep(45.0, 220.0, far);
+    vec3 a = rise(q * vec2(0.045, 0.11)), b = vec3(0.5, 0.0, 0.0);
+    if (far < 220.0) b = rise(q * vec2(0.24, 0.62) + 3.1);
+    tilt += (1.0 - 0.9 * road) * (some * 2.6 * a.yz * vec2(0.045, 0.11) + close_ * 0.33 * b.yz * vec2(0.24, 0.62)) * WIND;
+    float grain = 0.0;
+    if (far < 220.0) grain = close_ * (noise(at * 9.0) - 0.5);
+    if (far < 40.0) grain += 1.3 * (1.0 - smoothstep(8.0, 40.0, far)) * (noise(at * 31.0) - 0.5);
+    // Brush and stones the photo shows as dark spots stick out of it, less where it lies deep.
+    float dark = 1.0 - dot(seen, vec3(0.3, 0.6, 0.1)) / (dot(around, vec3(0.3, 0.6, 0.1)) + 0.004), deep = a.x;
+    lies *= 1.0 - (1.0 - max(road, bank)) * 0.72 * smoothstep(0.16, 0.55, dark + 0.12 * (0.5 - deep) + 0.25 * grain);
+    snow = mix(SNOW * (0.93 + 0.09 * deep + 0.05 * grain) * mix(1.0, hollow, 0.85) * (1.0 + 0.05 * bank), lay, road);
+  }
   vec3 lit = normalize(land + vec3(-tilt.x, 0.0, -tilt.y) + 0.12 * (up - land));
-  snow = toned(snow, mix(lit, normalize(land + vec3(-tilt.x, 0.0, -tilt.y) * 0.3), road), land); // small bumps in the road shade each other less
+  snow = toned(snow, mix(lit, normalize(land + vec3(-tilt.x, 0.0, -tilt.y) * (0.3 + 0.6 * smoothstep(0.3, 1.0, uLaden))), road), land); // small bumps in the road shade each other less, but under snow clouds only this shows them
   ground = mix(ground, snow, lies);
   up = normalize(mix(up, lit, lies));
 }`;
