@@ -1,0 +1,31 @@
+name: loading
+# How the first seconds go, on main and on this branch, side by side. Temporary.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  loading:
+    if: github.event.label.name == 'loading' || github.event.label.name == 'stills'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [phone, computer]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run map
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: |
+          npx vite build --outDir "$RUNNER_TEMP/new" --emptyOutDir --minify false > /dev/null
+          git checkout -q fcd1aed -- src index.html
+          npx vite build --outDir "$RUNNER_TEMP/old" --emptyOutDir --minify false > /dev/null
+          node .github/${{ github.event.label.name }}.mjs ${{ matrix.size }} "old=$RUNNER_TEMP/old" "new=$RUNNER_TEMP/new"
+
