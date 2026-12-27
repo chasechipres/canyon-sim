@@ -3,6 +3,9 @@ import "./drive.css";
 import * as THREE from "three";
 import { fill, h } from "../app/dom.ts";
 import { Chase } from "./chase.ts";
+import { PLACES, type Place } from "../app/pins.ts";
+import { past } from "../map/around.ts";
+import { standing } from "../map/masts.ts";
 import { loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
 import { Car, SHOULDER, wrap } from "./car.ts";
@@ -10,15 +13,16 @@ import { CarLook } from "./carLook.ts";
 import type { Herd, Threat } from "./herd.ts";
 import type { Land } from "./open.ts";
 import { mark } from "./seen.ts";
+import { Rough } from "./rough.ts";
 import { clearTo, Lookout, pastLeaves, type Crown } from "./sight.ts";
 import { surfaceAt } from "./surface.ts";
 import { Ways, type On, type Spot } from "./ways.ts";
 import type { Wild } from "./wild.ts";
 
-interface Start { at: Spot; to: Spot; from: string }
-/** Where a drive starts, in metres east and north of the region's corner, and which way it faces: just up Tollgate Canyon Road from the
- * frontage road, going up, or the top of West Elk Road, going down. */
-const BOTTOM: Start = { at: [4672, 1621], to: [-1, 0], from: "From Tollgate Entrance" }, ELK: Start = { at: [1206, 6286], to: [1, 0], from: "From Elk Road" };
+/** Where a drive starts unless they pick another pin. */
+const FIRST = PLACES.find((p) => p.name === "Tollgate Entrance")!;
+/** Looking this close to the car, m, they get back in where they left it. */
+const LEFT = 500;
 /** Roads are fetched this far around, m. */
 const AROUND = 1700;
 /** Camera: how far behind, m, and how far down it looks, radians. */
@@ -33,6 +37,7 @@ const KEYS: Record<string, "go" | "back" | "left" | "right"> = { ArrowUp: "go", 
 export class Drive {
   readonly car: Car;
   readonly ways = new Ways();
+  private readonly rough = new Rough(this.ways);
   on = false;
   /** They got out. */
   onEnd: () => void = () => {};
@@ -63,8 +68,9 @@ export class Drive {
   private told = -1e9;
   private owned = false;
   private readonly swap = h("button", { id: "self", onclick: () => this.drives(!this.self) }, "Drive for me");
-  /** Start at the other place instead, until they've driven off. */
-  private readonly from = h("button", { id: "from", onclick: () => void this.move() });
+  /** Start at another pin instead, until they've driven off. */
+  private readonly from = h("button", { id: "from", "aria-expanded": "false", onclick: () => this.pick(!!this.starts.hidden) }, "Start elsewhere");
+  private readonly starts = h("div", { id: "starts", hidden: true }, ...PLACES.map((p) => h("button", { onclick: () => void this.move(p) }, p.name)));
   private sat = 0;
   private readonly dash = { speed: h("b"), road: h("small") };
   private readonly how = h("p", { className: "how" });
@@ -78,14 +84,21 @@ export class Drive {
     return new Drive(land, look);
   }
   private constructor(private readonly land: Land, private readonly look: CarLook) {
-    this.car = new Car(this.ways, (x, z) => land.view.terrain.heightAt(x, z));
+    const { terrain } = land.view;
+    this.car = new Car(this.ways, (x, z) => terrain.heightAt(x, z));
+    this.car.wet = (x, z) => this.rough.wet(x, z);
+    this.car.hit = (x, z, wide) => this.rough.hit(x, z, wide);
+    this.car.end = (x, z) => {
+      const { by, east, north } = past(...land.place(x, z));
+      return { x: -east, z: north, far: -by };
+    };
     this.chase = new Chase(land.view);
     this.chase.near = 5.5;
     this.chase.most = 40;
     this.chase.onHand = () => (this.handAt = this.time);
     look.group.visible = false;
     land.view.add(look.group);
-    this.el = h("div", { className: "drive", hidden: true }, h("div", { className: "leave" }, this.back, this.from, this.swap, h("button", { id: "get-out", onclick: () => this.end() }, "Get out")), this.how, this.again,
+    this.el = h("div", { className: "drive", hidden: true }, h("div", { className: "leave" }, this.back, this.from, this.swap, h("button", { id: "get-out", onclick: () => this.end() }, "Get out")), this.starts, this.how, this.again,
       h("div", { className: "dash", role: "status", ariaLabel: "Speed and road" }, this.dash.speed, h("span", {}, "mph"), this.dash.road), this.steer(), h("div", { className: "pedals" }, this.pedal("back", "Brake"), this.pedal("go", "Go")));
     document.getElementById("ui")!.append(this.el);
     this.el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -114,6 +127,7 @@ export class Drive {
   /** Let the car drive itself, or take over. */
   private drives(on: boolean) {
     if (on === this.self) return;
+    if (on && (this.car.on?.over ?? Infinity) > SHOULDER) this.right();
     this.self = this.car.follows = on;
     this.bound = this.car.trip = null;
     this.planned = -1e9;
@@ -147,6 +161,7 @@ export class Drive {
     this.again.hidden = !on;
     this.swap.hidden = on;
     this.from.hidden ||= on;
+    this.pick(false);
   }
   /** The lens as it is without a car. */
   private plain() {
@@ -200,51 +215,60 @@ export class Drive {
       const [e, n] = this.land.place(x + i * AROUND, z + j * AROUND);
       if (view.terrain.covers(x + i * AROUND, z + j * AROUND)) wanted.add(`${Math.floor((e - meta.whole[0]) / q)}-${Math.floor((meta.whole[3] - n) / q)}`);
     }
-    await Promise.all([...wanted].filter((s) => !this.ways.has(s)).map(async (s) => this.ways.add(s, (await loadSquare(s)).roads, (e, n) => this.land.world(e, n))));
+    await Promise.all([...wanted].filter((s) => !this.ways.has(s)).map(async (s) => {
+      const file = await loadSquare(s), world = (e: number, n: number) => this.land.world(e, n);
+      if (this.ways.has(s)) return; // asked for twice
+      this.ways.add(s, file.roads, world);
+      this.rough.add({ ...file, buildings: standing(meta, s, file.buildings) }, world);
+    }));
   }
 
-  /** Stand the car at a start. False if they got in or out meanwhile. */
-  private async put({ at: [e, n], to }: Start): Promise<boolean> {
-    const { land, car, on: was } = this, [x, z] = land.world(e, n);
+  /** Stand the car on the road nearest to a pin. False if they got in or out meanwhile. */
+  private async put({ at, drive }: Place): Promise<boolean> {
+    const { land, car, on: was } = this, [x, z] = land.world(...(drive?.at ?? at)), { terrain } = land.view;
     await this.roads(x, z);
-    await land.view.terrain.under(x, z);
-    const on = this.ways.near(x, z, 200);
+    await terrain.under(x, z);
+    const on = this.ways.near(x, z, 1000);
     if (!on || this.on !== was) return false;
-    car.place(on, [to[0], -to[1]]);
+    // Downhill, where the pin doesn't say.
+    const [dx, dz] = drive?.to ? [drive.to[0], -drive.to[1]] : this.ways.along(on, [1, 0]), [a, b] = [1, -1].map((k) => this.ways.ahead(on, [k * dx, k * dz], 80)), over = drive?.to || terrain.heightAt(a.x, a.z) <= terrain.heightAt(b.x, b.z) ? 1 : -1;
+    car.place(on, [over * dx, over * dz]);
     this.look.settle(car, this.height);
     return true;
   }
-  /** The start they aren't at: the bottom, unless that's where they are. */
-  private other(): Start {
-    const [x, z] = this.land.world(...BOTTOM.at);
-    return Math.hypot(this.car.x - x, this.car.z - z) < 200 ? ELK : BOTTOM;
-  }
-  private async move() {
+  private async move(to: Place) {
+    this.pick(false);
     this.from.disabled = true;
-    const there = await this.put(this.other()).catch(() => false);
+    const there = await this.put(to).catch(() => false);
     this.from.disabled = false;
     if (!there) return;
     this.bound = this.car.trip = null;
     this.planned = -1e9;
     this.sit();
   }
+  /** Show or hide the list of places to start from. */
+  private pick(open: boolean) {
+    this.starts.hidden = !open;
+    this.from.setAttribute("aria-expanded", String(open));
+    if (open) this.how.classList.add("gone");
+  }
   /** Go behind the car where it was just put. */
   private sit() {
     this.behind = this.car.yaw;
     this.stuck = 0;
     this.sat = this.car.gone;
-    this.from.textContent = this.other().from;
+    this.pick(false);
     this.crowns = [];
     this.swing = this.past = 0;
     this.chase.room = Infinity;
     this.chase.begin(0, DOWN, this.reach(), true);
   }
 
-  /** Get in at the bottom of the canyon, or where they left the car if they're looking at it. */
-  async begin(): Promise<boolean> {
+  /** Get in at a pin, or else where they left the car if they're looking at it, or else at the bottom of the canyon. */
+  async begin(at: Place | null = null): Promise<boolean> {
     if (this.on) return true;
     const { car, land: { view } } = this, aim = view.controls.target;
-    if (!(this.parked && Math.hypot(car.x - aim.x, car.z - aim.z) < 500) && !(await this.put(BOTTOM))) return false;
+    if ((at || !this.parked || Math.hypot(car.x - aim.x, car.z - aim.z) > LEFT) && !(await this.put(at ?? FIRST))) return false;
     this.on = this.parked = this.look.group.visible = true;
     this.letGo();
     this.time = 0;
@@ -289,7 +313,7 @@ export class Drive {
   }
   /** Back in the lane, facing along it. */
   private right() {
-    const on = this.ways.near(this.car.x, this.car.z, 200, this.car.heading);
+    const { x, z, heading } = this.car, on = this.ways.near(x, z, 200, heading) ?? this.ways.near(x, z, AROUND);
     if (!on) return;
     this.car.place(on, this.car.heading);
     this.look.settle(this.car, this.height);
@@ -402,6 +426,7 @@ export class Drive {
       this.crowns = [];
       const [hx, hz] = car.heading, soon = 0.7 * car.speed;
       view.forest.crowns(car.x, car.z, chase.far + 2 + Math.abs(soon), (x, z, r, tall, kind) => this.crowns.push({ x, z, r, tall, kind, foot: view.terrain.heightAt(x, z) }));
+      this.rough.trees = this.crowns;
       // Not while they're looking round themselves.
       this.past = this.time < this.handAt + 1.8 ? 0 : pastLeaves(this.crowns, [0, 0.5, 1].map((k) => [seat.x + hx * soon * k, seat.y, seat.z + hz * soon * k]), way, this.past);
     }
@@ -412,15 +437,16 @@ export class Drive {
   }
   private shown = "";
   private tell(dt: number, v: number, busy: boolean) {
-    const { car } = this, mph = String(Math.round(v * 2.237)), road = car.on?.way.name ?? "", now = `${mph}|${road}`;
+    const { car } = this, mph = String(Math.round(v * 2.237)), road = car.end(car.x, car.z)!.far < 40 ? "As far as you can go" : (car.on?.over ?? Infinity) > SHOULDER ? "Off the road" : car.on!.way.name, now = `${mph}|${road}`;
     if (now !== this.shown) {
       this.shown = now;
       this.dash.speed.textContent = mph;
       this.dash.road.textContent = road;
     }
     if (this.time > this.told + 14 && (this.time > 6 || (busy && this.time > 3))) this.how.classList.add("gone");
-    this.stuck = car.on && car.on.over > (v < 1.5 ? 2 : SHOULDER - 0.5) ? this.stuck + dt : 0;
+    this.stuck = (car.on?.over ?? Infinity) > (v < 1.5 ? 2 : SHOULDER) ? this.stuck + dt : 0;
     this.back.hidden = this.stuck < 1.5;
+    if (!this.from.hidden && car.gone > this.sat + 30) this.pick(false);
     this.from.hidden = car.gone > this.sat + 30;
   }
 }

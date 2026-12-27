@@ -310,18 +310,25 @@ async function drive(page, touch) {
   const run = (seconds) => page.evaluate((s) => { const { view } = window.canyon; for (let k = 0; k < s * 30; k++) { view.onFrame(1 / 30); view.steer(1 / 30); } }, seconds);
   await page.waitForFunction(() => window.canyon.explore, null, { polling: 300 });
   await run(0.1);
+  await page.evaluate(() => window.canyon.explore.at(null)); // the check of the pins may have left them at one
   await press("#drive");
   await page.waitForFunction(() => window.canyon.explore.drive?.on, null, { polling: 300 });
   await run(2);
   const where = () => page.evaluate(() => { const { car } = window.canyon.explore.drive, { view } = window.canyon; return { x: car.x, z: car.z, yaw: car.yaw, mph: car.speed * 2.237, over: car.on.over, road: car.on.way.name, eye: view.camera.position.distanceTo(view.controls.target) }; });
   await page.evaluate(() => window.canyon.view.onFrame(0)); // as when the view gets ready for what's not been near yet
   await run(0.1);
-  // One tap to start from the other road, and one back to the bottom of the canyon.
-  for (const [k, [road, next]] of [["Tollgate Canyon Road", "From Elk Road"], ["West Elk Road", "From Tollgate Entrance"], ["Tollgate Canyon Road", "From Elk Road"]].entries()) {
-    await page.waitForFunction((t) => document.getElementById("from").textContent === t, next, { polling: 300, timeout: 30000 }).catch(() => {});
-    const at = await where(), says = await page.evaluate(() => document.getElementById("from").textContent);
-    check(at.road === road && says === next, `it starts on ${at.road}, and the button says "${says}"`);
-    if (k < 2) await press("#from");
+  // It starts at the bottom of the canyon, and can start at every other pin.
+  const starts = () => page.evaluate(() => [...document.querySelectorAll("#starts button")].map((b) => b.textContent)), away = () => page.evaluate(() => { const { car } = window.canyon.explore.drive; return [car.x, car.z]; });
+  check((await where()).road === "Tollgate Canyon Road", `it starts on ${(await where()).road}`);
+  const names = await starts(), usual = "Tollgate Entrance";
+  check(names.length >= 3 && names.includes(usual), `it can start at ${names}`);
+  for (const name of [...names.filter((n) => n !== usual), usual]) {
+    const was = await away();
+    await press("#from");
+    await page.evaluate((n) => [...document.querySelectorAll("#starts button")].find((b) => b.textContent === n).click(), name);
+    await page.waitForFunction(([x, z]) => { const { car } = window.canyon.explore.drive; return Math.hypot(car.x - x, car.z - z) > 1000; }, was, { polling: 300, timeout: 30000 }).catch(() => check(false, `it didn't start at ${name}`));
+    const at = await where();
+    check(at.over < 0, `at ${name} it stands ${at.over.toFixed(1)} m off the road`);
   }
   await run(5); // the view flies there
   const from = await where();

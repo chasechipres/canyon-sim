@@ -81,16 +81,18 @@ does nothing, except on a pin.
 
 ### A car and animals
 
-**Drive** puts you in a car at the bottom of Tollgate Canyon Road, facing up the canyon. **Find animals** lists thirteen kinds that live here, with how often people have
+**Drive** puts you in a car at the bottom of Tollgate Canyon Road, facing up the canyon, or at any pin. **Find animals** lists thirteen kinds that live here, with how often people have
 really recorded each, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
 car when you get in (about 250 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
 
 - **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around, and it comes back behind the car once you let go.
-  "Back on the road" helps if you get stuck.
-- **Where it starts:** always at Tollgate Entrance, the bottom of the canyon. "From Elk Road" moves you to the top of West Elk Road instead, facing down, and "From Tollgate Entrance" moves you back. The button goes away
-  once you drive off. If you get out and are still looking at the car, Drive puts you back in it where it stands.
+- **Where it starts:** at Tollgate Entrance, the bottom of the canyon. "Start elsewhere" lists every pin on the map, and goes away once you drive off. Or tap a pin
+  first, and the button says "Drive from here". It starts on the road nearest to the pin. If you get out and are still looking at the car, Drive puts you back in it where it stands.
+- **Off the road:** you can leave it anywhere, at up to about 27 mph. Tree trunks and ponds stop you, streams slow you down, and a slope of about 40 degrees is too steep to climb.
+  The car stays 8 m from buildings, because they're people's homes. Backing up always gets you out, and "Back on the road" puts you on the nearest one.
+- **How far you can go:** everything within 2.7 km of a line up the canyon (`src/map/around.ts`). The car loses its go bit by bit before that, and turning round gives it back.
 - **Drive for me** lets the car drive while you look around. It heads for the nearest animals that can be seen from a road, by the shortest way and never by highway, slows down beside
   them and turns the view to them. "I'll drive", or the keys for Go and Brake, gives it back.
 - Animals within about 150 m that no tree or hill hides are pointed out as you come up to them, whoever is driving, with the side to look to. **Look** leaves the car standing and takes
@@ -103,8 +105,7 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
   Animals take the same light as the ground they stand on: a lamp doesn't make them glow, and snow lights them from below.
 - The roads are the map's, with their real bends and slopes. The car goes only where you steer it. It eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
-- It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. With a wheel on the verge it only slows a
-  little, and "Back on the road" comes up if you're stuck out there. Driving for you, it turns round where a road ends.
+- Driving for you, it keeps to roads, and turns round where one ends. Driveways don't count, so it never goes up to a home.
 - The two buttons come with the page, so they're there from the first look however slow the rest is. You can drive before the detailed trees have come.
 
 **What's recorded, and what's made up.** The numbers in the list are real sightings. The animals you see are not: they're made up and stand in likely

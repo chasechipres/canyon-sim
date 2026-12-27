@@ -73,6 +73,7 @@ async function main() {
   };
   const pins = new Pins(view, first.meta);
   view.onStood = (dt) => pins.tick(dt);
+  pins.onGo = (place) => out.at(place);
   view.onTrouble = page.say;
   view.controls.onTwo = () => keep(HANDS, "yes");
 

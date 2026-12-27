@@ -9,6 +9,8 @@
 .drive .dash small:empty { display: none; }
 .drive .leave { position: absolute; top: calc(16px + env(safe-area-inset-top)); right: 16px; display: flex; gap: 8px; }
 .drive .leave button { background: var(--card); min-height: 42px; padding: 8px 16px; }
+.drive #starts:not([hidden]) { position: absolute; right: 16px; top: calc(66px + env(safe-area-inset-top)); display: grid; gap: 6px; }
+.drive #starts button { min-height: 44px; padding: 8px 18px; background: var(--card); text-align: left; white-space: nowrap; }
 .drive .how { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top)); transform: translateX(-50%); margin: 0; padding: 8px 14px; font-size: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; transition: opacity 0.6s, visibility 0.6s; }
 .drive .how.gone { opacity: 0; visibility: hidden; }
 .drive .how:has(button) { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: max-content; margin: 0 auto; padding: 7px 7px 7px 16px; font-size: 15px; text-align: left; white-space: nowrap; }
@@ -30,6 +32,7 @@
 @media (max-width: 1240px) { .drive .how { left: 16px; transform: none; max-width: calc(100vw - 420px); } }
 @media (max-width: 720px) {
   .drive .leave { right: 10px; top: calc(10px + env(safe-area-inset-top)); gap: 6px; }
+  .drive #starts:not([hidden]) { right: 10px; top: calc(60px + env(safe-area-inset-top)); }
   .drive .leave button { padding: 8px clamp(6px, 2.4vw, 12px); font-size: 14px; white-space: nowrap; }
   .drive .how { left: 10px; right: 10px; top: calc(62px + env(safe-area-inset-top)); max-width: none; font-size: 14px; text-align: center; }
   .drive.touch:not(.self) .dash { bottom: calc(136px + env(safe-area-inset-bottom)); padding: 5px 14px 6px; }

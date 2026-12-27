@@ -2,6 +2,7 @@
 // are always there however slow the rest is. It fetches the car when someone gets in and the animals when the camera comes down near the ground.
 //   exploring(...) puts two buttons in the row it's given. Call .tick(dt) every picture.
 import { h } from "../app/dom.ts";
+import type { Place } from "../app/pins.ts";
 import type { Meta } from "../map/decode.ts";
 import type { Pictures } from "../scene/models.ts";
 import type { View } from "../scene/view.ts";
@@ -23,12 +24,16 @@ export interface Land {
 
 /** Animals are fetched once the camera is this low, m above the ground: lower than where you arrive. */
 const LOW = 250;
+/** Looking this close to a pin, m, is still being there. */
+const NEAR = 400;
 
 export class Exploring {
   drive: Drive | null = null;
   wild: Wild | null = null;
   private coming: { drive?: Promise<Drive>; wild?: Promise<Wild> } = {};
   private again = 0;
+  /** The pin they flew to, while they're still looking at it. */
+  private pin: Place | null = null;
   private finder: Promise<Finder> | null = null;
   private readonly out: HTMLButtonElement;
   private readonly see: HTMLButtonElement;
@@ -43,18 +48,25 @@ export class Exploring {
   private async pictures(): Promise<Pictures> {
     return this.from ?? (await import("../scene/models.ts")).fromSite;
   }
+  /** They've picked a pin: a drive starts there. */
+  at(pin: Place | null) {
+    this.pin = pin;
+    this.out.textContent = pin ? "Drive from here" : "Drive";
+  }
   private async getIn() {
+    const { pin } = this;
     this.out.disabled = true;
     if (this.finder) void this.finder.then((f) => f.show(false));
     this.still();
     try {
       this.drive ??= await (this.coming.drive ??= Promise.all([import("./drive.ts"), this.pictures()]).then(([m, from]) => m.Drive.load(this.land, from)));
-      if (!(await this.drive.begin())) this.land.say("The road didn't load. Try again.");
+      if (!(await this.drive.begin(pin))) this.land.say("The road didn't load. Try again.");
     } catch (e) {
       console.warn(`the car didn't load: ${(e as Error).message}`);
       this.coming.drive = undefined;
       this.land.say("The car didn't load. Try again.");
     }
+    this.at(null);
     this.out.disabled = false;
   }
   private animals(): Promise<Wild> {
@@ -79,8 +91,12 @@ export class Exploring {
   }
 
   tick(dt: number) {
-    const { land: { view }, drive, wild } = this, p = view.camera.position;
+    const { land, land: { view }, drive, wild } = this, p = view.camera.position;
     drive?.tick(dt, wild);
+    if (this.pin && !view.flying) {
+      const [x, z] = land.world(...this.pin.at), aim = view.controls.target;
+      if (Math.hypot(aim.x - x, aim.z - z) > NEAR) this.at(null);
+    }
     if (wild) wild.tick(dt, drive?.threat ?? null);
     else if (!this.coming.wild && document.body.dataset.sharp && performance.now() > this.again && p.y - view.terrain.heightAt(p.x, p.z) < LOW) void this.animals().catch(this.failed);
   }
