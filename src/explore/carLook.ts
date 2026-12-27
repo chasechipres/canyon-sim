@@ -2,13 +2,18 @@
 import * as THREE from "three";
 import { air } from "../scene/air.ts";
 import type { Pictures } from "../scene/models.ts";
-import { shapesIn } from "../scene/models.ts";
 import type { Sky } from "../scene/sky.ts";
-import { softShade } from "./beasts.ts";
 import { BASE, TRACK, wrap, type Car } from "./car.ts";
+import { carGlass, carGlow, carLight, carPaint, carShade } from "./carPaint.ts";
+import { carShapes } from "./carShape.ts";
 
-const BEAM = 26, RADIUS = 0.39, PUFFS = 60, FRONT = 1.33, REAR = FRONT - BASE;
+const BEAM = 26, RADIUS = 0.42, PUFFS = 60, FRONT = 1.33, REAR = FRONT - BASE;
 const WHEELS: [number, number][] = [[FRONT, -1], [FRONT, 1], [REAR, -1], [REAR, 1]]; // z grows to the right
+
+/** Its shade is laid over the ground in a net of this many squares each way, this far across, m. */
+const NET = 12, SHADE = 9.6;
+/** Where the spare hangs, and how it's turned: its good side to the back. */
+const SPARE = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-2.32, 0.93, 0);
 
 const at = new THREE.Vector3(), size = new THREE.Vector3(), still = new THREE.Quaternion();
 
@@ -40,8 +45,9 @@ export class CarLook {
   readonly group = new THREE.Group();
   private readonly body = new THREE.Group();
   private readonly wheels: THREE.Object3D[] = [];
-  private readonly shade: THREE.Mesh;
+  private readonly shade: THREE.Mesh<THREE.PlaneGeometry, ReturnType<typeof carShade>>;
   private readonly dust: THREE.Points;
+  private readonly glow: THREE.Points;
   private readonly puffs = Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, age: 9, life: 1 }));
   private next = 0;
   private owed = 0;
@@ -49,35 +55,34 @@ export class CarLook {
   private readonly pitch = new Spring(12, 0.7);
   private readonly roll = new Spring(11, 0.6);
   private readonly rides = WHEELS.map(() => 0);
-  private readonly uniforms = { uSky: { value: new THREE.Color() }, uLand: { value: new THREE.Color() }, uBrake: { value: 0 }, uLamps: { value: 0 } };
+  private readonly light = carLight();
   private readonly tall = { value: 800 };
   private readonly air = { value: new THREE.Color() };
   private slip = 0;
 
-  static async load(from: Pictures, sky: Sky): Promise<CarLook> {
-    return new CarLook(await shapesIn(await from.model("car.glb")), sky);
+  static async load(from: Pictures, sky: Sky, ground: { uLaden: { value: number } }): Promise<CarLook> {
+    return new CarLook(await carShapes(await from.model("car.glb")), sky, ground);
   }
-  private constructor(shapes: Map<string, THREE.BufferGeometry>, private readonly sky: Sky) {
-    const mat = this.paint(), mesh = (name: string) => {
-      const g = shapes.get(name);
-      if (!g) throw new Error(`${name} isn't in the model file`);
-      const o = new THREE.Mesh(g, mat);
-      o.receiveShadow = true;
-      return o;
-    };
-    this.body.add(mesh("car"));
+  private constructor(shapes: Awaited<ReturnType<typeof carShapes>>, private readonly sky: Sky, ground: { uLaden: { value: number } }) {
+    const paint = carPaint(this.light, ground), glass = new THREE.Mesh(shapes.glass, carGlass(this.light)), spare = new THREE.Mesh(shapes.wheel, paint);
+    spare.applyMatrix4(SPARE);
+    glass.renderOrder = 2; // over its own shade on the ground
+    this.glow = carGlow(this.light, this.tall);
+    this.glow.renderOrder = 7;
+    this.body.add(new THREE.Mesh(shapes.body, paint), glass, spare, this.glow);
     this.group.add(this.body);
     this.body.rotation.order = "YZX";
     for (const [, side] of WHEELS) {
-      const o = mesh("wheel");
+      const o = new THREE.Mesh(shapes.wheel, paint);
       o.rotation.order = "YXZ";
       o.userData.side = side;
       this.wheels.push(o);
       this.body.add(o);
     }
-    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.1).rotateX(-Math.PI / 2), softShade(0.62));
-    // Its own coordinates run to 1 at the edge, whatever its size.
-    (this.shade.material as THREE.ShaderMaterial).vertexShader = "varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; vAt = sign(vAt) * pow(abs(vAt), vec2(1.7)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
+    for (const o of this.body.children) o.receiveShadow = true;
+    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(SHADE, SHADE, NET, NET).rotateX(-Math.PI / 2), carShade(this.light.uLamps));
+    this.shade.receiveShadow = true;
+    this.shade.frustumCulled = false;
     this.shade.renderOrder = 1;
     this.group.add(this.shade);
     const g = new THREE.BufferGeometry();
@@ -91,27 +96,6 @@ export class CarLook {
     this.dust.frustumCulled = false;
     this.dust.renderOrder = 6;
     this.group.add(this.dust);
-  }
-
-  private paint(): THREE.Material {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
-    mat.customProgramCacheKey = () => "car";
-    mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aKind;\nflat varying float vKind;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvKind = aKind;");
-      // Kinds: 0 plain, 1 paint, 2 glass, 3 metal, 4 front lamp, 5 tail lamp.
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nflat varying float vKind;\nuniform vec3 uSky, uLand;\nuniform float uBrake, uLamps;")
-        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vKind < 0.5 ? 0.85 : vKind < 1.5 ? 0.34 : vKind < 2.5 ? 0.1 : vKind < 3.5 ? 0.4 : 0.2;")
-        .replace("#include <emissivemap_fragment>", "if (vKind > 4.5) totalEmissiveRadiance += vec3(1.0, 0.03, 0.02) * (0.25 * uLamps + 2.2 * uBrake);\nelse if (vKind > 3.5) totalEmissiveRadiance += vec3(1.0, 0.93, 0.78) * (0.15 + 5.0 * uLamps);")
-        // There's no picture of the surroundings to reflect: sky above, land below, more of it at a glancing angle.
-        .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-if (vKind > 0.5 && vKind < 3.5) {
-  vec3 mirror = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
-  float glance = pow(1.0 - saturate(dot(geometryViewDir, geometryNormal)), 5.0), shine = vKind < 1.5 ? 0.05 + 0.55 * glance : vKind < 2.5 ? 0.09 + 0.85 * glance : 0.45;
-  reflectedLight.indirectSpecular += mix(uLand, uSky, smoothstep(-0.12, 0.2, mirror.y)) * shine;
-}`);
-    };
-    return mat;
   }
 
   /** Put it straight where it is, without rocking there. */
@@ -136,7 +120,7 @@ if (vKind > 0.5 && vKind < 3.5) {
   /** Puts the world into a box around the car, -1 to 1 each way, that stops short of the road. */
   box(out: THREE.Matrix4) {
     this.body.updateMatrixWorld(true);
-    out.compose(at.set(0, 1.02, 0), still, size.set(2.45, 0.92, 1.25)).premultiply(this.body.matrixWorld).invert();
+    out.compose(at.set(-0.35, 1.13, 0), still, size.set(2.75, 1.03, 1.25)).premultiply(this.body.matrixWorld).invert();
   }
   /** Where it is now: the middle of the car, about where a driver's eyes are. */
   readonly seat = new THREE.Vector3();
@@ -154,15 +138,19 @@ if (vKind > 0.5 && vKind < 3.5) {
       const steer = k < 2 ? car.wheel * 0.5 / (1 + Math.abs(car.speed) * 0.06) : 0;
       o.rotation.set(0, steer + (side > 0 ? Math.PI : 0), ((side > 0 ? 1 : -1) * car.gone) / RADIUS);
     });
-    this.shade.position.set(car.x, y + 0.05, car.z);
-    this.shade.rotation.order = "YZX";
-    this.shade.rotation.set(-roll, car.yaw + this.slip, pitch);
+    this.lay(car, y, height);
     this.seat.set(car.x, y + 1.25, car.z);
-    const { fill, sun } = this.sky, u = this.uniforms;
+    const { fill, sun, horizon } = this.sky, u = this.light, dirty = car.rough ? 1 : car.on?.way.feel === "paved" ? 0.25 : 0.7;
     u.uSky.value.copy(fill.color).multiplyScalar(fill.intensity * 0.9);
+    u.uHaze.value.copy(horizon).multiplyScalar(0.6).add(u.uSky.value);
     u.uLand.value.copy(fill.groundColor).multiplyScalar(0.25 * (fill.intensity + sun.intensity * 0.4));
-    u.uLamps.value = sun.intensity < 1.3 ? 1 : 0;
+    u.uLamps.value = Math.max(this.sky.dark, sun.intensity < 1.3 ? 1 : 0); // a clear night's moon is as bright as that
     u.uBrake.value += ((car.braking ? 1 : 0) - u.uBrake.value) * Math.min(1, 18 * dt);
+    this.glow.visible = u.uLamps.value + u.uBrake.value > 0.01;
+    u.uDust.value += (dirty - u.uDust.value) * Math.min(1, dt * fast * 0.03);
+    u.uWhere.value.set(car.x, car.z);
+    u.uToSun.value.copy(this.sky.toSun);
+    u.uSun.value.copy(sun.color).multiplyScalar(sun.intensity);
     // Headlights: from the front bumper, along the car, and only as strong as it's dark, so a rainy noon pays nothing for them.
     const l = air.lamps, [hx, hz] = car.heading, level = Math.cos(nose);
     l.set([car.x + 1.95 * hx, y + 0.8 + 1.95 * Math.sin(nose), car.z + 1.95 * hz, BEAM * this.sky.dark, hx * level, Math.sin(nose), hz * level, 16]);
@@ -170,9 +158,25 @@ if (vKind > 0.5 && vKind < 3.5) {
     this.blow(car, dt, y);
   }
 
+  private readonly laid = { x: NaN, z: 0, yaw: 0, y: 0, sun: 0 };
+  /** Lay its shade over the ground, from under it to where its shadow falls. */
+  private lay(car: Car, y: number, height: (x: number, z: number) => number) {
+    const { shade, laid, sky: { toSun } } = this, { sun, turn } = shade.material;
+    this.body.updateMatrixWorld(true);
+    turn.copy(this.body.matrixWorld).invert();
+    sun.copy(toSun).setY(Math.max(toSun.y, 0.28)).transformDirection(turn); // a low sun's shadow would go on for a hundred metres
+    if (Math.abs(car.x - laid.x) + Math.abs(car.z - laid.z) + Math.abs(car.yaw - laid.yaw) + Math.abs(y - laid.y) + Math.abs(toSun.x - laid.sun) < 0.002) return;
+    Object.assign(laid, { x: car.x, z: car.z, yaw: car.yaw, y, sun: toSun.x });
+    const off = Math.min(2.6, 0.8 / Math.max(toSun.y, 0.28)) / Math.max(Math.hypot(toSun.x, toSun.z), 1e-3), x = car.x - toSun.x * off, z = car.z - toSun.z * off, net = shade.geometry.getAttribute("position") as THREE.BufferAttribute;
+    shade.position.set(x, y, z);
+    for (let k = 0; k < net.count; k++) net.setY(k, height(x + net.getX(k), z + net.getZ(k)) - y + 0.03);
+    net.needsUpdate = true;
+  }
+
   /** Lamps off: nobody's in it. */
   off() {
-    air.lamps[3] = this.uniforms.uLamps.value = 0;
+    air.lamps[3] = this.light.uLamps.value = this.light.uBrake.value = 0;
+    this.glow.visible = false;
   }
 
   /** Dust off the back wheels, where the road isn't paved. */
