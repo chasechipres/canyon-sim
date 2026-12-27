@@ -38,6 +38,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -194,6 +195,23 @@ def sharpen_fuel(lf: np.ndarray, veg: np.ndarray, roads: list[dict], q: Square, 
     return fuel
 
 
+def heights(epsg: int, west: float, north: float, k: float, n: int) -> np.ndarray:
+    """n by n heights from USGS, k metres apart, from one step outside a corner. In pieces, as the service gives up on big ones."""
+    P = 512
+
+    def piece(at: tuple[int, int]) -> np.ndarray:
+        (r, c), tall, wide = at, min(P, n - at[0]), min(P, n - at[1])
+        # Middles of cells where the tiles want corners.
+        w, t = west + (c - 1.5) * k, north - (r - 1.5) * k
+        a = read_tiff(export_image(DEM_SERVICE, (w, t - tall * k, w + wide * k, t), epsg, (wide, tall), format="tiff", pixelType="F32", noData="-9999", compression="None", interpolation="RSP_BilinearInterpolation"))
+        return (a[..., 0] if a.ndim == 3 else a).astype(np.float64)
+
+    with ThreadPoolExecutor(4) as pool:
+        parts = list(pool.map(piece, [(r, c) for r in range(0, n, P) for c in range(0, n, P)]))
+    m = -(-n // P)
+    return np.block([parts[i * m : (i + 1) * m] for i in range(m)])
+
+
 def prep_far(region: Region, out: Path) -> dict:
     """The mountains around the map, to look at and not to go to: tiles like the map's own, but only as fine as anyone gets to see. region.json's
     far_m says how far out each level goes. They count from the corner of level 0, and leave out what the map has itself."""
@@ -205,10 +223,7 @@ def prep_far(region: Region, out: Path) -> dict:
         n = round((east - west) / side)
         log(f"far level {level}: {(east - west) / 1000:g} km square")
         box, px, k = (x + west, y + south, x + east, y + north), n * tiles.GROUND, side / tiles.GROUND
-        # Middles of cells where the tiles want corners, with one more all round for slopes.
-        wide = (box[0] - 1.5 * k, box[1] - 1.5 * k, box[2] + 1.5 * k, box[3] + 1.5 * k)
-        h = read_tiff(export_image(DEM_SERVICE, wide, region.epsg, (px + 3, px + 3), format="tiff", pixelType="F32", noData="-9999", compression="None", interpolation="RSP_BilinearInterpolation")).astype(np.float64)
-        h = h[..., 0] if h.ndim == 3 else h
+        h = heights(region.epsg, box[0], box[3], k, px + 3)
         h[h < -1000] = np.median(h[h > -1000])
         rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], n * tiles.PHOTO, log)
         for r in range(n):
