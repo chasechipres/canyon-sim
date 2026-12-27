@@ -110,6 +110,8 @@ test("off the road it keeps out of yards, ponds and trunks, wades slowly, and ca
   ways.add("a", [road("residential", [[0, 0], [100, 0]])], same);
   const building = (ring: [number, number][]) => ({ ring }) as Building;
   rough.add({ buildings: [building(square(60, 40, 5)), building(square(60, 10, 4))], water: [{ id: "", name: "", ring: square(0, 100, 10), level: 0 }], streams: [{ id: 1, kind: "stream", name: "", line: [[-100, 200], [100, 200]] }] }, (x, z) => [x, z]);
+  rough.add({ buildings: [{ kind: "mast", ring: square(300, 0, 4) }], water: [], streams: [] }, (x, z) => [x, z]);
+  assert.ok(rough.hit(300, 0, 1) && !rough.hit(306, 0, 1), "a radio tower is solid, and no one's yard");
   rough.trees = [{ x: 200, z: 0, r: 3, tall: 16, foot: 0, kind: 1 }];
   const car = new Car(ways, flat);
   car.hit = (x, z, wide) => rough.hit(x, z, wide);

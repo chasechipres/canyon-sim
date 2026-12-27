@@ -89,8 +89,8 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
 
 - **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around, and it comes back behind the car once you let go.
 - **Where it starts:** at Tollgate Entrance, the bottom of the canyon. "Start elsewhere" lists every pin on the map, and goes away once you drive off. Or tap a pin
-  first, and the button says "Drive from here". It starts on the road nearest to the pin. If you get out and are still looking at the car, Drive puts you back in it where it stands.
-- **Off the road:** you can leave it anywhere, at up to about 27 mph. Tree trunks and ponds stop you, streams slow you down, and a slope of about 40 degrees is too steep to climb.
+  first, and the button says "Drive from here". It starts on the road nearest to the pin, or 40 m down the track on Lewis Peak, clear of the towers. If you get out and are still looking at the car, Drive puts you back in it where it stands.
+- **Off the road:** you can leave it anywhere, at up to about 27 mph. Tree trunks, ponds and radio towers stop you, streams slow you down, and a slope of about 40 degrees is too steep to climb.
   The car stays 8 m from buildings, because they're people's homes. Backing up always gets you out, and "Back on the road" puts you on the nearest one.
 - **How far you can go:** everything within 2.7 km of a line up the canyon (`src/map/around.ts`). The car loses its go bit by bit before that, and turning round gives it back.
 - **Drive for me** lets the car drive while you look around. It heads for the nearest animals that can be seen from a road, by the shortest way and never by highway, slows down beside

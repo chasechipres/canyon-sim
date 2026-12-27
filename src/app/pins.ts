@@ -18,7 +18,7 @@ export interface Place {
 export const PLACES: readonly Place[] = [
   // The highest ground the lidar has there. The official place (USGS GNIS 1429598) is 9 m away.
   // It hangs over the radio towers, the tallest 61 m: on the ground, its name would hide them from far away.
-  { name: "Lewis Peak", at: [3824, 10511.7], far: 1500, up: 65 },
+  { name: "Lewis Peak", at: [3824, 10511.7], far: 1500, up: 65, drive: { at: [3809, 10475], to: [-0.28, -0.96] } }, // 40 m down the track: nearer, a tower's leg is at the door
   // On the road's own line (OpenStreetMap, "West Elk Road"), over 100 m from any building.
   { name: "Elk Road", at: [3015.4, 6117.4], far: 700, up: 0, drive: { to: [-1, 0] } }, // the other way the road goes down too, to a dead end
   // On Tollgate Canyon Road's own line (OpenStreetMap), by the I-80 ramps. A drive starts just up the road, where it's flat, and goes up the canyon.
