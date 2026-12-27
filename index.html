@@ -12,7 +12,12 @@
   <body>
     <div id="view"></div>
     <div id="ui"></div>
-    <div id="loading" role="status"><p><i class="ring"></i>Loading the canyon</p><p id="loading-what"></p></div>
+    <div id="loading" role="status">
+      <div class="drawing" aria-hidden="true"><!--drawing--><svg class="dim"><use /></svg><div class="lit"><svg><use /></svg></div></div>
+      <p class="name">Tollgate Canyon</p>
+      <p class="words">Loading the canyon</p><p id="loading-what"></p>
+    </div>
+    <!--fit-->
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

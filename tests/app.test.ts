@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { Arrival } from "../src/app/arriving.ts";
+import { Arrival, lit } from "../src/app/arriving.ts";
+import { readMeta } from "../src/map/readFiles.ts";
+import { lens, stamp } from "../src/scene/opening.ts";
 import { canyonTime, clock, degF } from "../src/app/dom.ts";
 
 test("temperatures and times as people there read them, in summer and winter", () => {
@@ -39,4 +41,14 @@ test("people can move once the canyon is here and smooth, and nobody is kept out
   assert.ok(stuck.how === "late" && stuck.t < 15.1, "a file that never comes");
   const slow = opens(often, (t) => [false, t]);
   assert.ok(slow.how === "late" && slow.t > 39 && slow.t < 40.1, "a very slow line");
+});
+
+test("the loading screen's drawing is of today's opening view and map", () => {
+  const svg = readFileSync(new URL("../src/app/opening.svg", import.meta.url), "utf8");
+  assert.equal(svg.match(/data-of="([^"]*)"/)?.[1], stamp(readMeta()), "run npm run opening");
+  assert.ok(lens(0.46) === 55 && lens(2.2) === 40 && Math.abs(lens(1) - 47.5) < 1e-9);
+});
+test("lines light up file by file, and never all of them before it opens", () => {
+  assert.ok(lit(0, 300) > 0 && lit(150, 300) > lit(149, 300));
+  assert.ok(lit(900, 300) < 1);
 });

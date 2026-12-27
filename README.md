@@ -37,6 +37,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm test`, `npm run typecheck` | Check the code and the map |
 | `npm run map` | Download the map that goes with this version of the code |
 | `npm run data:check` | Compare the map with its sources |
+| `npm run opening` | Draw the loading screen's lines again, after changing the map or the opening view |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run speed`, or `?speed` in the address | [Find out what's slow](#what-makes-it-slow) on this device |
 | `npm run screenshots` | Take pictures of every screen in a real browser |
@@ -262,8 +263,10 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   Everything the first view needs is asked for at once. What it doesn't, like the car and the animals, comes later.
   The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
   (`src/scene/ready.ts`), so the first ones don't stop the picture.
-  The canyon shows dimmed behind the loading sign until everything for the first view is here and pictures keep coming quickly
-  (`src/app/arriving.ts`). Until then nothing can be moved or pressed, and loading comes before drawing (`rush` in `src/scene/share.ts`), so
+  Until everything for the first view is here and pictures keep coming quickly, a drawing of that view is up: the canyon's height lines, every
+  15 m close by and every 30 or 60 further back, and its ridges (`src/app/arriving.ts`). The lines light up from the bottom as files come, and then the real view fades in right under them.
+  The drawing is made from the same map and the same spot (`scripts/opening.ts`), and comes inside the page, 14 KB of it, so it's there from the first moment.
+  Until then nothing can be moved or pressed, and loading comes before drawing (`rush` in `src/scene/share.ts`), so
   it's over sooner. If a file fails, it opens as soon as the rest is here; if nothing new comes for 10 seconds, or after 40 in all, it opens
   and says what's missing. How to move is said after that.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture, and go back to a sharp one once they keep up.

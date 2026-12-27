@@ -1,5 +1,5 @@
 import "./style.css";
-import { Gate } from "./app/arriving.ts";
+import { FILES, Gate } from "./app/arriving.ts";
 import { h } from "./app/dom.ts";
 import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
@@ -8,7 +8,6 @@ import { shell, type Shell } from "./app/shell.ts";
 import { Skies } from "./app/skies.ts";
 import { exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
-import { files } from "./map/files.ts";
 import { loadFirst } from "./map/load.ts";
 import { rush } from "./scene/share.ts";
 import { View } from "./scene/view.ts";
@@ -42,7 +41,7 @@ async function main() {
   const gate = new Gate(() => {
     const here = fetched && (!rush.on || view.settled);
     if (here) settle();
-    return { here, files: files.here };
+    return { here };
   }, (late) => {
     settle();
     if (trouble) page.say(trouble, 8);
@@ -60,6 +59,7 @@ async function main() {
   }
   const asked = new URLSearchParams(location.search).get("quality");
   const light = asked === "low" || (asked !== "high" && (Math.min(innerWidth, innerHeight) < 700 || (navigator.hardwareConcurrency ?? 8) <= 2));
+  if (light) gate.all = FILES.light;
   try {
     view = new View(document.getElementById("view")!, first, light);
   } catch {

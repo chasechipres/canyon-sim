@@ -2,6 +2,8 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
+import { fit } from "./src/app/drawing.ts";
+import { DOTS, lens } from "./src/scene/opening.ts";
 
 // BASE_PATH is set by the pages workflow (the site lives under /canyon-sim/ on GitHub Pages).
 // SITE=1 builds the live site instead: the whole map. DEMO=1 builds the small demo, from what
@@ -32,11 +34,18 @@ const zipped = (): Plugin => {
   };
 };
 
+/** The drawing that's up while the site loads goes into the page itself, so nothing has to be fetched for it. */
+const opening = (): Plugin => ({
+  name: "opening",
+  transformIndexHtml: { order: "post", handler: (page) => page.replace("<!--drawing-->", () => readFileSync(new URL("src/app/opening.svg", import.meta.url), "utf8").trim())
+    .replace("<!--fit-->", () => `<script>(${fit})(${lens}, ${DOTS})</script>`) },
+});
+
 export default defineConfig(({ command }) => ({
   base: demo || (gpu && command === "build") ? "./" : (process.env.BASE_PATH ?? "/"),
   publicDir: small ? ".demo" : gpu && command === "build" ? false : "public",
   define: { __PACKED__: JSON.stringify(small), ...(gpu && { "import.meta.env.BASE_URL": '"../"' }) },
-  plugins: gpu ? [webgpu()] : small ? [] : [zipped()],
+  plugins: [opening(), ...(gpu ? [webgpu()] : small ? [] : [zipped()])],
   optimizeDeps: { exclude: gpu ? ["three"] : [] },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 1500, outDir: gpu ? "dist-site/webgpu" : small ? "dist-demo" : demo ? "dist-site" : "dist" },

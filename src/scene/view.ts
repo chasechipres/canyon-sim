@@ -28,6 +28,7 @@ import { Flight } from "./flight.ts";
 import { clear, natural, stand } from "./grip.ts";
 import { Mouse } from "./mouse.ts";
 import { Mover } from "./mover.ts";
+import { lens } from "./opening.ts";
 import { Pace } from "./pace.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
@@ -519,10 +520,9 @@ export class View {
     return !!this.flight;
   }
 
-  /** How much the lens takes in, top to bottom, in degrees. Tall phone screens would otherwise see a thin slice. In between, in
-   * between, so nothing jumps as a window is resized. */
+  /** How much the lens takes in, top to bottom, in degrees. */
   get lensAngle(): number {
-    return THREE.MathUtils.clamp(55 - 25 * (innerWidth / innerHeight - 0.7), 40, 55);
+    return lens(innerWidth / innerHeight);
   }
   private resize() {
     const w = innerWidth, h = innerHeight;

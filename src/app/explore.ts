@@ -1,14 +1,12 @@
 // Where the first look at the canyon is from. The view sways slowly until someone takes over (scene/drift.ts).
 import type { Meta } from "../map/decode.ts";
+import { OPENING } from "../scene/opening.ts";
 import type { View } from "../scene/view.ts";
-
-/** Where the camera stands and what it looks at: east, north, metres above the ground. */
-const VIEW = { wide: [1450, 150, 330, 2650, 1450, 0], tall: [1560, 60, 470, 2620, 1330, -90] };
 
 export function explore(view: View, meta: Meta): { stand: (now: boolean) => Promise<void>; begin: () => void; still: () => void } {
   const half = meta.size_m / 2, world = (e: number, n: number): [number, number] => [e - half, half - n];
   const stand = async (now: boolean) => {
-    const [e, n, up, te, tn, tup] = innerWidth < innerHeight ? VIEW.tall : VIEW.wide;
+    const [e, n, up, te, tn, tup] = innerWidth < innerHeight ? OPENING.tall : OPENING.wide;
     await Promise.all([view.terrain.under(...world(e, n)), view.terrain.under(...world(te, tn))]);
     const at = (x: number, y: number, z: number) => {
       const [wx, wz] = world(x, y);

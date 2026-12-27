@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   loading:
-    if: github.event.label.name == 'loading' || github.event.label.name == 'stills' || github.event.label.name == 'freeze' || github.event.label.name == 'light'
+    if: github.event.label.name == 'loading' || github.event.label.name == 'stills' || github.event.label.name == 'freeze' || github.event.label.name == 'light' || github.event.label.name == 'sign'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -23,7 +23,16 @@ jobs:
       - run: npm run map
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: |
+      - if: github.event.label.name == 'sign'
+        run: |
+          npm run site > /dev/null
+          npm run webgpu:ahead
+          node .github/sign.mjs ${{ matrix.size }} dist-site "$RUNNER_TEMP/out"
+      - if: github.event.label.name == 'sign' && !cancelled()
+        uses: actions/upload-artifact@v4
+        with: { name: "sign-${{ matrix.size }}", path: "${{ runner.temp }}/out", retention-days: 1 }
+      - if: github.event.label.name != 'sign'
+        run: |
           npx vite build --outDir "$RUNNER_TEMP/new" --emptyOutDir --minify false > /dev/null
           git checkout -q 27f5e78 -- src index.html vite.config.ts public/models
           npx vite build --outDir "$RUNNER_TEMP/old" --emptyOutDir --minify false > /dev/null

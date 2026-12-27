@@ -1,5 +1,7 @@
-// The canyon is still loading. Until moving around is smooth, the sign from index.html stays up over it and nothing can be moved or pressed:
-// a drag that jerks looks broken, and the loading goes quicker when nobody has to be drawn for (scene/share.ts). Nobody is kept out for good.
+// The canyon is still loading. Until moving around is smooth, the drawing from index.html stays up over it and nothing can be moved or pressed:
+// a drag that jerks looks broken, and the loading goes quicker when nobody has to be drawn for (scene/share.ts). Its lines light up from the
+// bottom as files come, and then the real view fades in under them, from the same spot. Nobody is kept out for good.
+import { files } from "../map/files.ts";
 import { h } from "./dom.ts";
 
 /** Seconds: pictures have to keep coming this quickly, for this long in a row. A screen that asks for 30 a second is quick enough. */
@@ -30,6 +32,12 @@ export class Arrival {
   }
 }
 
+/** How many files the opening view takes, about, on a phone and on a computer: TODO */
+export const FILES = { light: 300, full: 500 };
+/** The share of the lines that's lit: the app itself has come, which is the first of it, then file by file, and the last bit is for
+ * everything to move smoothly. */
+export const lit = (here: number, all: number) => 0.06 + 0.88 * Math.min(1, here / all);
+
 const HELD = ["keydown", "wheel", "touchmove", "gesturestart", "gesturechange"];
 
 /** Hold everything until it has arrived. Made before anything else listens, so that no key gets past it. */
@@ -37,28 +45,35 @@ export class Gate {
   private readonly sign = document.getElementById("loading")!;
   private readonly parts = ["view", "ui"].map((id) => document.getElementById(id)!);
   private readonly it = new Arrival();
-  private readonly state: () => { here: boolean; files: number };
+  private readonly state: () => { here: boolean };
   private readonly onOpen: (late: boolean) => void;
   private last = 0;
   private rescue = 0;
   open = false;
+  /** How many files it takes, about. */
+  all = FILES.full;
   /** Waits until people can move. */
   readonly opened: Promise<void>;
   private free = () => {};
 
   /** @param onOpen called once, when people can move. `late`: something is still missing */
-  constructor(state: () => { here: boolean; files: number }, onOpen: (late: boolean) => void) {
+  constructor(state: () => { here: boolean }, onOpen: (late: boolean) => void) {
     this.state = state;
     this.onOpen = onOpen;
     this.opened = new Promise((ok) => (this.free = ok));
     for (const p of this.parts) p.inert = true;
     for (const e of HELD) addEventListener(e, this.stop, { capture: true, passive: false });
+    files.more = () => this.light(lit(files.here, this.all));
+    files.more();
+  }
+  private light(share: number) {
+    this.sign.style.setProperty("--lit", share.toFixed(3));
   }
   private readonly stop = (e: Event) => {
     e.stopImmediatePropagation();
     if (e.type !== "keydown" && e.cancelable) e.preventDefault(); // the browser's own keys still work, but a pinch mustn't zoom the page
   };
-  /** The canyon is up: it shows behind the sign from here on. */
+  /** The canyon is up, behind the drawing. */
   show() {
     this.sign.classList.add("over");
     this.last = performance.now();
@@ -67,9 +82,9 @@ export class Gate {
   /** Every picture. */
   tick() {
     if (this.open || !this.rescue) return;
-    const now = performance.now(), { here, files } = this.state();
+    const now = performance.now(), { here } = this.state();
     // A page that was put away for a while has no picture to be late with.
-    const how = this.it.turn(Math.min(1, (now - this.last) / 1000), here, files);
+    const how = this.it.turn(Math.min(1, (now - this.last) / 1000), here, files.here);
     this.last = now;
     if (how) this.go(how === "late");
   }
@@ -79,7 +94,11 @@ export class Gate {
     clearTimeout(this.rescue);
     for (const e of HELD) removeEventListener(e, this.stop, { capture: true });
     for (const p of this.parts) p.inert = false;
+    files.more = () => {};
+    this.light(1);
     this.sign.classList.add("done");
+    // The drawing is of the opening view only: whoever moves on before it has faded shouldn't take it along.
+    for (const e of ["pointerdown", "wheel", "keydown"]) addEventListener(e, () => this.sign.classList.add("off"), { capture: true, once: true, passive: true });
     // Heard, not seen.
     const heard = h("p", { className: "heard", role: "status" });
     document.body.append(heard);

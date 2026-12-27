@@ -21,15 +21,29 @@ html, body { touch-action: pan-y; }
 .pin::after { content: ""; position: absolute; left: calc(50% - 7px); bottom: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--ember); border: 2px solid #fff; box-shadow: 0 0 3px #000c; }
 .pin.off { opacity: 0; visibility: hidden; }
 body:is([data-along], :has(.drive.watching)) .pins { display: none; } /* nothing over the animals */
-#loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); transition: opacity 0.7s, background-color 0.7s; padding: 24px; touch-action: none; -webkit-user-select: none; user-select: none; }
-#loading p { margin: 4px 0; }
-#loading p:first-child { display: grid; justify-items: center; gap: 18px; font-size: 19px; font-weight: 600; }
-#loading.over { background-color: #111315b0; } /* the canyon behind it (app/arriving.ts), dark enough for white words over snow */
-#loading:has(#loading-what:not(:empty)) p:first-child { display: none; } /* it isn't loading any more */
-/* On a layer of its own, so it goes on turning while the page is busy. */
-.ring { width: 52px; height: 52px; border-radius: 50%; border: 4px solid #ffffff3d; border-top-color: var(--ember); animation: turn 0.9s linear infinite; will-change: transform; }
-@keyframes turn { to { transform: rotate(1turn); } }
-#loading.done { opacity: 0; visibility: hidden; transition: opacity 0.7s, visibility 0s 0.7s; pointer-events: none; }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); padding: 24px; touch-action: none; -webkit-user-select: none; user-select: none; --lit: 0.02; }
+#loading p { margin: 4px 0; position: relative; }
+#loading :is(.name, .words) { position: fixed; margin: 0; }
+#loading .name { top: 26px; left: 30px; font-size: 34px; font-weight: 640; line-height: 1.08; letter-spacing: -0.03em; } /* where .title is */
+#loading .words { left: 0; right: 0; bottom: calc(52px + env(safe-area-inset-bottom)); font-size: 16px; font-weight: 550; text-shadow: 0 0 12px var(--ink), 0 0 6px var(--ink), 0 0 3px var(--ink); }
+#loading:has(#loading-what:not(:empty)) :is(.words, .drawing) { display: none; } /* it isn't loading any more */
+.drawing, .drawing :is(svg, .lit) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drawing svg { fill: none; stroke-linejoin: round; stroke-width: 1.15px; }
+.drawing path { stroke: var(--lines); vector-effect: non-scaling-stroke; }
+.drawing .mid { opacity: 0.72; }
+.drawing .beyond { opacity: 0.45; }
+.drawing .ridges { stroke: var(--ridge); stroke-width: 1.5px; }
+.dim { --lines: #96a0ab30; --ridge: #dfe5ea48; }
+/* The lit lines are uncovered from the bottom to the skyline, at about a fifth from the top. Only moved, so it stays smooth while the page is busy. */
+.lit { --lines: var(--ember); --ridge: #f6f7f8; overflow: hidden; transform: translateY(calc((1 - var(--lit)) * 82%)); -webkit-mask: linear-gradient(#0000, #000 18%); mask: linear-gradient(#0000, #000 18%); }
+.lit svg { transform: translateY(calc((var(--lit) - 1) * 82%)); }
+.lit, .lit svg { transition: transform 0.9s linear; will-change: transform; }
+/* The last lines light up, the canyon comes through under them, and they go. */
+#loading.done { background-color: #11131500; visibility: hidden; pointer-events: none; transition: background-color 0.8s 0.15s, visibility 0s 1.3s; }
+#loading.done .lit, #loading.done .lit svg { transition-duration: 0.4s; }
+#loading.done .drawing { opacity: 0; transition: opacity 0.6s 0.65s; }
+#loading.done .words { opacity: 0; transition: opacity 0.3s; }
+#loading.off { opacity: 0; transition: opacity 0.2s; }
 
 /* ---- Words and controls */
 h1, h2, h3, p, dl, ol, ul { margin: 0; padding: 0; }
@@ -108,7 +122,8 @@ output { color: var(--dim); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 720px) {
   .title { top: calc(16px + env(safe-area-inset-top)); left: 20px; }
-  .title h1 { font-size: 28px; }
+  .title h1, #loading .name { font-size: 28px; }
+  #loading .name { top: calc(16px + env(safe-area-inset-top)); left: 20px; }
   .corner { top: calc(14px + env(safe-area-inset-top)); right: 12px; }
   .menu { max-height: 56dvh; }
   .hint { bottom: calc(104px + env(safe-area-inset-bottom)); }
