@@ -261,8 +261,10 @@ npm run demo                                         # the small demo, in dist-d
   Code that isn't needed at first, like detailed homes and the car, comes later too.
   The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
   (`src/scene/ready.ts`), so the first ones don't stop the picture.
-  A small sign over the buttons says that it's still loading, from the first look until pictures keep coming evenly (`src/app/arriving.ts`). If
-  something fails, it goes as soon as the rest is here, and after 45 seconds whatever hangs. How to move is said after that.
+  The canyon shows dimmed behind the loading sign until everything for the first view is here and pictures keep coming quickly
+  (`src/app/arriving.ts`). Until then nothing can be moved or pressed, and loading comes before drawing (`rush` in `src/scene/share.ts`), so
+  it's over sooner. If a file fails, it opens as soon as the rest is here; if nothing new comes for 10 seconds, or after 40 in all, it opens
+  and says what's missing. How to move is said after that.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture, and go back to a sharp one once they keep up.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. Behind is under 25 pictures a second, or under 48 on a

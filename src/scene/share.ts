@@ -1,26 +1,27 @@
 // Long work done a bit at a time, so the picture never waits for all of it. No three.js here.
 
-/** Until the next picture is due, or a moment if the page was put away. */
-export const nextPicture = () => new Promise<void>((ok) => {
-  requestAnimationFrame(() => ok());
-  setTimeout(ok, 100);
-});
+/** On while the canyon loads behind its sign and nobody can move: loading comes before the picture then. */
+export const rush = { on: false };
+/** How busy the page may be between two pictures then, ms: the sign turns by itself, so it's only felt as a longer wait. By eye. */
+const HURRIED = 60;
+/** How long a piece of work may keep a picture waiting: `ms`, or longer while nobody can move. */
+export const spell = (ms: number) => (rush.on ? HURRIED : ms);
 
 /** What there is to do for each picture, in order. When that takes long, the rest waits for the next picture and goes first there. */
 export class Turns {
   private next = 0;
   private readonly spell: number;
   private readonly now: () => number;
-  /** `spell`: how long a picture may wait for it, ms. */
-  constructor(spell: number, now = () => performance.now()) {
-    this.spell = spell;
+  /** `ms`: how long a picture may wait for it. */
+  constructor(ms: number, now = () => performance.now()) {
+    this.spell = ms;
     this.now = now;
   }
   run(jobs: (() => void)[]) {
     const from = this.now();
     let k = this.next % jobs.length;
     do jobs[k++]();
-    while (k < jobs.length && this.now() - from < this.spell);
+    while (k < jobs.length && this.now() - from < spell(this.spell));
     this.next = k % jobs.length;
   }
   /** The last jobs are still waiting. */
@@ -45,19 +46,19 @@ export class Pauses {
   private from: number;
   private readonly spell: number;
   private readonly now: () => number;
-  constructor(spell: number, now = () => performance.now()) {
-    this.spell = spell;
+  constructor(ms: number, now = () => performance.now()) {
+    this.spell = ms;
     this.now = now;
     this.from = now();
   }
   get due(): boolean {
-    return this.now() - this.from >= this.spell;
+    return this.now() - this.from >= spell(this.spell);
   }
   /** Lets the page do what else is waiting. If there's no time left before the next picture, it waits for that, as long as they keep coming. */
   async rest(): Promise<void> {
     const now = this.now();
     Pauses.spent += now - this.from;
-    if (Pauses.spent >= BETWEEN && now - Pauses.last < 100) await new Promise<void>((ok) => {
+    if (Pauses.spent >= spell(BETWEEN) && now - Pauses.last < 100) await new Promise<void>((ok) => {
       Pauses.waiting.push(ok);
       setTimeout(ok, 100); // the page was put away
     });

@@ -2,7 +2,7 @@
 // the map is up. Everything here is a guess at what grows and stands on what was measured.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { mapFetch } from "../map/files.ts";
+import { counted, mapFetch } from "../map/files.ts";
 import { Houses, tidy } from "./houses.ts";
 import { onCardOnly } from "./picture.ts";
 import type { SHAPES } from "./treeModels.ts";
@@ -41,8 +41,8 @@ const get = async (file: string) => {
   return r;
 };
 export const fromSite: Pictures = {
-  picture: async (file, across) => createImageBitmap(await (await get(file)).blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none", ...(across ? { resizeWidth: across, resizeHeight: across, resizeQuality: "high" as const } : {}) }),
-  model: async (file) => (await get(file)).arrayBuffer(),
+  picture: async (file, across) => createImageBitmap(await counted((await get(file)).blob()), { premultiplyAlpha: "none", colorSpaceConversion: "none", ...(across ? { resizeWidth: across, resizeHeight: across, resizeQuality: "high" as const } : {}) }),
+  model: async (file) => counted((await get(file)).arrayBuffer()),
 };
 
 export async function texture(from: Pictures, file: string, across?: number): Promise<THREE.Texture> {

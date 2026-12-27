@@ -7,6 +7,7 @@ import { NOISE_GLSL, SEASON_GLSL, type Season } from "./groundGlsl.ts";
 import type { Plants } from "./models.ts";
 import { BUMP } from "./treeModels.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
+import { spell } from "./share.ts";
 import { finerThan, sendFirst } from "./spare.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -283,7 +284,7 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4,
       }
       let spent = 0;
       for (const { o } of near.sort((a, b) => a.d - b.d)) {
-        if (o.old && spent > SPELL) this.stale = true;
+        if (o.old && spent > spell(SPELL)) this.stale = true;
         else if (o.old) {
           const from = performance.now();
           this.grow(o);

@@ -9,7 +9,7 @@ import type { Shell as Walls } from "./houseLayout.ts";
 import type { Dressed, Houses } from "./houses.ts";
 import type { Models } from "./models.ts";
 import type { Patch } from "../map/tiles.ts";
-import { Pauses } from "./share.ts";
+import { Pauses, rush } from "./share.ts";
 import type { Terrain } from "./terrain.ts";
 import { ponds } from "./water.ts";
 
@@ -414,7 +414,7 @@ diffuseColor.rgb = paint;`)
     const away = (q: Block) => Math.hypot(Math.max(q.left - p.x, 0, p.x - q.left - this.side), Math.max(q.top - p.z, 0, p.z - q.top - this.side));
     const want = this.blocks.filter((q) => q.state === "new" && performance.now() > q.retry && away(q) < this.reach && this.terrain.sees(q.left, q.top, this.side, p)).sort((a, b) => away(a) - away(b));
     this.missing = want.length;
-    for (const q of want.slice(0, Math.max(0, 2 - this.busy))) void this.ask(q);
+    for (const q of want.slice(0, Math.max(0, (rush.on ? 6 : 2) - this.busy))) void this.ask(q);
     this.houses?.update(p);
     for (const q of this.blocks) if (q.state === "ready" && away(q) > this.reach * 1.5) {
       if (q.dressed) this.houses!.remove(q.dressed);

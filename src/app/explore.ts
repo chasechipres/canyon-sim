@@ -5,7 +5,7 @@ import type { View } from "../scene/view.ts";
 /** Where the camera stands and what it looks at: east, north, metres above the ground. */
 const VIEW = { wide: [1450, 150, 330, 2650, 1450, 0], tall: [1560, 60, 470, 2620, 1330, -90] };
 
-export function explore(view: View, meta: Meta): { stand: (now: boolean) => Promise<void>; begin: () => Promise<void>; still: () => void } {
+export function explore(view: View, meta: Meta): { stand: (now: boolean) => Promise<void>; begin: () => void; still: () => void } {
   const half = meta.size_m / 2, world = (e: number, n: number): [number, number] => [e - half, half - n];
   const stand = async (now: boolean) => {
     const [e, n, up, te, tn, tup] = innerWidth < innerHeight ? VIEW.tall : VIEW.wide;
@@ -16,11 +16,5 @@ export function explore(view: View, meta: Meta): { stand: (now: boolean) => Prom
     };
     view.flyTo(at(e, n, up), at(te, tn, tup), now);
   };
-  return {
-    stand, still: () => view.drift.still(),
-    async begin() {
-      await stand(true);
-      view.drift.begin();
-    },
-  };
+  return { stand, begin: () => view.drift.begin(), still: () => view.drift.still() };
 }

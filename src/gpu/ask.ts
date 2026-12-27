@@ -15,7 +15,7 @@ function gone() {
   }
   if (!again) return location.reload();
   const loading = document.getElementById("loading")!;
-  loading.classList.remove("done");
+  loading.classList.remove("done", "over");
   loading.replaceChildren(h("p", {}, "The graphics stopped"), h("p", {}, "Reload the page, or ", h("a", { href: "../" }, "open the usual version")));
 }
 

@@ -1,14 +1,16 @@
 import "./style.css";
-import { arriving } from "./app/arriving.ts";
+import { Gate } from "./app/arriving.ts";
 import { h } from "./app/dom.ts";
 import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
 import { Pins } from "./app/pins.ts";
-import { shell } from "./app/shell.ts";
+import { shell, type Shell } from "./app/shell.ts";
 import { Skies } from "./app/skies.ts";
 import { exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
+import { files } from "./map/files.ts";
 import { loadFirst } from "./map/load.ts";
+import { rush } from "./scene/share.ts";
 import { View } from "./scene/view.ts";
 
 /** Some browsers and embedded pages refuse storage. */
@@ -29,7 +31,25 @@ const keep = (key: string, value: string) => {
 const HANDS = "canyon.hands";
 
 async function main() {
-  const loading = document.getElementById("loading")!, say = document.getElementById("loading-what")!;
+  const say = document.getElementById("loading-what")!;
+  // Nothing can be moved or pressed until moving is smooth. What went wrong meanwhile is said then, or else how to move.
+  let view: View, page: Shell, fetched = false, trouble = "";
+  /** Everything is here: from now on it moves and is drawn as it will be. The sign stays until that's seen to be smooth. */
+  const settle = () => {
+    if (rush.on) calm.begin();
+    rush.on = false;
+  };
+  const gate = new Gate(() => {
+    const here = fetched && (!rush.on || view.settled);
+    if (here) settle();
+    return { here, files: files.here };
+  }, (late) => {
+    settle();
+    if (trouble) page.say(trouble, 8);
+    else if (late) page.say("Some of the canyon is still loading, so it may not move smoothly yet.", 8);
+    else if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
+    else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
+  });
   let first;
   try {
     first = await loadFirst();
@@ -39,7 +59,6 @@ async function main() {
   }
   const asked = new URLSearchParams(location.search).get("quality");
   const light = asked === "low" || (asked !== "high" && (Math.min(innerWidth, innerHeight) < 700 || (navigator.hardwareConcurrency ?? 8) <= 2));
-  let view: View;
   try {
     view = new View(document.getElementById("view")!, first, light);
   } catch {
@@ -65,17 +84,10 @@ async function main() {
   view.onDetail = (on) => detail.setAttribute("aria-pressed", String(on));
   const film = filmSwitch(view), calm = explore(view, first.meta), row = h("div", { className: "row" });
   const skies = new Skies(view, first.meta, (...what) => page.say(...what));
-  const page = shell(view, skies, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row]);
+  page = shell(view, skies, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row]);
   const out = exploring(view, first.meta, page.say, row, calm.still);
-  let fetched = false;
-  // How to move is said once moving is smooth, and only to someone who hasn't found out.
-  const loadingOn = arriving(() => ({ fetched, settled: view.settled }), () => {
-    if (page.moved || document.body.dataset.driving || document.body.dataset.along) return;
-    if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
-    else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
-  });
   view.onFrame = (dt) => {
-    loadingOn.tick();
+    gate.tick();
     page.tick();
     skies.tick(dt);
     out.tick(dt);
@@ -83,20 +95,21 @@ async function main() {
   const pins = new Pins(view, first.meta);
   view.onStood = (dt) => pins.tick(dt);
   pins.onGo = (place) => out.at(place);
-  view.onTrouble = page.say;
+  view.onTrouble = (what) => gate.open ? page.say(what) : (trouble = what);
   view.controls.onTwo = () => keep(HANDS, "yes");
 
   skies.begin();
-  await calm.begin();
-  loading.classList.add("done");
+  await calm.stand(true);
+  rush.on = true;
+  gate.show();
   performance.mark("canyon");
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
-  await view.sharpen();
-  await view.finish(rich, film.wanted); // after everything else, so it never delays the first look
+  await Promise.all([view.sharpen(), view.finish(rich, film.wanted)]); // after the first look, so it never delays it
   await view.prepare();
   fetched = true;
   document.body.dataset.sharp = "yes";
+  await gate.opened;
   if (new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
 }
 

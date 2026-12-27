@@ -19,7 +19,7 @@ const open = async (options, query) => {
   page.on("console", (m) => m.type() === "error" && !/404|didn't load/.test(m.text()) && report.problems.push(m.text().slice(0, 900)));
   page.on("pageerror", (e) => report.problems.push(`crashed: ${e.message}`));
   await page.goto(`${url}${query}`);
-  await page.waitForSelector("body[data-sharp]", { state: "attached" });
+  await page.waitForSelector("#loading.done", { state: "attached" });
   return page;
 };
 const switched = (page) => page.evaluate(() => [document.getElementById("film").getAttribute("aria-pressed"), String(window.canyon.view.filmed)].join());

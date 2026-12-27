@@ -6,6 +6,7 @@ import type { Meta } from "../map/decode.ts";
 import type { Ground } from "../map/load.worker.ts";
 import { RELIEF, type Patch } from "../map/tiles.ts";
 import { photoTexture, unpack } from "./picture.ts";
+import { rush, spell } from "./share.ts";
 import { NOISE_GLSL, SEASON_GLSL, type Season } from "./groundGlsl.ts";
 import { BANKS, Lanes, SNOWED_GLSL, SNOW_GLSL } from "./snow.ts";
 
@@ -74,7 +75,7 @@ export class Terrain {
     for (const t of this.next) {
       for (const own of Object.values((t.mesh!.material as THREE.Material).userData)) this.send!(own as THREE.Texture);
       t.sent = true;
-      if (performance.now() - from > SPELL) break;
+      if (performance.now() - from > spell(SPELL)) break;
     }
   }
   private readonly levels: number;
@@ -363,6 +364,15 @@ diffuseColor.rgb = ground;`)
     frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const t of this.alive) t.mesh!.visible = false;
     const seen = (t: Tile) => frustum.intersectsBox(box.set(new THREE.Vector3(t.left, t.low - 10, t.top), new THREE.Vector3(t.left + t.side, t.high + 40, t.top + t.side)));
+    // While nobody can move, what this view will need is asked for all at once, and not a level at a time.
+    const ahead = (t: Tile) => {
+      if (!this.finer(t) || !seen(t) || this.distance(t, camera.position) >= this.reach * t.side) return;
+      for (const k of this.kids(t)) {
+        k.used = this.frame;
+        if (k.state === "new" && seen(k)) this.wanted.push({ tile: k, rank: k.level * 1e5 + this.distance(k, camera.position) });
+        ahead(k);
+      }
+    };
     const visit = (t: Tile) => {
       const d = this.distance(t, camera.position), wanted = d < CLOSE || seen(t);
       // Fine ground behind the camera stays only while there's room.
@@ -375,6 +385,7 @@ diffuseColor.rgb = ground;`)
           if (!wanted) continue;
           // Big tiles first, then what's in view, then what's near.
           if (k.state === "new" || (k.state === "failed" && performance.now() > k.retry)) this.wanted.push({ tile: k, rank: k.level * 1e5 + (seen(k) ? 0 : 3e5) + this.distance(k, camera.position) });
+          if (rush.on) ahead(k);
         }
         // What would be asked for again isn't dropped.
         if (wanted) for (const k of kids) k.used = this.frame;
@@ -393,7 +404,7 @@ diffuseColor.rgb = ground;`)
     if (this.next.length) this.sendNext();
     this.wanted.sort((a, b) => a.rank - b.rank);
     for (const { tile } of this.wanted) {
-      if (this.busy >= AT_ONCE) break;
+      if (this.busy >= (rush.on ? 3 * AT_ONCE : AT_ONCE)) break;
       void this.ask(tile);
     }
     if (this.alive.size > this.most) {

@@ -28,11 +28,11 @@ for (const [name, options, quality] of [["computer", { viewport: { width: 640, h
   page.on("pageerror", (e) => said.add(e.message));
   await page.route("https://api.open-meteo.com/**", (r) => r.abort());
   await page.goto(`http://127.0.0.1:4176/webgpu/?quality=${quality}`);
-  await page.waitForFunction(() => document.getElementById("loading").classList.contains("done"), null, { timeout: 120_000 });
+  await page.waitForFunction(() => document.getElementById("loading").classList.contains("over"), null, { timeout: 120_000 });
   const first = sent;
   await page.evaluate(() => window.canyon.view.hold(true));
   await page.waitForFunction(() => document.body.dataset.sharp, null, { timeout: 300_000, polling: 500 });
-  await page.waitForSelector("#arriving", { state: "detached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
+  await page.waitForSelector("#loading.done", { state: "attached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
   const hues = await page.evaluate(async () => {
     const { view } = window.canyon;
     view.still();
