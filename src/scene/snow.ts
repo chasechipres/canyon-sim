@@ -17,6 +17,8 @@ const PATH = 3;
 export const BANKS = { phone: 75, computer: 140 };
 /** Roads this wide that are paved for certain are plowed down to the asphalt: the interstate and US 40, m. */
 export const CLEAR = 16;
+/** How much snow lies on a road for wheels to throw, 0 to 1, when so much of the country is covered: as `snowed` below draws it. */
+export const onRoad = (cover: number, paved: boolean, width: number) => (paved && width >= CLEAR ? 0 : THREE.MathUtils.smoothstep(cover, 0.25, 0.6));
 
 /** How far it is to the middle of the nearest road, on which side, and how wide that is, as a picture around the camera.
  * Worked out while there's snow, and now and then: it reaches further than the car goes in some seconds. */
@@ -147,6 +149,17 @@ vec3 toned(vec3 snow, vec3 lit, vec3 land) {
   #endif
   snow *= mix(vec3(1.0), turned > 0.0 ? vec3(1.06, 1.07, 1.08) : vec3(0.60, 0.68, 0.80), clamp(abs(turned) * (turned > 0.0 ? 1.4 : 1.15), 0.0, 1.0));
   return snow * mix(vec3(1.0), vec3(0.8, 0.86, 0.94), clamp(1.6 * (1.0 - land.y), 0.0, 1.0)); // a slope sees less sky
+}
+/** How much of a low sun comes through snow at a spot to whoever looks toward it, before it's known how thin the snow is there: 0 to 1. Snow
+ * scatters light onward, so a thin edge against the sun is lighter than its shaded side. With the sun over about 30 degrees none is left. */
+float shining(vec3 at) {
+  #if NUM_DIR_LIGHTS > 0
+  vec3 sun = (vec4(directionalLights[0].direction, 0.0) * viewMatrix).xyz;
+  float toward = max(0.0, dot(normalize(at - cameraPosition), sun));
+  return (1.0 - smoothstep(0.2, 0.5, sun.y)) * toward * toward * toward;
+  #else
+  return 0.0;
+  #endif
 }`;
 
 /** The ground under snow, for the ground's own shader: changes its colour and slope. `seen` is the photo's colour there and `around` the
@@ -189,7 +202,7 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
   }
   vec2 tilt = pressed;
   vec3 snow = lay;
-  float lies = smoothstep(0.5, 0.85, slope.y) * smoothstep(0.25, 0.6, uSnow);
+  float lies = smoothstep(0.5, 0.85, slope.y) * smoothstep(0.25, 0.6, uSnow), crest = 0.0;
   if (road < 0.99) {
     // It doesn't hold on cliffs, melts in patches, from slopes that face the sun first, and the west wind scours what faces it.
     // Under a full cover gentle ground has no bare patches to look for.
@@ -202,6 +215,7 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
     vec3 a = rise(q * vec2(0.045, 0.11)), b = vec3(0.5, 0.0, 0.0);
     if (far < 220.0) b = rise(q * vec2(0.24, 0.62) + 3.1);
     tilt += (1.0 - 0.9 * road) * (some * 2.6 * a.yz * vec2(0.045, 0.11) + close_ * 0.33 * b.yz * vec2(0.24, 0.62)) * WIND;
+    crest = close_ * smoothstep(0.55, 0.95, b.x);
     float grain = 0.0;
     if (far < 220.0) grain = close_ * (noise(at * 9.0) - 0.5);
     if (far < 40.0) grain += 1.3 * (1.0 - smoothstep(8.0, 40.0, far)) * (noise(at * 31.0) - 0.5);
@@ -212,6 +226,8 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
   }
   vec3 lit = normalize(land + vec3(-tilt.x, 0.0, -tilt.y) + 0.12 * (up - land));
   snow = toned(snow, mix(lit, normalize(land + vec3(-tilt.x, 0.0, -tilt.y) * (0.3 + 0.6 * smoothstep(0.3, 1.0, uLaden))), road), land); // small bumps in the road shade each other less, but under snow clouds only this shows them
+  // The crests of drifts close by are thin.
+  if (far < 220.0 && road < 0.99) snow *= 1.0 + vec3(0.75, 0.5, 0.28) * shining(vAt) * crest * (1.0 - road);
   ground = mix(ground, snow, lies);
   up = normalize(mix(up, lit, lies));
 }`;

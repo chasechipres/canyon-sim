@@ -109,16 +109,18 @@ export class Banks {
     mat.customProgramCacheKey = () => "snow bank";
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uSnow: this.terrain.uniforms.uSnow, uEye: this.eye, uReach: { value: this.reach } });
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aRise;\nattribute vec3 aSkin;\nuniform vec3 uEye;\nuniform float uSnow, uReach;\nvarying vec3 vAt, vFace;\nvarying vec3 vSkin;")
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aRise;\nattribute vec3 aSkin;\nuniform vec3 uEye;\nuniform float uSnow, uReach;\nvarying vec3 vAt, vFace;\nvarying vec3 vSkin;\n#if NUM_DIR_LIGHT_SHADOWS > 0\nvarying vec4 vBehind;\n#endif")
         .replace("#include <begin_vertex>", `#include <begin_vertex>
 // They sink away toward where they end, and before there's snow enough.
 transformed.y -= (aRise + 0.12) * max(smoothstep(uReach * 0.7, uReach * 0.96, distance(position.xz, uEye.xz)), 1.0 - smoothstep(0.35, 0.9, uSnow));
 vAt = position;
 vFace = normal;
 vSkin = aSkin;`)
+        // Where the sun's light goes in, on the far side: a little over the snow there, so that the bank's own shadow doesn't count.
+        .replace("#include <shadowmap_vertex>", "#include <shadowmap_vertex>\n#if NUM_DIR_LIGHT_SHADOWS > 0\nmat4 to_ = directionalShadowMatrix[0];\nvBehind = to_ * vec4(position - 1.1 * normalize(vec3(to_[0][2], to_[1][2], to_[2][2])) + vec3(0.0, 0.2, 0.0), 1.0);\n#endif")
         // The ground further off is drawn from fewer corners, and can lie some way over them: let that not hide them.
         .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 closer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.7, 0.05 + 0.03 * length(mvPosition.xyz)) / max(length(mvPosition.xyz), 1.0)), 1.0); gl_Position.z = closer.z / closer.w * gl_Position.w; }");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vAt, vFace;\nvarying vec3 vSkin;\n${NOISE_GLSL}${SNOW_GLSL}\nvec3 lit;`)
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vAt, vFace;\nvarying vec3 vSkin;\n#if NUM_DIR_LIGHT_SHADOWS > 0\nvarying vec4 vBehind;\n#endif\n${NOISE_GLSL}${SNOW_GLSL}\nvec3 lit;`)
         .replace("void main() {", `${TONED_GLSL}\nvoid main() {`)
         .replace("#include <map_fragment>", `
 // Bumps in the bank's own skin, along it and up it, so they stay round on the steep side: worked into the slope as seen.
@@ -145,6 +147,15 @@ diffuseColor.rgb = mix(snow, toned(snow, normalize(mix(face, lit, 0.5)), vec3(0.
         .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
 #if NUM_HEMI_LIGHTS > 0 && NUM_DIR_LIGHTS > 0
 irradiance += 0.5 * (1.0 - lit.y) * ${THROWS} * (hemisphereLights[0].skyColor + mix(0.8, 0.3, smoothstep(1.4, 2.4, directionalLights[0].color.g)) * directionalLights[0].color * vec3(0.8, 0.95, 1.15) * max(0.0, dot(directionalLights[0].direction, viewMatrix[1].xyz)));
+#endif
+// A low sun comes through where the bank is thin, at its crest and in clods, unless something else keeps it off the far side. Redder than it
+// went in, as it's low; how much is by eye.
+#if NUM_DIR_LIGHTS > 0 && NUM_DIR_LIGHT_SHADOWS > 0
+float thin = shining(vAt) * smoothstep(0.93, 1.05, vSkin.z);
+if (thin > 0.01) {
+  thin *= getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vBehind);
+  reflectedLight.directDiffuse += 0.3 * thin * vSunny * directionalLights[0].color * vec3(1.0, 0.78, 0.55);
+}
 #endif`);
     };
     return mat;

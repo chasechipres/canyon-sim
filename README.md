@@ -104,6 +104,7 @@ car when you get in (about 360 KB), and each kind of animal when one is close en
 
 - The camera swings a little round a tree that would stand between it and the car, toward the open side, and comes closer where that isn't enough. Leaves right over the road can still brush past.
 - **From about sunset** the car has headlights, and up close to animals there's a soft flashlight. They light what they point at, but cast no shadows.
+  In falling snow, rain or fog the headlights' beams show in the air too (`src/scene/beam.ts`), with the flakes ahead of the car lit up. In clear air there's nothing to see, and nothing is drawn.
   Its tail lamps glow too, brighter when you brake.
   Animals take the same light as the ground they stand on: a lamp doesn't make them glow, and snow lights them from below.
 - The roads are the map's, with their real bends and slopes. The car goes only where you steer it. It eases off before a sharp
@@ -154,6 +155,8 @@ places, and the app says so each time it takes you to one.
 - **The car** (`src/explore/carShape.ts`, `carPaint.ts`) is an off-road wagon made up for this: panels with gaps between them, seats to see through clear windows, a spare wheel, and a
   rack with a case and boards for digging out. About 48,000 triangles with all five wheels. Its paint mirrors the sky, a line of hills and the road, which are made up from the light there is,
   as no picture is taken of what's really around it. Dust gathers low on it on dirt and off the road, and snow settles on it while it lies on the branches.
+- **What the wheels throw** goes by the ground: brown dust on dirt, and on a snowy road, paved or not, a fine white spray with small clods in it, lit by the light there is. Off the road and in bends there's more
+  of it. On the interstate and US 40, plowed to the asphalt, there's none. It's at most 130 dots, used over and over. How much and how high is by eye.
 - **The car's shadow** falls the way the sun or moon stands and follows the ground. It's worked out from three boxes the size of the car, so it's soft and plain, and it takes only the light that's
   still there: under a tree or a cloud there's no second shadow. It doesn't fall on trees, animals or the car itself, and a low sun's stops a few metres off. Once the lamps are on it's lighter.
 - **What the car costs** (December 27, 2026, software drawing with no graphics card, where shapes cost far more than on one): the whole picture from the driving view at a phone's size took the
@@ -197,6 +200,8 @@ internet address. It's the only thing the page asks another site for. If it can'
   thrown beside it, and red-banded marker poles stand beside the wider roads. Only the
   interstate and US 40 are plowed to wet asphalt. Bare trees are drawn with their twigs, and evergreens stay dark green under a little snow. The shapes of drifts, treads, banks,
   poles and twigs are by eye.
+- **A low sun shines through thin snow:** look toward it, and the crests of plowed banks and of drifts are lit warm from behind, unless a hill or a tree keeps the sun off them. How bright is by eye. With the sun higher
+  than about 30 degrees it's gone.
 - Snow you picked covers the ground in about a minute, far faster than real snow.
 - The amounts for each kind are in `src/weather/kinds.ts`. Light, moderate and heavy rain are the National Weather Service's words for how hard it falls.
 - `src/app/skies.ts` is the button, the menu and the clock. To change how weather is drawn, start at `drawn` in `src/weather/weather.ts`.

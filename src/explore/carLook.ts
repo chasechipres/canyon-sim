@@ -1,21 +1,24 @@
-// The car as it's drawn: body, four wheels that turn and ride up and down, lamps, the dust it leaves on dirt. The shape is models/car.py's.
+// The car as it's drawn: body, four wheels that turn and ride up and down, lamps, the dust it leaves on dirt and the snow it throws. The shape is models/car.py's.
 import * as THREE from "three";
 import { air } from "../scene/air.ts";
 import type { Pictures } from "../scene/models.ts";
 import type { Sky } from "../scene/sky.ts";
+import { onRoad } from "../scene/snow.ts";
 import { BASE, TRACK, wrap, type Car } from "./car.ts";
 import { carGlass, carGlow, carLight, carPaint, carShade } from "./carPaint.ts";
 import { carShapes } from "./carShape.ts";
 
-const BEAM = 26, RADIUS = 0.42, PUFFS = 60, FRONT = 1.33, REAR = FRONT - BASE;
+const BEAM = 26, RADIUS = 0.42, PUFFS = 130, FRONT = 1.33, REAR = FRONT - BASE;
 const WHEELS: [number, number][] = [[FRONT, -1], [FRONT, 1], [REAR, -1], [REAR, 1]]; // z grows to the right
+
+type Ground = Record<"uSnow" | "uLaden", { value: number }>;
 
 /** Its shade is laid over the ground in a net of this many squares each way, this far across, m. */
 const NET = 12, SHADE = 9.6;
 /** Where the spare hangs, and how it's turned: its good side to the back. */
 const SPARE = new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-2.32, 0.93, 0);
 
-const at = new THREE.Vector3(), size = new THREE.Vector3(), still = new THREE.Quaternion();
+const tint = new THREE.Color(), shade = new THREE.Color(), at = new THREE.Vector3(), size = new THREE.Vector3(), still = new THREE.Quaternion();
 
 /** Something on a spring that follows a moving target without trailing behind it. */
 class Spring {
@@ -48,7 +51,7 @@ export class CarLook {
   private readonly shade: THREE.Mesh<THREE.PlaneGeometry, ReturnType<typeof carShade>>;
   private readonly dust: THREE.Points;
   private readonly glow: THREE.Points;
-  private readonly puffs = Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vz: 0, age: 9, life: 1 }));
+  private readonly puffs = Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 9, life: 1, clod: false }));
   private next = 0;
   private owed = 0;
   private readonly up = new Spring(13, 0.8);
@@ -58,12 +61,14 @@ export class CarLook {
   private readonly light = carLight();
   private readonly tall = { value: 800 };
   private readonly air = { value: new THREE.Color() };
+  /** What of the sun comes through what the wheels throw, for whoever looks toward it. */
+  private readonly through = { value: new THREE.Color() };
   private slip = 0;
 
-  static async load(from: Pictures, sky: Sky, ground: { uLaden: { value: number } }): Promise<CarLook> {
+  static async load(from: Pictures, sky: Sky, ground: Ground): Promise<CarLook> {
     return new CarLook(await carShapes(await from.model("car.glb")), sky, ground);
   }
-  private constructor(shapes: Awaited<ReturnType<typeof carShapes>>, private readonly sky: Sky, ground: { uLaden: { value: number } }) {
+  private constructor(shapes: Awaited<ReturnType<typeof carShapes>>, private readonly sky: Sky, private readonly ground: Ground) {
     const paint = carPaint(this.light, ground), glass = new THREE.Mesh(shapes.glass, carGlass(this.light)), spare = new THREE.Mesh(shapes.wheel, paint);
     spare.applyMatrix4(SPARE);
     glass.renderOrder = 2; // over its own shade on the ground
@@ -89,9 +94,27 @@ export class CarLook {
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * PUFFS), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("aPuff", new THREE.BufferAttribute(new Float32Array(2 * PUFFS), 2).setUsage(THREE.DynamicDrawUsage));
     this.dust = new THREE.Points(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uTall: this.tall, uAir: this.air },
-      vertexShader: "uniform float uTall; attribute vec2 aPuff; varying float vThick; void main() { vThick = aPuff.y; vec4 p = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = clamp(projectionMatrix[1][1] * uTall * aPuff.x / max(-p.z, 0.1), 0.0, 400.0); }",
-      fragmentShader: "uniform vec3 uAir; varying float vThick; void main() { float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uAir, vThick * (1.0 - smoothstep(0.0, 1.0, d)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
+      transparent: true, depthWrite: false, uniforms: { uTall: this.tall, uAir: this.air, uThrough: this.through, uToSun: this.light.uToSun },
+      vertexShader: `uniform float uTall;
+uniform vec3 uToSun;
+attribute vec2 aPuff;
+varying float vThick, vEdge, vToward;
+void main() {
+  vec4 p = viewMatrix * vec4(position, 1.0);
+  float size = projectionMatrix[1][1] * uTall * aPuff.x / max(-p.z, 0.1), toward = max(0.0, dot(normalize(position - cameraPosition), uToSun));
+  vToward = toward * toward * toward * toward;
+  vEdge = aPuff.x < 0.2 ? 0.45 : 0.0; // small bits have an edge, clouds have none
+  vThick = aPuff.y * min(1.0, size);
+  gl_Position = projectionMatrix * p;
+  gl_PointSize = clamp(size, 1.0, 400.0);
+}`,
+      fragmentShader: `uniform vec3 uAir, uThrough;
+varying float vThick, vEdge, vToward;
+void main() {
+  gl_FragColor = vec4(uAir + uThrough * vToward, vThick * (1.0 - smoothstep(vEdge, 1.0, length(gl_PointCoord - 0.5) * 2.0)));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
     }));
     this.dust.frustumCulled = false;
     this.dust.renderOrder = 6;
@@ -140,7 +163,7 @@ export class CarLook {
     });
     this.lay(car, y, height);
     this.seat.set(car.x, y + 1.25, car.z);
-    const { fill, sun, horizon } = this.sky, u = this.light, dirty = car.rough ? 1 : car.on?.way.feel === "paved" ? 0.25 : 0.7;
+    const { fill, sun, horizon } = this.sky, u = this.light, snowy = onRoad(this.ground.uSnow.value, !car.rough && car.on?.way.feel === "paved", car.on?.way.width ?? 0), dirty = (car.rough ? 1 : car.on?.way.feel === "paved" ? 0.25 : 0.7) * (1 - snowy);
     u.uSky.value.copy(fill.color).multiplyScalar(fill.intensity * 0.9);
     u.uHaze.value.copy(horizon).multiplyScalar(0.6).add(u.uSky.value);
     u.uLand.value.copy(fill.groundColor).multiplyScalar(0.25 * (fill.intensity + sun.intensity * 0.4));
@@ -155,7 +178,7 @@ export class CarLook {
     const l = air.lamps, [hx, hz] = car.heading, level = Math.cos(nose);
     l.set([car.x + 1.95 * hx, y + 0.8 + 1.95 * Math.sin(nose), car.z + 1.95 * hz, BEAM * this.sky.dark, hx * level, Math.sin(nose), hz * level, 16]);
     this.tall.value = screen;
-    this.blow(car, dt, y);
+    this.blow(car, dt, y, snowy);
   }
 
   private readonly laid = { x: NaN, z: 0, yaw: 0, y: 0, sun: 0 };
@@ -179,17 +202,24 @@ export class CarLook {
     this.glow.visible = false;
   }
 
-  /** Dust off the back wheels, where the road isn't paved. */
-  private blow(car: Car, dt: number, y: number) {
-    const { sun, fill } = this.sky, spots = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute, puff = this.dust.geometry.getAttribute("aPuff") as THREE.BufferAttribute, v = Math.abs(car.speed);
-    const loose = car.rough ? 0.7 : car.on?.way.feel === "dirt" ? 1 : car.on?.way.feel === "lane" ? 0.15 : 0;
-    // By the light there is, or dust would glow at night.
-    this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(0.28 * sun.intensity * Math.max(0.3, this.sky.toSun.y) + 0.5 * fill.intensity * Math.min(1, 6 * fill.color.g));
-    this.owed += v > 3 ? loose * dt * Math.min(26, 2.2 * v) : 0;
+  /** What the back wheels throw: dust where the road isn't paved, and on snow a white spray with clods of it that fall back. */
+  private blow(car: Car, dt: number, y: number, snowy: number) {
+    const { sun, fill, toSun } = this.sky, spots = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute, puff = this.dust.geometry.getAttribute("aPuff") as THREE.BufferAttribute, v = Math.abs(car.speed);
+    const loose = car.rough ? 0.7 : car.on?.way.feel === "dirt" ? 1 : car.on?.way.feel === "lane" ? 0.15 : 0, straight = 0.28 * sun.intensity * Math.max(0.3, toSun.y);
+    // Fresh snow is looser than packed, and a wheel throws more of it as it slips.
+    const snow = snowy * (0.6 + 0.4 * this.ground.uLaden.value + (car.rough ? 0.3 : 0) + 0.05 * Math.min(8, Math.abs(car.side) + Math.abs(car.push)));
+    // By the light there is, or it would glow at night.
+    this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(straight + 0.5 * fill.intensity * Math.min(1, 6 * fill.color.g));
+    if (snowy > 0) this.air.value.lerp(tint.copy(sun.color).multiplyScalar(0.8 * straight).add(shade.copy(fill.color).multiplyScalar(0.75 * fill.intensity)), snowy);
+    this.through.value.copy(sun.color).multiplyScalar(snowy * 0.35 * sun.intensity);
+    this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 2.4 * snow) : 0;
     const [hx, hz] = car.heading;
     for (; this.owed >= 1; this.owed--) {
-      const p = this.puffs[(this.next = (this.next + 1) % PUFFS)], side = (this.next % 2 ? 1 : -1) * 0.75, wild = Math.sin(this.next * 12.9 + car.gone);
-      Object.assign(p, { x: car.x + hx * (REAR - 0.3) - hz * side, y: y + 0.15, z: car.z + hz * (REAR - 0.3) + hx * side, vx: hx * car.speed * 0.25 + wild, vz: hz * car.speed * 0.25 - wild, age: 0, life: 1.5 + 0.6 * Math.abs(wild) });
+      const n = (this.next = (this.next + 1) % PUFFS), p = this.puffs[n], side = (n % 2 ? 1 : -1) * 0.75, wild = Math.sin(n * 12.9 + car.gone), odd = Math.sin(n * 78.2 + 3 * car.gone), clod = snowy > 0.5 && n % 5 > 1;
+      Object.assign(p, { x: car.x + hx * (REAR - 0.3) - hz * side, y: y + 0.15, z: car.z + hz * (REAR - 0.3) + hx * side, vx: hx * car.speed * 0.25 + wild, vy: 0.7, vz: hz * car.speed * 0.25 - wild, age: 0, life: 1.5 + 0.6 * Math.abs(wild), clod });
+      // A clod leaves the wheel upward and is left behind.
+      if (clod) Object.assign(p, { vx: hx * car.speed * (0.3 + 0.25 * odd) + 0.7 * wild, vy: (1.6 + 1.3 * odd) * Math.min(1.3, 0.4 + v / 12), vz: hz * car.speed * (0.3 + 0.25 * odd) - 0.7 * wild, life: 0.75 });
+      else if (snowy > 0.5) p.life *= 0.7;
     }
     let any = false;
     this.puffs.forEach((p, k) => {
@@ -199,12 +229,14 @@ export class CarLook {
         any = true;
         p.x += p.vx * dt;
         p.z += p.vz * dt;
-        p.y += 0.7 * dt;
+        p.y += p.vy * dt;
+        if (p.clod) p.vy -= 9.8 * dt;
         p.vx *= 1 - 1.5 * dt;
         p.vz *= 1 - 1.5 * dt;
       }
       spots.setXYZ(k, p.x, p.y, p.z);
-      puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? 0.18 * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
+      if (p.clod) puff.setXY(k, 0.03 + 0.07 * ((k * 0.618) % 1) ** 2, t < 1 ? 0.9 * Math.min(1, 4 - 4 * t) : 0);
+      else puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? (0.18 + 0.1 * snowy) * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
     });
     this.dust.visible = any;
     if (any) spots.needsUpdate = puff.needsUpdate = true;

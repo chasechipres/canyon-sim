@@ -43,6 +43,20 @@ test("three.js's own materials all translate, lit, in shadow, in fog and by the 
   }
 });
 
+test("the snow and light in front of a car, and what its wheels throw, translate too", async () => {
+  const { underAir } = await import("../src/scene/air.ts"), { Falling } = await import("../src/scene/falling.ts");
+  underAir();
+  const seen: string[] = [];
+  new Falling({ value: 0 }, true).group.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+    if (!m) return;
+    const { vertex, fragment } = assemble(m, around), p = toWgsl(vertex, fragment, { ...plain, points: (o as THREE.Points).isPoints === true });
+    assert.match(p.fragment, /@fragment/);
+    seen.push(o.type);
+  });
+  assert.deepEqual(seen, ["LineSegments", "Points", "Points", "Mesh"]);
+});
+
 test("what every shader shares stands where the page writes it", () => {
   // In rows of 16 bytes, as every device wants its lists. Some browsers take less and draw no shadows from it.
   for (const { fields, size } of [PICTURE, THING]) {

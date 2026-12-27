@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runs } from "../src/scene/banks.ts";
-import { Lanes } from "../src/scene/snow.ts";
+import { CLEAR, Lanes, onRoad } from "../src/scene/snow.ts";
 
 const road = (width: number, x = 0, paved = false) => ({ line: [[x, -100], [x, 100]] as [number, number][], width, paved });
 /** What the picture says of a spot: metres to the middle of the nearest road, whether that's plowed to the asphalt, and half its width. Null out of reach. */
@@ -84,4 +84,14 @@ test("banks and poles stand at the same spots along a road wherever it's looked 
   assert.ok(one.length > 50 && one.filter((p) => two.has(p)).length > 40);
   // In and out of reach and back: two runs, so no bank is drawn straight across.
   assert.equal([...runs([[0, 0], [100, 0], [100, 10], [0, 10]], { x: 0, z: 5 }, 30)].length, 2);
+});
+
+test("wheels throw snow where it lies, and none on a highway plowed to the asphalt or on bare ground", () => {
+  assert.deepEqual([onRoad(1, false, 4), onRoad(1, true, 9), onRoad(1, true, CLEAR), onRoad(0.2, false, 4)], [1, 1, 0, 0]);
+});
+
+test("headlight beams show in snow, rain and fog, in heavy snow most, and not in clear air", async () => {
+  const { shows } = await import("../src/scene/beam.ts");
+  assert.equal(shows(0, 0, 0), 0);
+  assert.ok(shows(0, 2.4, 0) > shows(0, 0.3, 0) && shows(0, 2.4, 0) > shows(7, 0, 0) && shows(7, 0, 0) > 0.02 && shows(0, 0, 0.006) > 0.02 && shows(30, 9, 1) === 1);
 });
