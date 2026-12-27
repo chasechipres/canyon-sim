@@ -129,12 +129,15 @@ export class View {
     this.banks = new Banks(this.terrain, (x, z) => this.roadside?.group.parent && this.roadside.group.visible ? this.roadside.heightAt(x, z) : null, light);
     this.sky = new Sky(light ? 2048 : 4096);
     this.brush.onGrown = () => this.reshade(undefined, 0.35, 0); // only what stands close by casts a shadow
-    this.buildings.onBuilt = this.forest.onGrown = () => {
-      this.reshade();
-      this.cover.again();
-      this.turf?.again();
-      this.terrain.lanes.again();
-      this.banks.again();
+    this.forest.onGrown = (where) => {
+      this.reshade(where);
+      this.cover.again(where);
+      this.turf?.again(where && { left: where.left - 10, top: where.top - 10, side: where.side + 20 }); // crowns lean over
+    };
+    this.buildings.onBuilt = (where) => {
+      this.forest.onGrown(where);
+      this.terrain.lanes.again(where);
+      this.banks.again(where);
     };
     this.buildings.onRoads = (where) => {
       this.brush.again(where);

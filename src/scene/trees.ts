@@ -4,7 +4,7 @@
 // detail, is in treeLooks.ts.
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
-import { ASPEN, EVERGREEN, MAPLE, type TileTrees } from "../map/tiles.ts";
+import { ASPEN, EVERGREEN, MAPLE, type Patch, type TileTrees } from "../map/tiles.ts";
 import type { Season } from "./groundGlsl.ts";
 import type { Models } from "./models.ts";
 import { finerThan, sendFirst } from "./spare.ts";
@@ -39,8 +39,8 @@ const corners = (g: THREE.BufferGeometry) => (g.index ?? g.getAttribute("positio
 
 export class Forest {
   readonly group = new THREE.Group();
-  /** New trees are standing: shadows need another look. */
-  onGrown: () => void = () => {};
+  /** New trees are standing, in a square or everywhere: shadows need another look. */
+  onGrown: (where?: Patch) => void = () => {};
   private readonly squares: Square[] = [];
   private readonly side: number;
   /** World position of the north-west corner. */
@@ -161,7 +161,7 @@ export class Forest {
       });
       q.state = "ready";
       this.stale = true;
-      this.onGrown();
+      this.onGrown({ left: west, top: this.north + q.y * this.side, side: this.side });
     } catch {
       q.state = "new";
       q.retry = performance.now() + 15000;

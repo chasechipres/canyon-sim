@@ -27,6 +27,4 @@ jobs:
           npx vite build --outDir "$RUNNER_TEMP/new" --emptyOutDir > /dev/null
           git checkout -q "$(cat .github/faster-before)" -- src index.html
           npx vite build --outDir "$RUNNER_TEMP/old" --emptyOutDir > /dev/null
-          for k in new:4173 old:4174; do npx vite preview --outDir "$RUNNER_TEMP/${k%:*}" --host 127.0.0.1 --port ${k#*:} > /dev/null 2>&1 & done
-          for p in 4173 4174; do for i in $(seq 1 40); do curl -sf http://127.0.0.1:$p/ > /dev/null && break; sleep 1; done; done
-          node .github/faster.mjs ${{ matrix.size }} old=http://127.0.0.1:4174/ new=http://127.0.0.1:4173/
+          node .github/faster.mjs ${{ matrix.size }} "old=$RUNNER_TEMP/old" "new=$RUNNER_TEMP/new"
