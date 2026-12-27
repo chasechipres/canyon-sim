@@ -42,6 +42,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run screenshots` | Take pictures of every screen in a real browser |
 | `npm run site`, `WHICH=site npm run demo:check` | Build [the live site](#the-live-site-and-the-demo) and check it in a real browser |
 | `npm run demo`, `npm run demo:check` | The same for the small demo |
+| `npm run webgpu`, `npm run webgpu:check` | Run [the WebGPU version](#the-webgpu-version), and check its build |
 | `BROWSER=webkit node scripts/memory-check.mjs` | Fly over the canyon at a phone's size and add up what the page holds in memory |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
 
@@ -360,6 +361,24 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
 `npm run screenshots` takes pictures in a real browser, with the real weather and every kind. On GitHub, label a pull request `pictures` to run it there.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
 next.
+
+## The WebGPU version
+
+[The same app drawn with WebGPU](https://chasechipres.github.io/canyon-sim/webgpu/), the newer way for a page to use the graphics card, to see on
+real devices whether it's faster. The usual version stays as it is. A small "WebGPU" beside the name says which one is open.
+A browser without WebGPU gets a line saying so and a link to the usual version.
+
+- **One app, two ways to draw.** Everything outside `src/gpu/` is shared, shaders included, so a change lands in both versions. `vite.config.ts` hands
+  the WebGPU build `src/gpu/three.ts` for three.js: three.js itself, with another renderer.
+- **The renderer** (`src/gpu/renderer.ts`) answers to what this app uses of three.js's `WebGLRenderer`, and says so when it's asked for
+  something else. three.js has a WebGPU renderer too. It's slow with many separate things in view
+  ([issue 30560](https://github.com/mrdoob/three.js/issues/30560)), and its shaders would have to be written a second time.
+- **The shaders** are put into WebGPU's language in the page, as they're needed (`src/gpu/glsl.ts`).
+- **What it does differently:** the numbers of everything in a picture go to the card in one piece, things that never move share theirs, and shadows are
+  distances alone. Trees close by that
+  aren't in the picture are left out one by one: in the woods that's about a fifth of all triangles. New shaders are made beside the page while things keep their old look, and the last step to the screen skips smoothing edges that aren't there.
+- It has no `?speed` test: that one times WebGL.
+- `npm run webgpu:check` opens the built one in Chrome with software WebGPU, at a computer's size and a phone's.
 
 ## What makes it slow
 

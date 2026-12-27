@@ -40,7 +40,8 @@ function waiting(scene: THREE.Scene): THREE.Mesh[] {
   return out;
 }
 
-const blank = new THREE.WebGLRenderTarget(1, 1);
+/** Like what the film look's steps draw into, because WebGPU makes the code for one kind of picture. */
+const blank = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
 /** Have the code made for something in the scene, or about to be, and for its shadows. `to` is what the scene is drawn into: null for
  * the screen itself. */
 export async function warm(renderer: THREE.WebGLRenderer, o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, to: THREE.WebGLRenderTarget | null): Promise<void> {
