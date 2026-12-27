@@ -21,7 +21,7 @@ import { makeSeason } from "./groundGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
-import { Pauses, Turns } from "./share.ts";
+import { nextPicture, Pauses, Turns } from "./share.ts";
 import { Sky } from "./sky.ts";
 import { Drift } from "./drift.ts";
 import { Flight } from "./flight.ts";
@@ -305,12 +305,24 @@ export class View {
     const [models, made] = await Promise.all([detail && this.fetchModels(), film && this.fetchFilm()]);
     if (detail && !models) this.detailed = false;
     if (film && !made) this.filming = false;
+    if (models) await this.unpackAhead(models);
     await this.change(() => {
       if (models && this.detailed) this.wear(models);
       if (made && this.filming) this.wearFilm({});
     });
     this.onDetail(this.detailed);
     this.onFilm(this.filming);
+  }
+
+  /** Hand the models' pictures to the graphics card one at a time, and get the trees ready, while the simple shapes are still shown. */
+  private async unpackAhead(models: Models) {
+    const { trees, brush, house, ground } = models;
+    for (const t of [...Object.values(trees), brush].flatMap((p) => [p.leaf, p.bumps]).concat(house.surface, ground)) {
+      await nextPicture();
+      this.renderer.initTexture(t);
+    }
+    await nextPicture();
+    await this.warm(this.forest.prepare(models));
   }
 
   /** Above 0 while the code for a new look is being made: the last picture stays up for that moment, and the page goes on. */

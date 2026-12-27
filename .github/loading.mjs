@@ -88,7 +88,7 @@ for (let round = 0; round < 4; round++) for (const [name, url] of Object.entries
   await context.close();
 }
 // When something fails or hangs, the sign still goes.
-for (const [what, on, how] of [["the detailed models fail", "**/models/**", (r) => r.abort()], ["the hills hang", "**/around*", () => {}], ["every finer piece of ground fails", /tiles.*\/[23]-/, (r) => r.abort()]]) {
+for (const [what, on, how] of [["the detailed models fail", "**/models/**", (r) => r.abort()], ["the hills hang", "**/around*", () => {}], ["every finer piece of ground fails", /ground\/[2-9]-/, (r) => r.abort()]]) {
   const page = await (await browser.newContext(options)).newPage();
   let hit = 0;
   await page.addInitScript(spy);

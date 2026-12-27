@@ -1,5 +1,11 @@
 // Long work done a bit at a time, so the picture never waits for all of it. No three.js here.
 
+/** Until the next picture is due, or a moment if the page was put away. */
+export const nextPicture = () => new Promise<void>((ok) => {
+  requestAnimationFrame(() => ok());
+  setTimeout(ok, 100);
+});
+
 /** What there is to do for each picture, in order. When that takes long, the rest waits for the next picture and goes first there. */
 export class Turns {
   private next = 0;
