@@ -119,6 +119,7 @@ export class View {
     this.buildings.onBuilt = this.forest.onGrown = () => {
       this.reshade();
       this.cover.again();
+      this.terrain.lanes.again();
     };
     this.buildings.onRoads = (where) => this.brush.again(where);
     this.buildings.onDressed = () => this.reshade();
@@ -459,6 +460,7 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
+    if (this.airs.cover > 0) this.terrain.lanes.update(p, p.y - this.terrain.heightAt(p.x, p.z), this.buildings.roads());
     if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 110) this.cover.update(p); // nothing grows on roads, and plants start from this high
     this.brush.update(p);
     if (!this.wearing) return;

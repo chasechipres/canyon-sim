@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { RoadLine } from "./cover.ts";
 import { NOISE_GLSL } from "./groundGlsl.ts";
+import { SNOW_GLSL } from "./snow.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -46,7 +47,7 @@ export class Roadside {
   private readonly grass: THREE.InstancedMesh;
   private readonly tint: THREE.InstancedBufferAttribute;
   private readonly road: THREE.Mesh;
-  private readonly uniforms = { uWind: { value: 0 }, uGround: { value: null as THREE.DataArrayTexture | null }, uEye: { value: new THREE.Vector3(1e9, 0, 0) } };
+  private readonly uniforms = { uWind: { value: 0 }, uGround: { value: null as THREE.DataArrayTexture | null }, uEye: { value: new THREE.Vector3(1e9, 0, 0) }, uSnow: { value: 0 }, uLaden: { value: 0 } };
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private stale = true;
   private lines: { points: Point[]; half: number; paved: boolean; id: number }[] = [];
@@ -60,6 +61,8 @@ export class Roadside {
 
   constructor(private readonly terrain: Terrain, private readonly roads: () => Iterable<RoadLine>, light: boolean) {
     this.most = light ? 2500 : TUFTS;
+    this.uniforms.uSnow = terrain.uniforms.uSnow;
+    this.uniforms.uLaden = terrain.uniforms.uLaden;
     const g = tuft(11);
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(3 * TUFTS), 3);
     g.setAttribute("aTint", this.tint);
@@ -86,12 +89,13 @@ export class Roadside {
     mat.customProgramCacheKey = () => key;
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aTint;\nuniform float uWind;\nuniform vec3 uEye;\nvarying vec3 vTint;\nvarying float vUp;")
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aTint;\nuniform float uWind, uSnow;\nuniform vec3 uEye;\nvarying vec3 vTint;\nvarying float vUp;")
         .replace("#include <begin_vertex>", `#include <begin_vertex>
 vec3 foot = instanceMatrix[3].xyz;
 float sway = sin(uWind * 1.7 + foot.x * 0.35 + foot.z * 0.21) * 0.5 + sin(uWind * 4.3 + foot.x * 1.9 + foot.z * 1.3 + uv.y * 6.0) * 0.2;
 transformed.xz += vec2(0.07, 0.045) * (0.5 + sway) * uv.x * uv.x;
 transformed *= 1.0 - smoothstep(${(GRASS * 0.7).toFixed(1)}, ${GRASS.toFixed(1)}, distance(foot.xz, uEye.xz));
+transformed.y -= 0.42 * uSnow / instanceMatrix[1].y; // most of it is under the snow
 vUp = uv.x;
 vTint = aTint * (0.8 + 0.45 * uv.y);`);
       more(s);
@@ -122,7 +126,8 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0,
 uniform highp sampler2DArray uGround;
 varying vec4 vRoad; // metres from the middle, metres along, half the width, paved or not
 varying vec3 vTint, vAt;
-${NOISE_GLSL}
+uniform float uSnow, uLaden;
+${NOISE_GLSL}${SNOW_GLSL}
 vec3 lean;`)
         .replace("#include <map_fragment>", `
 float u = vRoad.x, half_ = vRoad.z, side = abs(u), wander = 0.35 * (noise(vec2(vRoad.y * 0.05, 3.0)) - 0.5);
@@ -137,7 +142,12 @@ diffuseColor.rgb = vTint * dusty * mix(1.0, 0.1 + 1.8 * s.r, 1.0 - smoothstep(30
 float edge = half_ + 0.55 * (fbm(at * 0.8) - 0.5) + 0.25 * (loose.r - 0.5);
 diffuseColor.a = 1.0 - smoothstep(edge - 0.55, edge + 0.15, side);
 if (diffuseColor.a < 0.02) discard;
-lean = vec3(s.g * 2.0 - 1.0, 0.0, 1.0 - s.b * 2.0) * mix(0.4, 0.15, max(worn, vRoad.w)) * (1.0 - smoothstep(12.0, 70.0, far));`)
+lean = vec3(s.g * 2.0 - 1.0, 0.0, 1.0 - s.b * 2.0) * mix(0.4, 0.15, max(worn, vRoad.w)) * (1.0 - smoothstep(12.0, 70.0, far));
+if (uSnow > 0.0) {
+  float lies = smoothstep(0.25, 0.6, uSnow), pressed;
+  diffuseColor.rgb = mix(diffuseColor.rgb, plowed(side, half_, vRoad.w, smoothstep(0.3, 1.0, uLaden), at, diffuseColor.rgb, pressed), lies);
+  lean *= 1.0 - 0.7 * lies;
+}`)
         .replace("#include <normal_fragment_maps>", "normal = normalize(normal + (viewMatrix * vec4(lean, 0.0)).xyz);");
     };
     return mat;

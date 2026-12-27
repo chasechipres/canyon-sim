@@ -7,6 +7,7 @@ import type { Ground } from "../map/load.worker.ts";
 import { RELIEF, type Patch } from "../map/tiles.ts";
 import { photoTexture, unpack } from "./picture.ts";
 import { NOISE_GLSL, SEASON_GLSL, type Season } from "./groundGlsl.ts";
+import { Lanes, SNOWED_GLSL, SNOW_GLSL } from "./snow.ts";
 
 export type TileLoader = (level: number, x: number, y: number) => Promise<{ ground: Ground; photo: Blob }>;
 
@@ -55,6 +56,8 @@ export class Terrain {
     uLaden: { value: number };
     uWet: { value: number };
   };
+  /** The roads around the camera, for the snow on them. */
+  readonly lanes: Lanes;
   /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
   onSharper: (where: Patch) => void = () => {};
   onFailed: () => void = () => {};
@@ -99,6 +102,7 @@ export class Terrain {
     this.reach = light ? 1.3 : 1.6;
     this.most = light ? 95 : 180;
     this.uniforms = { uSnow: { value: 0 }, uLaden: { value: 0 }, uWet: { value: 0 } };
+    this.lanes = new Lanes(512);
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
     this.across = Math.round((east - west) / this.fineSide);
     this.down = Math.round((north - south) / this.fineSide);
@@ -253,7 +257,7 @@ export class Terrain {
     mat.userData = { photo, slope, relief };
     mat.customProgramCacheKey = () => `ground ${[...this.finish.keys()].sort()}`;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
+      Object.assign(s.uniforms, this.uniforms, this.lanes.uniforms, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nvarying vec2 vTileAt;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;\nvTileAt = uv;");
@@ -264,28 +268,27 @@ varying vec2 vTileAt;
 uniform sampler2D uPhoto, uSlope;
 uniform float uSnow, uWet, uCorners;
 uniform vec4 uEdge;
-${NOISE_GLSL}${SEASON_GLSL}`)
+${NOISE_GLSL}${SEASON_GLSL}${SNOW_GLSL}`)
+        .replace("void main() {", `${SNOWED_GLSL}\nvoid main() {`)
         .replace("#include <map_fragment>", `
 if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
 vec2 sl = texture2D(uSlope, (vTileAt * uCorners + 0.5) / (uCorners + 1.0)).xy * 2.0 - 1.0;
 vec3 up = vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y);
-vec3 ground = season(texture2D(uPhoto, vTileAt).rgb);
+vec3 ground = season(texture2D(uPhoto, vTileAt).rgb), seen = ground;
+bool buried = uSnow > 0.9 && up.y > 0.87; // all under snow but for some brush and wheel tracks: no need for its finer looks
+float hollow = 1.0; // darker where the land sees less sky (afar.ts)
 float far = length(vViewPosition);
 // The photo runs out of detail at 0.6 m. Closer than that, add grain: tufts and stones that follow its colours, and are
 // only for looks.
 float near = 1.0 - smoothstep(60.0, 420.0, far);
-if (near > 0.0) {
+if (near > 0.0 && !buried) {
   float grain = fbm(vAt.xz * 2.7), fleck = noise(vAt.xz * 11.0), soft = 1.0 - smoothstep(30.0, 140.0, far);
   float loud = 0.55 + 0.6 * smoothstep(0.02, 0.2, ground.g - ground.b); // plants are rougher than pavement
   ground *= 1.0 + loud * (near * (grain - 0.47) * 0.75 + soft * (fleck - 0.5) * 0.35);
   up = normalize(up + loud * soft * 0.5 * vec3(noise(vAt.xz * 5.0) - 0.5, 0.0, noise(vAt.zx * 5.0 + 9.0) - 0.5));
 }
 ground *= 1.0 - 0.3 * uWet;
-// Snow doesn't hold on cliffs, and melts away in patches: from slopes that face the sun first.
-if (uSnow > 0.0) {
-  float bare = 0.75 * fbm(vAt.xz * 0.06) + 0.35 * sl.y + 0.12, held = smoothstep(0.5, 0.85, up.y + 0.3 * (bare - 0.5));
-  ground = mix(ground, vec3(0.90, 0.93, 0.98), held * smoothstep(-0.12, 0.12, uSnow * 1.25 - bare));
-}
+if (uSnow > 0.0) snowed(ground, up, sl, seen, season(texture2D(uPhoto, vTileAt, 3.5).rgb), hollow, far);
 diffuseColor.rgb = ground;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness - 0.35 * uWet * (1.0 - uSnow);");

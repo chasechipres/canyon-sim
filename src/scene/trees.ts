@@ -8,7 +8,7 @@ import { ASPEN, EVERGREEN, MAPLE, type TileTrees } from "../map/tiles.ts";
 import type { Season } from "./groundGlsl.ts";
 import type { Models } from "./models.ts";
 import { disposeOwn } from "./terrain.ts";
-import { fineLook, plainLook, type TreeLook } from "./treeLooks.ts";
+import { BARE, fineLook, plainLook, type TreeLook } from "./treeLooks.ts";
 import { SHAPES } from "./treeModels.ts";
 
 /** One smaller square of a tree file. */
@@ -175,6 +175,7 @@ export class Forest {
 
   update(camera: THREE.Vector3) {
     this.uniforms.uEye.value.copy(camera);
+    this.look.turn(this.season.uBare.value > BARE);
     const want = this.squares.filter((q) => q.state === "new" && performance.now() > q.retry && this.away(q, camera) < this.far && this.sees(this.west + q.x * this.side, this.north + q.y * this.side, this.side, camera)).sort((a, b) => this.away(a, camera) - this.away(b, camera));
     this.missing = want.length;
     for (const q of want.slice(0, Math.max(0, 3 - this.busy))) void this.ask(q);
