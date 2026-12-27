@@ -154,7 +154,7 @@ irradiance += 0.5 * (1.0 - lit.y) * ${THROWS} * (hemisphereLights[0].skyColor + 
 float thin = shining(vAt) * smoothstep(0.97, 1.06, vSkin.z);
 if (thin > 0.01) {
   thin *= getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vBehind);
-  reflectedLight.directDiffuse += 0.3 * thin * vSunny * directionalLights[0].color * vec3(1.0, 0.78, 0.55);
+  reflectedLight.directDiffuse += 0.25 * thin * vSunny * directionalLights[0].color * vec3(1.0, 0.78, 0.55);
 }
 #endif`);
     };

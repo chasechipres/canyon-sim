@@ -11,6 +11,7 @@ Object.values(dirs).forEach((dir, k) => createServer((q, a) => {
   a.writeHead(200, { "content-type": kinds[extname(file)] ?? "application/octet-stream", "content-length": statSync(file).size });
   createReadStream(file).pipe(a);
 }).listen(4180 + k, "127.0.0.1"));
+if (job === "pace" && +process.env.PART > 2) process.exit(0); // three things to time
 const args = ["--no-sandbox", "--use-angle=swiftshader", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"];
 const options = phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } };
 const browser = await chromium.launch({ channel: "chrome", args });

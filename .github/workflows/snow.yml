@@ -17,8 +17,12 @@ jobs:
         api: [webgl]
         part: [0, 1, 2, 3, 4, 5]
         include:
+          - { size: phone, api: webgpu, part: 0 }
           - { size: phone, api: webgpu, part: 1 }
           - { size: phone, api: webgpu, part: 2 }
+          - { size: computer, api: webgpu, part: 0 }
+          - { size: computer, api: webgpu, part: 1 }
+          - { size: computer, api: webgpu, part: 2 }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
