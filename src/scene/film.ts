@@ -87,23 +87,28 @@ float lit(vec3 p) {
   if (all(lessThan(abs(c.xy - 0.5), vec2(0.49)))) return texture(uShade2, vec3(c.xy, c.z - 0.0001));
   return 1.0;
 }
+/** The ground seen in one pixel of the full-size picture. The middle of a half-size pixel lies on the line between two of those, and there it's
+ * up to rounding which one a graphics chip reads: on an iPhone whole rows went one way or the other, and showed as dark and light lines. */
+vec3 seenAt(vec2 pixel) {
+  vec2 at = floor(pixel);
+  return worldAt((at + 0.5) * uPx, texelFetch(uDepth, clamp(ivec2(at), ivec2(0), textureSize(uDepth, 0) - 1), 0).r);
+}
 void main() {
-  float d = textureLod(uDepth, vUv, 0.0).r;
-  vec3 p = worldAt(vUv, d), ray = p - uEye;
+  vec2 here = floor(gl_FragCoord.xy) * 2.0 + 0.5;
+  float d = texelFetch(uDepth, ivec2(here), 0).r;
+  vec3 p = seenAt(here), ray = p - uEye;
   float far = length(ray), dice = ign(gl_FragCoord.xy);
   ray /= far;
   float open = 1.0;
   if (uCorners > 0.0 && d < 1.0 && far < 1500.0) {
-    vec3 px = worldAt(vUv + vec2(uPx.x, 0.0), textureLod(uDepth, vUv + vec2(uPx.x, 0.0), 0.0).r) - p, qx = p - worldAt(vUv - vec2(uPx.x, 0.0), textureLod(uDepth, vUv - vec2(uPx.x, 0.0), 0.0).r);
-    vec3 py = worldAt(vUv + vec2(0.0, uPx.y), textureLod(uDepth, vUv + vec2(0.0, uPx.y), 0.0).r) - p, qy = p - worldAt(vUv - vec2(0.0, uPx.y), textureLod(uDepth, vUv - vec2(0.0, uPx.y), 0.0).r);
+    vec3 px = seenAt(here + vec2(1.0, 0.0)) - p, qx = p - seenAt(here - vec2(1.0, 0.0)), py = seenAt(here + vec2(0.0, 1.0)) - p, qy = p - seenAt(here - vec2(0.0, 1.0));
     vec3 n = normalize(cross(dot(px, px) < dot(qx, qx) ? px : qx, dot(py, py) < dot(qy, qy) ? py : qy));
     if (dot(n, ray) > 0.0) n = -n;
     // Reaches further for things further off: grass at your feet, whole trees across the canyon.
     float reach = clamp(far * 0.03, 0.5, 14.0), size = reach / far * 0.9, shut = 0.0;
     for (int k = 0; k < 10; k++) {
       float r = sqrt((float(k) + 0.5 + 0.5 * dice) / 10.5), a = float(k) * 2.39996 + dice * 6.2832;
-      vec2 uv = vUv + vec2(cos(a), sin(a) * uPx.y / uPx.x) * r * size;
-      vec3 q = worldAt(uv, textureLod(uDepth, uv, 0.0).r) - p;
+      vec3 q = seenAt(here + vec2(cos(a), sin(a)) * r * size / uPx.x) - p;
       float l = length(q);
       shut += max(0.0, dot(n, q) / (l + 0.001) - 0.12) * (1.0 - smoothstep(reach * 0.6, reach * 1.8, l));
     }
