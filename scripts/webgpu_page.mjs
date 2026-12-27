@@ -30,7 +30,7 @@ export async function open(browser, [, options, quality], heard = () => {}, firs
   page.on("pageerror", (e) => heard(e.message));
   await page.route("https://api.open-meteo.com/**", (r) => r.abort());
   await page.goto(`${AT}webgpu/?quality=${quality}`);
-  await page.waitForFunction(() => document.getElementById("loading").classList.contains("done"), null, { timeout: 120_000 });
+  await page.waitForFunction(() => document.getElementById("loading").classList.contains("over"), null, { timeout: 120_000 });
   first();
   await page.evaluate(() => window.canyon.view.hold(true));
   await page.waitForFunction(() => document.body.dataset.sharp, null, { timeout: 300_000, polling: 500 });

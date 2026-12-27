@@ -33,3 +33,4 @@ export const readRoofs = (name: string): Roof[] => json(`roofs/${name}.json`);
 /** `from` is "far/" for the mountains around. */
 export const readGround = async (level: number, x: number, y: number, from = ""): Promise<TileGround> => decodeGround(await unzip(bytes(`${from}ground/${level}-${x}-${y}.bin`)));
 export const readTrees = async (meta: Meta, x: number, y: number): Promise<TileTrees> => decodeTrees(await unzip(bytes(`trees/${x}-${y}.bin`)), meta.elev.base_m);
+export const readMeta = () => json<Meta>("meta.json");

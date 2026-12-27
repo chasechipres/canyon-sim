@@ -7,8 +7,6 @@ export interface Shell {
   /** A line of words over the canyon for a while. */
   say(text: string, seconds?: number): void;
   tick(): void;
-  /** Someone has moved the canyon. */
-  readonly moved: boolean;
 }
 
 /** @param weather what it's like, as a button under the name, and what that opens
@@ -31,14 +29,13 @@ export function shell(view: View, weather: { button: HTMLElement; panel: HTMLEle
   start.addEventListener("click", () => show(null));
   show(null);
 
-  let until = 0, moved = false;
+  let until = 0;
   const say = (text: string, seconds = 5) => {
     hint.textContent = text;
     hint.hidden = !text;
     until = performance.now() + seconds * 1000;
   };
   view.canvas.addEventListener("pointerdown", () => {
-    moved = true;
     view.stopFlight();
     show(null);
     say(""); // they've found out how to move
@@ -49,5 +46,5 @@ export function shell(view: View, weather: { button: HTMLElement; panel: HTMLEle
     show(null);
     open[0].focus();
   });
-  return { say, get moved() { return moved; }, tick: () => { if (!hint.hidden && performance.now() > until) say(""); } };
+  return { say, tick: () => { if (!hint.hidden && performance.now() > until) say(""); } };
 }

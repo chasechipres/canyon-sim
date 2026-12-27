@@ -37,6 +37,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm test`, `npm run typecheck` | Check the code and the map |
 | `npm run map` | Download the map that goes with this version of the code |
 | `npm run data:check` | Compare the map with its sources |
+| `npm run opening` | Draw the loading screen's lines again, after changing the map or the opening view |
 | `npm run build`, `npm run budget` | Build the site and check how much it downloads |
 | `npm run speed`, or `?speed` in the address | [Find out what's slow](#what-makes-it-slow) on this device |
 | `npm run screenshots` | Take pictures of every screen in a real browser |
@@ -219,7 +220,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 
 - The live site is about 250 MB of the 1 GB GitHub Pages takes, in some 5,200 files, and nobody downloads it all: ground, photos, trees
   and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn. Arriving
-  downloads about 19 MB on a phone, and more as you look around. `npm run demo:check` says
+  downloads about 14 MB on a phone and 16 on a computer, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
 - **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts the map down: coarse ground and
   photos everywhere, the finest only near where it begins, and trees as far as they show. It packs them into about 170
@@ -240,7 +241,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - All 3,583,759 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape. Sagebrush, shrubs and grass appear close to the ground, and bend with the wind.
 - **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
-  fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
+  4.5 MB on a computer and 3 on a phone, which gets the plants' pictures at half the size. Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
   guess laid on what was measured; the photo still sets the ground's colour. "Detailed trees and homes", or `?detail=simple`,
   shows simpler shapes instead, and slow devices drop to those by themselves.
 - **Grass** (`src/scene/turf.ts`): with detail on, single blades in bunches fill the ground between the plants, up to 58 m around you, or 30 m on a phone. The
@@ -259,11 +260,15 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 0.7 MB. The whole map is 237 MB, but nobody loads it all.
-  Code that isn't needed at first, like detailed homes and the car, comes later too.
+  Everything the first view needs is asked for at once. What it doesn't, like the car and the animals, comes later.
   The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
   (`src/scene/ready.ts`), so the first ones don't stop the picture.
-  A small sign over the buttons says that it's still loading, from the first look until pictures keep coming evenly (`src/app/arriving.ts`). If
-  something fails, it goes as soon as the rest is here, and after 45 seconds whatever hangs. How to move is said after that.
+  Until everything for the first view is here and pictures keep coming quickly, a drawing of that view is up: the canyon's height lines, every
+  15 m close by and every 30 or 60 further back, and its ridges (`src/app/arriving.ts`). The lines light up from the bottom as files come, and then the real view fades in right under them.
+  The drawing is made from the same map and the same spot (`scripts/opening.ts`), and comes inside the page, 14 KB of it, so it's there from the first moment.
+  Until then nothing can be moved or pressed, and loading comes before drawing (`rush` in `src/scene/share.ts`), so
+  it's over sooner. If a file fails, it opens as soon as the rest is here; if nothing new comes for 10 seconds, or after 40 in all, it opens
+  and says what's missing. How to move is said after that.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture, and go back to a sharp one once they keep up.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. Behind is under 25 pictures a second, or under 48 on a
