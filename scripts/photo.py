@@ -119,7 +119,12 @@ def ndvi(p: np.ndarray) -> np.ndarray:
     return (p[3] - p[0]) / np.maximum(1, p[3] + p[0])
 
 
-class _Remote(io.RawIOBase):
+def piece(url: str, start: int, size: int) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={start}-{start + size - 1}"}), timeout=60) as r:
+        return r.read()
+
+
+class Remote(io.RawIOBase):
     """Reads parts of a file on the web, so a picture's small versions can be had without its 450 MB of detail."""
 
     BLOCK = 1 << 18
@@ -146,9 +151,7 @@ class _Remote(io.RawIOBase):
     def _block(self, k: int) -> bytes:
         if k not in self.have:
             a = k * self.BLOCK
-            req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{min(self.size, a + self.BLOCK) - 1}"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                self.have[k] = r.read()
+            self.have[k] = piece(self.url, a, min(self.BLOCK, self.size - a))
         return self.have[k]
 
     def readinto(self, b):
@@ -162,27 +165,27 @@ class _Remote(io.RawIOBase):
         return len(part)
 
 
-def overview(folder: Path, box, box_ll, year: int, px: int, log) -> np.ndarray:
-    """A coarse colour picture of a big square, from the small versions stored inside each NAIP original."""
+def overview(folder: Path, box, box_ll, year: int, wide: int, tall: int, log) -> np.ndarray:
+    """A coarse colour picture of a big area, from the small versions stored inside each NAIP original."""
     import tifffile
     from scipy.ndimage import map_coordinates
 
-    keep = folder / f"around-{year}-{px}-{int(box[0])}-{int(box[1])}-{int(box[2])}.npy"
+    keep = folder / f"around-{year}-{wide}-{tall}-{int(box[0])}-{int(box[1])}-{int(box[2])}.npy"
     if keep.exists():
         return np.load(keep)
     found = _json(STAC, {"collections": ["naip"], "bbox": list(box_ll), "datetime": f"{year}-01-01/{year}-12-31", "limit": 250})
     urls = [f["assets"]["image"]["href"] for f in found["features"]]
     log(f"  coarse versions of {len(urls)} photos")
     token = _json(TOKEN)["token"]
-    step = (box[2] - box[0]) / px
-    out, have = np.zeros((px, px, 3), np.float32), np.zeros((px, px), bool)
+    step = (box[2] - box[0]) / wide
+    out, have = np.zeros((tall, wide, 3), np.float32), np.zeros((tall, wide), bool)
 
     def small(url: str):
-        with tifffile.TiffFile(io.BufferedReader(_Remote(f"{url}?{token}"), 1 << 16)) as t:
+        with tifffile.TiffFile(io.BufferedReader(Remote(f"{url}?{token}"), 1 << 16)) as t:
             first = t.pages[0]
             tie, scale = first.tags[33922].value, first.tags[33550].value[0]
-            # The smallest stored version that is still finer than what's wanted.
-            page = max((p for p in t.pages if first.shape[1] / p.shape[1] * scale <= step * 1.05), key=lambda p: first.shape[1] / p.shape[1])
+            # The smallest stored version that is about as fine as what's wanted, or finer: 2.4 m does for 2.2.
+            page = max((p for p in t.pages if first.shape[1] / p.shape[1] * scale <= step * 1.1), key=lambda p: first.shape[1] / p.shape[1])
             a = page.asarray()[..., :3].astype(np.float32)
             return a, tie, first.shape[1] / a.shape[1] * scale
 
@@ -191,8 +194,8 @@ def overview(folder: Path, box, box_ll, year: int, px: int, log) -> np.ndarray:
     with ThreadPoolExecutor(8) as pool:
         parts = list(pool.map(small, urls))
     for a, tie, k in parts:
-        cols = (box[0] + (np.arange(px) + 0.5) * step - tie[3]) / k - 0.5
-        rows = (tie[4] - box[3] + (np.arange(px) + 0.5) * step) / k - 0.5
+        cols = (box[0] + (np.arange(wide) + 0.5) * step - tie[3]) / k - 0.5
+        rows = (tie[4] - box[3] + (np.arange(tall) + 0.5) * step) / k - 0.5
         c, r = np.nonzero((cols >= 0) & (cols <= a.shape[1] - 1))[0], np.nonzero((rows >= 0) & (rows <= a.shape[0] - 1))[0]
         if not len(c) or not len(r):
             continue

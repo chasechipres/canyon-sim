@@ -1,6 +1,7 @@
 # What the 2020 lidar misses, and what fills it
 
-Checked on 22 and 24 December 2026, against the map on release `map-51147110695`, the last one without the homes below. [SOURCES.md](SOURCES.md) lists every source.
+Checked on 22 and 24 December 2026, against the map on release `map-51147110695`, the last one without the homes below. That map was 27 by 18 km, and so are the
+numbers here. The one since December 27, 2026 is 17 by 20 km around Tollgate Canyon. [SOURCES.md](SOURCES.md) lists every source.
 
 | Gap | How big here | What fills it | Licence | What stays a guess |
 | --- | --- | --- | --- | --- |

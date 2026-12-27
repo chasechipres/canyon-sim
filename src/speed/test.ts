@@ -153,8 +153,7 @@ export class SpeedTest {
     };
     const sharp = (k: number) => ({ off: () => { v.sharp = k; v.resize(); }, on: () => { v.sharp = 1; v.resize(); } });
     const all: Record<string, { off: () => Any; on: () => Any }> = {
-      "ground and photo": this.hide(() => [v.terrain.group]),
-      "hills around": this.hide(() => v.scene.children.filter((o: Any) => o.isMesh && o !== v.sky.dome)),
+      "ground, photo and mountains": this.hide(() => [v.terrain.group]),
       "sky": this.hide(() => [v.sky.dome]),
       "trees, far (flat pictures)": this.hide(() => v.forest.squares.flatMap((q: Any) => q.stands.map((s: Any) => s.far))),
       "trees, near (full shapes)": this.hide(() => v.forest.near.flat()),

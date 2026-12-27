@@ -92,7 +92,7 @@ async function main() {
   performance.mark("canyon");
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
-  await view.sharpen();
+  void view.raiseTowers();
   await view.finish(rich, film.wanted); // after everything else, so it never delays the first look
   await view.prepare();
   fetched = true;

@@ -1,33 +1,16 @@
 {
   "name": "Tollgate Canyon",
-  "note": "Everything is in metres from corner_utm (UTM zone 12N, EPSG:26912), so saved tags and plans stay in place however far the map grows. whole_m is the map's west, south, east and north edge, in whole squares of square_m. A fire runs in a window of fire_m a side that moves to where it starts. center is where weather is asked for until then, focus_m where the view starts.",
-  "corner_utm": [
-    455691,
-    4512298
-  ],
-  "whole_m": [
-    -15000,
-    -6000,
-    12000,
-    12000
-  ],
-  "square_m": 3000,
-  "fire_m": 12000,
+  "note": "Everything is in metres from corner_utm (UTM zone 12N, EPSG:26912), so places stay put however the map grows or shrinks. whole_m is the west, south, east and north edge of the ground with lidar, trees and homes, in whole squares of square_m. fine_m is the part of it that has the finest ground and photo, the detailed map: whole tiles of a quarter of a square. size_m is twice how far the middle of the app's world is from the corner. far_m is how far the mountains around go, for each level of tiles: whole tiles of the level before. center is where weather is asked for, focus_m where the view starts. How far anyone may go is in src/map/around.ts.",
+  "corner_utm": [455691, 4512298],
+  "whole_m": [-4800, -3740, 12000, 15860],
+  "fine_m": [-2000, -940, 9200, 13060],
+  "square_m": 2800,
+  "size_m": 12000,
   "cell_m": 10,
-  "center": {
-    "lat": 40.7831,
-    "lon": -111.4955
-  },
-  "focus_m": [
-    2500,
-    2100
-  ],
+  "center": {"lat": 40.7831, "lon": -111.4955},
+  "focus_m": [2500, 2100],
   "epsg": 26912,
   "photo_year": 2024,
-  "fall_days": [
-    "2024-10-23",
-    "2025-10-28",
-    "2025-11-02"
-  ],
-  "around_m": 48000
+  "fall_days": ["2024-10-23", "2025-10-28", "2025-11-02"],
+  "far_m": {"0": [-24400, -23340, 31600, 32660], "1": [-13200, -12140, 20400, 21460], "2": [-7600, -6540, 14800, 21460], "3": [-7600, -6540, 14800, 18660]}
 }

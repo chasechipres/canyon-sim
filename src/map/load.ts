@@ -2,7 +2,7 @@
 import type { Meta, Roof } from "./decode.ts";
 import { PHOTO, mapFetch, photoFile } from "./files.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
-import { decodeFire, unzip, type FireSquare, type TileTrees } from "./tiles.ts";
+import { decodePlants, unzip, type PlantSquare, type TileTrees } from "./tiles.ts";
 import { joinGrids, squaresIn, type SquareFile, type Window } from "./window.ts";
 
 const dir = `${import.meta.env.BASE_URL}data/`;
@@ -55,30 +55,25 @@ export interface FirstLook {
 export const loadFirst = async (): Promise<FirstLook> => ({ meta: await json<Meta>("meta.json") });
 /** What grows on a part of the map, and its heights: for putting animals where they'd stand. */
 export async function loadGrids(meta: Meta, window: Window) {
-  return joinGrids(meta, window, await Promise.all(squaresIn(meta, window).map((q) => fireSquare(meta, q))));
+  return joinGrids(meta, window, await Promise.all(squaresIn(meta, window).map((q) => plantSquare(meta, q))));
 }
-async function fireSquare(meta: Meta, name: string): Promise<FireSquare> {
-  const r = await mapFetch(dataUrl(`fire/${name}.bin`));
-  if (!r.ok) throw new Error(`fire/${name}.bin didn't load (${r.status})`);
-  return decodeFire(await unzip(await r.arrayBuffer()), meta.elev.base_m, meta.elev.step_m);
+async function plantSquare(meta: Meta, name: string): Promise<PlantSquare> {
+  const r = await mapFetch(dataUrl(`plants/${name}.bin`));
+  if (!r.ok) throw new Error(`plants/${name}.bin didn't load (${r.status})`);
+  return decodePlants(await unzip(await r.arrayBuffer()), meta.elev.base_m, meta.elev.step_m);
 }
 
-/** Tiles count from the map's north-west corner, x eastward and y southward. */
+/** Tiles count from the north-west corner of the mountains around, x eastward and y southward. The map's own files count from its own, and it has
+ * none of the two biggest sizes. */
 export async function loadTile(meta: Meta, level: number, x: number, y: number): Promise<{ ground: Ground; photo: Blob }> {
+  const { whole: [west, south, east, north], far, ground: { root_m } } = meta, side = root_m / 2 ** level;
+  const c = x - (west - far.whole[0]) / side, r = y - (far.whole[3] - north) / side, own = level > 1 && c >= 0 && r >= 0 && c * side < east - west && r * side < north - south;
+  const name = own ? `${level}-${c}-${r}` : `${level}-${x}-${y}`, from = own ? "" : "far/";
   const [ground, photo] = await Promise.all([
-    unpack<Ground>({ what: "ground", url: dataUrl(`ground/${level}-${x}-${y}.bin`), side: meta.ground.root_m / 2 ** level }),
-    photoFile(dataUrl(`photo/${level}-${x}-${y}.${PHOTO}`)),
+    unpack<Ground>({ what: "ground", url: dataUrl(`${from}ground/${name}.bin`), side }),
+    photoFile(dataUrl(`${from}photo/${name}.${PHOTO}`)),
   ]);
   return { ground, photo };
 }
 /** Trees of one tree square, counting from the north-west. */
 export const loadTrees = (meta: Meta, x: number, y: number) => unpack<TileTrees>({ what: "trees", url: dataUrl(`trees/${x}-${y}.bin`), base: meta.elev.base_m });
-/** The hills around. Its ground is trimmed by one picture cell on each side; `size` is what's left. */
-export async function loadAround(meta: Meta): Promise<{ ground: Ground; photo: Blob; size: number }> {
-  const a = meta.around, size = (a.size_m * (a.px - 3)) / a.px;
-  const [ground, photo] = await Promise.all([
-    unpack<Ground>({ what: "around", url: dataUrl("around-dem.png"), side: size, base: a.base_m, step: a.step_m }),
-    photoFile(dataUrl(`around-photo.${PHOTO}`)),
-  ]);
-  return { ground, photo, size };
-}

@@ -131,11 +131,15 @@ export function suits(kind: Kind, g: Ground, i: number, { day, sun }: Moment): n
 
 /** How many groups of the scarcer kinds a square has, on average, and how many are together. Guesses, but for the bears. */
 const SCARCE: Partial<Record<Kind, [number, number, number]>> = { coyote: [1.6, 1, 2], fox: [0.7, 1, 1], bear: [0.11, 1, 1], lion: [0.14, 1, 1], crane: [0.8, 2, 3] };
+/** So few, and people can go to so little of the map, that chance might leave none to find. These squares, inside the limit in around.ts,
+ * always have one while the kind is around. By eye. */
+const ALWAYS: Partial<Record<Kind | Flyer, string>> = { bear: "2-2", crane: "2-1", golden: "2-2", vulture: "3-3" };
+const least = (kind: Kind | Flyer, square: string, day: number) => +(ALWAYS[kind] === square && about(kind, day) > 0);
 /** How many groups of a kind a square has on a day: known without its ground. */
 export function groups(kind: Kind, square: string, day: number): number {
   const cold = winter(day) > 0.5, [a, b] = square.split("-").map(Number);
   if (kind === "deer" || kind === "elk") return kind === "deer" ? (cold ? 3 : 5) : cold ? 2 : 4;
-  return kind === "moose" ? 1 : Math.floor(SCARCE[kind]![0] * Math.sqrt(about(kind, day)) + dice(a, b, kind.charCodeAt(0), kind.charCodeAt(1), 3));
+  return kind === "moose" ? 1 : Math.max(least(kind, square, day), Math.floor(SCARCE[kind]![0] * Math.sqrt(about(kind, day)) + dice(a, b, kind.charCodeAt(0), kind.charCodeAt(1), 3)));
 }
 
 /** The herds of one square: the same every time for the same square. */
@@ -146,7 +150,8 @@ export function groupsIn(g: Ground, square: string, now: Moment): Group[] {
   for (const [kind, few, many] of plan) for (let k = 0; k < groups(kind, square, day); k++) {
     const big = kind === "deer" || kind === "elk" || kind === "moose", seed = Math.floor((big ? dice(a, b, kind.length * 31 + k) : dice(a, b, kind.charCodeAt(0), kind.charCodeAt(1), k)) * 1e9);
     let best = -1, most = 0.12;
-    for (let t = 0; t < 70; t++) {
+    // The best of 70 places. Wet meadows are so small that a crane may need more tries to land on one at all.
+    for (let t = 0; t < 70 || (best < 0 && t < 3000); t++) {
       const c = 6 + Math.floor(dice(seed, t, 1) * (g.n - 12)), r = 6 + Math.floor(dice(seed, t, 2) * (g.n - 12)), i = r * g.n + c;
       if (out.some((o) => Math.hypot(o.x / g.cell - c, o.y / g.cell - r) * g.cell < 260)) continue;
       const fits = suits(kind, g, i, now) * (0.8 + 0.4 * dice(seed, t, 3));
@@ -177,7 +182,7 @@ export function flyersIn(square: string, side: number, { day, sun }: Moment): Al
   const [a, b] = square.split("-").map(Number), out: Aloft[] = [];
   if (sun < 0) return out;
   FLYERS.forEach((kind, f) => {
-    const n = Math.floor(OVERHEAD[kind] * about(kind, day) + dice(a, b, 900 + f));
+    const n = Math.max(least(kind, square, day), Math.floor(OVERHEAD[kind] * about(kind, day) + dice(a, b, 900 + f)));
     for (let k = 0; k < n; k++) {
       const seed = Math.floor(dice(a, b, 950 + f, k) * 1e9);
       out.push({ kind, x: side * dice(seed, 1), y: side * dice(seed, 2), up: kind === "raven" ? 25 + 45 * dice(seed, 3) : 60 + 90 * dice(seed, 3), seed });

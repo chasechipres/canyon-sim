@@ -4,7 +4,8 @@ import * as THREE from "three";
 
 /** The part of the terrain this needs. */
 export interface Ground {
-  readonly edge: { west: number; north: number; east: number; south: number };
+  /** How far past where anyone may go a place is, m, and which way is straight out. */
+  past(x: number, z: number): { by: number; x: number; z: number };
   heightAt(x: number, z: number): number;
   hit(ray: THREE.Ray): THREE.Vector3 | null;
 }
@@ -77,6 +78,12 @@ function meet(land: Ground, r: THREE.Ray): THREE.Vector3 | null {
   return hit && hit.y > land.heightAt(hit.x, hit.z) - 5 ? hit : null;
 }
 const above = (land: Ground, p: Pose) => Math.max(5, p.y - land.heightAt(p.x, p.z));
+
+/** The spot the view is about, for how far it may go. Low over the ground that's just ahead, however far off what it looks at is. */
+export function about(land: Ground, p: Pose): [number, number] {
+  const up = above(land, p), [dx, dz] = turned(p.yaw, 0, Math.cos(p.pitch) * Math.min(up / Math.sin(Math.max(p.pitch, 0.1)), 3 * up));
+  return [p.x + dx, p.z + dz];
+}
 
 /** How far ahead the middle of the picture is. */
 export function ahead(land: Ground, p: Pose, s: Screen): number {

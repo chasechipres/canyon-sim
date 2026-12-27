@@ -1,12 +1,14 @@
 // Moves the camera for whoever is moving it: fingers (touch.ts), the mouse and the keys (mouse.ts). They say what's held and
 // where it went; this keeps it on the map and above the ground, carries on after a flick, and tells a tap from a double one.
 import * as THREE from "three";
-import { FAR, NEAR, TILT, ahead, back, floor, follow, glance, grab, pivot, range, swing, turned, type Grip, type Ground, type Pose, type Screen } from "./grip.ts";
+import { FAR, NEAR, TILT, about, ahead, back, floor, follow, glance, grab, pivot, range, swing, turned, type Grip, type Ground, type Pose, type Screen } from "./grip.ts";
 
 /** Milliseconds: the wait for a second tap. */
 export const AGAIN = 280;
 /** Seconds a flick takes to die down, roughly. */
 const FADE = 0.3;
+/** How far past where anyone may go the view gives, the less the further, m, and seconds it takes to come back from there, roughly. By eye. */
+const GIVE = 350, HOME = 0.25;
 /** Seconds a wheel's step takes to arrive, roughly. */
 const SOFT = 0.07;
 const clamp = THREE.MathUtils.clamp;
@@ -112,10 +114,9 @@ export class Mover {
     return y - this.land.heightAt(x, z);
   }
   place(p: Pose) {
-    // Whoever flicks past the edge of the map stops there.
-    const { land } = this, e = land.edge, far = ahead(land, p, this.screen), [dx, dz] = turned(p.yaw, 0, Math.cos(p.pitch) * far);
-    const out = 1.5 * clamp(p.y - land.heightAt(p.x, p.z), 0, this.furthest); // how far outside it may stand, looking in
-    const x = clamp(p.x + clamp(p.x + dx, e.west, e.east) - (p.x + dx), e.west - out, e.east + out), z = clamp(p.z + clamp(p.z + dz, e.north, e.south) - (p.z + dz), e.north - out, e.south + out);
+    const { land } = this, far = ahead(land, p, this.screen), out = land.past(...about(land, p));
+    // Past where anyone may go it gives less and less, like pulling on a rubber band.
+    const by = Math.max(0, out.by), over = by - GIVE * (1 - Math.exp(-by / GIVE)), x = p.x - over * out.x, z = p.z - over * out.z;
     const under = land.heightAt(x, z);
     this.camera.position.set(x, clamp(p.y, under + this.up(), under + this.furthest), z);
     const d = clamp(far, NEAR, 0.94 * this.furthest), [ax, az] = turned(p.yaw, 0, Math.cos(p.pitch) * d);
@@ -208,6 +209,17 @@ export class Mover {
   /** Once a frame. */
   update(dt: number) {
     if (this.tapped && performance.now() - this.tapped.at > AGAIN) this.passOn();
+    this.carry(dt);
+    if (this.busy) return;
+    const out = this.land.past(...about(this.land, this.pose)), back = out.by * (1 - Math.exp(-dt / HOME));
+    if (out.by <= 0) return;
+    if (this.glide) this.glide.t += 3 * dt; // a flick dies down sooner out there
+    const eye = this.camera.position;
+    for (const p of [eye, this.target]) p.set(p.x - back * out.x, p.y, p.z - back * out.z);
+    eye.y = Math.max(eye.y, this.land.heightAt(eye.x, eye.z) + this.up());
+  }
+  /** Whatever still moves by itself. */
+  private carry(dt: number) {
     if (!this.grip) return;
     if (this.leap) {
       const { leap } = this;

@@ -1,10 +1,11 @@
-"""Cuts the map down for the demo and packs it into a few dozen files, in .demo/data/, with the Blender models beside it.
+"""Cuts the map down for the demo and packs it into about 170 files, in .demo/data/, with the Blender models beside it.
 
-    npm run map -- --list data/demo-map.json   # the 12 km map around Tollgate Canyon, into public/data/
-    python3 scripts/demo_map.py                # needs pillow 11.3 or newer, for AVIF
+    npm run map                  # the map, into public/data/
+    python3 scripts/demo_map.py  # needs pillow 11.3 or newer, for AVIF
 
-Coarse ground and photos cover the whole 12 km. The finest are kept only near where it begins, and trees only as far
-as the view shows them. src/map/files.ts takes the packs apart again, and has the same rule for what goes in which.
+The coarsest ground and photos cover the whole map. Finer ones are kept only near where it begins, trees only as far as the view shows
+them, what grows where only where people can go, and of the mountains around only the two biggest sizes. src/map/files.ts takes the packs
+apart again, and has the same rule for what goes in which.
 Photos become WebP, each on its own: 16 to a picture had to be unpacked 16 at a time, 26 MB, and phones ran out of memory.
 The packs are JSON, which every host serves as it is."""
 import base64
@@ -13,7 +14,6 @@ import io
 import json
 import pathlib
 import shutil
-import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
@@ -21,8 +21,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, OUT = ROOT / "public/data", ROOT / ".demo/data"
 # West, south, east and north edge of what's kept of each tile level, in metres from the region's corner.
-ONLY = {"4": [0, 0, 9000, 6000], "5": [1500, 0, 6000, 4500], "trees": [0, 0, 9000, 9000]}
-QUALITY = 62
+ONLY = {"2": [-2000, -940, 9200, 15860], "3": [-2000, -940, 9200, 13060], "4": [-600, -940, 7800, 6060], "5": [1500, -240, 5700, 4660], "trees": [-2000, -940, 9200, 10260], "plants": [-2000, -940, 9200, 13060]}
+QUALITY, FAR = 62, 45  # WebP, and for the mountains around. By eye
 
 
 def kept(meta, what, x, y, side):
@@ -38,23 +38,21 @@ def pack(name, files):
     (OUT / f"{name}.json").write_text(json.dumps(text, separators=(",", ":")))
 
 
-def webp(file):
+def webp(file, quality=QUALITY):
     out = io.BytesIO()
-    Image.open(file).convert("RGB").save(out, "WEBP", quality=QUALITY, method=6)
+    Image.open(file).convert("RGB").save(out, "WEBP", quality=quality, method=6)
     return out.getvalue()
 
 
 def main():
     meta = json.loads((SRC / "meta.json").read_text())
-    if meta["whole"] != [0, 0, 12000, 12000]:
-        sys.exit("The demo is cut from the 12 km map. Get it with: npm run map -- --list data/demo-map.json --replace")
     shutil.rmtree(ROOT / ".demo", ignore_errors=True)
     OUT.mkdir(parents=True)
     models = ROOT / "public/models"
     shutil.copytree(models, ROOT / ".demo/models", ignore=shutil.ignore_patterns("*.glb"))
     pack("../models/shapes", {str(f.relative_to(models)): f.read_bytes() for f in models.rglob("*.glb")})
 
-    ground, photo, trees = {}, {}, {}
+    ground, photo, trees = {}, {}, {}  # trees: homes too
     for f in (SRC / "ground").iterdir():
         level, x, y = map(int, f.stem.split("-"))
         if kept(meta, str(level), x, y, meta["ground"]["root_m"] / 2**level):
@@ -64,17 +62,21 @@ def main():
         x, y = map(int, f.stem.split("-"))
         if kept(meta, "trees", x, y, meta["trees"]["file_m"]):
             trees.setdefault(f"trees-{x >> 1}-{y >> 1}", {})[f"trees/{f.name}"] = f.read_bytes()
+    for kind in ("squares", "roofs"):
+        for f in (SRC / kind).iterdir():
+            x, y = map(int, f.stem.split("-"))
+            trees.setdefault(f"{kind}-{x >> 1}-{y >> 1}", {})[f"{kind}/{f.name}"] = gzip.compress(f.read_bytes(), 9, mtime=0)
     for name, files in {**ground, **trees}.items():
         pack(name, files)
-    pack("fire", {f"fire/{f.name}": f.read_bytes() for f in (SRC / "fire").iterdir()})
-    for kind in ("squares", "roofs"):
-        pack(kind, {f"{kind}/{f.name}": gzip.compress(f.read_bytes(), 9, mtime=0) for f in (SRC / kind).iterdir()})
+    pack("plants", {f"plants/{f.name}": f.read_bytes() for f in (SRC / "plants").iterdir() if kept(meta, "plants", *map(int, f.stem.split("-")), meta["square_m"])})
+    for level in "01":
+        far = [f for f in (SRC / "far/ground").iterdir() if f.name[0] == level]
+        pack(f"far-ground-{level}", {f"far/ground/{f.name}": f.read_bytes() for f in far})
+        pack(f"far-photo-{level}", {f"far/photo/{f.stem}.webp": webp(SRC / "far/photo" / f"{f.stem}.avif", FAR) for f in far})
     with ThreadPoolExecutor() as pool:
         for name, files in photo.items():
             pack(name, dict(zip([f"photo/{f.stem}.webp" for f in files], pool.map(webp, files))))
-    Image.open(SRC / "around-photo.avif").convert("RGB").save(OUT / "around-photo.webp", quality=QUALITY, method=6)
-    shutil.copy(SRC / "around-dem.png", OUT)
-    (OUT / "meta.json").write_text(json.dumps({**meta, "only": ONLY}, separators=(",", ":")))
+    (OUT / "meta.json").write_text(json.dumps({**meta, "only": ONLY, "far": {**meta["far"], "only": {k: v for k, v in meta["far"]["only"].items() if k < "2"}}}, separators=(",", ":")))
 
     files = [f for f in (ROOT / ".demo").rglob("*") if f.is_file()]
     print(f"{len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.1f} MB in .demo/")
