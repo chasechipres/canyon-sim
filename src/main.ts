@@ -2,6 +2,7 @@ import "./style.css";
 import { h } from "./app/dom.ts";
 import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
+import { Pins } from "./app/pins.ts";
 import { shell } from "./app/shell.ts";
 import { Skies } from "./app/skies.ts";
 import { exploring } from "./explore/open.ts";
@@ -70,6 +71,8 @@ async function main() {
     skies.tick(dt);
     out.tick(dt);
   };
+  const pins = new Pins(view, first.meta);
+  view.onStood = (dt) => pins.tick(dt);
   view.onTrouble = page.say;
   view.controls.onTwo = () => keep(HANDS, "yes");
 

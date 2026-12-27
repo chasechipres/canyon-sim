@@ -407,6 +407,27 @@ async function drive(page, touch) {
   return wrong;
 }
 
+/** Both pins show from the south, one goes away behind a hill, and a tap on one flies there. */
+async function pins(page) {
+  const wrong = [], check = (ok, what) => ok || wrong.push(`pins: ${what}`);
+  const stand = (...where) => page.evaluate(([e, n, up, te, tn]) => {
+    const { view, first } = window.canyon, half = first.meta.size_m / 2, at = (x, y, h) => [x - half, view.terrain.heightAt(x - half, half - y) + h, half - y];
+    view.flyTo(view.camera.position.clone().set(...at(e, n, up)), view.controls.target.clone().set(...at(te, tn, 0)), true);
+    for (let k = 0; k < 12; k++) { view.steer(0.02); view.onStood(0.05); }
+    return [...document.querySelectorAll(".pin:not(.off)")].map((p) => p.textContent).join();
+  }, where);
+  const floor = await stand(2900, 1000, 6, 3000, 3000), both = await stand(2600, 3300, 700, 3440, 8500);
+  check(floor === "" && both === "Lewis Peak,Elk Road", `from the canyon's floor there's "${floor}", from above "${both}"`);
+  const { x, y, width, height } = await page.locator(".pin span").first().boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await page.waitForTimeout(400); // it could have been a double click
+  await page.evaluate(() => window.canyon.view.steer(0.016));
+  await page.waitForTimeout(200);
+  const far = await page.evaluate(() => { const { view } = window.canyon, was = view.flying; for (let k = 0; k < 200; k++) view.steer(0.03); return was && view.camera.position.distanceTo(view.controls.target); });
+  check(Math.abs(far - 1500) < 5, `a tap on Lewis Peak led to ${far} m from it`);
+  return wrong;
+}
+
 /** Everything that went wrong, and the numbers. */
 async function visit(name, screen) {
   const page = await browser.newPage(screen), wrong = [];
@@ -443,6 +464,7 @@ async function visit(name, screen) {
   if (mb > MOST[name]) wrong.push(`it downloads ${mb.toFixed(1)} MB, over ${MOST[name]}`);
   wrong.push(...await drift(page));
   wrong.push(...await (screen.hasTouch ? fingers(page) : mouse(page)));
+  wrong.push(...await pins(page));
   wrong.push(...await drive(page, screen.hasTouch));
   await page.close();
   console.log(`${engine}, ${name}: up after ${seen.toFixed(0)} s, ${mb.toFixed(1)} MB in ${files} files, ${sent.toFixed(1)} MB as GitHub Pages sends it; detailed trees and homes ${detail ? "on" : "off"}`);
