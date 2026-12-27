@@ -93,21 +93,22 @@ function drawing([e, n, up, te, tn, tup]: number[], across: number, down: number
   const eye = [e, n, height(e, n) + up], to = [te - e, tn - n, height(te, tn) + tup - eye[2]], far = Math.hypot(...to), ahead = to.map((v) => v / far);
   const flat = Math.hypot(ahead[0], ahead[1]), right = [ahead[1] / flat, -ahead[0] / flat, 0], above = [-ahead[0] * ahead[2] / flat, -ahead[1] * ahead[2] / flat, flat];
   const w = Math.round(2 * across * RAYS), h = Math.round(2 * down * RAYS), high = new Float32Array(w * h).fill(NaN), away = new Float32Array(w * h).fill(1e6);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+  /** How far away the ground is in the picture's column i and row j, m, or a million for the sky. */
+  const cast = (i: number, j: number) => {
     const u = (i - w / 2) / RAYS, v = (h / 2 - j) / RAYS, way = ahead.map((a, k) => a + u * right[k] + v * above[k]), over = (t: number) => eye[2] + way[2] * t - height(eye[0] + way[0] * t, eye[1] + way[1] * t);
     for (let t = 100, last = t; t < 45_000;) {
       const gap = over(t);
       if (Number.isNaN(gap)) break;
       if (gap < 0) {
         for (let k = 0; k < 14; k++) over((last + t) / 2) < 0 ? (t = (last + t) / 2) : (last = (last + t) / 2);
-        high[j * w + i] = eye[2] + way[2] * t;
-        away[j * w + i] = t;
-        break;
+        return { t, z: eye[2] + way[2] * t };
       }
       last = t;
       t += Math.max(3, t * 0.0015, 0.3 * gap);
     }
-  }
+    return { t: 1e6, z: NaN };
+  };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) ({ t: away[j * w + i], z: high[j * w + i] } = cast(i, j));
   const spot = (i: number, j: number): Dot => [((i - w / 2) / RAYS) * DOTS, ((j - h / 2) / RAYS) * DOTS], apart = (a: number, b: number) => Math.abs(Math.log(away[a] / away[b])) > 0.1;
   // Height lines: cell by cell, except across the edge of a hill, where near and far ground meet on the picture only.
   const near: [Dot, Dot][] = [], mid: [Dot, Dot][] = [], beyond: [Dot, Dot][] = [], ridges: [Dot, Dot][] = [];
@@ -127,7 +128,15 @@ function drawing([e, n, up, te, tn, tup]: number[], across: number, down: number
     }
   }
   // Ridges: the edge between near ground and what's behind it, or the sky.
-  const edge = (i: number) => Array.from({ length: h - 1 }, (_, j) => j).filter((j) => apart(j * w + i, (j + 1) * w + i));
+  const edge = (i: number) => Array.from({ length: h - 1 }, (_, j) => j).filter((j) => apart(j * w + i, (j + 1) * w + i)).map((j) => {
+    let up = j, low = j + 1; // exactly where, or a ridge would run in steps
+    for (let k = 0; k < 7; k++) {
+      const mid = (up + low) / 2;
+      if (Math.abs(Math.log(cast(i, mid).t / away[(j + 1) * w + i])) > 0.05) up = mid;
+      else low = mid;
+    }
+    return low;
+  });
   let left = edge(0);
   for (let i = 1; i < w; i++) {
     const here = edge(i);
