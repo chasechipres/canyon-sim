@@ -10,10 +10,10 @@ export const PHOTO = PACKED ? "webp" : "avif";
 export function packOf(file: string): string | null {
   const [kind, name] = file.split("/");
   if (!name) return null;
-  if (kind === "far") return `far-${file.split("/")[2][0]}`;
+  if (kind === "far") return `far-${name}-${file.split("/")[2][0]}`; // ground and photos are read in different places, and each would fetch it
   const n = name.split(".")[0].split("-").map(Number);
   if (kind === "ground" || kind === "photo") return `${kind}-${n[0]}-${n[1] >> 2}-${n[2] >> 2}`;
-  if (kind === "trees") return `trees-${n[0] >> 1}-${n[1] >> 1}`;
+  if (kind === "trees" || kind === "squares" || kind === "roofs") return `${kind}-${n[0] >> 1}-${n[1] >> 1}`;
   return kind;
 }
 

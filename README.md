@@ -222,8 +222,8 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   downloads about 19 MB on a phone, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
 - **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts the map down: coarse ground and
-  photos everywhere, the finest only near where it begins, and trees as far as they show. It packs them into a few dozen
-  files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
+  photos everywhere, the finest only near where it begins, and trees as far as they show. It packs them into about 170
+  files, which `src/map/files.ts` takes apart. It's about 90 MB, and a visit downloads about 31 MB, less where the host
   squeezes JSON.
 - `npm run demo:check` also moves around with one and two fingers on the phone's screen (`src/scene/touch.ts`), and with a mouse and
   the keys on the computer's (`src/scene/mouse.ts`). Chrome gets real touches; in Safari's engine all but the taps are made up by the page. It starts on the
