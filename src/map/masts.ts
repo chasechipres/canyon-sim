@@ -26,9 +26,20 @@ const BESIDE = 25;
 /** Pale grey, by eye, like the sheds in the photo. */
 const PALE = [196, 198, 196];
 
+const squareAt = ({ whole: [west, , , north], square_m }: Meta, x: number, y: number) => `${Math.floor((x - west) / square_m)}-${Math.floor((north - y) / square_m)}`;
+
+/** The outlines of what stands in a square for a car to go round: its buildings, the sheds and the towers' feet. */
+export function standing(meta: Meta, square: string, buildings: Building[]): Pick<Building, "ring" | "kind">[] {
+  const feet = mastsOn(meta).filter(({ at: [x, y] }) => squareAt(meta, x, y) === square).map(({ at: [x, y], foot }) => {
+    const h = foot / 2;
+    return { kind: "mast", ring: [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]] as [number, number][] };
+  });
+  return [...withSheds(meta, square, buildings, []).buildings, ...feet];
+}
+
 /** A square's buildings and roofs with the sheds that no map has, all sheds marked as such: they get no windows, lights or decks. */
 export function withSheds(meta: Meta, square: string, buildings: Building[], roofs: Roof[]): { buildings: Building[]; roofs: Roof[] } {
-  const masts = mastsOn(meta), [west, , , north] = meta.whole;
+  const masts = mastsOn(meta);
   if (!masts.length) return { buildings, roofs };
   const out = buildings.map((b) => {
     const [x, y] = [0, 1].map((i) => b.ring.reduce((s, p) => s + p[i], 0) / b.ring.length);
@@ -36,7 +47,7 @@ export function withSheds(meta: Meta, square: string, buildings: Building[], roo
   });
   const tops = [...roofs];
   listed.sheds.forEach(({ at: [x, y], size: [long, wide], turn, tall, ground }, k) => {
-    if (`${Math.floor((x - west) / meta.square_m)}-${Math.floor((north - y) / meta.square_m)}` !== square) return;
+    if (squareAt(meta, x, y) !== square) return;
     const c = Math.cos((turn * Math.PI) / 180), s = Math.sin((turn * Math.PI) / 180);
     const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]): [number, number] => [x + (u * long * c - v * wide * s) / 2, y + (u * long * s + v * wide * c) / 2]);
     // Numbered clear of every map's own.

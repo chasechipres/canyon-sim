@@ -1,13 +1,14 @@
-// Moving around with a mouse, a trackpad or the keyboard, by Google Earth's own list of controls:
+// Moving around with a mouse, a trackpad or the keyboard, mostly by Google Earth's own list of controls:
 //   drag                      moves: the ground stays under the pointer
-//   scroll, or pinch          zooms toward the pointer, and so does a right drag: down is closer
-//   Shift and drag            turns and tilts about the middle of the picture, and so does the middle button. Down is toward the
-//                             horizon
+//   scroll, or pinch          zooms toward the pointer
+//   right drag                turns and tilts about the middle of the picture, and so do the middle button, and Shift and drag
 //   Ctrl and drag             looks around from where you are
 //   double click              comes closer, and with the right button goes back
-//   arrows                    move; with Shift they turn and tilt
+//   arrows, or W A S D        move; with Shift they turn and tilt, and so do Q and E
 //   Page Up, Page Down, + -   zoom
 //   N, U, R                   north up, look straight down, and the whole canyon again
+// Google's right drag zooms and its Shift drag tilts the other way up. Here it's as in most other 3D maps and in games: the view goes
+// where the mouse goes, right to look right and up to look up, whichever way it's done.
 import type { Mover } from "./mover.ts";
 
 /** Pixels a mouse may slip and still be clicking. */
@@ -17,8 +18,8 @@ const SCROLL = 0.0016, PINCH = 0.01;
 /** Seconds the keys take to get going and to stop, roughly. */
 const EASE = 0.1;
 
-type Mode = "none" | "click" | "again" | "move" | "zoom" | "turn" | "look";
-const KEYS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "+", "=", "-", "_"];
+type Mode = "none" | "click" | "again" | "move" | "turn" | "look";
+const KEYS = ["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", "q", "e", "pageup", "pagedown", "+", "=", "-", "_"];
 
 export class Mouse {
   private mode: Mode = "none";
@@ -68,17 +69,17 @@ export class Mouse {
     page.addEventListener("keydown", ((e: KeyboardEvent) => {
       this.shift = e.shiftKey;
       if (mover.busy || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element | null)?.closest?.("input, select, textarea, button, summary, a, [contenteditable]")) return;
-      const to = ({ n: "north", u: "down", r: "home" } as const)[e.key.toLowerCase()];
+      const key = e.key.toLowerCase(), to = ({ n: "north", u: "down", r: "home" } as const)[key];
       if (to) mover.onFly(to);
-      else if (KEYS.includes(e.key)) {
+      else if (KEYS.includes(key)) {
         e.preventDefault();
-        this.keys.add(e.key);
+        this.keys.add(key);
         if (calm()) this.pace.fill(0);
       }
     }) as EventListener);
     page.addEventListener("keyup", ((e: KeyboardEvent) => {
       this.shift = e.shiftKey;
-      this.keys.delete(e.key);
+      this.keys.delete(e.key.toLowerCase());
       if ("+=-_".includes(e.key)) for (const k of "+=-_") this.keys.delete(k); // Shift may have gone up first
     }) as EventListener);
     page.addEventListener("blur", () => this.keys.clear());
@@ -122,7 +123,7 @@ export class Mouse {
     else if (this.mode === "again") {
       this.right.at = -1e9;
       mover.jump(at.x, at.y, this.button === 0 ? 1 : -1);
-    } else if (this.mode === "move" || this.mode === "zoom") mover.fling();
+    } else if (this.mode === "move") mover.fling();
     this.mode = "none";
     this.button = -1;
   }
@@ -131,19 +132,22 @@ export class Mouse {
   step(dt: number) {
     const { mover, at } = this, { clientHeight: high } = mover.canvas;
     if ((this.mode === "click" || this.mode === "again") && Math.hypot(at.x - at.x0, at.y - at.y0) > SLOP) {
-      this.mode = this.button === 2 ? "zoom" : "move";
-      mover.hold(...(this.mode === "zoom" ? [at.x0, at.y0] : [at.x, at.y]) as [number, number]); // from here, so nothing jumps
-      if (this.mode === "zoom") at.y0 = at.y;
+      // From here, so nothing jumps.
+      this.mode = this.button === 2 ? "turn" : "move";
+      if (this.mode === "move") mover.hold(at.x, at.y);
+      else {
+        mover.take();
+        Object.assign(at, { x0: at.x, y0: at.y });
+      }
     }
     if (this.mode === "move") mover.drag({ x: at.x, y: at.y });
-    else if (this.mode === "zoom") mover.drag({ zoom: (at.y0 - at.y) / (high / 4) });
-    else if (this.mode === "turn") mover.swing(((at.x - at.x0) * 3.2) / high, (-(at.y - at.y0) * 2.2) / high);
-    else if (this.mode === "look") mover.swing((-(at.x - at.x0) * 1.2) / high, (-(at.y - at.y0) * 1.2) / high, true);
+    else if (this.mode === "turn") mover.swing(((at.x - at.x0) * 3.2) / high, ((at.y - at.y0) * 2.2) / high);
+    else if (this.mode === "look") mover.swing(((at.x - at.x0) * 1.2) / high, ((at.y - at.y0) * 1.2) / high, true);
     if (!dt) return;
     const on = (...k: string[]) => (k.some((q) => this.keys.has(q)) ? 1 : 0), { shift, pace } = this;
     if (mover.busy) this.keys.clear();
-    const x = on("ArrowRight") - on("ArrowLeft"), y = on("ArrowUp") - on("ArrowDown"), out = on("PageDown", "-", "_") - on("PageUp", "+", "=");
-    [shift ? 0 : x, shift ? 0 : y, shift ? x : 0, shift ? y : 0, out].forEach((to, k) => {
+    const x = on("arrowright", "d") - on("arrowleft", "a"), y = on("arrowup", "w") - on("arrowdown", "s"), out = on("pagedown", "-", "_") - on("pageup", "+", "="), round = on("e") - on("q");
+    [shift ? 0 : x, shift ? 0 : y, (shift ? x : 0) || round, shift ? -y : 0, out].forEach((to, k) => {
       pace[k] += (to - pace[k]) * (mover.calm() ? 1 : 1 - Math.exp(-dt / EASE));
       if (!to && Math.abs(pace[k]) < 0.02) pace[k] = 0;
     });
