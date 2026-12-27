@@ -6,6 +6,7 @@ import { mapFetch } from "../map/files.ts";
 import { Houses, tidy } from "./houses.ts";
 import { onCardOnly } from "./picture.ts";
 import type { SHAPES } from "./treeModels.ts";
+import { Turf } from "./turf.ts";
 
 export type TreeKind = (typeof SHAPES)[number];
 const KINDS: TreeKind[] = ["conifer", "oak", "aspen", "maple"];
@@ -30,6 +31,8 @@ export interface Models {
   house: { parts: Map<string, THREE.BufferGeometry>; surface: THREE.DataArrayTexture; Houses: typeof Houses; tidy: typeof tidy };
   /** Eight kinds of ground, 2 m across. */
   ground: THREE.DataArrayTexture;
+  /** The code that grows grass between the plants. */
+  Turf: typeof Turf;
 }
 
 const get = async (file: string) => {
@@ -99,5 +102,5 @@ async function surfaces(from: Pictures, file: string, layers: number): Promise<T
 export async function loadModels(small: boolean, from: Pictures = fromSite): Promise<Models> {
   const across = small ? 1024 : undefined;
   const [parts, surface, ground, brush, ...trees] = await Promise.all([from.model("house.glb").then(shapesIn), surfaces(from, "surfaces.webp", 6), surfaces(from, "ground.webp", 8), plants(from, "brush", across), ...KINDS.map((k) => plants(from, k, across))]);
-  return { trees: Object.fromEntries(KINDS.map((k, i) => [k, trees[i]])) as Models["trees"], brush, house: { parts, surface, Houses, tidy }, ground };
+  return { trees: Object.fromEntries(KINDS.map((k, i) => [k, trees[i]])) as Models["trees"], brush, house: { parts, surface, Houses, tidy }, ground, Turf };
 }

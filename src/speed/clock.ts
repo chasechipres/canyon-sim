@@ -54,6 +54,7 @@ export function follow(canyon: Any): Books {
   b.watch(houses, "update", "homes: windows and doors");
   b.watch(v.cover, "update", "ground cover picture");
   b.watch(v.brush, "update", "brush and grass: plant");
+  b.watch(v.turf, "update", "blades of grass: where they stand");
   b.watch(v.roadside, "update", "roadside: plant");
   b.watch(v.terrain.lanes, "update", "snowy roads: where they run");
   b.watch(v.banks, "update", "snow banks: lay");

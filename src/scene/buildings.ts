@@ -164,6 +164,8 @@ interface Block {
   count: number;
   mesh: THREE.Mesh | null;
   water: THREE.Mesh | null;
+  /** Outlines of its ponds, in metres from the region's corner. */
+  shores: P[][];
   /** The roofs the lidar gave, whole or as a plain shape. */
   roofs: Map<number, Roof>;
   list: Building[];
@@ -207,7 +209,7 @@ export class Buildings {
     this.side = meta.square_m;
     const [west, south, east, north] = meta.whole;
     for (let y = 0; y * this.side < north - south; y++) for (let x = 0; x * this.side < east - west; x++) {
-      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, roofs: new Map(), list: [], shells: [], roads: [], dressed: null });
+      this.blocks.push({ name: `${x}-${y}`, left: terrain.edge.west + x * this.side, top: terrain.edge.north + y * this.side, state: "new", retry: 0, count: 0, mesh: null, water: null, shores: [], roofs: new Map(), list: [], shells: [], roads: [], dressed: null });
     }
   }
 
@@ -232,6 +234,7 @@ export class Buildings {
       if (buildings.length) this.group.add(q.mesh);
       q.water = water.length ? ponds(water, this.half, this.terrain.zero, this.time) : null;
       if (q.water) this.group.add(q.water);
+      q.shores = water.map((w) => w.ring);
       q.state = "ready";
       this.dress(q);
       this.onBuilt();
@@ -368,6 +371,15 @@ diffuseColor.rgb = paint;`)
   *roads(): Iterable<RoadLine> {
     for (const q of this.blocks) yield* q.roads;
   }
+  /** Outlines, in the world, of the homes and ponds in or near a square: nothing grows there. */
+  *outlines(where: Patch): Iterable<[number, number][]> {
+    const { half } = this, x = where.left + where.side / 2 + half, y = half - where.top - where.side / 2, reach = where.side / 2 + 60; // m, longer than most homes
+    const world = (ring: P[]) => ring.map(([x, y]): [number, number] => [x - half, half - y]);
+    for (const q of this.blocks) {
+      for (const { ring } of q.list) if (Math.abs(ring[0][0] - x) < reach && Math.abs(ring[0][1] - y) < reach) yield world(ring);
+      for (const ring of q.shores) if (ring.some((p) => Math.abs(p[0] - x) < 1000 && Math.abs(p[1] - y) < 1000)) yield world(ring);
+    }
+  }
   /** Finer ground arrived in a square: doors and decks there may stand differently. */
   again(where: Patch) {
     this.houses?.again(where);
@@ -400,7 +412,7 @@ diffuseColor.rgb = paint;`)
         q.water.geometry.dispose();
         (q.water.material as THREE.Material).dispose();
       }
-      Object.assign(q, { mesh: null, water: null, state: "new", list: [], shells: [], roads: [], dressed: null });
+      Object.assign(q, { mesh: null, water: null, shores: [], state: "new", list: [], shells: [], roads: [], dressed: null });
     }
   }
   get settled(): boolean {

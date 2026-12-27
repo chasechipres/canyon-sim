@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { FROM, RELIEF, reaches, tileNormals, tileRelief } from "../src/map/tiles.ts";
 import * as THREE from "three";
 import { Brush } from "../src/scene/brush.ts";
+import { thickness, Turf } from "../src/scene/turf.ts";
 import { faces, longAxis } from "../src/scene/buildings.ts";
 import { makeSeason } from "../src/scene/groundGlsl.ts";
 import type { Terrain } from "../src/scene/terrain.ts";
@@ -105,4 +106,38 @@ test("plants stay where they are as you move on, and only new ground is planted"
   early.again({ left: -500, top: -500, side: 1000 }, false);
   settle(early, 0, 0);
   assert.ok(plants(early).length > 1000, "planted once the photo is here");
+});
+
+test("grass stands where the photo shows it, and not on roads, homes, water or rock", () => {
+  assert.ok(thickness([125, 113, 88], [125, 113, 88]) > 0.8, "dry grass, the photo's usual colour here");
+  assert.ok(thickness([90, 100, 65], [100, 105, 72]) > 0.8, "green");
+  assert.equal(thickness([150, 148, 145], [130, 120, 100]), 0, "asphalt");
+  assert.ok(thickness([215, 190, 160], [205, 185, 155]) < 0.15, "pale dirt");
+  assert.ok(thickness([170, 130, 100], [165, 128, 98]) < 0.4, "red soil");
+  let photo = true;
+  const land = {
+    uniforms: { uSnow: { value: 0 }, uLaden: { value: 0 }, uWet: { value: 0 } }, covers: () => true, heightAt: (x: number) => 0.1 * x, drawnAt: (x: number) => 0.1 * x,
+    photoAt: (_x: number, _z: number, rgb: number[], soft: number[]) => { Object.assign(rgb, [125, 113, 88]); Object.assign(soft, [125, 113, 88]); return photo; },
+  } as unknown as Terrain;
+  const home: [number, number][] = [[10, 10], [18, 10], [18, 18], [10, 18]], turf = new Turf(land, makeSeason(), () => [{ line: [[-100, 0], [100, 0]], width: 6, paved: true }], () => [home], () => 0, true);
+  const { ground, look } = turf as unknown as Record<"ground" | "look", { image: { data: Float32Array | Uint8Array; width: number } }>;
+  const spot = (x: number, z: number) => { const n = look.image.width, wrap = (v: number) => ((Math.floor(v / 0.5) % n) + n) % n, o = 4 * (wrap(z) * n + wrap(x)); return { thick: look.image.data[o + 3], high: ground.image.data[o] }; };
+  const camera = new THREE.PerspectiveCamera(50, 1, 1, 100), stand = (x: number, z: number) => { camera.position.set(x, 0.1 * x + 2, z); do turf.update(camera, 2); while (turf.behind); };
+  const blades = () => turf.group.children.reduce((n, o) => n + ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount, 0);
+  stand(5, 5);
+  assert.ok(spot(5, 8).thick > 100 && Math.abs(spot(5, 8).high - 0.525) < 0.01, JSON.stringify(spot(5, 8)));
+  for (const [x, z] of [[5, 0], [5, 2.8], [-20, -2.8], [14, 14], [10.6, 17.2]]) assert.equal(spot(x, z).thick, 0, `${x} ${z}`);
+  assert.ok(blades() > 0);
+  // The pictures wrap round: far along, every spot in reach is the new ground's.
+  stand(1005, 5);
+  for (let x = 976; x < 1034; x += 3.1) assert.ok(Math.abs(spot(x, 8).high - 0.1 * x) < 0.06, `at ${x}`);
+  turf.update(camera, 200);
+  assert.equal(blades(), 0, "none from high up");
+  photo = false;
+  stand(2005, 5);
+  assert.equal(spot(2005, 8).thick, 0, "none until the photo is here");
+  photo = true;
+  turf.again({ left: 1900, top: -100, side: 300 });
+  stand(2005, 5);
+  assert.ok(spot(2005, 8).thick > 100);
 });

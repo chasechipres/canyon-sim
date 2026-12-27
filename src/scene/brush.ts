@@ -76,10 +76,16 @@ function clump(cards: number, u0: number, lean: number): THREE.BufferGeometry {
 
 const VERTEX = (s: THREE.WebGLProgramParametersWithUniforms) => {
   s.vertexShader = s.vertexShader
-    .replace("#include <common>", `#include <common>\nattribute vec3 aTint;\nuniform vec3 uEye;\nuniform float uReach, uSnow;\nvarying vec3 vTint;\nvarying vec2 vPic;\nvarying float vUp;${SEASON_GLSL}`)
+    .replace("#include <common>", `#include <common>\nattribute vec3 aTint;\nuniform vec3 uEye;\nuniform float uReach, uSnow;
+uniform vec4 uGale;\nvarying vec3 vTint;\nvarying vec2 vPic;\nvarying float vUp;${SEASON_GLSL}`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>
 vec3 foot = instanceMatrix[3].xyz;
 transformed *= (1.0 - smoothstep(uReach * 0.65, uReach * 0.95, distance(foot.xz, uEye.xz)));
+float blow = length(uGale.xy);
+if (blow > 0.3) { // turned into the plant's own axes, for a stem 1 m tall 12 cm at 10 m/s (by eye)
+  vec3 sway = vec3(uGale.x, 0.0, uGale.y) / blow * min(blow, 16.0) * 0.012 * instanceMatrix[1].y * position.y * position.y * (1.0 + 0.7 * sin(dot(foot.xz, uGale.xy / blow) * 0.45 - uGale.z * 2.1) + 0.25 * sin(uGale.z * 5.7 + foot.x * 3.0));
+  transformed.xz += (sway * mat3(instanceMatrix)).xz / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+}
 transformed.y -= 0.26 * uSnow / max(0.1, instanceMatrix[1].y); // they stand in the snow: only tips of the grass show (by eye)
 vTint = season(pow(aTint, vec3(2.2)));
 vPic = uv;

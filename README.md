@@ -219,11 +219,16 @@ npm run demo                                         # the small demo, in dist-d
   are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden
   road is filled in from the road. It's set in the 48 km of hills around it.
 - All 5,934,113 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
-  off it's a lit picture of that shape. Sagebrush, shrubs and grass appear close to the ground.
+  off it's a lit picture of that shape. Sagebrush, shrubs and grass appear close to the ground, and bend with the wind.
 - **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
   fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
   guess laid on what was measured; the photo still sets the ground's colour. "Detailed trees and homes", or `?detail=simple`,
   shows simpler shapes instead, and slow devices drop to those by themselves.
+- **Grass** (`src/scene/turf.ts`): with detail on, single blades in bunches fill the ground between the plants, up to 58 m around you, or 30 m on a phone. The
+  photo leads: thick where it shows grass, thin on pale or red soil, none on rock or pavement. None grows on the map's roads, in homes
+  or in ponds. Blades take the ground's colour at their foot, turn to straw or green toward the tip, and only the tallest show
+  through snow. They get fewer and wider with distance, and shrink away before they end. The graphics card places them, so the page
+  only looks up each new 4 m square once. By eye: heights, how thick, and which colours count as soil.
 - 8,206 of 10,499 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
   Another 560 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
@@ -240,6 +245,9 @@ npm run demo                                         # the small demo, in dist-d
 - The brush and grass around you are worked out in squares of 12.5 m, once, and kept while they're near. So is the picture of roads and shade under
   the ground's detail: only its new edge is drawn. In a 20-second drive on a computer without a graphics card, the page's own work
   went over 8 ms 24 times, down from 69, for the same plants. How that feels on a real computer or phone hasn't been measured.
+- **What the blades of grass cost** on a phone's picture, December 26, 2026: about 80,000 more triangles, on top of 430,000 to 590,000, and 0.2 ms of the page's
+  time a picture while driving. Drawn on a computer without a graphics card, a picture took 4 to 7% longer. They haven't been timed on a real phone or
+  graphics card. If drawing falls behind, they go with the other detail.
 - Everything is drawn from near to far, the sky last, so what a hill or a tree hides costs next to nothing.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
   A phone closes a page that holds too much.

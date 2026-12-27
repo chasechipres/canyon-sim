@@ -30,6 +30,7 @@ import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
+import type { Turf } from "./turf.ts";
 
 type Drawn = Parameters<NonNullable<Parameters<THREE.WebGLRenderer["setOpaqueSort"]>[0]>>[0];
 /** Which of two things to draw first. */
@@ -65,6 +66,8 @@ export class View {
   readonly forest: Forest;
   private readonly brush: Brush;
   private readonly cover: Cover;
+  /** Blades of grass between the plants, only among the detailed ones. */
+  private turf: Turf | null = null;
   private readonly banks: Banks;
   private readonly season = makeSeason();
   private readonly meta: FirstLook["meta"];
@@ -127,20 +130,26 @@ export class View {
     this.buildings.onBuilt = this.forest.onGrown = () => {
       this.reshade();
       this.cover.again();
+      this.turf?.again();
       this.terrain.lanes.again();
       this.banks.again();
     };
-    this.buildings.onRoads = (where) => this.brush.again(where);
+    this.buildings.onRoads = (where) => {
+      this.brush.again(where);
+      this.turf?.again(where);
+    };
     this.buildings.onDressed = () => this.reshade();
     this.terrain.onRead = (where) => {
       this.roadside?.again(where);
       this.brush.again(where, false);
+      this.turf?.again(where);
     };
     this.terrain.onSharper = (where) => {
       this.banks.again(where);
       this.roadside?.again(where);
       this.reshade();
       this.brush.again(where);
+      this.turf?.again(where);
       this.buildings.again(where);
     };
     this.scene.fog = this.sky.fog;
@@ -191,7 +200,7 @@ export class View {
       this.forest.update(this.camera.position);
       this.buildings.update(this.camera.position);
       this.plant(this.camera.position, 0);
-      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.brush.behind) return;
+      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.brush.behind && !(this.detailed && this.turf?.behind)) return;
       await new Promise((ok) => setTimeout(ok, 50));
     }
     throw new Error("the view never finished loading");
@@ -259,6 +268,8 @@ export class View {
   private wear(models: Models | null) {
     this.forest.detail(models);
     this.brush.detail(models?.brush ?? null);
+    if (models) this.scene.add((this.turf ??= new models.Turf(this.terrain, this.season, () => this.buildings.roads(), (where) => this.buildings.outlines(where), (x, z) => this.cover.shade(x, z), this.light)).group);
+    else if (this.turf) this.scene.remove(this.turf.group);
     this.terrain.detail(models && groundDetail(models.ground, this.cover, this.light));
     this.buildings.detail(models, this.sky.uniforms);
     if (models && this.roadside) this.roadside.ground = models.ground;
@@ -474,6 +485,7 @@ export class View {
     if (this.banks.update(p, this.airs.cover, () => this.buildings.roads())) this.reshade();
     if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 110) this.cover.update(p); // nothing grows on roads, and plants start from this high
     this.brush.update(p);
+    if (this.detailed) this.turf?.update(this.camera, p.y - this.terrain.heightAt(p.x, p.z));
     if (!this.wearing) return;
     const { roadside } = this;
     roadside!.group.visible = this.film!.parts.roadside && this.detailed;
