@@ -133,7 +133,7 @@ export function suits(kind: Kind, g: Ground, i: number, { day, sun }: Moment): n
 const SCARCE: Partial<Record<Kind, [number, number, number]>> = { coyote: [1.6, 1, 2], fox: [0.7, 1, 1], bear: [0.11, 1, 1], lion: [0.14, 1, 1], crane: [0.8, 2, 3] };
 /** So few, and people can go to so little of the map, that chance might leave none to find. These squares, inside the limit in around.ts,
  * always have one while the kind is around. By eye. */
-const ALWAYS: Partial<Record<Kind | Flyer, string>> = { bear: "2-2", crane: "2-1", golden: "2-2" };
+const ALWAYS: Partial<Record<Kind | Flyer, string>> = { bear: "2-2", crane: "2-1", golden: "2-2", vulture: "3-3" };
 const least = (kind: Kind | Flyer, square: string, day: number) => +(ALWAYS[kind] === square && about(kind, day) > 0);
 /** How many groups of a kind a square has on a day: known without its ground. */
 export function groups(kind: Kind, square: string, day: number): number {

@@ -13,8 +13,8 @@ is 17 by 20 km around Tollgate Canyon, Lewis Peak and I-80, the middle 11 by 14 
 | Late October greenness, 10 m | [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/), from Element 84's copy on AWS | Free with credit to Copernicus | 23 Oct 2024, 28 Oct and 2 Nov 2025 | All of it | **New.** Which tall trees stay green, so evergreens aren't drawn as aspen |
 | Vegetation types, 30 m | [LANDFIRE](https://landfire.gov/) existing vegetation | Public domain | 2025 | All of it | **New.** Where aspen, maple and oak grow |
 | Fuel models, 30 m: which grass, brush or woods | LANDFIRE | Public domain | 2025 | All of it | Where animals would be |
-| Lakes, reservoirs and ponds | [USGS 3D Hydrography Program](https://www.usgs.gov/3d-hydrography-program) | Public domain | Older NHD shapes, republished 2023 | 56 here | **New.** Water that's drawn as water |
-| What a building is for | [USA Structures](https://gis-fema.hub.arcgis.com/pages/usa-structures), FEMA and Oak Ridge | CC BY 4.0 | Undated here | 34 of the 1,560 here aren't homes | **New.** Shops and barns are no longer counted as homes |
+| Lakes, reservoirs and ponds | [USGS 3D Hydrography Program](https://www.usgs.gov/3d-hydrography-program) | Public domain | Older NHD shapes, republished 2023 | 89 here | **New.** Water that's drawn as water |
+| What a building is for | [USA Structures](https://gis-fema.hub.arcgis.com/pages/usa-structures), FEMA and Oak Ridge | CC BY 4.0 | Undated here | 301 of the 6,826 here aren't homes | **New.** Shops and barns are no longer counted as homes |
 | Buildings, roads, streams | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL | Live | All of it | Outlines and roads |
 | More buildings | [Overture Maps](https://overturemaps.org/), which adds Microsoft's and Google's | ODbL | Release 2026-12-16 | All of it | Outlines |
 | Radio towers on Lewis Peak | FCC licences, read at [Radyn](https://portal.radyn.com/license-search/locations/WPQR330) and [City-Data](https://www.city-data.com/towers/other-Coalville-Utah.html) on 27 December 2026 | Public record | WPQR330 to 2030; WQWR347 cancelled 2023; WQXX932 to 2036 | Lewis Peak | Which way dishes point and how high they hang. Places and heights come from the lidar |
@@ -50,7 +50,7 @@ So one thing on the wish list has **no free source here: what walls are made of*
 
 ## Where the finished map is kept
 
-The map is 154 MB. Limits are from each service's own pages on 2026-12-22.
+The map is 237 MB. Limits are from each service's own pages on 2026-12-22.
 
 | Place | Free limit | Fits? |
 | --- | --- | --- |

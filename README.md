@@ -114,15 +114,15 @@ car when you get in (about 360 KB), and each kind of animal when one is close en
 **What's recorded, and what's made up.** The numbers in the list are real sightings. The animals you see are not: they're made up and stand in likely
 places, and the app says so each time it takes you to one.
 
-- **Recorded:** `data/wildlife.json`, made by `scripts/wildlife.py`, counts what people have recorded on this map since 2000. Most people look elsewhere, so it's few.
-  - Mammals, 38 records of the seven kinds here, from [iNaturalist](https://doi.org/10.15468/ab3s5x), research grade, by way of
-    [GBIF](https://www.gbif.org)'s copy of December 1, 2026. Each record is CC0, CC BY or CC BY-NC by its observer. Moose lead with 14, then mule deer (12) and elk (8). There's no red fox yet, so
+- **Recorded:** `data/wildlife.json`, made by `scripts/wildlife.py`, counts what people have recorded on the detailed map since 2000. Most people look elsewhere, so it's few.
+  - Mammals, 43 records of the seven kinds here, from [iNaturalist](https://doi.org/10.15468/ab3s5x), research grade, by way of
+    [GBIF](https://www.gbif.org)'s copy of December 1, 2026. Each record is CC0, CC BY or CC BY-NC by its observer. Moose lead with 16, then mule deer (12) and elk (11). There's no red fox yet, so
     the list says "Lives nearby": the cameras below saw them a few miles off.
   - Birds, from the [eBird Observation Dataset](https://doi.org/10.15468/aomfnb) of the Cornell Lab of Ornithology (CC BY 4.0) and iNaturalist, counted by GBIF on
-    December 27, 2026: 2,968 records of all birds, 224 of them of the six kinds here.
+    December 27, 2026: 338 records of the six kinds here.
   - Only counts are kept: by month, and for the commoner mammals by square kilometre, which is how the app knows how far the nearest one was. No
     names, no photos, no exact places. Bears and mountain lions are never placed at all, and records whose place was blurred are only counted.
-- **When they're here** comes from the same kind of records on 27 by 18 km around, 181,605 of birds, as the map alone has too few to tell the seasons by. Cranes are here from mid February to October, turkey vultures from March to early October, and bald eagles
+- **When they're here** comes from the same kind of records on 27 by 18 km around, 182,414 of birds, as the map alone has too few to tell the seasons by. Cranes are here from mid February to October, turkey vultures from March to early October, and bald eagles
   from late August to early June. For each month it's the share of all bird records that are of that kind, so a month with more birders doesn't count for more. Bears are in their dens
   from about November to April, by Utah's [black bear plan](https://wildlife.utah.gov/pdf/bears/black_bear_plan_2023-35.pdf). Red foxes and mountain lions come out toward dark. Birds don't fly by night.
 - **Where they stand** is worked out in `src/explore/habitat.ts` from the plants, the slope and the water, away from roads and homes: elk on high meadows in
@@ -217,7 +217,7 @@ npm run map && npm run site     # the live site, in dist-site/
 npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 with pillow 11.3 or newer
 ```
 
-- The live site is about 160 MB of the 1 GB GitHub Pages takes, in some 3,300 files, and nobody downloads it all: ground, photos, trees
+- The live site is about 250 MB of the 1 GB GitHub Pages takes, in some 5,200 files, and nobody downloads it all: ground, photos, trees
   and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn. Arriving
   downloads about 20 MB on a phone, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
@@ -237,7 +237,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
   are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden
   road is filled in from the road.
-- All 2,090,499 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+- All 3,583,759 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape. Sagebrush, shrubs and grass appear close to the ground, and bend with the wind.
 - **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
   fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
@@ -254,11 +254,11 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   [FAA](https://www.faa.gov/faq/what-are-requirements-aircraft-warning-lights-tall-structures) generally wants them, and nothing was found that says they have any. The sheds by them are plain, with no
   windows; six that no building map has come from the lidar too. From kilometres away they stay thin lines on the ridge, because the legs are drawn at least about a pixel wide
   (`src/scene/masts.ts`). It's all one thing to draw, about 7,900 triangles, fetched after the first view.
-- 1,123 of 1,560 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
-  Another 139 have a plain shape fitted to the lidar.
+- 5,206 of 6,826 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 394 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
-  about 0.7 MB. The whole map is 154 MB, but nobody loads it all.
+  about 0.7 MB. The whole map is 237 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and the car, comes later too.
   The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
   (`src/scene/ready.ts`), so the first ones don't stop the picture.
@@ -366,7 +366,7 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
   Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
   its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
   some of the same lidar, so the marks are the more independent check.
-- Of 1,560 buildings, 1,123 roofs are measured, 139 are plain shapes fitted to the lidar and 298 are guesses.
+- Of 6,826 buildings, 5,206 roofs are measured, 394 are plain shapes fitted to the lidar and 1,226 are guesses.
 - Mapped outlines sat about 2.6 m from the real roofs, so they were moved to fit.
 - Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
 
@@ -432,7 +432,7 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
   few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
   `scripts/guesses.py` sets their heights from what the measured homes around them show, about 1 m off on homes it was tried
   on. Homes no map has yet come from `data/traced.json`, outlines traced from the 2024 photo and checked by eye.
-  44 of those are on the map. [docs/GAPS.md](docs/GAPS.md) says what else
+  188 of those are on the map. [docs/GAPS.md](docs/GAPS.md) says what else
   the lidar misses.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
