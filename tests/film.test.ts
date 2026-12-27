@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { sunThrough } from "../src/scene/filmSky.ts";
+import { Due } from "../src/scene/due.ts";
 import { Pace } from "../src/scene/pace.ts";
+import { Pauses, Turns } from "../src/scene/share.ts";
+import { finerThan } from "../src/scene/spare.ts";
 import { Sky } from "../src/scene/sky.ts";
 
 test("a low sun is dimmer and redder than a high one", () => {
@@ -33,6 +36,21 @@ test("a picture that got softer sharpens again once drawing keeps up, and a slow
   // Too slow at full sharpness, fine a step below it.
   const { turns } = run((sharp) => (sharp < 0 ? 0.02 : 0.05), 600);
   assert.ok(turns.filter(([way]) => way > 0).length <= 6, JSON.stringify(turns));
+
+  // A dense screen gives up a little sharpness for a steadier picture, but not where that doesn't help.
+  const dense = (cost: (sharp: number) => number) => {
+    const pace = new Pace();
+    let sharp = 0, steps = 0;
+    for (let t = 0; t < 120; t += cost(sharp)) {
+      const way = pace.turn(cost(sharp), sharp > -2);
+      steps += way && sharp + way <= 0 ? 1 : 0;
+      sharp = Math.min(0, sharp + way);
+    }
+    return { sharp, steps };
+  };
+  assert.equal(dense((sharp) => 0.026 + 0.006 * sharp).sharp, -1);
+  assert.deepEqual(dense(() => 0.0333), { sharp: 0, steps: 2 }, "a screen that asks for 30");
+  assert.equal(dense(() => 0.0167).steps, 0);
 });
 
 test("a night has light to see by under any sky, and a day none of it", () => {
@@ -45,4 +63,57 @@ test("a night has light to see by under any sky, and a day none of it", () => {
   assert.ok([0, -2, -4, -8].every((deg) => light(deg, 0) > 0.2), "dusk isn't darker than night");
   light(4, 0.5);
   assert.equal(sky.dark, 0);
+});
+
+test("shadows are drawn again soon after something arrives, and not once for each of many things", () => {
+  const due = new Due(), drawn: number[] = [];
+  for (let k = 0; k < 120; k++) {
+    if (k < 60) due.ask(0.15); // a second of ground arriving with every picture
+    due.tick(1 / 60);
+    if (!due.ready) continue;
+    drawn.push(k);
+    due.done();
+  }
+  assert.ok(drawn.length <= 8 && drawn[0] < 12 && drawn.at(-1)! >= 59 && drawn.at(-1)! < 72, `${drawn}`);
+  due.ask(5);
+  due.ask();
+  assert.ok(due.ready, "the most urgent one counts");
+});
+
+test("small plants are left out of shadow pictures too coarse to show them, and drawn again after", () => {
+  const near = new THREE.PerspectiveCamera(), many = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.Material(), 9), g = new THREE.InstancedBufferGeometry(), one = new THREE.Mesh(g, new THREE.Material());
+  g.instanceCount = 7;
+  for (const [mesh, count, all] of [[many, () => many.count, 9], [one, () => g.instanceCount, 7]] as const) {
+    finerThan(1, mesh);
+    for (const [dot, left] of [[0.4, all], [2, 0]]) {
+      const sun = new THREE.OrthographicCamera(), args = [null, mesh, near, sun, mesh.geometry, mesh.material, null] as unknown as Parameters<THREE.Mesh["onBeforeShadow"]>;
+      sun.userData.dot = dot;
+      mesh.onBeforeShadow(...args);
+      assert.equal(count(), left);
+      mesh.onAfterShadow(...(args as unknown as Parameters<THREE.Mesh["onAfterShadow"]>));
+      assert.equal(count(), all);
+    }
+  }
+});
+
+test("work around the camera that takes long goes on with the next picture, and none of it is left out", () => {
+  let now = 0, cost = [1, 6, 1];
+  const done: number[] = [], turns = new Turns(4, () => now), jobs = [0, 1, 2].map((k) => () => { done.push(k); now += cost[k]; });
+  turns.run(jobs);
+  assert.deepEqual([done.splice(0), turns.behind], [[0, 1], true]);
+  turns.run(jobs);
+  assert.deepEqual([done.splice(0), turns.behind], [[2], false]);
+  cost = [1, 1, 1];
+  turns.run(jobs);
+  assert.deepEqual([done, turns.behind], [[0, 1, 2], false]);
+});
+
+test("long work lets pictures in now and then", async () => {
+  let now = 0;
+  const pauses = new Pauses(4, () => now);
+  assert.ok(!pauses.due);
+  now = 5;
+  assert.ok(pauses.due);
+  await pauses.rest();
+  assert.ok(!pauses.due);
 });

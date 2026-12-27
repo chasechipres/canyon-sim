@@ -3,6 +3,7 @@
 // says its unpaved roads "remain snow covered for the duration of winter" (timberlinessdut.gov). Only the interstate and US 40 are
 // down to wet asphalt. Where the snow lies is the weather's; its shapes and the grooves are by eye.
 import * as THREE from "three";
+import { reaches, type Patch } from "../map/tiles.ts";
 import type { RoadLine } from "./cover.ts";
 
 /** Metres from the middle of a road that the picture of them tells apart, close by. */
@@ -26,9 +27,10 @@ export class Lanes {
   constructor(px: number) {
     this.px = px;
   }
-  /** More roads have loaded. */
-  again() {
-    this.stale = true;
+  /** More roads have loaded, in a square or anywhere. */
+  again(where?: Patch) {
+    const at = this.uniforms.uLanesAt.value;
+    this.stale ||= !where || reaches(where, at.x, at.y, 1.5 * at.z);
   }
   /** @param up how high the eye is over the ground, m: from higher up it takes in more */
   update(eye: { x: number; z: number }, up: number, roads: Iterable<RoadLine>) {

@@ -1,6 +1,7 @@
 // What covers the ground close to the camera, as a small picture kept centred on it: roads, where the ground is packed
 // and nothing grows, and the shade of tree crowns, where leaves gather. From the map's own roads and measured trees.
 import * as THREE from "three";
+import { reaches, type Patch } from "../map/tiles.ts";
 
 export interface RoadLine {
   /** World x and z along the middle. */
@@ -30,9 +31,10 @@ export class Cover {
     this.texture.minFilter = THREE.LinearFilter;
     this.uniforms = { uCover: { value: this.texture }, uCoverAt: { value: new THREE.Vector3(1e9, 0, half) } };
   }
-  /** More roads or trees have loaded. */
-  again() {
-    this.stale = true;
+  /** More roads or trees have loaded, in a square or anywhere. */
+  again(where?: Patch) {
+    const at = this.uniforms.uCoverAt.value;
+    this.stale ||= !where || reaches(where, at.x, at.y, 1.5 * this.half + 10); // corners, and crowns that lean in
   }
 
   update(eye: THREE.Vector3) {

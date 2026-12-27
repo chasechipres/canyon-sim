@@ -6,6 +6,7 @@ import { reaches, type Patch } from "../map/tiles.ts";
 import type { RoadLine } from "./cover.ts";
 import { NOISE_GLSL } from "./groundGlsl.ts";
 import { BANKS, CLEAR, SNOW_GLSL, TONED_GLSL } from "./snow.ts";
+import { emptyShape, finerThan } from "./spare.ts";
 import type { Terrain } from "./terrain.ts";
 
 const STEP = 0.6;
@@ -87,9 +88,10 @@ export class Banks {
     this.terrain = terrain;
     this.road = road;
     this.reach = light ? BANKS.phone : BANKS.computer;
-    this.bank = new THREE.Mesh(new THREE.BufferGeometry(), this.snow());
+    this.bank = new THREE.Mesh(emptyShape(), this.snow());
     this.poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1).translate(0, 0.5, 0), this.pole(), MOST);
     this.poles.count = 0;
+    finerThan(1, this.poles);
     for (const m of [this.bank, this.poles]) {
       m.castShadow = m.receiveShadow = true;
       m.frustumCulled = false;

@@ -4,7 +4,7 @@ import { h } from "./dom.ts";
 
 const KEY = "canyon.look";
 /** `?look=film` or `?look=plain` in the address wins, then the last choice made here. */
-export function filmSwitch(view: View): { button: HTMLElement; begin: () => Promise<void> } {
+export function filmSwitch(view: View): { button: HTMLElement; wanted: boolean } {
   let chosen = new URLSearchParams(location.search).get("look");
   try {
     chosen ??= localStorage.getItem(KEY);
@@ -17,7 +17,5 @@ export function filmSwitch(view: View): { button: HTMLElement; begin: () => Prom
     void view.setFilm(on ? {} : null);
   } }, "Film look");
   view.onFilm = (on) => button.setAttribute("aria-pressed", String(on));
-  return { button, begin: async () => {
-    if (chosen ? chosen === "film" : !view.light) await view.setFilm({});
-  } };
+  return { button, wanted: chosen ? chosen === "film" : !view.light };
 }

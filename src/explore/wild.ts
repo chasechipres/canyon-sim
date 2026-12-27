@@ -66,6 +66,7 @@ export class Wild {
   constructor(private readonly land: Land, from: Pictures) {
     this.beasts = new Beasts(land.view.light, from);
     land.view.add(this.beasts.group);
+    this.beasts.warm = () => land.view.warm(this.beasts.group);
     this.chase = new Chase(land.view);
     [this.chase.near, this.chase.most] = [3, 60];
   }

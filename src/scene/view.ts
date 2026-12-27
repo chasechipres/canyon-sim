@@ -6,6 +6,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { photoTexture, repaint, unpack } from "./picture.ts";
+import type { Patch } from "../map/tiles.ts";
 import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { sunPosition } from "../weather/weather.ts";
 import { air, underAir, type Airs } from "./air.ts";
@@ -19,6 +20,7 @@ import { makeSeason } from "./groundGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
+import { Turns } from "./share.ts";
 import { Sky } from "./sky.ts";
 import { Drift } from "./drift.ts";
 import { Flight } from "./flight.ts";
@@ -77,6 +79,8 @@ export class View {
   /** Share of full sharpness, lowered while frames are slow. */
   private sharp = 1;
   private readonly pace = new Pace();
+  /** What's worked out around the camera for each picture: a quarter of its time at 60 a second. */
+  private readonly turns = new Turns(4);
   /** The middle of the canyon: above its homes, looking up it. */
   private readonly middle: THREE.Vector3;
 
@@ -101,6 +105,7 @@ export class View {
     this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
 
     this.terrain = new Terrain(first.meta, (l, x, y) => loadTile(first.meta, l, x, y), this.season, light);
+    this.terrain.send = (t) => r.initTexture(t);
     this.controls = new Mover(this.canvas, this.camera, this.terrain, () => this.eyeUp, () => matchMedia("(prefers-reduced-motion: reduce)").matches);
     this.touch = new Touch(this.controls);
     this.mouse = new Mouse(this.controls);
@@ -128,19 +133,22 @@ export class View {
     this.brush.road = (x, z) => this.cover.road(x, z);
     this.banks = new Banks(this.terrain, (x, z) => this.roadside?.group.parent && this.roadside.group.visible ? this.roadside.heightAt(x, z) : null, light);
     this.sky = new Sky(light ? 2048 : 4096);
-    this.brush.onGrown = () => (this.wearing ? this.film!.again(0) : this.reshade()); // only what stands close by casts a shadow
-    this.buildings.onBuilt = this.forest.onGrown = () => {
-      this.reshade();
-      this.cover.again();
-      this.turf?.again();
-      this.terrain.lanes.again();
-      this.banks.again();
+    this.brush.onGrown = () => this.reshade(undefined, 0.35, 0); // only what stands close by casts a shadow
+    this.forest.onGrown = (where) => {
+      this.reshade(where);
+      this.cover.again(where);
+      this.turf?.again(where && { left: where.left - 10, top: where.top - 10, side: where.side + 20 }); // crowns lean over
+    };
+    this.buildings.onBuilt = (where) => {
+      this.forest.onGrown(where);
+      this.terrain.lanes.again(where);
+      this.banks.again(where);
     };
     this.buildings.onRoads = (where) => {
       this.brush.again(where);
       this.turf?.again(where);
     };
-    this.buildings.onDressed = () => this.reshade();
+    this.buildings.onDressed = () => this.reshade(undefined, 0.35, 1);
     this.terrain.onRead = (where) => {
       this.roadside?.again(where);
       this.brush.again(where, false);
@@ -149,7 +157,7 @@ export class View {
     this.terrain.onSharper = (where) => {
       this.banks.again(where);
       this.roadside?.again(where);
-      this.reshade();
+      this.reshade(where, 0.15);
       this.brush.again(where);
       this.turf?.again(where);
       this.buildings.again(where);
@@ -174,7 +182,7 @@ export class View {
     const clock = new THREE.Timer();
     this.loop = () => {
       clock.update();
-      this.draw(Math.min(0.06, clock.getDelta()));
+      if (!this.changing) this.draw(Math.min(0.06, clock.getDelta()));
     };
   }
   /** Fetch the first ground, then start drawing. */
@@ -202,7 +210,12 @@ export class View {
       this.forest.update(this.camera.position);
       this.buildings.update(this.camera.position);
       this.plant(this.camera.position, 0);
-      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.brush.behind && !(this.detailed && this.turf?.behind)) return;
+      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.turns.behind && !this.brush.behind && !(this.detailed && this.turf?.behind)) {
+        // Whoever waits for everything wants its shadows too.
+        this.sky.sun.shadow.needsUpdate = true;
+        this.film?.again();
+        return;
+      }
       await new Promise((ok) => setTimeout(ok, 50));
     }
     throw new Error("the view never finished loading");
@@ -234,10 +247,11 @@ export class View {
     }
   }
 
-  /** Something new stands in the sun. */
-  private reshade() {
-    this.sky.sun.shadow.needsUpdate = true;
-    if (this.wearing) this.film!.again();
+  /** Something new stands in the sun, in a square or anywhere. What's so small that nobody would miss its shadow for a moment can wait, up
+   * to `least` seconds since shadows were last drawn. `most` is for the film look, which has three pictures of them: the last one it's in. */
+  private reshade(where?: Patch, least = 0.15, most?: number) {
+    if (this.wearing) this.film!.grown(where, least, most);
+    else this.sky.grown(where, least);
   }
   private models: Promise<Models> | null = null;
   private detailed = false;
@@ -246,26 +260,69 @@ export class View {
   get detail(): boolean {
     return this.detailed;
   }
+  /** Fetch the Blender models, for showing in place of the simple shapes. Null if they won't come. */
+  private async fetchModels(from?: Pictures): Promise<Models | null> {
+    try {
+      return await (this.models ??= import("./models.ts").then((m) => m.loadModels(this.light, from ?? m.fromSite)));
+    } catch (e) {
+      console.warn(`the detailed models didn't load: ${(e as Error).message}`);
+      this.models = null;
+      this.onTrouble("The detailed trees and homes didn't load. Showing simpler ones.");
+      return null;
+    }
+  }
   /** Show the Blender models in place of the simple shapes, fetching them the first time, or go back. */
   async setDetail(on: boolean, from?: Pictures): Promise<void> {
     if (on === this.detailed) return;
     this.detailed = on;
-    if (on) try {
-      const models = await (this.models ??= import("./models.ts").then((m) => m.loadModels(this.light, from ?? m.fromSite)));
-      if (this.detailed) this.wear(models); // unless it was turned off again meanwhile
-    } catch (e) {
-      console.warn(`the detailed models didn't load: ${(e as Error).message}`);
-      this.models = null;
-      this.detailed = false;
-      this.onTrouble("The detailed trees and homes didn't load. Showing simpler ones.");
-    } else this.wear(null);
+    const models = on ? await this.fetchModels(from) : null;
+    if (on && !models) this.detailed = false;
+    else if (this.detailed === on) await this.change(() => this.wear(models)); // unless it was changed again meanwhile
     this.onDetail(this.detailed);
   }
-  /** Get ready to draw what's not been near yet. Only phones: they take longest over it. */
+  /** Both at once when the page has just opened, so the code for drawing the canyon is only made once more. */
+  async finish(detail: boolean, film: boolean): Promise<void> {
+    this.detailed = detail;
+    this.filming = film;
+    const [models, made] = await Promise.all([detail && this.fetchModels(), film && this.fetchFilm()]);
+    if (detail && !models) this.detailed = false;
+    if (film && !made) this.filming = false;
+    await this.change(() => {
+      if (models && this.detailed) this.wear(models);
+      if (made && this.filming) this.wearFilm({});
+    });
+    this.onDetail(this.detailed);
+    this.onFilm(this.filming);
+  }
+
+  /** Above 0 while the code for a new look is being made: the last picture stays up for that moment, and the page goes on. */
+  private changing = 0;
+  private async change(how: () => void): Promise<void> {
+    how();
+    this.changing++;
+    try {
+      await Promise.race([this.warm(), new Promise((ok) => setTimeout(ok, 5000))]);
+    } finally {
+      this.changing--;
+    }
+  }
+  /** Have the code for drawing something made beside the page, so that its first picture doesn't hold up the rest. */
+  async warm(o: THREE.Object3D = this.scene): Promise<void> {
+    try {
+      const { warm } = await import("./ready.ts");
+      await warm(this.renderer, o, this.scene, this.camera, this.composer?.readBuffer ?? null);
+    } catch (e) {
+      console.warn(`couldn't get ready ahead: ${(e as Error).message}`); // then it's done on the way
+    }
+  }
+  /** Get ready to draw what's not been near yet. */
   async prepare(): Promise<void> {
-    if (!this.light || this.wearing) return;
-    const { ready } = await import("./ready.ts");
-    await ready(this.renderer, this.scene, this.camera, this.sky.sun);
+    await this.warm();
+    const { firstUse } = await import("./ready.ts");
+    firstUse(this.scene, () => {
+      this.reshade(undefined, 0, 0);
+      this.draw(0);
+    });
   }
   private wear(models: Models | null) {
     this.forest.detail(models);
@@ -294,42 +351,49 @@ export class View {
   /** Turn the film look on, whole or without some parts, or off with null. */
   async setFilm(parts: Partial<FilmParts> | null): Promise<void> {
     this.filming = !!parts;
-    if (parts) try {
-      const [{ ALL_PARTS, Film }, { Roadside }] = await Promise.all([import("./film.ts"), import("./roadside.ts")]);
-      if (!this.filming) return; // turned off again meanwhile
-      if (!this.film) {
-        const film = (this.film = new Film(this.renderer, this.scene, this.camera, this.sky, this.light));
-        this.roadside = new Roadside(this.terrain, () => this.buildings.roads(), this.light);
-        this.roadside.onGrown = () => film.again(0);
-        void this.models?.then((m) => (this.roadside!.ground = m.ground));
-      }
-      this.film.parts = { ...ALL_PARTS, ...parts };
+    if (parts && !(await this.fetchFilm())) this.filming = false;
+    if (parts && !this.filming) return this.onFilm(false); // it didn't come, or was turned off again meanwhile
+    if (this.film) await this.change(() => this.wearFilm(parts));
+    this.onFilm(this.filming);
+  }
+  private async fetchFilm(): Promise<Film | null> {
+    try {
+      const [{ Film }, { Roadside }, { warmQuads }] = await Promise.all([import("./film.ts"), import("./roadside.ts"), import("./ready.ts")]);
+      if (this.film) return this.film;
+      const film = new Film(this.renderer, this.scene, this.camera, this.sky, this.light), { steps, last } = film.materials;
+      await Promise.all([warmQuads(this.renderer, steps, false), warmQuads(this.renderer, last, true)]);
+      if (this.film) return this.film; // someone else was as quick
+      this.roadside = new Roadside(this.terrain, () => this.buildings.roads(), this.light);
+      this.roadside.onGrown = () => film.grown(undefined, 0.35, 0);
+      void this.models?.then((m) => (this.roadside!.ground = m.ground), () => {});
+      return (this.film = film);
     } catch (e) {
       console.warn(`the film look didn't load: ${(e as Error).message}`);
-      this.filming = false;
       this.onTrouble("The film look didn't load. Showing the plain one.");
+      return null;
     }
-    const { film, roadside } = this;
-    if (film && roadside) {
-      if (this.filming) {
-        this.composer ??= new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-        this.composer.passes = [film];
-        this.scene.add(roadside.group);
-      } else {
-        if (this.composer) this.composer.passes = this.plainPasses;
-        if (this.light) {
-          this.composer?.dispose();
-          this.composer = null;
-        }
-        this.scene.remove(roadside.group);
+  }
+  /** Put it on or take it off, now that it's here. */
+  private wearFilm(parts: Partial<FilmParts> | null) {
+    const film = this.film!, roadside = this.roadside!;
+    if (parts) film.parts = { ...film.all, ...parts };
+    if (this.filming) {
+      this.composer ??= new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+      this.composer.passes = [film];
+      this.scene.add(roadside.group);
+    } else {
+      if (this.composer) this.composer.passes = this.plainPasses;
+      if (this.light) {
+        this.composer?.dispose();
+        this.composer = null;
       }
-      film.wear(this.filming);
-      if (!this.filming) film.rest();
-      if (!this.filming) this.camera.near = 3;
-      this.resize();
-      this.setSky(this.hour);
+      this.scene.remove(roadside.group);
     }
-    this.onFilm(this.filming);
+    film.wear(this.filming);
+    if (!this.filming) film.rest();
+    if (!this.filming) this.camera.near = 3;
+    this.resize();
+    this.setSky(this.hour);
   }
   private hour = new Date();
   private sun = { elevation: 0, azimuth: 0 };
@@ -451,10 +515,12 @@ export class View {
     this.falling.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
   }
 
-  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. In
+  /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second, or below 48 on a screen
+   * with dots to spare. In
    * the end the simple shapes take the place of the detailed ones. Sharpness comes back once it keeps up; the rest is a button away. */
   private pacing(dt: number) {
-    const turn = this.pace.turn(dt);
+    // Down to 1.2 dots of the screen for each of the picture's own, softness hardly shows.
+    const turn = this.pace.turn(dt, Math.min(devicePixelRatio, 2) * (this.sharp - 0.17) >= 1.2);
     if (turn > 0 && this.sharp < 1) {
       this.sharp = Math.min(1, this.sharp + 0.17);
       this.resize();
@@ -483,15 +549,17 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
-    if (this.airs.cover > 0) this.terrain.lanes.update(p, p.y - this.terrain.heightAt(p.x, p.z), this.buildings.roads());
-    if (this.banks.update(p, this.airs.cover, () => this.buildings.roads())) this.reshade();
-    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 110) this.cover.update(p); // nothing grows on roads, and plants start from this high
-    this.brush.update(p);
-    if (this.detailed) this.turf?.update(this.camera, p.y - this.terrain.heightAt(p.x, p.z));
-    if (!this.wearing) return;
-    const { roadside } = this;
-    roadside!.group.visible = this.film!.parts.roadside && this.detailed;
-    if (roadside!.group.visible) roadside!.update(p, dt * (0.4 + 0.12 * Math.hypot(this.airs.east, this.airs.south)));
+    const up = p.y - this.terrain.heightAt(p.x, p.z), { roadside } = this, verge = !!roadside && this.wearing && this.film!.parts.roadside && this.detailed;
+    if (roadside && !verge) roadside.group.visible = false;
+    // In this order: plants go by the roads and crowns in the cover.
+    this.turns.run([
+      () => { if (this.airs.cover > 0) this.terrain.lanes.update(p, up, this.buildings.roads()); },
+      () => { if (this.banks.update(p, this.airs.cover, () => this.buildings.roads())) this.reshade(); },
+      () => { if (this.detailed || up < 110) this.cover.update(p); }, // nothing grows on roads, and plants start from this high
+      () => this.brush.update(p),
+      () => { if (this.detailed) this.turf?.update(this.camera, up); },
+      () => { if (verge) roadside!.update(p, dt * (0.4 + 0.12 * Math.hypot(this.airs.east, this.airs.south))); },
+    ]);
   }
   /** What the film look needs to know each frame. */
   private brief(p: THREE.Vector3) {
@@ -528,7 +596,7 @@ export class View {
     this.buildings.update(p);
     this.plant(p, dt);
     if (this.wearing) this.brief(p);
-    if (!this.wearing || !this.film!.parts.shadows) this.sky.follow(p, this.controls.target);
+    if (!this.wearing || !this.film!.parts.shadows) this.sky.follow(p, this.controls.target, dt);
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
   }

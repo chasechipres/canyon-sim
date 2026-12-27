@@ -26,6 +26,8 @@ interface Tile {
   /** Its photo as it was sent. */
   photo: Blob | null;
   mesh: THREE.Mesh | null;
+  /** Its pictures are on the graphics card, or on their way there. */
+  sent: boolean;
   low: number;
   high: number;
   used: number;
@@ -34,6 +36,8 @@ interface Tile {
 }
 
 const AT_ONCE = 8;
+/** Milliseconds a picture may go on handing tiles to the graphics card for, after the first: an estimate. */
+const SPELL = 1.5;
 /** Photos kept unpacked for planting by. Roads are coloured 260 m out, which can take in 16 of the finest. */
 const PHOTOS = 20;
 interface Pixels {
@@ -61,6 +65,18 @@ export class Terrain {
   /** The ground got finer in a square: shadows and anything standing on it there may need another look. */
   onSharper: (where: Patch) => void = () => {};
   onFailed: () => void = () => {};
+  /** Hand a picture to the graphics card now, and not when it's first drawn. */
+  send: ((t: THREE.Texture) => void) | null = null;
+  /** Tiles that are next to be shown, for that. A few in each picture: a square's four quarters at once would hold it up. */
+  private readonly next: Tile[] = [];
+  private sendNext() {
+    const from = performance.now();
+    for (const t of this.next) {
+      for (const own of Object.values((t.mesh!.material as THREE.Material).userData)) this.send!(own as THREE.Texture);
+      t.sent = true;
+      if (performance.now() - from > SPELL) break;
+    }
+  }
   private readonly levels: number;
   /** Height above sea level of world y = 0. */
   readonly zero: number;
@@ -140,7 +156,7 @@ export class Terrain {
   private tile(level: number, x: number, y: number, parent: Tile | null): Tile {
     const side = this.rootSide / 2 ** level;
     return {
-      level, x, y, side, left: this.edge.west + x * side, top: this.edge.north + y * side, state: "new", retry: 0, ground: null, photo: null, mesh: null,
+      level, x, y, side, left: this.edge.west + x * side, top: this.edge.north + y * side, state: "new", retry: 0, ground: null, photo: null, mesh: null, sent: false,
       low: parent?.low ?? 0, high: parent?.high ?? 1200, used: 0, kids: null, parent,
     };
   }
@@ -228,7 +244,7 @@ export class Terrain {
     geo.setIndex(this.index);
     const mid = new THREE.Vector3(t.left + t.side / 2, (low + high) / 2, t.top + t.side / 2);
     geo.boundingSphere = new THREE.Sphere(mid, Math.hypot(t.side * 0.71, (high - low) / 2 + 5));
-    t.mesh = new THREE.Mesh(geo, this.material(photo, slopeTexture(g), g, t.side));
+    t.mesh = new THREE.Mesh(geo, this.material(photo, slopeTexture(g), g, t));
     t.mesh.receiveShadow = t.mesh.castShadow = true;
     t.mesh.visible = false;
     t.mesh.matrixAutoUpdate = false;
@@ -249,13 +265,16 @@ export class Terrain {
     return this.finish.has(name);
   }
 
-  private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, side: number): THREE.Material {
+  private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, { left, top, side }: Tile): THREE.Material {
+    // Big tiles can reach past the map, and leave the rest out. Only those: a chip can't tell ahead what such a tile will hide, so drawing it
+    // costs more.
+    const { edge } = this, past = left < edge.west - 0.01 || top < edge.north - 0.01 || left + side > edge.east + 0.01 || top + side > edge.south + 0.01;
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     const relief = new THREE.DataTexture((g.relief ?? new Uint8Array(4).fill(128)) as Uint8Array<ArrayBuffer>, g.relief ? RELIEF : 1, g.relief ? RELIEF : 1);
     relief.magFilter = relief.minFilter = THREE.LinearFilter;
     relief.needsUpdate = true;
     mat.userData = { photo, slope, relief };
-    mat.customProgramCacheKey = () => `ground ${[...this.finish.keys()].sort()}`;
+    mat.customProgramCacheKey = () => `ground ${past} ${[...this.finish.keys()].sort()}`;
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms, this.lanes.uniforms, { uBanks: { value: this.light ? BANKS.phone : BANKS.computer } }, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
@@ -271,7 +290,7 @@ uniform vec4 uEdge;
 ${NOISE_GLSL}${SEASON_GLSL}${SNOW_GLSL}`)
         .replace("void main() {", `${SNOWED_GLSL}\nvoid main() {`)
         .replace("#include <map_fragment>", `
-if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
+${past ? "if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard;" : ""}
 vec2 sl = texture2D(uSlope, (vTileAt * uCorners + 0.5) / (uCorners + 1.0)).xy * 2.0 - 1.0;
 vec3 up = vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y);
 vec3 seen = texture2D(uPhoto, vTileAt).rgb, ground = season(seen);
@@ -308,7 +327,7 @@ diffuseColor.rgb = ground;`)
     m.dispose();
     this.alive.delete(t);
     this.pixels.delete(t);
-    Object.assign(t, { mesh: null, ground: null, photo: null, state: "new" });
+    Object.assign(t, { mesh: null, sent: false, ground: null, photo: null, state: "new" });
     for (let k = 0; k < this.best.length; k++) if (this.best[k] === t) {
       let p = t.parent;
       while (p && p.state !== "ready") p = p.parent;
@@ -338,6 +357,7 @@ diffuseColor.rgb = ground;`)
   update(camera: THREE.PerspectiveCamera) {
     this.frame++;
     this.wanted = [];
+    this.next.length = 0;
     const { frustum, m, box } = this.look;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -358,6 +378,10 @@ diffuseColor.rgb = ground;`)
         }
         // What would be asked for again isn't dropped.
         if (wanted) for (const k of kids) k.used = this.frame;
+        if (all && this.send) for (const k of kids) if (!k.sent && seen(k)) {
+          this.next.push(k);
+          all = false; // this one stays up until they're there
+        }
         if (all) return kids.forEach(visit);
       }
       if (t.mesh) t.mesh.visible = true;
@@ -366,6 +390,7 @@ diffuseColor.rgb = ground;`)
       if (t.state === "ready") visit(t);
       else if (t.state === "new" || (t.state === "failed" && performance.now() > t.retry)) this.wanted.push({ tile: t, rank: this.distance(t, camera.position) - 1e6 });
     }
+    if (this.next.length) this.sendNext();
     this.wanted.sort((a, b) => a.rank - b.rank);
     for (const { tile } of this.wanted) {
       if (this.busy >= AT_ONCE) break;
@@ -378,7 +403,7 @@ diffuseColor.rgb = ground;`)
   }
   /** True when everything this view needs is on screen. */
   get settled(): boolean {
-    return this.busy === 0 && this.wanted.length === 0 && this.reading === 0;
+    return this.busy === 0 && this.wanted.length === 0 && this.next.length === 0 && this.reading === 0;
   }
 
   /** Pixels of the finest photos near the camera, and the same blurred over about 5 m. */
