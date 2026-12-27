@@ -29,10 +29,11 @@ body:is([data-along], :has(.drive.watching)) .pins { display: none; } /* nothing
 #loading:has(#loading-what:not(:empty)) :is(.words, .drawing) { display: none; } /* it isn't loading any more */
 .drawing, .drawing :is(svg, .lit) { position: absolute; inset: 0; width: 100%; height: 100%; }
 .drawing svg { fill: none; stroke-linejoin: round; stroke-width: 1.15px; }
-.drawing path { stroke: var(--lines); vector-effect: non-scaling-stroke; }
-.drawing .mid { opacity: 0.72; }
-.drawing .beyond { opacity: 0.45; }
-.drawing .ridges { stroke: var(--ridge); stroke-width: 1.5px; }
+/* By what is inside each drawing: a browser shows a copy of it, which nothing outside it styles. */
+:is(#tall, #wide) path { stroke: var(--lines); vector-effect: non-scaling-stroke; }
+:is(#tall, #wide) .mid { opacity: 0.72; }
+:is(#tall, #wide) .beyond { opacity: 0.45; }
+:is(#tall, #wide) .ridges { stroke: var(--ridge); stroke-width: 1.5px; }
 .dim { --lines: #96a0ab30; --ridge: #dfe5ea48; }
 /* The lit lines are uncovered from the bottom to the skyline, at about a fifth from the top. Only moved, so it stays smooth while the page is busy. */
 .lit { --lines: var(--ember); --ridge: #f6f7f8; overflow: hidden; transform: translateY(calc((1 - var(--lit)) * 82%)); -webkit-mask: linear-gradient(#0000, #000 18%); mask: linear-gradient(#0000, #000 18%); }

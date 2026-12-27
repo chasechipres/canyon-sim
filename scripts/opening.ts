@@ -142,4 +142,4 @@ function drawing([e, n, up, te, tn, tup]: number[], across: number, down: number
 }
 
 const tall = drawing(OPENING.tall, 0.45, 0.53), wide = drawing(OPENING.wide, 1.3, 0.45);
-writeFileSync(new URL("../src/app/opening.svg", import.meta.url), `<svg hidden data-of="${stamp(meta)}"><g id="tall">${tall}</g><g id="wide">${wide}</g></svg>\n`);
+writeFileSync(new URL("../src/app/opening.svg", import.meta.url), `<svg data-of="${stamp(meta)}"><defs><g id="tall">${tall}</g><g id="wide">${wide}</g></defs></svg>\n`);
