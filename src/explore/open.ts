@@ -58,7 +58,7 @@ export class Exploring {
     this.out.disabled = false;
   }
   private animals(): Promise<Wild> {
-    return (this.coming.wild ??= Promise.all([import("./wild.ts"), this.pictures()]).then(([m, from]) => m.Wild.load(this.land, from)).then((w) => (this.wild = w)));
+    return (this.coming.wild ??= Promise.all([import("./wild.ts"), this.pictures()]).then(([m, from]) => (this.wild = new m.Wild(this.land, from))));
   }
   private failed = (e: Error) => {
     console.warn(`the animals didn't load: ${e.message}`);
@@ -80,7 +80,7 @@ export class Exploring {
 
   tick(dt: number) {
     const { land: { view }, drive, wild } = this, p = view.camera.position;
-    drive?.tick(dt);
+    drive?.tick(dt, wild);
     if (wild) wild.tick(dt, drive?.threat ?? null);
     else if (!this.coming.wild && document.body.dataset.sharp && performance.now() > this.again && p.y - view.terrain.heightAt(p.x, p.z) < LOW) void this.animals().catch(this.failed);
   }

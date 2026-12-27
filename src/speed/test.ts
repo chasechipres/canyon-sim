@@ -253,7 +253,7 @@ export class SpeedTest {
     const from = drive.car.gone, got = await this.run(name, seconds, (_, dt) => {
       // A quick run has only a few pictures: go a few seconds between them, to see that it gets somewhere.
       for (let k = this.quick ? 80 : 1; k--; ) {
-        drive.tick(this.quick ? 0.05 : Math.min(0.06, dt));
+        drive.tick(this.quick ? 0.05 : Math.min(0.06, dt), wild);
         if (drive.car.rough && drive.car.on) {
           drive.right();
           wide++;

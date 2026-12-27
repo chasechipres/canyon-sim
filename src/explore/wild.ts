@@ -6,15 +6,16 @@ import { loadGrids, loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
 import { Beasts } from "./beasts.ts";
 import { antlers, flyersIn, groups, groupsIn, momentAt, readGround, youngSize, type Ground, type Moment } from "./habitat.ts";
-import { Herd, type Threat } from "./herd.ts";
-import { flies, type Anyone, type Kind } from "./kinds.ts";
+import { Herd, type Animal, type Threat } from "./herd.ts";
+import { flies, NAMES, type Anyone, type Kind } from "./kinds.ts";
 import type { Land } from "./open.ts";
+import { inSight, type Crown } from "./sight.ts";
 import { Soarer } from "./soar.ts";
 
 /** Squares whose herds are out are this close, m, once the camera is lower than LOW above the ground. */
 const REACH = 1100, LOW = 900;
-/** How far off to stand from each to see it well, m, and how far behind a bird to fly. */
-const CLOSE: Record<Kind, number> = { deer: 13, elk: 13, moose: 13, coyote: 8, fox: 6.5, bear: 9, lion: 9, crane: 8 }, BEHIND = 6;
+/** How far off to stand from the nearest of each to see it well, m, and how far behind a bird to fly. */
+const CLOSE: Record<Kind, number> = { deer: 6.5, elk: 7.5, moose: 7.5, coyote: 5.2, fox: 4.4, bear: 6.5, lion: 5.8, crane: 5 }, BEHIND = 4.2;
 const NOTHING = new Matrix4().multiplyScalar(0);
 /** The hour can move on this long, ms, before everyone is put out afresh. */
 const STALE = 45 * 60e3;
@@ -57,18 +58,13 @@ export class Wild {
   private after: Soarer | null = null;
   /** They stopped flying along. */
   onLeave: () => void = () => {};
-  /** Settles once the smaller animals and the birds have come too. */
-  readonly rest: Promise<void>;
+  readonly beasts: Beasts;
 
-  private constructor(private readonly land: Land, readonly beasts: Beasts, from: Pictures) {
-    land.view.add(beasts.group);
+  constructor(private readonly land: Land, from: Pictures) {
+    this.beasts = new Beasts(land.view.light, from);
+    land.view.add(this.beasts.group);
     this.chase = new Chase(land.view);
     [this.chase.near, this.chase.most] = [3, 60];
-    this.rest = beasts.more(from);
-    this.rest.catch((e: Error) => console.warn(`only the big animals loaded: ${e.message}`));
-  }
-  static async load(land: Land, from: Pictures): Promise<Wild> {
-    return new Wild(land, await Beasts.load(land.view.light, from), from);
   }
 
   private at = NaN;
@@ -105,6 +101,8 @@ export class Wild {
   }
   /** The trees near each herd, once they've loaded, on squares 2 m across: true where one stands. */
   private readonly woods = new Map<Herd, Wood>();
+  /** The herd someone has gone to see. */
+  private visiting: { h: Herd; to: Vector3; until: number } | null = null;
   /** Know the trees around a herd, and step out of any it was put in. */
   private clear(h: Herd) {
     const [x, z] = h.home, was = this.woods.get(h)!;
@@ -112,7 +110,14 @@ export class Wild {
     if (before && Math.hypot(was.x - x, was.z - z) < WOOD * 0.3) return;
     was.move(x, z);
     this.land.view.forest.crowns(x, z, WOOD, (a, b, r) => was.add(a, b, r + 0.7));
-    if (was.known && !before) h.settle();
+    if (was.known && !before) {
+      h.settle();
+      // Its trees weren't known on setting off: go round to where none is in the way, unless they've looked elsewhere since.
+      const { view } = this.land, went = this.visiting;
+      if (went?.h !== h || h.steps > went.until || (!view.flying && view.controls.target.distanceTo(went.to) > 2)) return;
+      const { from, to } = this.stand(h);
+      view.flyTo(new Vector3(...from), new Vector3(...to), matchMedia("(prefers-reduced-motion: reduce)").matches);
+    }
   }
 
   /** Get a square's herds ready. */
@@ -160,15 +165,14 @@ export class Wild {
   /** The nearest of a kind, for someone who'd like to see one. Not one they've `been` to. */
   async find(kind: Anyone, been: ReadonlySet<Herd | Soarer> = new Set()): Promise<Herd | Soarer | null> {
     const { x, z } = this.land.view.controls.target, near = this.around(x, z), { day } = this.now;
+    await this.beasts.want(kind);
     if (flies(kind)) {
-      await this.rest;
       for (const s of near) {
         const mine = this.sky(s).filter((b) => b.bird.kind === kind && !been.has(b)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
         if (mine.length) return mine[0];
       }
       return null;
     }
-    if (kind !== "deer" && kind !== "elk" && kind !== "moose") await this.rest;
     // The square they're over and the three nearest it at once, then further out, one by one. Only where there would be any.
     const has = near.filter((s) => groups(kind, s.name, day) > 0), off = (h: Herd) => Math.hypot(h.home[0] - x, h.home[1] - z);
     for (let k = 0; k < has.length; k += k ? 1 : 3) {
@@ -180,11 +184,28 @@ export class Wild {
     return null;
   }
 
+  /** What to call a herd, and whether trees or a hill hide most of it from a spot. */
+  called(h: Herd): string {
+    const n = h.animals.length, name = NAMES[h.group.kind];
+    return n === 1 ? `${/^[aeiou]/.test(name[0]) ? "An" : "A"} ${name[0]}` : `${n} ${name[1]}`;
+  }
+  hides(h: Herd, x: number, z: number): boolean {
+    const { terrain, forest } = this.land.view, eye = terrain.heightAt(x, z) + 2, [hx, hz] = h.home, half = 0.5 * Math.hypot(hx - x, hz - z), crowns: Crown[] = [];
+    const seen = h.animals.map((a): [number, number, number] => [a.x, terrain.heightAt(a.x, a.z) + 1, a.z]).filter(([ax, ay, az]) => {
+      for (let t = 0.1; t < 0.95; t += 0.05) if (terrain.heightAt(x + (ax - x) * t, z + (az - z) * t) > eye + (ay - eye) * t + 0.3) return false;
+      return true;
+    });
+    if (seen.length) forest.crowns((x + hx) / 2, (z + hz) / 2, half + 10, (cx, cz, r, tall, kind) => {
+      if (Math.abs((cx - x) * (hz - z) - (cz - z) * (hx - x)) < 2 * half * (h.spread + r + 3)) crowns.push({ x: cx, z: cz, r, tall, kind, foot: terrain.heightAt(cx, cz) });
+    });
+    return seen.filter((at) => inSight(crowns, [x, eye, z], at)).length < 0.3 * h.animals.length;
+  }
+
   /** Fly along with a bird until someone has had enough. */
   follow(b: Soarer) {
     this.leave(false);
     this.after = b;
-    this.chase.begin(0.5, 0.12, BEHIND, true);
+    this.chase.begin(0.45, 0.38, BEHIND, true);
     this.land.view.eyeUp = 1;
   }
   get following(): boolean {
@@ -202,8 +223,10 @@ export class Wild {
 
   /** Where to look at a herd from: low, a little way off, with as few trees and as little hill in between as can be. */
   stand(h: Herd): { from: [number, number, number]; to: [number, number, number] } {
-    h.stay(14);
-    const { terrain } = this.land.view, one = h.animals.length === 1 ? h.animals[0] : null, [x, z] = one ? [one.x, one.z] : h.home, close = CLOSE[h.group.kind], far = 0.5 * h.spread + close, up = (h.group.kind === "deer" || h.group.kind === "elk" || h.group.kind === "moose" ? 0.3 : 0.2) * far, y = terrain.heightAt(x, z) + 1;
+    h.stay(25); // seconds, by eye
+    // By one of them, the most worth looking at: on its feet, grown, with antlers if any has them, and near the others.
+    const worth = (a: Animal) => (a.down > 0.5 ? 2 : 0) + (a.young ? 1.5 : 0) - (a.male ? 0.8 : 0) + Math.hypot(a.x - h.home[0], a.z - h.home[1]) / (h.spread + 5);
+    const { terrain } = this.land.view, one = h.animals.reduce((a, b) => (worth(b) < worth(a) ? b : a)), { x, z } = one, close = CLOSE[h.group.kind], far = close + 0.06 * h.spread, up = 0.2 * far, y = terrain.heightAt(x, z) + 1;
     let best = 0, least = Infinity;
     for (let k = 0; k < 24; k++) {
       const a = (k * Math.PI) / 12;
@@ -215,13 +238,17 @@ export class Wild {
       }
       // Trees between here and each of them.
       const ex = x + Math.cos(a) * far, ez = z + Math.sin(a) * far;
-      for (const o of h.animals) if ([0.35, 0.5, 0.65, 0.75, 0.85, 0.93].some((t) => this.woods.get(h)?.at(ex + (o.x - ex) * t, ez + (o.z - ez) * t))) cost += 12 / h.animals.length;
-      if (h.animals.some((o) => Math.hypot(o.x - ex, o.z - ez) < 0.92 * close)) cost += 6; // not so close that they'd go
+      for (const o of h.animals) if ([0.35, 0.5, 0.65, 0.75, 0.85, 0.93].some((t) => this.woods.get(h)?.at(ex + (o.x - ex) * t, ez + (o.z - ez) * t))) cost += 12 / h.animals.length + (o === one ? 6 : 0);
+      if (h.animals.some((o) => Math.hypot(o.x - ex, o.z - ez) < 0.8 * close)) cost += 6; // not so close that they'd go
+      cost += 1.2 * Math.abs(Math.cos(a + one.yaw)); // from its side more than its front or back
+      if (h.animals.length > 1) cost += 1.5 * (1 + Math.cos(a - Math.atan2(h.home[1] - z, h.home[0] - x))); // and the others behind it
       cost += 0.6 * (1 - Math.cos(a - Math.atan2(this.land.view.camera.position.z - z, this.land.view.camera.position.x - x))); // and not spinning round for nothing
       if (cost < least) [least, best] = [cost, a];
     }
     const px = x + Math.cos(best) * far, pz = z + Math.sin(best) * far;
-    return { from: [px, Math.max(y + up, terrain.heightAt(px, pz) + Math.min(3, 0.2 * far)), pz], to: [x, matchMedia("(max-height: 480px)").matches ? y : y - Math.min(1.6, 0.14 * far), z] }; // a little below them: the words are at the bottom, but on a phone held sideways
+    const to: [number, number, number] = [x, matchMedia("(max-height: 480px)").matches ? y : y - Math.min(1.6, 0.14 * far), z]; // a little below them: the words are at the bottom, but on a phone held sideways
+    this.visiting = { h, to: new Vector3(...to), until: h.steps + 900 };
+    return { from: [px, Math.max(y + up, terrain.heightAt(px, pz) + Math.min(3, 0.2 * far)), pz], to };
   }
 
   private readonly seat = new Vector3();
@@ -240,10 +267,12 @@ export class Wild {
     // The day first: when it has moved on, the herds there were are gone.
     const { day } = this.now, { herds } = this, close = herds.filter((h) => Math.hypot(h.home[0] - p.x, h.home[1] - p.z) < REACH);
     // Someone hanging in the air close by is a small worry.
-    const eye: Threat | null = threat ?? (over < 40 ? { x: p.x, z: p.z, heard: 45, feared: 5 } : null);
+    const eye: Threat | null = threat ?? (over < 40 ? { x: p.x, z: p.z, heard: 45, feared: 3 } : null);
     for (const h of close) {
       if (h.steps++ % 60 === 0 && Math.hypot(h.home[0] - p.x, h.home[1] - p.z) < 450) this.clear(h);
-      h.step(dt, eye);
+      // Whoever they've come to see doesn't run from them on arriving.
+      const calm = !threat && eye && this.visiting?.h === h && h.steps < this.visiting.until;
+      h.step(dt, calm ? { ...eye, feared: 0 } : eye);
     }
     const birds: Soarer[] = [];
     for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -257,6 +286,6 @@ export class Wild {
       // It stays sharp while the land goes by.
       view.film?.keep.makeScale(1.3, 1.3, 1.3).setPosition(this.seat).invert();
     }
-    this.beasts.draw(close, birds, camera, (x, z) => terrain.heightAt(x, z), { deer: antlers("deer", day), elk: antlers("elk", day), moose: antlers("moose", day) }, youngSize(day));
+    this.beasts.draw(close, birds, camera, (x, z) => terrain.drawnAt(x, z), { deer: antlers("deer", day), elk: antlers("elk", day), moose: antlers("moose", day) }, youngSize(day));
   }
 }

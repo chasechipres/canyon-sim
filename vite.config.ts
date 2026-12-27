@@ -7,7 +7,7 @@ const small = process.env.DEMO === "1", demo = small || process.env.SITE === "1"
 export default defineConfig({
   base: demo ? "./" : (process.env.BASE_PATH ?? "/"),
   publicDir: small ? ".demo" : "public",
-  define: { __PACKED__: JSON.stringify(small), __SPEED__: JSON.stringify(process.env.SPEED === "1") },
+  define: { __PACKED__: JSON.stringify(small) },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 1500, outDir: small ? "dist-demo" : demo ? "dist-site" : "dist" },
 });

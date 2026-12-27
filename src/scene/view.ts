@@ -24,6 +24,7 @@ import { Flight } from "./flight.ts";
 import { clear, natural, stand } from "./grip.ts";
 import { Mouse } from "./mouse.ts";
 import { Mover } from "./mover.ts";
+import { Pace } from "./pace.ts";
 import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
@@ -68,7 +69,7 @@ export class View {
   private flight: Flight | null = null;
   /** Share of full sharpness, lowered while frames are slow. */
   private sharp = 1;
-  private slow = 0;
+  private readonly pace = new Pace();
   /** The middle of the canyon: above its homes, looking up it. */
   private readonly middle: THREE.Vector3;
 
@@ -119,15 +120,17 @@ export class View {
     this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
     this.brush.road = (x, z) => this.cover.road(x, z);
     this.sky = new Sky(light ? 2048 : 4096);
-    this.brush.onGrown = () => this.reshade();
+    this.brush.onGrown = () => (this.wearing ? this.film!.again(0) : this.reshade()); // only what stands close by casts a shadow
     this.buildings.onBuilt = this.forest.onGrown = () => {
       this.reshade();
       this.cover.again();
+      this.terrain.lanes.again();
     };
+    this.buildings.onRoads = (where) => this.brush.again(where);
     this.buildings.onDressed = () => this.reshade();
     this.terrain.onRead = (where) => {
       this.roadside?.again(where);
-      this.brush.again(where);
+      this.brush.again(where, false);
     };
     this.terrain.onSharper = (where) => {
       this.roadside?.again(where);
@@ -183,7 +186,7 @@ export class View {
       this.forest.update(this.camera.position);
       this.buildings.update(this.camera.position);
       this.plant(this.camera.position, 0);
-      if (this.terrain.settled && this.forest.settled && this.buildings.settled) return;
+      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.brush.behind) return;
       await new Promise((ok) => setTimeout(ok, 50));
     }
     throw new Error("the view never finished loading");
@@ -431,11 +434,14 @@ export class View {
   }
 
   /** Trade sharpness for smoothness on slow machines: a step down after a second or so below 25 frames a second. In
-   * the end the simple shapes take the place of the detailed ones. */
+   * the end the simple shapes take the place of the detailed ones. Sharpness comes back once it keeps up; the rest is a button away. */
   private pacing(dt: number) {
-    this.slow = dt > 0.04 ? this.slow + dt : Math.max(0, this.slow - 2 * dt);
-    if (this.slow < 1.2) return;
-    this.slow = 0;
+    const turn = this.pace.turn(dt);
+    if (turn > 0 && this.sharp < 1) {
+      this.sharp = Math.min(1, this.sharp + 0.17);
+      this.resize();
+    }
+    if (turn >= 0) return;
     if (this.wearing && this.sharp < 0.7) {
       // The plain look first, before the picture gets blurry.
       this.sharp = 1;
@@ -459,7 +465,8 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
-    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 60) this.cover.update(p); // nothing grows on roads
+    if (this.airs.cover > 0) this.terrain.lanes.update(p, p.y - this.terrain.heightAt(p.x, p.z), this.buildings.roads());
+    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 110) this.cover.update(p); // nothing grows on roads, and plants start from this high
     this.brush.update(p);
     if (!this.wearing) return;
     const { roadside } = this;

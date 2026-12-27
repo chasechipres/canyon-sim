@@ -38,11 +38,22 @@ export class Cover {
   update(eye: THREE.Vector3) {
     const at = this.uniforms.uCoverAt.value, { half, px, pen } = this;
     if (!this.stale && Math.hypot(eye.x - at.x, eye.z - at.y) < half * 0.15) return;
-    this.stale = false;
     // Whole pixels, so nothing shimmers as the picture moves along.
     const size = (2 * half) / px, x0 = Math.round(eye.x / size) * size - half, z0 = Math.round(eye.z / size) * size - half;
+    // Most of it is there already, a little to one side: only what came into it is drawn.
+    const dx = Math.round((x0 + half - at.x) / size), dz = Math.round((z0 + half - at.y) / size), all = this.stale || Math.abs(dx) >= px || Math.abs(dz) >= px;
+    const edges = all ? [[0, 0, px, px]] : [[dx > 0 ? px - dx : 0, 0, Math.abs(dx), px], [0, dz > 0 ? px - dz : 0, px, Math.abs(dz)]];
+    this.stale = false;
     at.set(x0 + half, z0 + half, half);
+    pen.save();
     pen.setTransform(1, 0, 0, 1, 0, 0);
+    if (!all) {
+      pen.globalCompositeOperation = "copy";
+      pen.drawImage(this.canvas, -dx, -dz);
+    }
+    pen.beginPath();
+    for (const [x, y, w, h] of edges) pen.rect(x, y, w, h);
+    pen.clip();
     pen.globalCompositeOperation = "source-over";
     pen.fillStyle = "#000";
     pen.fillRect(0, 0, px, px);
@@ -50,13 +61,15 @@ export class Cover {
     pen.globalCompositeOperation = "lighter";
     pen.lineCap = pen.lineJoin = "round";
     pen.fillStyle = "#0000b0";
+    const meets = (x: number, z: number, r: number) => edges.some(([l, t, w, h]) => (x + r - x0) / size > l && (x - r - x0) / size < l + w && (z + r - z0) / size > t && (z - r - z0) / size < t + h);
     this.crowns(at.x, at.y, half, (x, z, r) => {
+      if (!meets(x, z, r)) return;
       pen.beginPath();
       pen.arc(x, z, r * 0.95, 0, 6.2832);
       pen.fill();
     });
     for (const { line, width, paved } of this.roads()) {
-      if (!line.some(([x, z]) => Math.abs(x - at.x) < half + 400 && Math.abs(z - at.y) < half + 400)) continue;
+      if (!line.some(([x, z], k) => { const [a, b] = line[k + 1] ?? [x, z]; return meets((x + a) / 2, (z + b) / 2, Math.max(Math.abs(a - x), Math.abs(b - z)) / 2 + width); })) continue;
       pen.beginPath();
       line.forEach(([x, z], k) => (k ? pen.lineTo(x, z) : pen.moveTo(x, z)));
       // Two strokes, for a shoulder that fades out.
@@ -66,6 +79,7 @@ export class Cover {
         pen.stroke();
       }
     }
+    pen.restore();
     this.pixels = pen.getImageData(0, 0, px, px).data;
     this.texture.needsUpdate = true;
     this.onDrawn();

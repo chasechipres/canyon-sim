@@ -179,6 +179,8 @@ export class Buildings {
   readonly group = new THREE.Group();
   /** More are standing: shadows need another look. */
   onBuilt: () => void = () => {};
+  /** A square's roads are known. */
+  onRoads: (where: Patch) => void = () => {};
   /** Other windows, doors and decks are standing: shadows need another look, but the roads are the same. */
   onDressed: () => void = () => {};
   private readonly blocks: Block[] = [];
@@ -233,6 +235,7 @@ export class Buildings {
       q.state = "ready";
       this.dress(q);
       this.onBuilt();
+      this.onRoads({ left: q.left, top: q.top, side: this.side });
     } catch {
       q.state = "new";
       q.retry = performance.now() + 15000;

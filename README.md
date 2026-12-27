@@ -10,7 +10,7 @@ Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other
 
 | Snow | Rain |
 | --- | --- |
-| ![Snow falling on a white canyon with bare trees](docs/screenshots/snow.webp) | ![Rain over the canyon under a grey sky](docs/screenshots/rain.webp) |
+| ![Snow falling on evergreens and bare oaks and aspens](docs/screenshots/snow.webp) | ![Rain over the canyon under a grey sky](docs/screenshots/rain.webp) |
 
 | Lewis Peak | Toward I-80 |
 | --- | --- |
@@ -79,13 +79,21 @@ does nothing.
 
 **Drive** puts you in a car on the road you're looking at. **Find animals** lists thirteen kinds that live here, with how often people have
 really recorded each, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
-car when you get in (about 250 KB), the animals when you come down near the ground (about 1 MB, the three big ones first).
+car when you get in (about 250 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
 
 - **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around.
   It starts on the road nearest to what you're looking at, or at the mouth of Tollgate Canyon from high up. "Back on the road" helps
   if you get stuck.
+- **Drive for me** lets the car drive while you look around. It heads for the nearest animals that can be seen from a road, by the shortest way and never by highway, slows down beside
+  them and turns the view to them. "I'll drive", or the keys for Go and Brake, gives it back.
+- Animals within about 150 m that no tree or hill hides are pointed out as you come up to them, whoever is driving, with the side to look to. **Look** leaves the car standing and takes
+  you up to them, and "Back to the car" or Esc drives on. They're the same made-up ones in likely places, and the app says so.
+
+  ![Being driven past a herd of elk, and a closer look at them](docs/screenshots/look.webp)
+
+- The camera comes closer where a tree would stand between it and the car.
 - The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
 - It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.
@@ -113,9 +121,9 @@ places, and the app says so each time it takes you to one.
 - **Around noon** up to half of the deer and elk lie down, and they keep nearer the shade. How many is an estimate. That they move more by night comes from four years of cameras on the
   [wildlife bridge over I-80](https://rosap.ntl.bts.gov/view/dot/94307) at Parleys Summit, which is on this map (Utah DOT and Utah State University, May 2020 to September 2024): over
   3,600 mule deer, about 500 coyotes and 150 moose, and a few bears, mountain lions, bobcats, foxes and elk. 57% of the deer came by night.
-- They graze, wander, look up when you come near, and move off if you come too close. They never go on a road, so the car can't hit one.
+- They graze, wander, look up when you come near, and move off if you come too close, but not in the first moments after you pick them. They never go on a road, so the car can't hit one.
 - **Birds** circle, climb and glide on to the next place, over the real slopes. Pick one and you fly along with it. Drag to look around, scroll or pinch to
-  go closer. How they fly is by feel.
+  go closer. From behind and a little above, so its back, head and tail show. How they fly is by feel.
 - **Next** takes you on to another kind in another place, for as long as you like. It goes round the kinds that are out at this date and hour before it repeats one, takes a bird
   only now and then, and doesn't go back to a herd you've been to until you've been to them all. Done or Esc brings the first screen back.
 
@@ -125,7 +133,10 @@ places, and the app says so each time it takes you to one.
 
 - Antlers grow and drop with the date, by the National Park Service's months for [elk](https://www.nps.gov/yell/learn/nature/elk.htm),
   [mule deer](https://www.nps.gov/yell/learn/nature/mule-deer.htm) and [moose](https://www.nps.gov/yell/learn/nature/moose.htm) in Yellowstone.
-- The shapes are made by [models/car.py and models/animals.py](models/). The car is no real make.
+- **Up close** you stand by one of a herd, 4 to 8 m off, with the others behind it. If a tree turns out to be in the way, the view goes round it. Their feet are on the
+  ground as it's drawn, which on a phone can be half a metre off the measured one.
+- The shapes, coats and feathers are made by [models/car.py and models/animals.py](models/), from nothing but code and published sizes: each hair and
+  feather is drawn, then flattened into two pictures a kind, so an animal is 4,400 to 6,400 triangles close by and 500 to 700 further off. The car is no real make.
 - `src/explore/open.ts` is the way in: `main.ts` gives it a row for its buttons and calls `tick` every picture.
 
 ## The weather
@@ -149,7 +160,7 @@ internet address. It's the only thing the page asks another site for. If it can'
 | Clouds | How much sky they cover: low, middle and high | Their shapes and where they are; high cloud counts for a third, as the sun shines through |
 | Light | The sun's place. Less sun and more grey the more it's covered | How dark rain and storm clouds are |
 | Rain | How hard. Drops fall at 8 m/s and slant with the wind | How many are drawn, and how fast the ground gets wet and dries |
-| Snow | How hard, and how deep it lies. Flakes fall at about 1 m/s | Snow melts first on slopes that face south, and stays on evergreens |
+| Snow | How hard, and how deep it lies. Flakes fall at about 1 m/s | Drifts, plowed roads, and where it melts or blows away first: see below |
 | Wind | Speed, gusts and direction: clouds drift, trees lean and rock, grass bends | How far they bend and how gusts come and go |
 | Haze and fog | How far you can see | Fog lies in the valley floors and thins out 100 m up |
 | Thunderstorm | When there is one | Soft flashes at least 8 seconds apart, and none if your device is set to reduce motion |
@@ -157,6 +168,10 @@ internet address. It's the only thing the page asks another site for. If it can'
 - **Leaves and snow go with the date.** Aspen, oak and maple are bare from November to May. In weather you picked, the snow on the ground is what's usual for that day: the
   middle of 1991 to 2020 at [Parleys Summit](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=684) (SNOTEL 684, 7,590 ft), measured by the Natural Resources
   Conservation Service. The canyon is lower, so in spring it's bare a few weeks before the station; how many is an estimate.
+- **Snow up close** (`src/scene/snow.ts`, `twigs.ts`): it drifts across the wind, thins out on steep slopes and ones that face south or west, and lets through the brush the
+  photo shows. Roads are plowed, with wheel tracks and a bank along each edge: paved ones show wet asphalt in the tracks, and dirt ones stay white, as a road district in the county
+  [says of its own](https://www.timberlinessdut.gov/winter-road-realities). Bare trees are drawn with their twigs, and evergreens stay green under lumps of snow. The shapes
+  of drifts, tracks, banks and twigs are by eye.
 - Snow you picked covers the ground in about a minute, far faster than real snow.
 - The amounts for each kind are in `src/weather/kinds.ts`. Light, moderate and heavy rain are the National Weather Service's words for how hard it falls.
 - `src/app/skies.ts` is the button, the menu and the clock. To change how weather is drawn, start at `drawn` in `src/weather/weather.ts`.
@@ -164,7 +179,8 @@ internet address. It's the only thing the page asks another site for. If it can'
 
 **What it costs to draw.** Clouds' shadows, mist and wind are worked out at the corners of shapes and not at every pixel, and rain or snow is one more thing to draw. Timed at a
 phone's size on a computer with no graphics card, so only the differences mean something: every kind is within 7% of a clear day from the first view and within 3% down among the trees, which is
-about as much as two runs differ. A clear day takes 5 to 9% less time than the version before, which drew the ground ready to burn. **No real phone has been timed with it yet.**
+about as much as two runs differ. A clear day takes 5 to 9% less time than the version before, which drew the ground ready to burn. On an iPhone, a thunderstorm and falling snow each added less than 1 ms a picture, too little to tell from none.
+Driving through snow, timed the same way, takes within 4% of what it takes in summer: under full snow the ground skips the close-up surfaces it hides.
 
 ## The live site and the demo
 
@@ -212,17 +228,23 @@ npm run demo                                         # the small demo, in dist-d
   Code that isn't needed at first, like detailed homes and the car, comes later too.
   A phone also gets the drawing code for near trees, brush and house parts ready then (`src/scene/ready.ts`), so coming close to the
   first ones doesn't stop the picture.
-  `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture.
+  `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture, and go back to a sharp one once they keep up.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
-  itself if drawing falls behind. `?quality=low` or `?quality=high` picks one.
+  itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. `?quality=low` or `?quality=high` picks one.
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture.
+- The brush and grass around you are worked out in squares of 12.5 m, once, and kept while they're near. So is the picture of roads and shade under
+  the ground's detail: only its new edge is drawn. In a 20-second drive on a computer without a graphics card, the page's own work
+  went over 8 ms 24 times, down from 69, for the same plants. How that feels on a real computer or phone hasn't been measured.
 - Everything is drawn from near to far, the sky last, so what a hill or a tree hides costs next to nothing.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
   A phone closes a page that holds too much.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
-  one layer of ground instead of two. Speed on a real phone hasn't been measured yet.
+  one layer of ground instead of two.
+- **On an iPhone** (December 26, 2026, the small demo's map, the plain look), a picture takes 5 to 7 ms standing still, and 10 to 12 when the
+  shadows are drawn anew. 60 pictures a second allows 17. How many it really shows isn't known: the test ran inside another page and
+  got 30, most likely because Safari holds such a page to that until someone taps it. The longest stop was 0.06 s in a flight and 0.11 s in a drive.
 
 ### From far away
 
@@ -253,8 +275,10 @@ view. It's light only: the photo and the measured ground don't change. All of it
 It's one pass in place of the plain look's, so turning it off gives back exactly the picture there was. If drawing falls
 behind, the app turns it off by itself before the picture gets blurry.
 
-What it costs, in milliseconds for the middle picture at 1600x900, in Chrome on GitHub's virtual Mac. No real computer or
-phone has been timed yet:
+On a real computer (GeForce RTX 4060, Chrome, 1920 pixels wide, December 25, 2026) it added 2.0 to 3.7 ms to a picture, standing still. That was a few
+versions ago, and it hasn't been timed there since. On a real phone it hasn't been timed at all: phones start with it off.
+
+An older timing of each view, in milliseconds for the middle picture at 1600x900, in Chrome on GitHub's virtual Mac:
 
 | | Off | On |
 |---|---|---|
@@ -318,7 +342,6 @@ only then) ends with its results on one screen. It sends nothing. `npm run speed
 - It drives up a road, then flies one fixed route, and notes which part of the app had the page's time in each slow picture.
 - Each part is written down as it ends. If a phone closes the page, opening it again says in which part and goes on with the
   next. The flight comes last, because it moves the most in and out of memory.
-- Inside another page it waits for a tap first, because Safari draws an embedded page at half speed until someone touches it.
 - `?speed=quick` only checks that it works.
 - Sharpness is held still meanwhile. The app lowers it by itself when it's slow, which would hide the slow part.
 

@@ -8,7 +8,7 @@ import { ASPEN, EVERGREEN, MAPLE, type TileTrees } from "../map/tiles.ts";
 import type { Season } from "./groundGlsl.ts";
 import type { Models } from "./models.ts";
 import { disposeOwn } from "./terrain.ts";
-import { fineLook, plainLook, type TreeLook } from "./treeLooks.ts";
+import { BARE, fineLook, plainLook, type TreeLook } from "./treeLooks.ts";
 import { SHAPES } from "./treeModels.ts";
 
 /** One smaller square of a tree file. */
@@ -175,6 +175,7 @@ export class Forest {
 
   update(camera: THREE.Vector3) {
     this.uniforms.uEye.value.copy(camera);
+    this.look.turn(this.season.uBare.value > BARE);
     const want = this.squares.filter((q) => q.state === "new" && performance.now() > q.retry && this.away(q, camera) < this.far && this.sees(this.west + q.x * this.side, this.north + q.y * this.side, this.side, camera)).sort((a, b) => this.away(a, camera) - this.away(b, camera));
     this.missing = want.length;
     for (const q of want.slice(0, Math.max(0, 3 - this.busy))) void this.ask(q);
@@ -253,12 +254,12 @@ export class Forest {
     }));
   }
 
-  /** Every crown that reaches into a square of the world: its middle and radius. */
-  crowns(x: number, z: number, reach: number, each: (x: number, z: number, r: number) => void) {
+  /** Every crown that reaches into a square of the world: its middle and radius, its tree's height, and whether that's a conifer, oak, aspen or maple. */
+  crowns(x: number, z: number, reach: number, each: (x: number, z: number, r: number, tall: number, kind: number) => void) {
     for (const q of this.squares) for (const s of q.stands) {
       const b = s.far.geometry.boundingSphere!;
       if (Math.abs(b.center.x - x) > b.radius + reach || Math.abs(b.center.z - z) > b.radius + reach) continue;
-      for (let i = 0; i < s.count; i++) if (Math.abs(s.at[4 * i] - x) < reach + 6 && Math.abs(s.at[4 * i + 2] - z) < reach + 6) each(s.at[4 * i], s.at[4 * i + 2], s.shape[2 * i]);
+      for (let i = 0; i < s.count; i++) if (Math.abs(s.at[4 * i] - x) < reach + 6 && Math.abs(s.at[4 * i + 2] - z) < reach + 6) each(s.at[4 * i], s.at[4 * i + 2], s.shape[2 * i], s.at[4 * i + 3], s.shape[2 * i + 1] >> 1);
     }
   }
 

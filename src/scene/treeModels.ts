@@ -193,8 +193,9 @@ vec3 bumped(sampler2D map, vec2 uv, vec3 at, vec3 n, float strong) {
 }`;
 
 /** Flat pictures of every shape from four heights, for trees further off: shade, leaf or wood; and which way it faces.
- * `tone` is the shader's sum for one spot, from `t`, the leaf picture there, and `vTone`. */
-export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.BufferGeometry; leaf: THREE.Texture; bumps?: THREE.Texture; tone?: string }[], cell: number, lift = 0): { tone: THREE.Texture; facing: THREE.Texture } {
+ * `tone` is the shader's sum for one spot, from `t`, the leaf picture there, and `vTone`. With `twigs` the leafy trees are bare: light,
+ * twig or bark, and snow, as solid as the twigs are there. */
+export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.BufferGeometry; leaf: THREE.Texture; bumps?: THREE.Texture; tone?: string }[], cell: number, lift = 0, twigs?: { map: THREE.Texture; cells: [number, number] }): { tone: THREE.WebGLRenderTarget; facing: THREE.WebGLRenderTarget } {
   const w = cell * SHAPES.length, h = cell * TILTS.length, scene = new THREE.Scene();
   const old = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
   const still = new THREE.ShaderMaterial({ uniforms: { uOf: { value: null as THREE.Texture | null } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: "uniform sampler2D uOf; void main() { gl_FragColor = texelFetch(uOf, ivec2(gl_FragCoord.xy), 0); }" }), copy = new FullScreenQuad(still);
@@ -205,28 +206,35 @@ export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.Bu
     renderer.autoClear = false;
     renderer.clear();
     set.forEach(({ shape, leaf, bumps, tone }, i) => {
-      const mat = new THREE.ShaderMaterial({
-        side: THREE.DoubleSide, uniforms: { uLeaf: { value: leaf }, uBumps: { value: bumps ?? null } },
+      const bare = !!twigs && SHAPES[i] !== "conifer", facing_ = `${bumps ? "bumped(uBumps, vUv, vAt, normalize(vN), 1.4)" : "normalize(vN)"} * 0.5 + 0.5`;
+      const up = "smoothstep(0.35, 0.75, (vec4(normalize(vN), 0.0) * viewMatrix).y)";
+      // Twigs go over the wood in a pass of their own, letting what's behind them through.
+      const passes = (bare ? [0, 1] : [-1]).map((pass) => new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, uniforms: { uLeaf: { value: leaf }, uBumps: { value: bumps ?? null }, uTwig: { value: twigs?.map ?? null } },
+        ...(pass === 1 ? { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : {}),
         vertexShader: `attribute vec2 aTone; varying vec2 vUv, vTone; varying vec3 vN, vAt; void main() { vAt = -(viewMatrix * modelMatrix * vec4(position, 1.0)).xyz; vUv = uv; vTone = aTone; vN = mat3(viewMatrix) * normalize(normal + vec3(0.0, ${lift.toFixed(2)}, 0.0)); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }`,
-        fragmentShader: `uniform sampler2D uLeaf, uBumps; varying vec2 vUv, vTone; varying vec3 vN, vAt; ${bumps ? BUMP : ""} void main() {
+        fragmentShader: `uniform sampler2D uLeaf, uBumps, uTwig; varying vec2 vUv, vTone; varying vec3 vN, vAt; ${bumps ? BUMP : ""} void main() {
+          ${pass === 1 ? `if (vTone.y < 0.5) discard;
+          vec4 t = texture2D(uTwig, vUv * vec2(${twigs!.cells.map((v) => (v / 2).toFixed(4)).join(", ")})); // already multiplied by its alpha
+          gl_FragColor = vec4(${facing ? "(normalize(vN) * 0.5 + 0.5) * t.a" : "t.r * (0.5 + 0.5 * vTone.x), t.a - t.g, t.g"}, t.a);` : `${pass === 0 ? "if (vTone.y > 0.5) discard;" : ""}
           vec4 t = texture2D(uLeaf, vUv); if (t.a < 0.4) discard;
-          gl_FragColor = ${facing ? `vec4(${bumps ? "bumped(uBumps, vUv, vAt, normalize(vN), 1.4)" : "normalize(vN)"} * 0.5 + 0.5, 1.0)` : tone ?? "vec4(t.r * vTone.x, vTone.y, 0.0, 1.0)"}; }`,
-      });
+          gl_FragColor = ${facing ? `vec4(${facing_}, 1.0)` : pass === 0 ? `vec4(dot(t.rgb, vec3(0.33)) * vTone.x, 0.0, ${up}, 1.0)` : tone ?? "vec4(t.r * vTone.x, vTone.y, 0.0, 1.0)"};`} }`,
+      }));
       TILTS.forEach((deg, j) => {
         const e = THREE.MathUtils.degToRad(deg), P = PROPORTION[SHAPES[i]], hh = (P * Math.cos(e) + 2 * FRAME * Math.sin(e)) / 2;
-        const cam = new THREE.OrthographicCamera(-FRAME, FRAME, hh, -hh, 0.1, 40), mesh = new THREE.Mesh(shape, mat);
+        const cam = new THREE.OrthographicCamera(-FRAME, FRAME, hh, -hh, 0.1, 40), meshes = passes.map((m, order) => Object.assign(new THREE.Mesh(shape, m), { renderOrder: order }));
         cam.position.set(0, P / 2 + 20 * Math.sin(e), 20 * Math.cos(e));
         cam.lookAt(0, P / 2, 0);
-        mesh.scale.y = P;
+        for (const m of meshes) m.scale.y = P;
         scene.clear();
-        scene.add(mesh);
+        scene.add(...meshes);
         target.viewport.set(i * cell, j * cell, cell, cell);
         target.scissor.set(i * cell, j * cell, cell, cell);
         target.scissorTest = true;
         renderer.setRenderTarget(target);
         renderer.render(scene, cam);
       });
-      mat.dispose();
+      for (const m of passes) m.dispose();
     });
     // What smoothing the edges takes is eight times the picture, so keep only a copy of the picture.
     const kept = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
@@ -235,7 +243,7 @@ export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.Bu
     renderer.setRenderTarget(kept);
     copy.render(renderer);
     target.dispose();
-    return kept.texture;
+    return kept;
   };
   const out = { tone: shoot(false), facing: shoot(true) };
   still.dispose();

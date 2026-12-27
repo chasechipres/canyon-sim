@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { sunThrough } from "../src/scene/filmSky.ts";
+import { Pace } from "../src/scene/pace.ts";
 
 test("a low sun is dimmer and redder than a high one", () => {
   const high = sunThrough(1.2), low = sunThrough(0.12);
@@ -11,4 +12,24 @@ test("a low sun is dimmer and redder than a high one", () => {
 
 test("three.js still lights its materials the way the film's shadows hook onto", () => {
   assert.ok((THREE.ShaderChunk as Record<string, string>).lights_fragment_begin.includes("#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )"));
+});
+
+test("a picture that got softer sharpens again once drawing keeps up, and a slow computer is asked less and less", () => {
+  const run = (cost: (sharp: number, t: number) => number, seconds: number) => {
+    const pace = new Pace(), turns: [number, number][] = [];
+    let sharp = 0;
+    for (let t = 0; t < seconds; ) {
+      const dt = cost(sharp, t), way = pace.turn(dt);
+      t += dt;
+      if (way < 0 || (way > 0 && sharp < 0)) turns.push([way, t]);
+      sharp = Math.min(0, sharp + way);
+    }
+    return { sharp, turns };
+  };
+  const once = run((_, t) => (t < 3 ? 0.06 : 0.0167), 60);
+  assert.ok(once.turns[0][0] < 0 && once.sharp === 0, JSON.stringify(once));
+  assert.equal(run(() => 0.0333, 60).turns.length, 0, "30 a second is fine");
+  // Too slow at full sharpness, fine a step below it.
+  const { turns } = run((sharp) => (sharp < 0 ? 0.02 : 0.05), 600);
+  assert.ok(turns.filter(([way]) => way > 0).length <= 6, JSON.stringify(turns));
 });

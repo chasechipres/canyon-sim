@@ -1,5 +1,5 @@
-// The speed test by itself, for a phone or a computer nobody can plug tools into: add ?speed to the address, or build the
-// demo with SPEED=1. It takes about three minutes, then shows its results on one screen, to take a picture of. Nothing is sent.
+// The speed test by itself, for a phone or a computer nobody can plug tools into: add ?speed to the
+// address. It takes about four minutes, then shows its results on one screen, to take a picture of. Nothing is sent.
 // It writes down each part as it goes, so when a phone closes the page, opening it again carries on after that part.
 import "./page.css";
 import { h } from "../app/dom.ts";
@@ -39,13 +39,6 @@ export async function begin(): Promise<void> {
   const before = kept();
   if (before?.ended) return finish(panel, before.out);
   document.body.dataset.speed = "running";
-  // Safari draws a page inside another at half speed until someone taps it.
-  if (window.top !== window) await new Promise((ok) => {
-    const start = h("button", { onclick: ok }, before ? "Go on" : "Start");
-    what.textContent = "Tap to begin, then leave the page alone for about four minutes.";
-    panel.append(start);
-    start.addEventListener("click", () => start.remove());
-  });
   const t = new SpeedTest(canyon, new URLSearchParams(location.search).get("speed") === "quick"), { v, out } = t, wrong: string[] = before?.wrong ?? [], done = before?.begun ?? 0;
   if (before) Object.assign(out, before.out, { about: out.about });
   let hid = false, lock: Any = null;
@@ -94,7 +87,7 @@ function finish(panel: HTMLElement, out: Any) {
   (window as Any).speed = out;
   document.body.dataset.speed = "done";
   const again = h("button", { onclick: () => { keep(null); location.reload(); } }, "Run it again");
-  panel.replaceChildren(h("h2", {}, "Speed test: done"), h("p", {}, "Take a screenshot of this and send it to Claude."), ...lists(out), again);
+  panel.replaceChildren(h("h2", {}, "Speed test: done"), h("p", {}, "Take a screenshot to keep these. They aren't sent anywhere."), ...lists(out), again);
 }
 
 /** The places it stands, as the results name them. */

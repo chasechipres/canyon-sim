@@ -20,7 +20,7 @@ for (const [name, [quality, options]] of Object.entries(sizes).filter(([n]) => !
   const say = setInterval(() => page.textContent("#speed p").then((t) => console.log(`${name}: ${t}`), () => {}), 15_000);
   try {
     await page.goto(`${url}?speed${soft ? "=quick" : ""}&quality=${quality}`);
-    await page.waitForSelector("body[data-speed=done]", { state: "attached", timeout: 600_000 });
+    await page.waitForSelector("body[data-speed=done]", { state: "attached", timeout: soft ? 2_400_000 : 600_000 });
     all[name] = await page.evaluate(() => window.speed);
     bad += all[name].wrong.length;
     await page.screenshot({ path: `pictures/speed-${name}.png`, timeout: 120_000 });

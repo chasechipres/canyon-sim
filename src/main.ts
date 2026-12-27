@@ -6,7 +6,6 @@ import { shell } from "./app/shell.ts";
 import { Skies } from "./app/skies.ts";
 import { exploring } from "./explore/open.ts";
 import type { Meta } from "./map/decode.ts";
-import { SPEED } from "./map/files.ts";
 import { loadFirst } from "./map/load.ts";
 import { View } from "./scene/view.ts";
 
@@ -87,7 +86,7 @@ async function main() {
   await film.begin();
   await view.prepare().catch((e) => console.warn(`couldn't get ready ahead: ${e.message}`)); // then it's done on the way
   document.body.dataset.sharp = "yes";
-  if (SPEED || new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
+  if (new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
 }
 
 function about(meta: Meta): HTMLElement {
