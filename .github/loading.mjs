@@ -27,6 +27,14 @@ const spy = () => {
   for (const n of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) P[n] = function () { c.draws++; };
   for (const n of ["clear", "clearBufferfv", "clearBufferiv", "clearBufferfi", "blitFramebuffer", "generateMipmap"]) P[n] = function () {};
   for (const n of ["draw", "drawIndexed", "drawIndirect", "drawIndexedIndirect"]) if (window.GPURenderPassEncoder?.prototype[n]) GPURenderPassEncoder.prototype[n] = function () { c.draws++; };
+  // Wiping a picture clean costs a graphics card nothing, and the processor a lot.
+  if (window.GPUCommandEncoder) {
+    const E = GPUCommandEncoder.prototype, was = E.beginRenderPass;
+    E.beginRenderPass = function (d) {
+      const depth = d.depthStencilAttachment;
+      return was.call(this, { ...d, colorAttachments: [...d.colorAttachments].map((a) => a && { ...a, loadOp: "load" }), ...(depth && { depthStencilAttachment: { ...depth, ...(depth.depthLoadOp && { depthLoadOp: "load" }), ...(depth.stencilLoadOp && { stencilLoadOp: "load" }) } }) });
+    };
+  }
   const link = P.linkProgram; P.linkProgram = function (...a) { c.links++; return link.apply(this, a); };
   // Between pictures that were really drawn, not between the browser's chances to.
   { const P = CSSStyleDeclaration.prototype, set = P.setProperty; window.__n = 0; P.setProperty = function (k, ...a) { if (k === "--lit") { window.__n++; (window.__lit ??= []).push([Math.round(performance.now()), +a[0]]); } return set.call(this, k, ...a); }; }
