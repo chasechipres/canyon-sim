@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { joinWalls, layOut, topAt, type Shell, type Wall } from "../src/scene/houseLayout.ts";
 import { BufferGeometry, Float32BufferAttribute } from "three";
+import { carShapes } from "../src/explore/carShape.ts";
 import { FLYERS, WALKERS } from "../src/explore/kinds.ts";
 import { mirrored } from "../src/explore/shapes.ts";
 import { SHAPES } from "../src/scene/treeModels.ts";
@@ -105,4 +106,17 @@ test("both sides of an animal come from one, with its right legs numbered after 
   assert.deepEqual([0, 2, 3, 5].map((i) => rig.getX(i)), [3, 0, 4, 0]);
   assert.deepEqual([...g.index!.array], [0, 1, 2, 3, 5, 4]);
   assert.ok(g.getAttribute("normal").getZ(3) < -0.99);
+});
+
+test("the car has two sides, stands on the ground on its wheels, and stays small enough", async () => {
+  const file = readFileSync("public/models/car.glb"), { body, glass, wheel } = await carShapes(new Uint8Array(file).buffer), size = (g: BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; };
+  const b = size(body), w = size(wheel), p = body.getAttribute("position");
+  assert.ok(Math.abs(b.min.z + b.max.z) < 0.01 && b.max.z > 0.9 && b.max.z < 1.2 && b.max.x - b.min.x > 4 && b.max.x - b.min.x < 4.7 && b.min.y > 0.15, JSON.stringify(b));
+  assert.ok(Math.abs(w.max.y - 0.42) < 0.01 && Math.abs(w.min.y + 0.42) < 0.01, "carLook.ts turns a wheel of 0.42 m");
+  for (const g of [body, glass, wheel]) for (const v of g.getAttribute("color").array) assert.ok(v > 0 && v < 1);
+  // Both halves face outward: what's far to a side looks that way more often than not.
+  let out = 0;
+  for (let k = 0; k < p.count; k++) if (Math.abs(p.getZ(k)) > 0.9) out += Math.sign(p.getZ(k) * body.getAttribute("normal").getZ(k));
+  assert.ok(out > 0);
+  assert.ok(file.length < 400e3 && (body.index!.count + glass.index!.count + 5 * wheel.index!.count) / 3 < 50e3);
 });
