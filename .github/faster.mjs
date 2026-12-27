@@ -142,7 +142,7 @@ for (const b of builds) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Profiler.enable");
   await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
-  const profile = () => cdp.send("Profiler.start"), told = async (what) => { for (const l of stops((await cdp.send("Profiler.stop")).profile)) console.log(`${name} ${size} stop, ${what}: ${l}`); };
+  const profile = () => cdp.send("Profiler.start"), told = async (what) => { const { profile: got } = await cdp.send("Profiler.stop"), self = {}; const names = new Map(got.nodes.map((n) => [n.id, n.callFrame.functionName || "(unnamed)"])); got.samples.forEach((id, k) => (self[names.get(id)] = (self[names.get(id)] ?? 0) + (got.timeDeltas[k + 1] ?? 0) / 1000)); console.log(`${name} ${size} all of it, ${what}: ${Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, 45).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}`); for (const l of stops(got)) console.log(`${name} ${size} stop, ${what}: ${l}`); };
   try {
     const t = Date.now();
     await profile();
@@ -165,12 +165,13 @@ for (const b of builds) {
     const snowy = await page.evaluate(async () => {
       const { view, explore, skies } = window.canyon, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), c = window.__c;
       delete document.body.dataset.sharp;
-      const gaps = []; let last = 0, on = true;
+      const gaps = [], took = []; let last = 0, on = true;
+      const draw = view.draw; view.draw = function (dt) { const t = performance.now(); draw.call(this, dt); took.push(performance.now() - t); };
       const tick = (t) => { if (last) gaps.push(t - last); last = t; if (on) requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
       const known = new Set(view.renderer.info.programs.map((p) => p.cacheKey)), had = new Set(known);
       const fresh = () => { const now = view.renderer.info.programs.map((p) => p.cacheKey), out = now.filter((k) => !had.has(k)).map((k) => (known.has(k) ? "again " : "") + k.replace(/#[^]*\n/g, "").split(",").filter((x) => /[a-z]{3}/.test(x)).join(",").slice(0, 60)); had.clear(); for (const k of now) { had.add(k); known.add(k); } return out; };
-      const sum = (what, from) => { const g = gaps.splice(0).sort((a, b) => a - b), at = (k) => Math.round(g[Math.min(g.length - 1, Math.floor(k * g.length))]); return { what, made: fresh(), pictures: g.length, usual: at(0.5), slow5: at(0.95), slow1: at(0.99), worst: at(1), over34: g.filter((x) => x > 34).length, ...Object.fromEntries(["shades", "links", "bufMB", "texMB", "shadeTris", "tris"].map((k) => [k, Math.round(c[k] - from[k])])) }; };
+      const sum = (what, from) => { const g = gaps.splice(0).sort((a, b) => a - b), at = (k) => Math.round(g[Math.min(g.length - 1, Math.floor(k * g.length))]); const own = took.splice(0).sort((a, b) => a - b); return { what, page: [0.5, 0.95, 0.99].map((k) => Math.round(own[Math.floor(k * own.length)] * 10) / 10), made: fresh(), pictures: g.length, usual: at(0.5), slow5: at(0.95), slow1: at(0.99), worst: at(1), over34: g.filter((x) => x > 34).length, ...Object.fromEntries(["shades", "links", "bufMB", "texMB", "shadeTris", "tris"].map((k) => [k, Math.round(c[k] - from[k])])) }; };
       const out = [];
       let from = { ...c };
       await wait(5000); out.push(sum("opening view", from)); from = { ...c };
