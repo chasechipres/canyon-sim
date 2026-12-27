@@ -58,3 +58,27 @@ test("what every shader shares stands where the page writes it", () => {
 test("something it doesn't know is said, not drawn wrong", () => {
   assert.throws(() => assemble(new THREE.MeshToonMaterial(), around), /MeshToonMaterial/);
 });
+
+test("what's made ahead comes out of its file as it went in, once, and what's asked for goes first", async () => {
+  const { Ahead, pack, signOf, unpack } = await import("../src/gpu/ahead.ts"), { vertex, fragment } = assemble(new THREE.MeshLambertMaterial(), around), program = toWgsl(vertex, fragment, plain);
+  const known = ["a", "b", "c"].map((sign, k) => ({ sign, program: { ...program, fragment: `${program.fragment}// ${k}\n` }, entries: [], asked: [JSON.stringify({ flipY: 1, buffers: [], targets: null })] })), file = pack(known);
+  assert.deepEqual(unpack(JSON.parse(JSON.stringify(file))), known);
+  assert.ok(JSON.stringify(file).length < 0.6 * JSON.stringify(known).length); // they share nearly all of it
+  assert.notEqual(signOf(vertex), signOf(`${vertex} `));
+
+  const begun: string[] = [], finish: (() => void)[] = [], ask = known[0].asked[0];
+  const ahead = new Ahead((k) => new Promise((ok) => {
+    begun.push(k.sign);
+    finish.push(() => ok(k.sign as unknown as GPURenderPipeline));
+  }), (sign) => sign === "b", 1);
+  ahead.take(file);
+  assert.deepEqual(begun, ["a"]); // one at a time here
+  assert.equal(ahead.pipeline("b", ask, false), null); // the page had it already
+  assert.equal(ahead.pipeline("c", ask, false)!.ready, null);
+  assert.deepEqual(begun, ["a", "c"]); // wanted now
+  finish.forEach((f) => f());
+  await new Promise((ok) => setTimeout(ok));
+  assert.equal(ahead.pipeline("c", ask, true)!.ready, "c");
+  assert.equal(ahead.pipeline("d", ask, false), null);
+  assert.deepEqual(begun, ["a", "c"]);
+});

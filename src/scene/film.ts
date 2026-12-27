@@ -360,6 +360,13 @@ export class Film extends Pass {
     const { bloom } = this, own = [this.air, this.smooth, this.compose, this.measure, this.adapt, this.blur].map((q) => q.material as THREE.Material);
     return { steps: [...own, ...this.skyPicture.materials, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial], last: [this.grade.material as THREE.Material] };
   }
+  /** The scene's lights and air as they are with the film look on, for having code made while it's still off. */
+  get setting(): THREE.Scene {
+    const like = new THREE.Scene(), { sky, scene, parts, suns } = this;
+    like.fog = parts.haze ? null : sky.fog;
+    like.children = scene.children.filter((o) => (o as THREE.Light).isLight && (!parts.shadows || o !== sky.sun)).concat(parts.shadows ? suns : []); // not add(): they belong to the scene
+    return like;
+  }
   /** Put the film's lights and sky in the scene, or take them out again. */
   wear(on: boolean) {
     this.fresh = 3;
