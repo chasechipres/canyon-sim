@@ -160,7 +160,6 @@ export class SpeedTest {
       "trees, near (full shapes)": this.hide(() => v.forest.near.flat()),
       "brush and grass": this.hide(() => [v.brush.group]),
       "homes": this.hide(() => [v.buildings.group]),
-      "snow banks and poles": this.hide(() => [v.banks.group]),
       "Detail switch": { off: () => v.setDetail(false), on: () => v.setDetail(true) },
     };
     const { drive, wild } = this.canyon.explore ?? {};
