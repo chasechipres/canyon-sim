@@ -23,11 +23,13 @@ for s in aspen_leaves aspen conifer_leaves conifer broadleaf_leaves broadleaf br
 | `house_surfaces.py` | `surfaces.webp` | Lap siding, logs, board and batten, shingles, metal roofing, stone. Each repeats every 2 m |
 | `house_parts.py` | `house.glb` | Windows, doors, garage doors, deck, steps, gutters, corner boards, rafter ends, chimney |
 | `ground_surfaces.py` | `ground.webp` | Dry grass, green grass, dirt, gravel, rock, fallen leaves, asphalt and stony soil, 2 m each |
-| `car.py` | `car.glb` | A small off-road wagon of no real make, and its wheel. 9,000 triangles with four wheels |
+| `car.py` | `car.glb` | An off-road wagon of no real make: its left half, its windows, what there's one of, and a wheel. 48,000 triangles with the other half and five wheels |
 | `animals.py` | `animals/*` | Thirteen kinds, each its own shape and two pictures: its colours, and which way every hair or feather leans. Mule deer, elk and moose with antlers, coyote, red fox, black bear, mountain lion, sandhill crane, and five birds on the wing. 4,400 to 6,400 triangles close by, 500 to 700 further off |
 
 Every tree and shrub comes near (6,000 to 9,000 triangles a tree, 324 a shrub) and mid-distance (240 to 810, and 6).
 `kit.py` and `plant.py` hold what the scripts share.
+
+`panels.py` is sheet metal for the car: a skin given as a function, and panels cut out of it with rounded edges. It writes its own small `.glb`.
 
 `python animals.py moose elk` makes only those, and `QUICK=1` a rough one in a few seconds. The animals' own files:
 
@@ -59,7 +61,7 @@ middle of what the Cornell Lab's [All About Birds](https://www.allaboutbirds.org
   crowns pick between the eight surfaces. They only add light, shade and bumps, and fade into the photo by 140 m.
 - **Animals** (`src/explore/beasts.ts`): each corner knows which leg it's on and how far it moves with the neck and head, and the graphics card
   does the rest. Where the hips, knees and neck are travels with each file.
-- **Car** (`src/explore/carLook.ts`): `_KIND` says what's paint, glass, metal or a lamp.
+- **Car** (`src/explore/carShape.ts`, `carPaint.ts`): `_LOOK` says what each corner is made of, like paint, metal or a lamp, and how much of its surroundings it sees. The app has the colours.
 
 The pictures' channels: on leaves, red is how light it is, green tells leaf from twig, and blue is each leaf's own number.
 On surfaces red is light, averaging a half; green and blue are which way it leans.

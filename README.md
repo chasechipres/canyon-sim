@@ -84,7 +84,7 @@ does nothing, except on a pin.
 
 **Drive** puts you in a car at the bottom of Tollgate Canyon Road, facing up the canyon, or at any pin. **Find animals** lists thirteen kinds that live here, with how often people have
 really recorded each, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
-car when you get in (about 250 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
+car when you get in (about 360 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
 
@@ -103,6 +103,7 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
 
 - The camera swings a little round a tree that would stand between it and the car, toward the open side, and comes closer where that isn't enough. Leaves right over the road can still brush past.
 - **From about sunset** the car has headlights, and up close to animals there's a soft flashlight. They light what they point at, but cast no shadows.
+  Its tail lamps glow too, brighter when you brake.
   Animals take the same light as the ground they stand on: a lamp doesn't make them glow, and snow lights them from below.
 - The roads are the map's, with their real bends and slopes. The car goes only where you steer it. It eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
@@ -147,6 +148,14 @@ places, and the app says so each time it takes you to one.
   ground as it's drawn, which on a phone can be half a metre off the measured one.
 - The shapes, coats and feathers are made by [models/car.py and models/animals.py](models/), from nothing but code and published sizes: each hair and
   feather is drawn, then flattened into two pictures a kind, so an animal is 4,400 to 6,400 triangles close by and 500 to 700 further off. The car is no real make.
+- **The car** (`src/explore/carShape.ts`, `carPaint.ts`) is an off-road wagon made up for this: panels with gaps between them, seats to see through clear windows, a spare wheel, and a
+  rack with a case and boards for digging out. About 48,000 triangles with all five wheels. Its paint mirrors the sky, a line of hills and the road, which are made up from the light there is,
+  as no picture is taken of what's really around it. Dust gathers low on it on dirt and off the road, and snow settles on it while it lies on the branches.
+- **The car's shadow** falls the way the sun or moon stands and follows the ground. It's worked out from three boxes the size of the car, so it's soft and plain, and it takes only the light that's
+  still there: under a tree or a cloud there's no second shadow. It doesn't fall on trees, animals or the car itself, and a low sun's stops a few metres off.
+- **What the car costs** (December 27, 2026, software drawing with no graphics card, where shapes cost far more than on one): the whole picture from the driving view at a phone's size took the
+  same time as with the plainer car before it, within how much runs differ. On an empty plain, so with nothing else to draw, the car took 80 ms where the old one took 28. Getting in took 0.22 to 0.25 s
+  against 0.18 to 0.22.
 - `src/explore/open.ts` is the way in: `main.ts` gives it a row for its buttons and calls `tick` every picture.
 
 ## The weather
