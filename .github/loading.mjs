@@ -26,6 +26,7 @@ const spy = () => {
   const P = WebGL2RenderingContext.prototype, c = (window.__c = { draws: 0, links: 0 });
   for (const n of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) P[n] = function () { c.draws++; };
   for (const n of ["clear", "clearBufferfv", "clearBufferiv", "clearBufferfi", "blitFramebuffer", "generateMipmap"]) P[n] = function () {};
+  for (const n of ["draw", "drawIndexed", "drawIndirect", "drawIndexedIndirect"]) if (window.GPURenderPassEncoder?.prototype[n]) GPURenderPassEncoder.prototype[n] = function () { c.draws++; };
   const link = P.linkProgram; P.linkProgram = function (...a) { c.links++; return link.apply(this, a); };
   // Between pictures that were really drawn, not between the browser's chances to.
   { const P = CSSStyleDeclaration.prototype, set = P.setProperty; window.__n = 0; P.setProperty = function (k, ...a) { if (k === "--lit") { window.__n++; (window.__lit ??= []).push([Math.round(performance.now()), +a[0]]); } return set.call(this, k, ...a); }; }
@@ -79,10 +80,10 @@ const snow = () => {
   const v = { temperature_2m: -4, precipitation: 0, snowfall: 0, snow_depth: 0.3, weather_code: 3, cloud_cover: 75, cloud_cover_low: 60, cloud_cover_mid: 60, cloud_cover_high: 0, visibility: 40000, wind_speed_10m: 3, wind_direction_10m: 250, relative_humidity_2m: 70 };
   return JSON.stringify({ hourly: { time, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, time.map(() => x)])) } });
 };
-const browser = await playwright.chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", `--ignore-certificate-errors-spki-list=${spki}`] });
+const browser = await playwright.chromium.launch({ channel: "chrome", args: [...(process.env.GPU ? ["--enable-features=Vulkan", "--use-vulkan=swiftshader", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"] : []), "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", `--ignore-certificate-errors-spki-list=${spki}`] });
 const options = phone ? { viewport: { width: 390, height: 664 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } : { viewport: { width: 1600, height: 900 } };
 const urls = {};
-for (const b of builds) { const [n, d] = b.split(/=(.*)/); urls[n] = await serve(d); }
+for (const b of builds) { const [n, d] = b.split(/=(.*)/); urls[n] = (await serve(d)) + (process.env.GPU ? "webgpu/" : ""); }
 const plain = () => { const f = window.fetch; window.fetch = (u, o) => String(u).startsWith("https://api.open-meteo.com/") ? Promise.resolve(new Response(window.__snow, { headers: { "content-type": "application/json" } })) : f(u, o); };
 const median = (l) => l.sort((a, b) => a - b)[l.length >> 1], all = {};
 for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries(urls)) {
@@ -120,6 +121,7 @@ for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries
   await context.close();
 }
 for (const [k, l] of Object.entries(all)) console.log(`MEDIAN ${size} ${k}: first look ${median(l.map((x) => x.first))}, open ${median(l.map((x) => x.open))}`);
+if (process.env.GPU) process.exit(0);
 // When something fails or hangs, the sign still goes.
 for (const [what, on, how] of [["the detailed models fail", "**/models/**", (r) => r.abort()], ["a tree model hangs", "**/oak.glb", () => {}], ["every finer piece of ground fails", /ground\/[2-9]-/, (r) => r.abort()]]) {
   const page = await (await browser.newContext(options)).newPage();
