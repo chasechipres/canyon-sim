@@ -317,7 +317,7 @@ async function drive(page, touch) {
   await page.evaluate(() => window.canyon.view.onFrame(0)); // as when the view gets ready for what's not been near yet
   await run(0.1);
   // One tap to start from the other road, and one back to the bottom of the canyon.
-  for (const [k, [road, next]] of [["Tollgate Canyon Road", "From Elk Road"], ["West Elk Road", "From the bottom"], ["Tollgate Canyon Road", "From Elk Road"]].entries()) {
+  for (const [k, [road, next]] of [["Tollgate Canyon Road", "From Elk Road"], ["West Elk Road", "From Tollgate Entrance"], ["Tollgate Canyon Road", "From Elk Road"]].entries()) {
     await page.waitForFunction((t) => document.getElementById("from").textContent === t, next, { polling: 300, timeout: 30000 }).catch(() => {});
     const at = await where(), says = await page.evaluate(() => document.getElementById("from").textContent);
     check(at.road === road && says === next, `it starts on ${at.road}, and the button says "${says}"`);

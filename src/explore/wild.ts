@@ -263,6 +263,8 @@ export class Wild {
     // On foot at night, a flashlight. In the car it has headlights.
     if (!threat) air.lamps.set([p.x, p.y, p.z, TORCH * view.sky.dark * (1 - MathUtils.smoothstep(over, 25, 60)), ...camera.getWorldDirection(this.ahead).toArray(), 0]);
     if (!group.visible) return;
+    // More at night than snow really does: dark coats would stand on it as black shapes. By eye.
+    this.beasts.below.value = terrain.uniforms.uSnow.value * (0.5 + 1.1 * view.sky.dark);
     // One square at a time, nearest first, so that never more than one is unpacked between two pictures.
     if (![...this.squares.values()].includes("coming")) for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const s = this.spot(p.x + i * REACH * 0.7, p.z + j * REACH * 0.7);

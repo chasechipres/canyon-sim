@@ -18,7 +18,7 @@ import type { Wild } from "./wild.ts";
 interface Start { at: Spot; to: Spot; from: string }
 /** Where a drive starts, in metres east and north of the region's corner, and which way it faces: just up Tollgate Canyon Road from the
  * frontage road, going up, or the top of West Elk Road, going down. */
-const BOTTOM: Start = { at: [4672, 1621], to: [-1, 0], from: "From the bottom" }, ELK: Start = { at: [1206, 6286], to: [1, 0], from: "From Elk Road" };
+const BOTTOM: Start = { at: [4672, 1621], to: [-1, 0], from: "From Tollgate Entrance" }, ELK: Start = { at: [1206, 6286], to: [1, 0], from: "From Elk Road" };
 /** Roads are fetched this far around, m. */
 const AROUND = 1700;
 /** Camera: how far behind, m, and how far down it looks, radians. */

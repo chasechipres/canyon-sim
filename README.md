@@ -89,7 +89,7 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
 
 - **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around, and it comes back behind the car once you let go.
   "Back on the road" helps if you get stuck.
-- **Where it starts:** always at the bottom. "From Elk Road" moves you to the top of West Elk Road instead, facing down, and "From the bottom" moves you back. The button goes away
+- **Where it starts:** always at Tollgate Entrance, the bottom of the canyon. "From Elk Road" moves you to the top of West Elk Road instead, facing down, and "From Tollgate Entrance" moves you back. The button goes away
   once you drive off. If you get out and are still looking at the car, Drive puts you back in it where it stands.
 - **Drive for me** lets the car drive while you look around. It heads for the nearest animals that can be seen from a road, by the shortest way and never by highway, slows down beside
   them and turns the view to them. "I'll drive", or the keys for Go and Brake, gives it back.
@@ -100,6 +100,7 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
 
 - The camera comes closer where a tree would stand between it and the car.
 - **From about sunset** the car has headlights, and up close to animals there's a soft flashlight. They light what they point at, but cast no shadows.
+  Animals take the same light as the ground they stand on: a lamp doesn't make them glow, and snow lights them from below.
 - The roads are the map's, with their real bends and slopes. The car goes only where you steer it. It eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
 - It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. With a wheel on the verge it only slows a
