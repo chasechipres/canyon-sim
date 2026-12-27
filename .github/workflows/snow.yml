@@ -15,6 +15,7 @@ jobs:
       matrix:
         size: [phone, computer]
         api: [webgl, webgpu]
+        part: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
@@ -24,7 +25,8 @@ jobs:
       - run: npm run map
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - run: |
+      - env: { PART: "${{ matrix.part }}", PARTS: 3 }
+        run: |
           npm run site > /dev/null && mv dist-site "$RUNNER_TEMP/new"
           git checkout -q 27f5e78 -- src
           git clean -fdq src && rm -f src/scene/beam.ts

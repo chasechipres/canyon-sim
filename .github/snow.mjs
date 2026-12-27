@@ -81,9 +81,12 @@ const { SCENES, PACE } = await import("./snow-scenes.mjs");
 const set = async (page, s) => page.evaluate(async (s) => { const { H } = window; H.sky(...s.sky); const r = s.drive ? await H.drive(s.drive) : await H.stand(s.stand); H.sky(...s.sky); return r; }, s);
 if (job === "look") {
   const only = (s) => !s.only || s.only.includes(size) || s.only.includes(api);
-  for (const name of Object.keys(dirs)) {
+  // Each machine takes its share of the scenes, and both builds at once: there are cores enough.
+  const share = SCENES.filter(only).filter((_, k) => k % +(process.env.PARTS ?? 1) === +(process.env.PART ?? 0));
+  await Promise.all(Object.keys(dirs).map(async (name) => {
+    if (!share.some((s) => name === "new" || !s.fresh)) return;
     const page = await open(name);
-    for (const s of SCENES.filter(only)) try {
+    for (const s of share) try {
       if (name === "old" && s.fresh) continue;
       const got = await set(page, s);
       const url = await page.evaluate(async () => { await window.H.still(); return window.canyon.view.canvas.toDataURL("image/jpeg", 0.88); });
@@ -91,11 +94,11 @@ if (job === "look") {
       console.log(`IMAGE ${s.name}|${size}|${api}|${name}|${url}`);
     } catch (e) { say(`${name} ${s.name} FAILED ${e.message.slice(0, 500)}`); }
     await page.context().close();
-  }
+  }));
 } else {
   const pages = { old: await open("old"), new: await open("new") }, mid = (v) => [...v].sort((a, b) => a - b)[v.length >> 1], r = (v) => v.toFixed(1);
   say(await pages.new.evaluate(() => { const { view } = window.canyon; return `${view.canvas.width} x ${view.canvas.height}, ${navigator.hardwareConcurrency} cores`; }));
-  for (const [what, s] of Object.entries(PACE)) {
+  for (const [what, s] of Object.entries(PACE).filter(([, ], k) => !process.env.PARTS || k % +process.env.PARTS === +process.env.PART)) {
     for (const p of Object.values(pages)) { say(what, JSON.stringify(await set(p, s))); await p.evaluate(async () => { await window.H.still(); const { view } = window.canyon; window.was = view.onFrame; view.onFrame = () => {}; }); }
     const one = (p) => p.evaluate(() => window.H.one()), t = { old: [], new: [], without: [] };
     const mask = (m) => pages.new.evaluate(([what, m]) => window.H.parts()[what]?.forEach((o) => o.layers.mask = m), [what, m]);
