@@ -253,6 +253,8 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   Code that isn't needed at first, like detailed homes and the car, comes later too.
   The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
   (`src/scene/ready.ts`), so the first ones don't stop the picture.
+  A small sign over the buttons says that it's still loading, from the first look until pictures keep coming evenly (`src/app/arriving.ts`). If
+  something fails, it goes as soon as the rest is here, and after 45 seconds whatever hangs. How to move is said after that.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture, and go back to a sharp one once they keep up.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
   itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. Behind is under 25 pictures a second, or under 48 on a
@@ -260,7 +262,8 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - **Shadows** are a second drawing of the whole scene, so they're only drawn anew when something that casts one has changed or come
   into their reach. New ones that come close together share a drawing (`src/scene/due.ts`), and what's too small to show in one is left out of it.
 - **Nothing long at once:** homes go up a few at a time, and what's laid out around the camera takes turns if it would hold up a picture
-  for more than 4 ms (`src/scene/share.ts`). Of what's drawn many times over, only what's in use is sent to the graphics card.
+  for more than 4 ms (`src/scene/share.ts`). No more than about 8 ms of such work goes between two pictures. The detailed trees' pictures and drawing code
+  are made while the simple ones are still shown. Of what's drawn many times over, only what's in use is sent to the graphics card.
 - **What those two saved** (December 27, 2026, before and after on the same computer, which has no graphics card): the longest stop when getting in the car
   went from 0.27 s to 0.07, and flying to a herd from 0.55 s to 0.07. At a phone's size they went from 0.43 s to 0.07 and from 0.12 s to 0.05, and a flight
   draws a tenth of the shadows it did. None of it has been timed on a real phone or graphics card yet.
@@ -284,8 +287,8 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 
 ### From far away
 
-From a few hundred metres up, `src/scene/afar.ts` takes over from the close-up detail, in both looks. It loads after the first
-view. It's light only: the photo and the measured ground don't change. All of it is by eye.
+From a few hundred metres up, `src/scene/afar.ts` takes over from the close-up detail, in both looks. It's light only:
+the photo, the measured ground and where snow lies don't change. All of it is by eye.
 
 - **Slopes** are lit as if they were a quarter steeper, or up to 60% with the sun high, with crisper edges. Hollows get less
   light from the sky than ridges, as on a shaded map.

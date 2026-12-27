@@ -1,4 +1,5 @@
 import "./style.css";
+import { arriving } from "./app/arriving.ts";
 import { h } from "./app/dom.ts";
 import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
@@ -66,7 +67,15 @@ async function main() {
   const skies = new Skies(view, first.meta, (...what) => page.say(...what));
   const page = shell(view, skies, [h("button", { id: "home", onclick: () => view.flyHome() }, "Whole canyon"), film.button, detail, about(first.meta)], [row]);
   const out = exploring(view, first.meta, page.say, row, calm.still);
+  let fetched = false;
+  // How to move is said once moving is smooth, and only to someone who hasn't found out.
+  const loadingOn = arriving(() => ({ fetched, settled: view.settled }), () => {
+    if (page.moved || document.body.dataset.driving || document.body.dataset.along) return;
+    if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
+    else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
+  });
   view.onFrame = (dt) => {
+    loadingOn.tick();
     page.tick();
     skies.tick(dt);
     out.tick(dt);
@@ -81,14 +90,12 @@ async function main() {
   await calm.begin();
   loading.classList.add("done");
   performance.mark("canyon");
-  if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
-  else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
-  void view.lookAfar();
   void view.raiseTowers();
   await view.finish(rich, film.wanted); // after everything else, so it never delays the first look
   await view.prepare();
+  fetched = true;
   document.body.dataset.sharp = "yes";
   if (new URLSearchParams(location.search).has("speed")) await (await import("./speed/page.ts")).begin();
 }

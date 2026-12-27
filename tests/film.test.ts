@@ -117,3 +117,25 @@ test("long work lets pictures in now and then", async () => {
   await pauses.rest();
   assert.ok(!pauses.due);
 });
+
+test("work between two pictures stops for the next one, but not when none are being drawn", async () => {
+  let now = 1000;
+  const work = async (n: number) => {
+    const pauses = new Pauses(4, () => now);
+    for (let k = 0; k < n; k++) {
+      now += 5;
+      await pauses.rest();
+    }
+  };
+  Pauses.drawn(now);
+  let done = false;
+  const all = work(3).then(() => (done = true));
+  await new Promise((ok) => setTimeout(ok, 30));
+  assert.ok(!done, "10 ms gone: the rest is for after the next picture");
+  Pauses.drawn(now);
+  await all;
+  now += 5000; // no pictures for a while
+  const t = performance.now();
+  await work(6);
+  assert.ok(performance.now() - t < 90);
+});

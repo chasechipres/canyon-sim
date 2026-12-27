@@ -1,6 +1,6 @@
 // How the land looks from far away. Up close, detail does the work; from a few hundred metres up it's light on the slopes, so
 // this makes that clear: hollows that see less of the sky are darker, and ridges and gullies stand out. It's light only: the
-// photo's colours and the measured ground stay what they are. It loads after the first view, and fades in with distance.
+// photo's colours and the measured ground stay what they are. It fades in with distance.
 import type * as THREE from "three";
 import { FROM, RELIEF } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
