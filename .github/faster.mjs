@@ -161,7 +161,6 @@ for (const b of process.env.USED ? [...builds, ...builds] : builds.slice(-1)) {
     continue;
     }
     // As it's used: no test, the app's own loop. Snow at night, then into the car.
-    await page.evaluate(() => localStorage.clear());
     await page.goto(`${url}?quality=${quality}`);
     await page.waitForSelector("body[data-sharp=yes]", { state: "attached", timeout: 240_000 });
     await profile();
