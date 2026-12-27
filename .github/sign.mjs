@@ -1,5 +1,4 @@
 // Temporary: pictures of the loading screen from the real build, in both versions. Usage: node .github/sign.mjs <phone|computer> <built site> <out>
-import { mkdirSync, writeFileSync } from "node:fs";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
@@ -15,21 +14,21 @@ const s = createServer((q, a) => {
 const options = phone ? { viewport: { width: 390, height: 720 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } };
 const args = ["--no-sandbox", "--use-angle=swiftshader", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"];
 for (const [name, path] of [["webgl", ""], ["webgpu", "webgpu/"]]) {
-  mkdirSync(`${out}/${size}-${name}`, { recursive: true });
   const browser = await playwright.chromium.launch({ channel: "chrome", args }), page = await (await browser.newContext(options)).newPage();
   page.setDefaultTimeout(600_000);
   page.on("pageerror", (e) => console.log(`${name} crashed: ${e.message}`));
+  await page.addInitScript(() => { const P = CSSStyleDeclaration.prototype, was = P.setProperty; window.__n = 0; P.setProperty = function (k, ...a) { if (k === "--lit") window.__n++; return was.call(this, k, ...a); }; });
   await page.addInitScript(() => addEventListener("DOMContentLoaded", () => {
     const sign = document.getElementById("loading"), seen = (window.__lit = []);
     new MutationObserver(() => seen.push([Math.round(performance.now()), sign.style.getPropertyValue("--lit"), sign.className])).observe(sign, { attributes: true });
   }));
-  const shot = async (n) => writeFileSync(`${out}/${size}-${name}/${n}.jpg`, await page.screenshot({ type: "jpeg", quality: 88 }));
+  const shot = async (n) => console.log(`IMAGE ${size}|${name}|${n}|data:image/jpeg;base64,${(await page.screenshot({ type: "jpeg", quality: 86 })).toString("base64")}`);
   await page.goto(`http://127.0.0.1:4180/${path}?quality=${phone ? "low" : "high"}`, { waitUntil: "commit" });
   await page.waitForSelector("#loading .words");
   await shot("first");
   await page.waitForSelector("#loading.done", { state: "attached" });
   const lit = await page.evaluate(() => window.__lit), before = lit.filter(([, , c]) => !/done/.test(c)).at(-1);
-  console.log(`SIGN ${size} ${name}: ${lit.length} changes, ${before?.[1]} before it opened, opens at ${lit.find(([, , c]) => /done/.test(c))?.[0]} ms`);
+  console.log(`SIGN ${size} ${name}: ${await page.evaluate(() => window.__n - 2)} files, ${lit.length} changes, ${before?.[1]} before it opened, opens at ${lit.find(([, , c]) => /done/.test(c))?.[0]} ms`);
   console.log(`FILES ${await page.evaluate(() => performance.getEntriesByType("resource").filter((e) => /\/(data|models)\//.test(e.name)).length)}`);
   await page.evaluate(async () => {
     const { view, first } = window.canyon, half = first.meta.size_m / 2, [e, n, up, te, tn, tup] = innerWidth < innerHeight ? [1560, 60, 470, 2620, 1330, -90] : [1450, 150, 330, 2650, 1450, 0];

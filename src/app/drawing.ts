@@ -5,9 +5,9 @@
 export function fit(lens: (aspect: number) => number, dots: number) {
   const look = () => {
     const w = innerWidth, h = innerHeight, tall = (2 * Math.tan((lens(w / h) * Math.PI) / 360)) * dots, wide = (tall * w) / h;
-    for (const svg of document.querySelectorAll("#loading .drawing svg")) {
-      svg.setAttribute("viewBox", [-wide / 2, -tall / 2, wide, tall].join(" "));
-      svg.querySelector("use")!.setAttribute("href", w < h ? "#tall" : "#wide");
+    for (const use of document.querySelectorAll<SVGUseElement>(".drawing use")) {
+      use.setAttribute("href", w < h ? "#tall" : "#wide");
+      use.ownerSVGElement!.setAttribute("viewBox", [-wide / 2, -tall / 2, wide, tall].join(" "));
     }
   };
   look();

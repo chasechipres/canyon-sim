@@ -28,9 +28,6 @@ jobs:
           npm run site > /dev/null
           npm run webgpu:ahead
           node .github/sign.mjs ${{ matrix.size }} dist-site "$RUNNER_TEMP/out"
-      - if: github.event.label.name == 'sign' && !cancelled()
-        uses: actions/upload-artifact@v4
-        with: { name: "sign-${{ matrix.size }}", path: "${{ runner.temp }}/out", retention-days: 1 }
       - if: github.event.label.name != 'sign'
         run: |
           npx vite build --outDir "$RUNNER_TEMP/new" --emptyOutDir --minify false > /dev/null

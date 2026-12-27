@@ -28,6 +28,7 @@ const spy = () => {
   for (const n of ["clear", "clearBufferfv", "clearBufferiv", "clearBufferfi", "blitFramebuffer", "generateMipmap"]) P[n] = function () {};
   const link = P.linkProgram; P.linkProgram = function (...a) { c.links++; return link.apply(this, a); };
   // Between pictures that were really drawn, not between the browser's chances to.
+  { const P = CSSStyleDeclaration.prototype, set = P.setProperty; window.__n = 0; P.setProperty = function (k, ...a) { if (k === "--lit") { window.__n++; (window.__lit ??= []).push([Math.round(performance.now()), +a[0]]); } return set.call(this, k, ...a); }; }
   const at = (window.__pictures = []), marks = (window.__marks = {}); let was = 0;
   const tick = (t) => {
     if (c.draws !== was) { was = c.draws; at.push(performance.now()); }
@@ -106,7 +107,7 @@ for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries
         const m = window.__marks, p = window.__pictures, gaps = p.slice(1).map((t, k) => [p[k], t - p[k]]), r = Math.round;
         const part = (a, b) => { const g = gaps.filter(([t]) => t >= a && t < b).map((x) => x[1]); return `${g.length} pictures, ${g.filter((x) => x > 50).length} over 50 ms, worst ${r(Math.max(0, ...g))}`; };
         const files = performance.getEntriesByType("resource").map((e) => [r(e.startTime), r(e.responseEnd), Math.round(e.encodedBodySize / 1024), e.name.split("/").slice(-2).join("/").slice(0, 34)]).sort((a, b) => a[0] - b[0]);
-        return { first: r(m.first), worn: r(m.worn), sharp: r(m.sharp), settled: r(m.settled), open: r(m.signGone), drag: part(m.signGone, m.signGone + 3000), fly: part(m.signGone + 3000, m.signGone + 8000), files };
+        return { first: r(m.first), worn: r(m.worn), sharp: r(m.sharp), settled: r(m.settled), open: r(m.signGone), files_: window.__n - 2, lit: JSON.stringify((window.__lit ?? []).filter((_, k) => k % 15 === 0)), drag: part(m.signGone, m.signGone + 3000), fly: part(m.signGone + 3000, m.signGone + 8000), files };
       });
       const { files, ...rest } = got;
       (all[`${name} ${visit}`] ??= []).push(got);
