@@ -167,10 +167,11 @@ internet address. It's the only thing the page asks another site for. If it can'
 - **Leaves and snow go with the date.** Aspen, oak and maple are bare from November to May. In weather you picked, the snow on the ground is what's usual for that day: the
   middle of 1991 to 2020 at [Parleys Summit](https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=684) (SNOTEL 684, 7,590 ft), measured by the Natural Resources
   Conservation Service. The canyon is lower, so in spring it's bare a few weeks before the station; how many is an estimate.
-- **Snow up close** (`src/scene/snow.ts`, `twigs.ts`): it drifts across the wind, thins out on steep slopes and ones that face south or west, and lets through the brush the
-  photo shows. Roads are plowed, with tire tracks where cars keep to their lanes and a bank along each edge: paved ones show wet asphalt in the tracks, and dirt ones stay white, as a road district in the county
-  [says of its own](https://www.timberlinessdut.gov/winter-road-realities). Bare trees are drawn with their twigs, and evergreens stay green under lumps of snow. The shapes
-  of drifts, tracks, banks and twigs are by eye.
+- **Snow up close** (`src/scene/snow.ts`, `banks.ts`, `twigs.ts`): it drifts across the wind, thins out on steep slopes and ones that face south or west, and lets through the
+  brush the photo shows. Roads are packed white from edge to edge, with fine treads and grooves along them, as a road district in the county
+  [says of its own](https://www.timberlinessdut.gov/winter-road-realities). A plowed bank is cut along each edge, with red-banded marker poles beside the wider roads. Only the
+  interstate and US 40 are plowed to wet asphalt. Bare trees are drawn with their twigs, and evergreens stay dark green under a little snow. The shapes of drifts, treads, banks,
+  poles and twigs are by eye.
 - Snow you picked covers the ground in about a minute, far faster than real snow.
 - The amounts for each kind are in `src/weather/kinds.ts`. Light, moderate and heavy rain are the National Weather Service's words for how hard it falls.
 - `src/app/skies.ts` is the button, the menu and the clock. To change how weather is drawn, start at `drawn` in `src/weather/weather.ts`.

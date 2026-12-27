@@ -7,7 +7,7 @@ import type { Ground } from "../map/load.worker.ts";
 import { RELIEF, type Patch } from "../map/tiles.ts";
 import { photoTexture, unpack } from "./picture.ts";
 import { NOISE_GLSL, SEASON_GLSL, type Season } from "./groundGlsl.ts";
-import { Lanes, SNOWED_GLSL, SNOW_GLSL } from "./snow.ts";
+import { BANKS, Lanes, SNOWED_GLSL, SNOW_GLSL } from "./snow.ts";
 
 export type TileLoader = (level: number, x: number, y: number) => Promise<{ ground: Ground; photo: Blob }>;
 
@@ -88,7 +88,7 @@ export class Terrain {
   private readonly alive = new Set<Tile>();
   private readonly look = { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), box: new THREE.Box3() };
 
-  constructor(meta: Meta, load: TileLoader, private readonly season: Season, light: boolean) {
+  constructor(meta: Meta, load: TileLoader, private readonly season: Season, private readonly light: boolean) {
     const S = meta.size_m, [west, south, east, north] = meta.whole;
     this.edge = { west: west - S / 2, north: S / 2 - north, east: east - S / 2, south: S / 2 - south };
     this.rootSide = meta.ground.root_m;
@@ -257,7 +257,7 @@ export class Terrain {
     mat.userData = { photo, slope, relief };
     mat.customProgramCacheKey = () => `ground ${[...this.finish.keys()].sort()}`;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, this.lanes.uniforms, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
+      Object.assign(s.uniforms, this.uniforms, this.lanes.uniforms, { uBanks: { value: this.light ? BANKS.phone : BANKS.computer } }, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nvarying vec2 vTileAt;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;\nvTileAt = uv;");

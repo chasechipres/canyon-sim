@@ -55,11 +55,12 @@ float own = aTint.a;
   leaf = mix(kind, leaf * light / max(0.01, dot(leaf, vec3(0.3, 0.6, 0.1))), 0.35);
 }
 bool aspen = aShape.y > 3.5 && aShape.y < 5.5;
+if (aShape.y < 1.5) leaf *= mix(vec3(1.0), vec3(0.6, 0.52, 0.5), uBare); // evergreens go dull and dark in winter, darker still next to snow
 if (aShape.y > 1.5) leaf = leaves(leaf, aspen ? 0.6 + 0.4 * own : aShape.y > 5.5 ? 0.35 * own : 0.25 + 0.4 * own); // maples turn reddest
 vBark = aspen ? vec3(0.46, 0.45, 0.4) : vec3(0.16, 0.13, 0.1); // aspens are pale
 vBare = aShape.y > 1.5 ? uBare : 0.0; // from November to May only twigs stand where the leaves were
 // Oak twigs are "orange- to red-brown" and its bark grey-brown (Utah State University Extension); the others by eye.
-vec3 twigs = aspen ? vec3(0.2, 0.17, 0.145) : aShape.y < 3.5 ? vec3(0.165, 0.115, 0.085) : vec3(0.15, 0.12, 0.11);
+vec3 twigs = aspen ? vec3(0.27, 0.235, 0.2) : aShape.y < 3.5 ? vec3(0.165, 0.115, 0.085) : vec3(0.15, 0.12, 0.11);
 leaf = mix(leaf, twigs * (0.8 + 0.4 * own), smoothstep(0.3, 0.6, vBare));
 vLeaf = leaf * (0.8 + 0.45 * own) * mix(vec3(1.0), vec3(0.8, 0.64, 0.66), smoothstep(300.0, 2200.0, distance(cameraPosition, aAt.xyz))); // from afar, as dark as woods in the photo (by eye)`;
 const SHADE = (leafy = "mix(vBark, vLeaf * (0.4 + 1.9 * tone.x), tone.y)") => /* glsl */ `
@@ -70,7 +71,7 @@ diffuseColor.rgb = leafy;`;
 const CAPS = (up: string, at: string) => /* glsl */ `
 if (uSnow > 0.0) {
   float lump = noise(${at}) * 0.65 + noise(${at} * 2.7) * 0.35;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), smoothstep(0.0, 0.16, (0.24 + 0.3 * uSnow) * smoothstep(0.1, 0.9, ${up}) - lump) * 0.92);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), smoothstep(0.0, 0.16, (0.24 + 0.2 * uSnow) * smoothstep(0.1, 0.9, ${up}) - lump) * 0.92);
 }`;
 const TWIGGY = /* glsl */ `
 diffuseColor.rgb = mix(vLeaf * (0.35 + 1.0 * t.r), vec3(0.88, 0.91, 0.96), smoothstep(0.2, 0.8, t.g) * uSnow * (0.4 + 0.45 * uSnow));`;
@@ -168,7 +169,7 @@ if (bare) {
   // Red is light, green is bark or twig, blue is snow.
   diffuseColor.rgb = mix(mix(vBark * 1.5, vLeaf, tone.y) * (0.3 + 1.0 * tone.x), vec3(0.88, 0.91, 0.96), smoothstep(0.1, 0.75, t.b) * uSnow * (0.4 + 0.45 * uSnow));
   tone.y = 0.0;
-} else {${SHADE(fine ? "mix(vBark * 1.3 * tone.x, vLeaf * vec3(0.87, 0.98, 0.56) * (0.25 + 2.3 * tone.x), tone.y)" : undefined)}${CAPS("world.y", `(vPic * vec2(${SHAPES.length}.0, ${TILTS.length}.0) * 14.0)`)}
+} else {${SHADE(fine ? "mix(vBark * 1.3 * tone.x, vLeaf * vec3(0.87, 0.98, 0.56) * (0.25 + 2.3 * tone.x), tone.y)" : undefined)}${CAPS("world.y", `(vPic * vec2(${SHAPES.length}.0, ${TILTS.length}.0) * 11.0)`)}
 }`)
       .replace("#include <normal_fragment_maps>", `normal = normalize((viewMatrix * vec4(bare ? mix(world, vec3(0.0, 1.0, 0.0), 0.45) : world, 0.0)).xyz);`);
     if (fine) s.fragmentShader = s.fragmentShader.replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
@@ -264,7 +265,7 @@ if (bare) { // the leaves are down: twigs stand there instead
   if (edge < 0.05) discard;
 }
 diffuseColor.a = edge;
-float shaded = clamp(vTone.x, 0.0, 1.25); // on slivers thinner than a pixel the card's shade can run far past its ends
+float shaded = clamp(mix(vTone.x, 1.0, wood ? 0.65 * vBare : 0.0), 0.0, 1.25); // on slivers thinner than a pixel the card's shade can run far past its ends
 vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
 if (!wood && !bare && !(abs(dot(flat_, normalize(vViewPosition))) > 0.16 + 0.12 * pic.b)) discard; // a card seen edge-on is only a streak
 if (!bare && edge < 0.05) discard;
@@ -276,7 +277,7 @@ vec3 ownLeaf = vLeaf * mix(vec3(0.72, 0.92, 0.55), vec3(1.02, 1.06, 0.55), pic.b
 ${SHADE("wood ? pow(pic.rgb, vec3(2.2)) * shaded * 1.3 : mix(vec3(0.16, 0.12, 0.085) * (0.3 + tone.x), ownLeaf * (0.05 + 2.4 * tone.x), smoothstep(0.2, 0.6, pic.g))")}
 if (bare) {${TWIGGY}
 diffuseColor.rgb *= 0.55 + 0.45 * shaded;
-} else {${CAPS("dot(normalize(vNormal), viewMatrix[1].xyz) * (wood ? 1.3 : 1.0)", "(vPic * (wood ? 30.0 : 17.0))")}
+} else {${CAPS("dot(normalize(vNormal), viewMatrix[1].xyz) * (wood ? 1.3 : 1.0)", "(vPic * (wood ? 30.0 : 11.0))")}
 }`)
       .replace("#include <normal_fragment_begin>", `vec3 normal = normalize(vNormal);
 vec3 nonPerturbedNormal = normal;

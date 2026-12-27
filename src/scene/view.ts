@@ -11,6 +11,7 @@ import { sunPosition } from "../weather/weather.ts";
 import { air, underAir, type Airs } from "./air.ts";
 import { Brush } from "./brush.ts";
 import { Buildings } from "./buildings.ts";
+import { Banks } from "./banks.ts";
 import { Cover } from "./cover.ts";
 import type { Film, FilmParts } from "./film.ts";
 import { Falling } from "./falling.ts";
@@ -59,6 +60,7 @@ export class View {
   readonly forest: Forest;
   private readonly brush: Brush;
   private readonly cover: Cover;
+  private readonly banks: Banks;
   private readonly season = makeSeason();
   private readonly meta: FirstLook["meta"];
   private flight: Flight | null = null;
@@ -114,12 +116,14 @@ export class View {
     this.brush = new Brush(this.terrain, this.season, light);
     this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
     this.brush.road = (x, z) => this.cover.road(x, z);
+    this.banks = new Banks(this.terrain, (x, z) => this.roadside?.group.parent && this.roadside.group.visible ? this.roadside.heightAt(x, z) : null, light);
     this.sky = new Sky(light ? 2048 : 4096);
     this.brush.onGrown = () => (this.wearing ? this.film!.again(0) : this.reshade()); // only what stands close by casts a shadow
     this.buildings.onBuilt = this.forest.onGrown = () => {
       this.reshade();
       this.cover.again();
       this.terrain.lanes.again();
+      this.banks.again();
     };
     this.buildings.onRoads = (where) => this.brush.again(where);
     this.buildings.onDressed = () => this.reshade();
@@ -128,6 +132,7 @@ export class View {
       this.brush.again(where, false);
     };
     this.terrain.onSharper = (where) => {
+      this.banks.again(where);
       this.roadside?.again(where);
       this.reshade();
       this.brush.again(where);
@@ -135,7 +140,7 @@ export class View {
     };
     this.scene.fog = this.sky.fog;
     this.falling = new Falling(this.time, light);
-    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.falling.group);
+    this.scene.add(this.sky.dome, this.sky.sun, this.sky.sun.target, this.sky.fill, this.terrain.group, this.forest.group, this.brush.group, this.buildings.group, this.banks.group, this.falling.group);
 
     if (light) this.composer = null;
     else {
@@ -461,6 +466,7 @@ export class View {
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
     if (this.airs.cover > 0) this.terrain.lanes.update(p, p.y - this.terrain.heightAt(p.x, p.z), this.buildings.roads());
+    if (this.banks.update(p, this.airs.cover, () => this.buildings.roads())) this.reshade();
     if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 110) this.cover.update(p); // nothing grows on roads, and plants start from this high
     this.brush.update(p);
     if (!this.wearing) return;

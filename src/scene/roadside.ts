@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import type { RoadLine } from "./cover.ts";
 import { NOISE_GLSL } from "./groundGlsl.ts";
-import { SNOW_GLSL } from "./snow.ts";
+import { SNOW_GLSL, TONED_GLSL } from "./snow.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -118,17 +118,18 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0,
     mat.customProgramCacheKey = () => "graded road";
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.uniforms);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aRoad;\nattribute vec3 aTint;\nvarying vec4 vRoad;\nvarying vec3 vTint, vAt;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoad = aRoad;\nvTint = aTint;\nvAt = position;")
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aRoad;\nattribute vec3 aTint;\nvarying vec4 vRoad;\nvarying vec3 vTint, vAt, vRight;\nattribute vec3 aRight;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRoad = aRoad;\nvRight = aRight;\nvTint = aTint;\nvAt = position;")
         // Sits on the ground, but the ground's own small bumps mustn't show through it.
         .replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 closer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.5, 0.12 + 0.02 * length(mvPosition.xyz)) / max(length(mvPosition.xyz), 0.5)), 1.0); gl_Position.z = closer.z / closer.w * gl_Position.w; }");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
 uniform highp sampler2DArray uGround;
 varying vec4 vRoad; // metres from the middle, metres along, half the width, paved or not
-varying vec3 vTint, vAt;
+varying vec3 vTint, vAt, vRight;
 uniform float uSnow, uLaden;
 ${NOISE_GLSL}${SNOW_GLSL}
 vec3 lean;`)
+        .replace("void main() {", `${TONED_GLSL}\nvoid main() {`)
         .replace("#include <map_fragment>", `
 float u = vRoad.x, half_ = vRoad.z, side = abs(u), wander = 0.35 * (noise(vec2(vRoad.y * 0.05, 3.0)) - 0.5);
 // Two lanes, each with a pair of tracks pressed flat by wheels.
@@ -144,9 +145,13 @@ diffuseColor.a = 1.0 - smoothstep(edge - 0.55, edge + 0.15, side);
 if (diffuseColor.a < 0.02) discard;
 lean = vec3(s.g * 2.0 - 1.0, 0.0, 1.0 - s.b * 2.0) * mix(0.4, 0.15, max(worn, vRoad.w)) * (1.0 - smoothstep(12.0, 70.0, far));
 if (uSnow > 0.0) {
-  float lies = smoothstep(0.25, 0.6, uSnow), pressed;
-  diffuseColor.rgb = mix(diffuseColor.rgb, plowed(side, half_, vRoad.w, smoothstep(0.3, 1.0, uLaden), fwidth(u), at, diffuseColor.rgb, pressed), lies);
-  lean *= 1.0 - 0.7 * lies;
+  float lies = smoothstep(0.25, 0.6, uSnow), cut;
+  vec2 bumps, right = normalize(vRight.xz + 1e-5);
+  vec3 snow = packedSnow(u, half_, smoothstep(0.3, 1.0, uLaden), far, at, cut, bumps);
+  bumps += right * cut;
+  vec3 land = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz), lit = normalize(land - vec3(bumps.x, 0.0, bumps.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, half_ * vRoad.w > 7.9 ? cleared(u, at, diffuseColor.rgb) : toned(snow, normalize(mix(land, lit, 0.4)), land), lies);
+  lean = mix(lean, half_ * vRoad.w > 7.9 ? vec3(0.0) : lit - land, lies);
 }`)
         .replace("#include <normal_fragment_maps>", "normal = normalize(normal + (viewMatrix * vec4(lean, 0.0)).xyz);");
     };
@@ -264,7 +269,7 @@ if (uSnow > 0.0) {
       if (list) list.push({ points, k, half });
       else this.laid.set(key, [{ points, k, half }]);
     });
-    const pos: number[] = [], normal: number[] = [], road: number[] = [], tint: number[] = [], tri: number[] = [];
+    const pos: number[] = [], normal: number[] = [], road: number[] = [], right: number[] = [], tint: number[] = [], tri: number[] = [];
     for (const { points, half, paved } of lines) {
       const from = pos.length / 3, wide = half + 0.7;
       points.forEach((p, k) => {
@@ -275,6 +280,7 @@ if (uSnow > 0.0) {
           const fx = p.sz, fz = -p.sx, tilt = -p.bank + (0.1 * u) / wide; // forward is along the road
           normal.push(p.sx * tilt - fx * climb, 1, p.sz * tilt - fz * climb);
           road.push(d, p.along, half, paved ? 1 : 0);
+          right.push(p.sx, 0, p.sz);
           tint.push(...p.rgb);
           if (k && i) {
             const q = from + k * (ACROSS + 1) + i;
@@ -289,6 +295,7 @@ if (uSnow > 0.0) {
     next.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     next.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
     next.setAttribute("aRoad", new THREE.Float32BufferAttribute(road, 4));
+    next.setAttribute("aRight", new THREE.Float32BufferAttribute(right, 3));
     next.setAttribute("aTint", new THREE.Float32BufferAttribute(tint, 3));
     next.setIndex(tri);
     this.road.visible = tri.length > 0;

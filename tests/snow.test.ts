@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { runs } from "../src/scene/banks.ts";
 import { Lanes } from "../src/scene/snow.ts";
 
 const road = (width: number, x = 0, paved = false) => ({ line: [[x, -100], [x, 100]] as [number, number][], width, paved });
-/** What the picture says of a spot: metres to the middle of the nearest road, whether that's paved, and half its width. Null out of reach. */
+/** What the picture says of a spot: metres to the middle of the nearest road, whether that's plowed to the asphalt, and half its width. Null out of reach. */
 function read(lanes: Lanes, x: number, z: number) {
   const { x: mx, y: mz, z: half, w: range } = lanes.uniforms.uLanesAt.value, { data, width: px } = lanes.uniforms.uLanes.value!.image, at = (v: number) => Math.floor(((v / half + 1) / 2) * px), o = 4 * (at(z - mz) * px + at(x - mx));
   const d = data as Uint8Array;
-  return d[o] ? { off: (1 - d[o] / 255) * range, paved: d[o + 1] > 0, half: (d[o + 2] / 255) * 16 } : null;
+  return d[o] ? { off: (1 - d[o] / 255) * range, clear: d[o + 3] > 0, half: (d[o + 2] / 255) * 16 } : null;
 }
 
 test("roads are plowed, paths and roads out of reach aren't", () => {
@@ -18,7 +19,16 @@ test("roads are plowed, paths and roads out of reach aren't", () => {
   assert.equal(read(lanes, 0.5, 0.5), null);
   lanes.again();
   lanes.update(at, 3, [road(9, 0, true)]);
-  assert.equal(read(lanes, 0.5, 0.5)!.paved, true);
+  assert.equal(read(lanes, 0.5, 0.5)!.clear, false);
+});
+
+test("only the highways are plowed to the asphalt: narrower paved roads and wide dirt ones stay white", () => {
+  const clear = (width: number, paved: boolean) => {
+    const lanes = new Lanes(512);
+    lanes.update({ x: 0, z: 0 }, 3, [road(width, 0, paved)]);
+    return read(lanes, 0.5, 0.5)!.clear;
+  };
+  assert.deepEqual([clear(20, true), clear(20, false), clear(9, true)], [true, false, false]);
 });
 
 test("how far it is to a road's middle is right to a tenth of a tire's track, whichever way the road runs", () => {
@@ -33,8 +43,8 @@ test("how far it is to a road's middle is right to a tenth of a tire's track, wh
 
 test("where roads run close, each spot goes by the nearer one", () => {
   const lanes = new Lanes(512);
-  lanes.update({ x: 0, z: 0 }, 3, [road(9, 0), road(5, 10, true)]);
-  assert.deepEqual([read(lanes, 2.5, 0.5)!.paved, read(lanes, 8.5, 0.5)!.paved], [false, true]);
+  lanes.update({ x: 0, z: 0 }, 3, [road(9, 0), road(5, 10)]);
+  assert.deepEqual([read(lanes, 2.5, 0.5)!.half, read(lanes, 8.5, 0.5)!.half].map(Math.round), [5, 3]);
 });
 
 test("driving on, the roads are looked at again only now and then, and from high up they take in more", () => {
@@ -50,4 +60,28 @@ test("driving on, the roads are looked at again only now and then, and from high
   const near = lanes.uniforms.uLanesAt.value.z;
   lanes.update({ x: 0, z: 0 }, 1500, roads);
   assert.ok(lanes.uniforms.uLanesAt.value.z > 4 * near);
+});
+
+test("a road's left stays its left where one piece of it ends and the next was drawn the other way", () => {
+  const lanes = new Lanes(512), side = (x: number, z: number) => {
+    const { image } = lanes.uniforms.uLanes.value!, at = (v: number) => Math.floor(v + 256), o = 4 * (at(z) * 512 + at(x));
+    return Math.sign((image.data as Uint8Array)[o + 1] - 127.5);
+  };
+  lanes.update({ x: 0, z: 0 }, 3, [{ line: [[0, -80], [0, 0]], width: 9, paved: false }, { line: [[0, 80], [0, 0]], width: 9, paved: false }]);
+  assert.equal(side(2.5, -40), side(2.5, 40));
+  assert.equal(side(2.5, 40), -side(-2.5, 40));
+});
+
+test("a spot in a road is told from one beside it", () => {
+  const lanes = new Lanes(512);
+  lanes.update({ x: 0, z: 0 }, 3, [road(9)]);
+  assert.deepEqual([lanes.on(4.1, 10.3, 0.3), lanes.on(4.4, 10.3, 0.3), lanes.on(-3, 7.7, 0.3), lanes.on(20, 0, 0.3)], [true, false, true, false]);
+});
+
+test("banks and poles stand at the same spots along a road wherever it's looked at from", () => {
+  const line: [number, number][] = [[0, 0], [30, 5], [31, 90], [200, 100]], spots = (x: number, z: number) => [...runs(line, { x, z }, 40)].flat().map((p) => `${p.x.toFixed(3)} ${p.z.toFixed(3)}`);
+  const one = spots(30, 40), two = new Set(spots(31, 52));
+  assert.ok(one.length > 50 && one.filter((p) => two.has(p)).length > 40);
+  // In and out of reach and back: two runs, so no bank is drawn straight across.
+  assert.equal([...runs([[0, 0], [100, 0], [100, 10], [0, 10]], { x: 0, z: 5 }, 30)].length, 2);
 });
