@@ -139,10 +139,10 @@ vec3 snow = SNOW * deep * (0.95 + 0.06 * a.x + 0.04 * near_ * (b.x - 0.5));
 diffuseColor.rgb = mix(snow, toned(snow, normalize(mix(face, lit, 0.5)), vec3(0.0, 1.0, 0.0)), 0.35);`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(lit, 0.0)).xyz);")
         // Snow lies all round, and throws the sun's and the sky's light back up at whatever leans over it. So the side in shade still reads
-        // as snow.
+        // as snow. Less by day: under trees the snow around is in shade as well.
         .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
 #if NUM_HEMI_LIGHTS > 0 && NUM_DIR_LIGHTS > 0
-irradiance += 0.5 * (1.0 - lit.y) * ${THROWS} * (hemisphereLights[0].skyColor + 0.8 * directionalLights[0].color * max(0.0, dot(directionalLights[0].direction, viewMatrix[1].xyz)));
+irradiance += 0.5 * (1.0 - lit.y) * ${THROWS} * (hemisphereLights[0].skyColor + mix(0.8, 0.3, smoothstep(1.4, 2.4, directionalLights[0].color.g)) * directionalLights[0].color * vec3(0.8, 0.95, 1.15) * max(0.0, dot(directionalLights[0].direction, viewMatrix[1].xyz)));
 #endif`);
     };
     return mat;
