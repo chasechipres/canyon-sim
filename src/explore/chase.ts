@@ -78,7 +78,8 @@ export class Chase {
     if (!this.moved && Math.hypot(f.x - f.x0, f.y - f.y0) < SLOP && !this.apart) return;
     this.moved = true;
     const across = Math.min(innerWidth, innerHeight);
-    this.yaw += (one * dx * 3.2) / across;
+    // A finger takes hold of the picture. A mouse points where to look, here as on the map.
+    this.yaw += ((e.pointerType === "touch" ? one : -one) * dx * 3.2) / across;
     this.pitch = clamp(this.pitch + (one * dy * 2.4) / across, 0.06, 1.45);
     const gap = this.gap();
     if (gap && this.apart) this.zoom(this.apart / Math.max(20, gap));
@@ -86,6 +87,10 @@ export class Chase {
     this.onHand();
   }
 
+  /** A finger or a button is down on it. */
+  get held(): boolean {
+    return this.fingers.size > 0;
+  }
   get following(): boolean {
     return this.on;
   }

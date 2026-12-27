@@ -55,13 +55,14 @@ does nothing, except on a pin.
   - Pinch to zoom toward the spot between your fingers, and twist to turn around it.
   - Slide two fingers up together to look toward the horizon, or down to look from above.
   - Double tap to zoom in. Or keep the second tap held and slide: down zooms in, up zooms out.
-- **With a mouse, a trackpad or the keyboard** it works like Google Earth on a computer:
+- **With a mouse, a trackpad or the keyboard**, dragging moves the ground like in Google Earth. Turning goes the way most 3D maps and games do: right to
+  look right, up to look up, on the map and in the car.
 
   | To | Mouse or trackpad | Keys |
   | --- | --- | --- |
-  | Move | Drag | Arrows |
-  | Zoom toward the pointer | Scroll or pinch, or drag down with the right button | Page Up, Page Down, `+`, `-` |
-  | Turn and tilt | Shift and drag, or drag with the middle button. Down is toward the horizon | Shift and arrows |
+  | Move | Drag | Arrows, or W A S D |
+  | Zoom toward the pointer | Scroll or pinch | Page Up, Page Down, `+`, `-` |
+  | Turn and tilt | Drag with the right button (or the middle one, or hold Shift) | Q and E, or Shift and arrows |
   | Look around from one spot | Ctrl and drag | |
   | Come closer, or go back | Double-click, or double-click with the right button | |
   | North up, straight down, the whole canyon | | N, U, R |
@@ -80,15 +81,18 @@ does nothing, except on a pin.
 
 ### A car and animals
 
-**Drive** puts you in a car on the road you're looking at. **Find animals** lists thirteen kinds that live here, with how often people have
+**Drive** puts you in a car at the bottom of Tollgate Canyon Road, facing up the canyon, or at any pin. **Find animals** lists thirteen kinds that live here, with how often people have
 really recorded each, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
 car when you get in (about 250 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
 
-- **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around.
-  It starts on the road nearest to what you're looking at, or at the mouth of Tollgate Canyon from high up. "Back on the road" helps
-  if you get stuck.
+- **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around, and it comes back behind the car once you let go.
+- **Where it starts:** at Tollgate Entrance, the bottom of the canyon. "Start elsewhere" lists every pin on the map, and goes away once you drive off. Or tap a pin
+  first, and the button says "Drive from here". It starts on the road nearest to the pin, or 40 m down the track on Lewis Peak, clear of the towers. If you get out and are still looking at the car, Drive puts you back in it where it stands.
+- **Off the road:** you can leave it anywhere, at up to about 27 mph. Tree trunks, ponds and radio towers stop you, streams slow you down, and a slope of about 40 degrees is too steep to climb.
+  The car stays 8 m from buildings, because they're people's homes. Backing up always gets you out, and "Back on the road" puts you on the nearest one.
+- **How far you can go:** everything within 2.7 km of a line up the canyon (`src/map/around.ts`). The car loses its go bit by bit before that, and turning round gives it back.
 - **Drive for me** lets the car drive while you look around. It heads for the nearest animals that can be seen from a road, by the shortest way and never by highway, slows down beside
   them and turns the view to them. "I'll drive", or the keys for Go and Brake, gives it back.
 - Animals within about 150 m that no tree or hill hides are pointed out as you come up to them, whoever is driving, with the side to look to. **Look** leaves the car standing and takes
@@ -96,11 +100,12 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
 
   ![Being driven past a herd of elk, and a closer look at them](docs/screenshots/look.webp)
 
-- The camera comes closer where a tree would stand between it and the car.
+- The camera swings a little round a tree that would stand between it and the car, toward the open side, and comes closer where that isn't enough. Leaves right over the road can still brush past.
 - **From about sunset** the car has headlights, and up close to animals there's a soft flashlight. They light what they point at, but cast no shadows.
-- The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
+  Animals take the same light as the ground they stand on: a lamp doesn't make them glow, and snow lights them from below.
+- The roads are the map's, with their real bends and slopes. The car goes only where you steer it. It eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
-- It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.
+- Driving for you, it keeps to roads, and turns round where one ends. Driveways don't count, so it never goes up to a home.
 - The two buttons come with the page, so they're there from the first look however slow the rest is. You can drive before the detailed trees have come.
 
 **What's recorded, and what's made up.** The numbers in the list are real sightings. The animals you see are not: they're made up and stand in likely

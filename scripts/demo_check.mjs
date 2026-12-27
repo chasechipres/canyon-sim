@@ -206,15 +206,15 @@ async function mouse(page) {
 
   const before = await pose();
   await keyboard.down("Shift");
-  await drag([700, 300], [860, 380]);
+  await drag([700, 380], [860, 300]);
   await keyboard.up("Shift");
   const turned = await pose();
   check(turned.pitch < before.pitch - 0.1 && turned.yaw > before.yaw + 0.3, `Shift and a drag went from ${JSON.stringify(before)} to ${JSON.stringify(turned)}`);
-  await drag([700, 300], [700, 200], "middle");
+  await drag([700, 200], [700, 300], "middle");
   check((await pose()).pitch > turned.pitch + 0.1, "the middle button didn't tilt");
-  const back = await mark(700, 420);
-  await drag([700, 420], [700, 330], "right");
-  check((await seen())[2] > 1.2 * back, "a right drag up didn't go further out");
+  const right = await pose();
+  await drag([700, 420], [860, 420], "right");
+  check((await pose()).yaw > right.yaw + 0.3, "a right drag didn't turn the view");
   await mark(700, 420);
   const double = (await seen())[2];
   await m.dblclick(700, 420);
@@ -310,20 +310,50 @@ async function drive(page, touch) {
   const run = (seconds) => page.evaluate((s) => { const { view } = window.canyon; for (let k = 0; k < s * 30; k++) { view.onFrame(1 / 30); view.steer(1 / 30); } }, seconds);
   await page.waitForFunction(() => window.canyon.explore, null, { polling: 300 });
   await run(0.1);
+  await page.evaluate(() => window.canyon.explore.at(null)); // the check of the pins may have left them at one
   await press("#drive");
   await page.waitForFunction(() => window.canyon.explore.drive?.on, null, { polling: 300 });
   await run(2);
   const where = () => page.evaluate(() => { const { car } = window.canyon.explore.drive, { view } = window.canyon; return { x: car.x, z: car.z, yaw: car.yaw, mph: car.speed * 2.237, over: car.on.over, road: car.on.way.name, eye: view.camera.position.distanceTo(view.controls.target) }; });
   await page.evaluate(() => window.canyon.view.onFrame(0)); // as when the view gets ready for what's not been near yet
   await run(0.1);
+  // It starts at the bottom of the canyon, and can start at every other pin.
+  const starts = () => page.evaluate(() => [...document.querySelectorAll("#starts button")].map((b) => b.textContent)), away = () => page.evaluate(() => { const { car } = window.canyon.explore.drive; return [car.x, car.z]; });
+  check((await where()).road === "Tollgate Canyon Road", `it starts on ${(await where()).road}`);
+  const names = await starts(), usual = "Tollgate Entrance";
+  check(names.length >= 3 && names.includes(usual), `it can start at ${names}`);
+  for (const name of [...names.filter((n) => n !== usual), usual]) {
+    const was = await away();
+    await press("#from");
+    await page.evaluate((n) => [...document.querySelectorAll("#starts button")].find((b) => b.textContent === n).click(), name);
+    await page.waitForFunction(([x, z]) => { const { car } = window.canyon.explore.drive; return Math.hypot(car.x - x, car.z - z) > 1000; }, was, { polling: 300, timeout: 30000 }).catch(() => check(false, `it didn't start at ${name}`));
+    const at = await where();
+    check(at.over < 0, `at ${name} it stands ${at.over.toFixed(1)} m off the road`);
+  }
+  await run(5); // the view flies there
   const from = await where();
   check(from.eye < 1e4, "getting in early lost the car");
   const hold = async (on) => {
     if (!touch) return on ? page.keyboard.down("ArrowUp") : page.keyboard.up("ArrowUp");
     await page.evaluate((t) => document.querySelector(".pedals .go").dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: "touch", bubbles: true, cancelable: true })), on ? "pointerdown" : "pointerup");
   };
+  if (!touch) {
+    // How far round to the right of the car the camera looks.
+    const right = () => page.evaluate(() => { const { view, explore: { drive: { car } } } = window.canyon, e = view.camera.matrixWorld.elements; return Math.sin(car.yaw + Math.atan2(-e[10], -e[8])); });
+    const was = await right(), m = page.mouse;
+    await m.move(700, 300);
+    await m.down();
+    await m.move(850, 300, { steps: 5 });
+    await m.up();
+    await run(0.1);
+    check(Math.abs(was) < 0.1 && (await right()) > 0.4, `dragging right in the car turned the view from ${was.toFixed(2)} to ${(await right()).toFixed(2)}`);
+  }
+  // Nobody steers here, so let it follow the road: tests/explore.test.ts has it going only where it's steered.
+  const follow = (on) => page.evaluate((f) => { window.canyon.explore.drive.car.follows = f; }, on);
+  await follow(true);
   await hold(true);
   await run(15);
+  await follow(false);
   const going = await where();
   check(going.mph > 5 && Math.hypot(going.x - from.x, going.z - from.z) > 40 && going.over < 6.1, // it may be turning round where the road ends
      `after 15 s of Go it's ${Math.hypot(going.x - from.x, going.z - from.z).toFixed()} m away at ${going.mph.toFixed()} mph, ${going.over.toFixed(1)} m past the road's edge`);

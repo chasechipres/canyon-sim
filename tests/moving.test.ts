@@ -139,31 +139,26 @@ test("a trackpad's pinch zooms by as much as the fingers open, and a long scroll
   assert.ok(p.pose().pitch > 0.7, "looking well down from there");
 });
 
-test("Shift and drag, or the middle button, turns and tilts about the middle; down is toward the horizon", () => {
-  for (const how of [{ shiftKey: true }, { button: 1 }]) {
+test("a right drag, the middle button, or Shift and drag, turns and tilts about the middle, the way the mouse goes", () => {
+  for (const how of [{ button: 2 }, { shiftKey: true }, { button: 1 }]) {
     const p = desk(), before = p.pose(), middle = p.under(W / 2, H / 2);
-    p.drag(700, 300, 700, 380, how);
+    p.drag(700, 380, 700, 300, how);
     assert.ok(p.pose().pitch < before.pitch - 0.15);
     near(p.pose().yaw, before.yaw, 1e-6);
     p.seen(middle).forEach((v, k) => near(v, [W / 2, H / 2][k], 1));
     p.drag(700, 300, 900, 300, how);
-    assert.ok(Math.abs(p.pose().yaw - before.yaw) > 0.5);
-    p.drag(700, 700, 700, 10, how);
+    assert.ok(p.pose().yaw > before.yaw + 0.5);
+    p.drag(700, 10, 700, 700, how);
     near(p.pose().pitch, TILT[1], 1e-3);
     assert.equal(p.clicks.length, 0);
   }
 });
 
-test("Ctrl and drag looks around without moving; a right drag down comes closer", () => {
+test("Ctrl and drag looks around without moving, the way the mouse goes", () => {
   const p = desk(), at = p.camera.position.clone(), before = p.pose();
   p.drag(700, 300, 900, 300, { ctrlKey: true });
   near(p.camera.position.distanceTo(at), 0, 1e-6);
-  assert.ok(p.pose().yaw < before.yaw - 0.1);
-  const q = desk(), held = q.under(500, 500), far = held.distanceTo(q.camera.position);
-  q.drag(500, 500, 500, 640, { button: 2 });
-  assert.ok(held.distanceTo(q.camera.position) < 0.7 * far);
-  q.frame(60);
-  assert.equal(q.clicks.length, 0);
+  assert.ok(p.pose().yaw > before.yaw + 0.1);
 });
 
 test("a click waits for a second one; a double click comes closer, the right button's goes back", () => {
@@ -190,7 +185,7 @@ test("a click waits for a second one; a double click comes closer, the right but
   assert.equal(p.clicks.length, 1);
 });
 
-test("the arrows move, with Shift they turn and tilt, and they stop when let go", () => {
+test("the arrows and W A S D move, Shift or Q and E turn, and they stop when let go", () => {
   const p = desk(), at = p.camera.position.clone(), before = p.pose();
   p.key("keydown", "ArrowUp");
   p.frame(60);
@@ -202,12 +197,18 @@ test("the arrows move, with Shift they turn and tilt, and they stop when let go"
   p.frame(20);
   near(p.camera.position.distanceTo(still), 0, 1e-6);
   p.key("keydown", "ArrowRight", true);
-  p.key("keydown", "ArrowDown", true);
+  p.key("keydown", "ArrowUp", true);
   p.frame(30);
   p.key("keyup", "ArrowRight");
-  p.key("keyup", "ArrowDown");
+  p.key("keyup", "ArrowUp");
   p.frame(40);
   assert.ok(p.pose().yaw > before.yaw + 0.2 && p.pose().pitch < before.pitch - 0.1);
+  const { yaw } = p.pose();
+  p.key("keydown", "q");
+  p.frame(30);
+  p.key("keyup", "q");
+  p.frame(40);
+  assert.ok(p.pose().yaw < yaw - 0.2);
   const far = p.mover.reach;
   p.key("keydown", "PageUp");
   p.frame(30);
@@ -235,8 +236,8 @@ test("steeper from further away and back again; straight down stays so; close to
   assert.ok(eased(0.46, 4200, 400) >= 0.45, "never flatter than natural by itself");
   assert.ok(flattest(100) < 0 && flattest(1500) > 0 && flattest(8400) > 0.4 && natural(8400) > natural(1500));
   const p = desk([0, heightAt(0, 300) + 15, 300], [0, heightAt(0, 300) - 60, 0]);
-  p.drag(700, 100, 700, 800, { shiftKey: true });
-  p.drag(700, 100, 700, 800, { shiftKey: true });
+  p.drag(700, 800, 700, 100, { shiftKey: true });
+  p.drag(700, 800, 700, 100, { shiftKey: true });
   assert.ok(p.pose().pitch < -0.1, `${p.pose().pitch}`);
 });
 
