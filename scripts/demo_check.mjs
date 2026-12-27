@@ -314,7 +314,10 @@ async function drive(page, touch) {
   await page.waitForFunction(() => window.canyon.explore.drive?.on, null, { polling: 300 });
   await run(2);
   const where = () => page.evaluate(() => { const { car } = window.canyon.explore.drive, { view } = window.canyon; return { x: car.x, z: car.z, yaw: car.yaw, mph: car.speed * 2.237, over: car.on.over, road: car.on.way.name, eye: view.camera.position.distanceTo(view.controls.target) }; });
+  await page.evaluate(() => window.canyon.view.onFrame(0)); // as when the view gets ready for what's not been near yet
+  await run(0.1);
   const from = await where();
+  check(from.eye < 1e4, "getting in early lost the car");
   const hold = async (on) => {
     if (!touch) return on ? page.keyboard.down("ArrowUp") : page.keyboard.up("ArrowUp");
     await page.evaluate((t) => document.querySelector(".pedals .go").dispatchEvent(new PointerEvent(t, { pointerId: 7, pointerType: "touch", bubbles: true, cancelable: true })), on ? "pointerdown" : "pointerup");
