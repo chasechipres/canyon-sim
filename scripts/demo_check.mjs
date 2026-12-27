@@ -316,6 +316,14 @@ async function drive(page, touch) {
   const where = () => page.evaluate(() => { const { car } = window.canyon.explore.drive, { view } = window.canyon; return { x: car.x, z: car.z, yaw: car.yaw, mph: car.speed * 2.237, over: car.on.over, road: car.on.way.name, eye: view.camera.position.distanceTo(view.controls.target) }; });
   await page.evaluate(() => window.canyon.view.onFrame(0)); // as when the view gets ready for what's not been near yet
   await run(0.1);
+  // One tap to start from the other road, and one back to the bottom of the canyon.
+  for (const [k, [road, next]] of [["Tollgate Canyon Road", "From Elk Road"], ["West Elk Road", "From the bottom"], ["Tollgate Canyon Road", "From Elk Road"]].entries()) {
+    await page.waitForFunction((t) => document.getElementById("from").textContent === t, next, { polling: 300, timeout: 30000 }).catch(() => {});
+    const at = await where(), says = await page.evaluate(() => document.getElementById("from").textContent);
+    check(at.road === road && says === next, `it starts on ${at.road}, and the button says "${says}"`);
+    if (k < 2) await press("#from");
+  }
+  await run(1);
   const from = await where();
   check(from.eye < 1e4, "getting in early lost the car");
   const hold = async (on) => {
@@ -333,8 +341,12 @@ async function drive(page, touch) {
     await run(0.1);
     check(Math.abs(was) < 0.1 && (await right()) > 0.4, `dragging right in the car turned the view from ${was.toFixed(2)} to ${(await right()).toFixed(2)}`);
   }
+  // Nobody steers here, so let it follow the road: tests/explore.test.ts has it going only where it's steered.
+  const follow = (on) => page.evaluate((f) => { window.canyon.explore.drive.car.follows = f; }, on);
+  await follow(true);
   await hold(true);
   await run(15);
+  await follow(false);
   const going = await where();
   check(going.mph > 5 && Math.hypot(going.x - from.x, going.z - from.z) > 40 && going.over < 6.1, // it may be turning round where the road ends
      `after 15 s of Go it's ${Math.hypot(going.x - from.x, going.z - from.z).toFixed()} m away at ${going.mph.toFixed()} mph, ${going.over.toFixed(1)} m past the road's edge`);

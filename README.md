@@ -81,15 +81,16 @@ does nothing, except on a pin.
 
 ### A car and animals
 
-**Drive** puts you in a car on the road you're looking at. **Find animals** lists thirteen kinds that live here, with how often people have
+**Drive** puts you in a car at the bottom of Tollgate Canyon Road, facing up the canyon. **Find animals** lists thirteen kinds that live here, with how often people have
 really recorded each, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
 car when you get in (about 250 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
 
 - **Driving:** arrow keys or W A S D, and Esc to get out. On a phone, slide your left thumb to steer and hold Go. Drag the view to look around, and it comes back behind the car once you let go.
-  It starts on the road nearest to what you're looking at, or at the mouth of Tollgate Canyon from high up. "Back on the road" helps
-  if you get stuck.
+  "Back on the road" helps if you get stuck.
+- **Where it starts:** always at the bottom. "From Elk Road" moves you to the top of West Elk Road instead, facing down, and "From the bottom" moves you back. The button goes away
+  once you drive off. If you get out and are still looking at the car, Drive puts you back in it where it stands.
 - **Drive for me** lets the car drive while you look around. It heads for the nearest animals that can be seen from a road, by the shortest way and never by highway, slows down beside
   them and turns the view to them. "I'll drive", or the keys for Go and Brake, gives it back.
 - Animals within about 150 m that no tree or hill hides are pointed out as you come up to them, whoever is driving, with the side to look to. **Look** leaves the car standing and takes

@@ -49,7 +49,7 @@ export class Exploring {
     this.still();
     try {
       this.drive ??= await (this.coming.drive ??= Promise.all([import("./drive.ts"), this.pictures()]).then(([m, from]) => m.Drive.load(this.land, from)));
-      if (!(await this.drive.begin())) this.land.say("There's no road near here. Move closer to one and try again.");
+      if (!(await this.drive.begin())) this.land.say("The road didn't load. Try again.");
     } catch (e) {
       console.warn(`the car didn't load: ${(e as Error).message}`);
       this.coming.drive = undefined;

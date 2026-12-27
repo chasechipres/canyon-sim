@@ -224,9 +224,12 @@ export class SpeedTest {
   async getIn() {
     const { v } = this, ex = this.canyon.explore;
     await this.stand(VIEWS.road);
+    const eye = v.camera.position.clone(), aim = v.controls.target.clone();
     await ex.getIn();
-    const { drive } = ex;
-    if (!drive?.on) throw new Error("no road to drive on");
+    const { drive } = ex, on = drive?.on && drive.ways.near(aim.x, aim.z, 100);
+    if (!drive || !on) throw new Error("no road to drive on");
+    // From the same spot as before drives started at the bottom, so runs can be compared.
+    drive.car.place(on, [aim.x - eye.x, aim.z - eye.z]);
     for (let k = 0; k < (this.quick ? 3 : 90); k++) drive.tick(1 / 60);
     await v.arrive();
     await this.warm(6);
