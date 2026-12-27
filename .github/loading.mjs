@@ -72,7 +72,8 @@ for (let round = 0; round < 4; round++) for (const [name, url] of Object.entries
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 40, downloadThroughput: 5e6, uploadThroughput: 1e6 }); // 40 Mbit/s, as good wifi or 5G
   await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start");
   try {
-    if (round % 2) await page.addInitScript(() => addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "* { transition: none !important; }"; document.head.append(s); }));
+    // Without a graphics card, putting the page together for each turn of the ring costs as much as a big picture.
+    if (round % 2) await page.addInitScript(() => addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "*, ::before, ::after { transition: none !important; animation: none !important; }"; document.head.append(s); }));
     await page.goto(`${url}?quality=${quality}`);
     await page.waitForFunction(() => window.__marks.settled, null, { timeout: 120_000 });
     await page.waitForTimeout(2500);
@@ -82,7 +83,7 @@ for (let round = 0; round < 4; round++) for (const [name, url] of Object.entries
       const part = (a, b) => { const g = gaps.filter(([t]) => t >= a - 20 && t < b); return { pictures: g.length, over50: g.filter((x) => x[1] > 50).length, over100: g.filter((x) => x[1] > 100).length, still: r(g.reduce((s, x) => s + Math.max(0, x[1] - 34), 0)), worst: r(Math.max(0, ...g.map((x) => x[1]))) }; };
       return { first: r(m.first), sharp: r(m.sharp), settled: r(m.settled), sign: m.sign && r(m.sign), signGone: m.signGone && r(m.signGone), linksBySharp: m.links, beforeSettled: part(from, till), afterSign: m.signGone && part(m.signGone, 1e9), after: part(till, 1e9), long: gaps.filter(([t, g]) => g > 60 && t >= from - 20).map(([t, g]) => [r(t), r(g)]) };
     });
-    console.log(`${name} ${size} ${round}: ${JSON.stringify(got)}`);
+    console.log(`${name} ${size} ${round}${round % 2 ? " (ring still)" : ""}: ${JSON.stringify(got)}`);
     if (round === 3) for (const l of stops(profile, 9)) console.log(`${name} ${size} stop: ${l}`);
   } catch (e) { console.log(`${name} ${size} ${round}: ${e.message}`); }
   await context.close();
