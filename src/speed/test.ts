@@ -63,7 +63,8 @@ export class SpeedTest {
     delete document.body.dataset.sharp;
     v.hold(true);
     v.sharp = 1;
-    v.setAir(CLEAR); // the same weather every time, whatever it's like there today
+    v.setSky(new Date("2026-09-20T21:00:00Z")); // the same afternoon and weather every time, whatever it's like there now
+    v.setAir(CLEAR);
     v.resize();
     this.tick ??= v.onFrame;
     v.onFrame = () => {};
