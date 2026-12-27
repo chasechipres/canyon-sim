@@ -41,7 +41,7 @@ async function main() {
   const light = asked === "low" || (asked !== "high" && (Math.min(innerWidth, innerHeight) < 700 || (navigator.hardwareConcurrency ?? 8) <= 2));
   let view: View;
   try {
-    view = new View(document.getElementById("view")!, first, light);
+    view = new View(document.getElementById("view")!, first, light, !asked);
   } catch {
     say.textContent = "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
     return;
@@ -57,7 +57,7 @@ async function main() {
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
   const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
   const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
-  const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || (light && (nav.deviceMemory ?? 8) <= 2));
+  const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || view.soft || (light && (nav.deviceMemory ?? 8) <= 2));
   const detail = h("button", { id: "detail", "aria-pressed": "false", onclick: () => {
     keep(LOOK, view.detail ? "simple" : "fine");
     void view.setDetail(!view.detail);
@@ -70,6 +70,7 @@ async function main() {
   let fetched = false;
   // How to move is said once moving is smooth, and only to someone who hasn't found out.
   const loadingOn = arriving(() => ({ fetched, settled: view.settled }), () => {
+    if (view.soft) return page.say("This browser isn't using a graphics card, so the canyon is simpler and moves slowly. Turning on hardware acceleration in its settings may help.", 20);
     if (page.moved || document.body.dataset.driving || document.body.dataset.along) return;
     if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
     else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);

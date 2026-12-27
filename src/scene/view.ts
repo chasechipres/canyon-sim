@@ -28,7 +28,7 @@ import { Flight } from "./flight.ts";
 import { clear, natural, stand } from "./grip.ts";
 import { Mouse } from "./mouse.ts";
 import { Mover } from "./mover.ts";
-import { Pace } from "./pace.ts";
+import { Pace, soft } from "./pace.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
@@ -54,6 +54,8 @@ export class View {
   eyeUp = 4;
   /** Simple shapes and small shadows, for phones and slow computers. */
   readonly light: boolean;
+  /** There's no graphics card to draw with, or the browser doesn't use it. */
+  readonly soft: boolean = false;
   /** Every frame, with seconds since the last. */
   onFrame: (dt: number) => void = () => {};
   /** Every frame, once the camera is where it's drawn from. */
@@ -84,13 +86,20 @@ export class View {
   /** The middle of the canyon: above its homes, looking up it. */
   private readonly middle: THREE.Vector3;
 
-  constructor(host: HTMLElement, first: FirstLook, light: boolean) {
-    this.light = light;
+  /** @param light simple shapes and small shadows  @param choose whether to turn to those by itself where there's no graphics card */
+  constructor(host: HTMLElement, first: FirstLook, light: boolean, choose = false) {
     this.meta = first.meta;
     underAir();
     const { size_m: S } = first.meta;
     this.renderer = new THREE.WebGLRenderer({ antialias: light, powerPreference: "high-performance" });
     const r = this.renderer;
+    const gl = choose && (r as { getContext?: () => WebGL2RenderingContext }).getContext?.(); // the WebGPU version's has none
+    if (gl) {
+      const more = gl.getExtension("WEBGL_debug_renderer_info");
+      this.soft = soft(String(gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+      if (this.soft) [light, this.sharp] = [true, 0.5]; // as soft as it goes from the start: a picture takes a second or more
+    }
+    this.light = light;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
@@ -183,7 +192,8 @@ export class View {
     this.loop = () => {
       clock.update();
       if (this.changing) return;
-      this.draw(Math.min(0.06, clock.getDelta()));
+      const dt = clock.getDelta();
+      this.draw(Math.min(0.06, dt), dt);
       Pauses.drawn();
     };
   }
@@ -599,8 +609,10 @@ export class View {
     p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
     this.camera.lookAt(this.controls.target);
   }
-  private draw(dt: number) {
-    if (document.body.dataset.sharp && !document.hidden) this.pacing(dt);
+  /** @param dt seconds to move on by  @param took how long ago the last picture was */
+  private draw(dt: number, took = dt) {
+    // One long stop isn't slowness, but a few in a row are.
+    if (document.body.dataset.sharp && !document.hidden) this.pacing(Math.min(0.25, took));
     this.onFrame(dt);
     this.time.value += dt;
     this.blow(dt);
