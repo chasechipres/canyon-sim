@@ -165,7 +165,7 @@ if (vKind > 0.5 && vKind < 3.5) {
     u.uBrake.value += ((car.braking ? 1 : 0) - u.uBrake.value) * Math.min(1, 18 * dt);
     // Headlights: from the front bumper, along the car, and only as strong as it's dark, so a rainy noon pays nothing for them.
     const l = air.lamps, [hx, hz] = car.heading, level = Math.cos(nose);
-    l.set([car.x + 1.95 * hx, y + 0.8 + 1.95 * Math.sin(nose), car.z + 1.95 * hz, BEAM * this.sky.uniforms.uNight.value, hx * level, Math.sin(nose), hz * level, 16]);
+    l.set([car.x + 1.95 * hx, y + 0.8 + 1.95 * Math.sin(nose), car.z + 1.95 * hz, BEAM * this.sky.dark, hx * level, Math.sin(nose), hz * level, 16]);
     this.tall.value = screen;
     this.blow(car, dt, y);
   }

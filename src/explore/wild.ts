@@ -15,7 +15,7 @@ import { Soarer } from "./soar.ts";
 
 /** Squares whose herds are out are this close, m, once the camera is lower than LOW above the ground. */
 const REACH = 1100, LOW = 900;
-/** How strong the flashlight is, next to the headlights' 20: by eye. */
+/** How strong the flashlight is, next to the headlights' 26: by eye. */
 const TORCH = 1.6;
 /** How far off to stand from the nearest of each to see it well, m, and how far behind a bird to fly. */
 const CLOSE: Record<Kind, number> = { deer: 6.5, elk: 7.5, moose: 7.5, coyote: 5.2, fox: 4.4, bear: 6.5, lion: 5.8, crane: 5 }, BEHIND = 4.2;
@@ -260,7 +260,7 @@ export class Wild {
     const { view } = this.land, { camera, terrain } = view, p = camera.position, over = p.y - terrain.heightAt(p.x, p.z), { group } = this.beasts;
     group.visible = over < LOW || !!this.after;
     // On foot at night, a flashlight. In the car it has headlights.
-    if (!threat) air.lamps.set([p.x, p.y, p.z, TORCH * view.sky.uniforms.uNight.value * (1 - MathUtils.smoothstep(over, 25, 60)), ...camera.getWorldDirection(this.ahead).toArray(), 0]);
+    if (!threat) air.lamps.set([p.x, p.y, p.z, TORCH * view.sky.dark * (1 - MathUtils.smoothstep(over, 25, 60)), ...camera.getWorldDirection(this.ahead).toArray(), 0]);
     if (!group.visible) return;
     // One square at a time, nearest first, so that never more than one is unpacked between two pictures.
     if (![...this.squares.values()].includes("coming")) for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {

@@ -250,7 +250,7 @@ export class SkyPicture {
     const deck = THREE.MathUtils.smoothstep(cloud, 0.55, 1), left = sunThrough(el), dim = (1 - 0.86 * deck) * (1 - 0.6 * gloom), night = el < -0.0175, dark = 1 - THREE.MathUtils.smoothstep(el, -0.17, -0.03), { own } = this;
     if (night) {
       own.sun.copy(sky.moon.color);
-      own.power = sky.moon.intensity * dim;
+      own.power = sky.moon.intensity;
     } else {
       own.sun.setRGB(left[0], left[1], left[2]);
       own.power = SUN * dim;

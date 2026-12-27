@@ -93,7 +93,7 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
   ![Being driven past a herd of elk, and a closer look at them](docs/screenshots/look.webp)
 
 - The camera comes closer where a tree would stand between it and the car.
-- **At night** the car has headlights, and up close to animals there's a soft flashlight. They light what they point at, but cast no shadows.
+- **From about sunset** the car has headlights, and up close to animals there's a soft flashlight. They light what they point at, but cast no shadows.
 - The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
 - It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.

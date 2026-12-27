@@ -63,8 +63,8 @@ float mistTo(vec3 at) {
 }
 `;
 /** The lamp, half as bright 26 m on: by eye, set to show a deer in time to stop for it. It's worked out at each pixel, since corners of
- * the ground lie further apart than the beam is wide, and only while it's on. Rough ground throws
- * some light back to where it came from, which the usual shading leaves out, and without it a flat road would stay black. */
+ * the ground lie further apart than the beam is wide, and only while it's on. Rough ground throws some light back to where it came
+ * from, which the usual shading leaves out: without it a flat road would stay black. */
 const BEAM = /* glsl */ `
 #ifdef STANDARD
 if (uBeam[0].w > 0.0 && dot(vViewPosition, vViewPosition) < 3e4) {

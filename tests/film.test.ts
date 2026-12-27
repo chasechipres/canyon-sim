@@ -42,6 +42,7 @@ test("a night has light to see by under any sky, and a day none of it", () => {
   };
   const day = light(40, 0), clear = light(-30, 0), rain = light(-30, 1, 0.35);
   assert.ok(rain > 0.3 && clear > rain && clear < day / 3, `${day} ${clear} ${rain}`);
-  light(1, 0.5);
-  assert.equal(sky.uniforms.uNight.value, 0);
+  assert.ok([0, -2, -4, -8].every((deg) => light(deg, 0) > 0.2), "dusk isn't darker than night");
+  light(4, 0.5);
+  assert.equal(sky.dark, 0);
 });
