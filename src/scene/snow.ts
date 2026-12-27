@@ -130,8 +130,13 @@ vec3 cleared(float across, vec2 at, vec3 under) {
 /** Snow turned from the sun goes blue rather than dark, as it scatters light about. Under clouds hardly anything would show, so
  * some of that is kept there (by eye). Goes right before main, after the lights. `lit` is which way it faces, and `land` the slope it lies on. */
 export const TONED_GLSL = /* glsl */ `
-/** How much of small bumps to keep. A lamp close to the ground (air.ts) would turn them into black and white specks. */
-float bumpy() { return 1.0 - 0.8 * min(1.0, uBeam[0].w); }
+/** How much of small bumps to keep at a spot. A lamp close to the ground (air.ts) would turn them into black and white specks where it shines. */
+float bumpy(vec3 at) {
+  if (uBeam[0].w <= 0.0) return 1.0;
+  vec3 ray = at - uBeam[0].xyz;
+  float far2 = dot(ray, ray), ahead = dot(ray, uBeam[1].xyz) * inversesqrt(far2 + 0.01);
+  return 1.0 - 0.75 * min(1.0, uBeam[0].w) * smoothstep(0.55, 0.85, ahead) * (1.0 - smoothstep(3600.0, 25600.0, far2));
+}
 vec3 toned(vec3 snow, vec3 lit, vec3 land) {
   float turned = 0.0;
   #if NUM_DIR_LIGHTS > 0
@@ -176,7 +181,7 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
       // What the plow pushed aside lies in a bank along the edge. Close by that has a shape of its own (banks.ts).
       float k = (edge - 0.85) / 0.75;
       bank = inside * near_ * smoothstep(uBanks * 0.6, uBanks * 0.95, far) * exp(-k * k);
-      pressed = road * bumpy() * (right * cut + bumps) + out_ * (-2.0 * k * bank * 0.55 * (0.6 + 0.8 * ragged));
+      pressed = road * bumpy(vAt) * (right * cut + bumps) + out_ * (-2.0 * k * bank * 0.55 * (0.6 + 0.8 * ragged));
     }
   }
   vec2 tilt = pressed;
@@ -184,7 +189,8 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
   float lies = smoothstep(0.5, 0.85, land.y) * smoothstep(0.25, 0.6, uSnow);
   if (road < 0.99) {
     // It doesn't hold on cliffs, melts in patches, from slopes that face the sun first, and the west wind scours what faces it.
-    float bare = 0.75 * fbm(at * 0.06) + 0.35 * sl.y + 0.12, holds = smoothstep(0.5, 0.85, land.y + 0.3 * (bare - 0.5) - 0.12 * max(0.0, -land.x));
+    // Under a full cover gentle ground has no bare patches to look for.
+    float bare = 0.75 * (uSnow > 0.99 && land.y > 0.93 ? 0.45 : fbm(at * 0.06)) + 0.35 * sl.y + 0.12, holds = smoothstep(0.5, 0.85, land.y + 0.3 * (bare - 0.5) - 0.12 * max(0.0, -land.x));
     lies = mix(holds * smoothstep(-0.12, 0.12, uSnow * 1.25 - bare), lies, road);
     // Drifts: long and low across the wind, and ripples on them close by.
     const mat2 WIND = mat2(0.82, 0.57, -0.57, 0.82);

@@ -172,7 +172,8 @@ internet address. It's the only thing the page asks another site for. If it can'
   Conservation Service. The canyon is lower, so in spring it's bare a few weeks before the station; how many is an estimate.
 - **Snow up close** (`src/scene/snow.ts`, `banks.ts`, `twigs.ts`): it drifts across the wind, thins out on steep slopes and ones that face south or west, and lets through the
   brush the photo shows. Roads are packed white from edge to edge, with fine treads and grooves along them, as a road district in the county
-  [says of its own](https://www.timberlinessdut.gov/winter-road-realities). A plowed bank is cut along each edge, with red-banded marker poles beside the wider roads. Only the
+  [says of its own](https://www.timberlinessdut.gov/winter-road-realities). A plowed bank is cut along each edge, uneven, broken here and there and with lumps
+  thrown beside it, and red-banded marker poles stand beside the wider roads. Only the
   interstate and US 40 are plowed to wet asphalt. Bare trees are drawn with their twigs, and evergreens stay dark green under a little snow. The shapes of drifts, treads, banks,
   poles and twigs are by eye.
 - Snow you picked covers the ground in about a minute, far faster than real snow.
