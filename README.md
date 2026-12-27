@@ -14,7 +14,7 @@ Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other
 
 | Lewis Peak | Toward I-80 |
 | --- | --- |
-| ![Lewis Peak with aspen and brush on its slopes](docs/screenshots/lewis-peak.webp) | ![Fields and homes on the way to I-80](docs/screenshots/i80.webp) |
+| ![The radio towers and their sheds on top of Lewis Peak](docs/screenshots/lewis-peak.webp) | ![Fields and homes on the way to I-80](docs/screenshots/i80.webp) |
 
 - **[The weather](#the-weather)** is the canyon's own, now, or any kind you pick.
 - **[A car and animals](#a-car-and-animals)** to explore with.
