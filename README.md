@@ -94,6 +94,7 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
   ![Being driven past a herd of elk, and a closer look at them](docs/screenshots/look.webp)
 
 - The camera comes closer where a tree would stand between it and the car.
+- **From about sunset** the car has headlights, and up close to animals there's a soft flashlight. They light what they point at, but cast no shadows.
 - The roads are the map's, with their real bends and slopes. The car follows a bend by itself if you don't steer, eases off before a sharp
   one, and grips less on dirt. How it drives is by feel, not a model of a real car.
 - It keeps to roads: 6 m past the edge it runs out of room. Driveways don't count as roads, so it never goes up to a home. Where a road ends it turns round.
@@ -142,7 +143,8 @@ places, and the app says so each time it takes you to one.
 ## The weather
 
 The button under the name says what it's like there: "27°F, light snow". The sky, the light, the wind in the trees and what falls are
-that weather's, and the sun is where it is now, so **at night it's dark**. A tap opens a small menu:
+that weather's, and the sun is where it is now, so **at night it's dark**, with enough moonlight to make out the hills,
+the road and the animals. A tap opens a small menu:
 
 - **Right now**, what it starts with.
 - **Pick your own:** clear, some clouds, valley fog, rain, a thunderstorm or snow. Two sliders then set the time of day and the time of year.
@@ -158,7 +160,7 @@ internet address. It's the only thing the page asks another site for. If it can'
 | | From the forecast | Estimate, by eye |
 | --- | --- | --- |
 | Clouds | How much sky they cover: low, middle and high | Their shapes and where they are; high cloud counts for a third, as the sun shines through |
-| Light | The sun's place. Less sun and more grey the more it's covered | How dark rain and storm clouds are |
+| Light | The sun's place. Less sun and more grey the more it's covered | How dark rain and storm clouds are. At night there's always a high full moon, far brighter than a real one, clouds or not |
 | Rain | How hard. Drops fall at 8 m/s and slant with the wind | How many are drawn, and how fast the ground gets wet and dries |
 | Snow | How hard, and how deep it lies. Flakes fall at about 1 m/s | Drifts, plowed roads, and where it melts or blows away first: see below |
 | Wind | Speed, gusts and direction: clouds drift, trees lean and rock, grass bends | How far they bend and how gusts come and go |
