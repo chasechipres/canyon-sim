@@ -19,8 +19,9 @@ export class Sky {
   readonly fog = new THREE.FogExp2(0xffffff, 0.00004);
   readonly toSun = new THREE.Vector3(0, 1, 0);
   readonly horizon = new THREE.Color();
-  /** What stands in for the sun at night. */
-  readonly moon = { color: new THREE.Color(0xc9d6f5), intensity: 0.35 };
+  /** What stands in for the sun at night: a full moon, always up, and the sky it lights. Real moonlight is a 400,000th of the sun's. This is
+   * as bright as it takes to make out an animal and the road, by eye. Clouds take less of it than of the sun, so a rainy night still shows them. */
+  readonly moon = { color: new THREE.Color(0xb0c6f7), intensity: 1.5, sky: new THREE.Color(0.17, 0.205, 0.28), under: (deck: number) => 1 - 0.7 * deck };
   readonly uniforms = {
     uTop: { value: new THREE.Color() }, uHorizon: { value: this.horizon }, uSun: { value: new THREE.Color() },
     uToSun: { value: this.toSun }, /** Dark enough for lights in windows, and for stars, which clouds hide. */
@@ -114,8 +115,8 @@ export class Sky {
     const deck = THREE.MathUtils.smoothstep(cloud, 0.55, 1), dim = (1 - 0.86 * deck) * (1 - 0.6 * gloom);
     this.toSun.set(Math.sin(azimuth) * Math.cos(up), Math.sin(up), -Math.cos(azimuth) * Math.cos(up));
     const day = THREE.MathUtils.smoothstep(deg, -6, 8), grey = new THREE.Color(0xaeb6bd).multiplyScalar(1 - 0.5 * gloom);
-    const top = mix([[-12, 0x050a18], [-3, 0x1d2c52], [4, 0x4a6ea8], [25, 0x3b74c4]], deg);
-    const low = mix([[-12, 0x0c1426], [-4, 0x4a3f55], [1, 0xe0935a], [9, 0xe3c9a6], [28, 0xb9cfe4]], deg);
+    const top = mix([[-12, 0x0a1530], [-3, 0x1d2c52], [4, 0x4a6ea8], [25, 0x3b74c4]], deg);
+    const low = mix([[-12, 0x18253f], [-4, 0x4a3f55], [1, 0xe0935a], [9, 0xe3c9a6], [28, 0xb9cfe4]], deg);
     this.uniforms.uTop.value.copy(top.lerp(grey, deck * 0.75 * day));
     this.horizon.copy(low.lerp(grey, deck * 0.8 * day));
     this.uniforms.uNight.value = 1 - THREE.MathUtils.smoothstep(deg, -10, -3);
@@ -127,10 +128,15 @@ export class Sky {
     // At night the light stands in for the moon: high, blue and dim.
     if (deg < -1) this.toSun.set(0.35, 0.85, 0.4).normalize();
     this.sun.color.copy(deg < -1 ? this.moon.color : warm);
-    this.sun.intensity = deg < -1 ? this.moon.intensity * dim : 4.1 * THREE.MathUtils.smoothstep(deg, -1, 14) * dim + 0.05;
+    this.sun.intensity = deg < -1 ? this.moon.intensity * this.moon.under(deck) : 4.1 * THREE.MathUtils.smoothstep(deg, -1, 14) * dim + 0.05;
     this.fill.color.copy(top).lerp(low, 0.35).lerp(new THREE.Color(0xffffff), 0.35 * day);
     this.fill.groundColor.set(0x5d5140);
     this.fill.intensity = this.steady = (0.3 + 0.75 * day) * (1 + 1.2 * deck) * (1 - 0.15 * gloom);
+    // Clouds spread what the moon gives them: less of it falls straight down, and more comes from all of the sky.
+    const dark = this.uniforms.uNight.value, glow = (much: number) => this.moon.sky.clone().multiplyScalar(dark * much);
+    this.fill.color.add(glow((1 + 0.2 * deck) / this.steady));
+    this.horizon.add(glow(0.13 * deck));
+    for (const c of [this.uniforms.uTops, this.uniforms.uUnder]) c.value.add(glow(0.2));
     this.fog.color.copy(this.horizon);
     if (Math.hypot(was.x - this.toSun.x, was.y - this.toSun.y, was.z - this.toSun.z) > 1e-4) this.shine(this.lit.x, this.lit.y, this.lit.z, this.lit.w); // a cloud moves no shadow of a tree
   }

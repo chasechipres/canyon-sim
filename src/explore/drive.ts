@@ -245,6 +245,7 @@ export class Drive {
     if (!this.on) return;
     const { land: { view }, car } = this;
     this.on = false;
+    this.look.off();
     this.watched = null;
     this.waiting(false);
     car.speed = 0;

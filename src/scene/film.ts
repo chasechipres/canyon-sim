@@ -240,7 +240,7 @@ const GRADE = /* glsl */ `
 precision highp float;
 varying vec2 vUv;
 uniform sampler2D uPicture, uLevel;
-uniform float uGrade, uTime, uAspect, uDay, uHigh;
+uniform float uGrade, uTime, uAspect, uDay, uNight, uHigh;
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 // AgX, by Troy Sobotka; the short form fitted by Benjamin Wrensch (MIT).
 vec3 agx(vec3 c) {
@@ -262,8 +262,8 @@ void main() {
   vec3 c = textureLod(uPicture, vUv, 0.0).rgb;
   vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
   float level = texelFetch(uLevel, ivec2(0), 0).r;
-  // Meet the scene part of the way, as an eye does: dusk should still look like dusk.
-  c *= clamp(exp2(-1.25 + (0.45 + 0.2 * uHigh) * uDay - level * 0.82), 0.6, 5.0);
+  // Meet the scene part of the way, as an eye does: dusk should still look like dusk, and night like night.
+  c *= clamp(exp2(-1.25 - 1.35 * uNight + (0.45 + 0.2 * uHigh) * uDay - level * 0.82), 0.6 - 0.45 * uNight, 5.0);
   c *= 1.0 - 0.34 * smoothstep(0.35, 1.15, length(q));
   c = agx(c);
   float l = dot(c, vec3(0.3, 0.6, 0.1)), grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
@@ -337,7 +337,7 @@ export class Film extends Pass {
     this.measure = pass(METER, { uPicture: { value: null } });
     this.adapt = pass(ADAPT, { uMeter: { value: this.meter.texture }, uWas: { value: null }, uRate: { value: 1 } });
     this.blur = pass(BLUR, { ...s, uPicture: { value: null }, uLast: { value: this.last }, uShutter: { value: 0 }, uKeep: { value: this.keep } });
-    this.grade = pass(GRADE, { uPicture: { value: null }, uLevel: { value: null }, uGrade: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDay: { value: 0 }, uHigh: { value: 0 } });
+    this.grade = pass(GRADE, { uPicture: { value: null }, uLevel: { value: null }, uGrade: { value: 1 }, uTime: { value: 0 }, uAspect: { value: 1 }, uDay: { value: 0 }, uNight: { value: 0 }, uHigh: { value: 0 } });
   }
 
   /** Put the film's lights and sky in the scene, or take them out again. */
@@ -467,7 +467,7 @@ export class Film extends Pass {
     r.toneMapping = tone;
     if (parts.grade) {
       r.toneMapping = THREE.NoToneMapping;
-      this.put(this.grade, null, { uPicture: at.texture, uLevel: this.level[0].texture, uTime: this.time, uAspect: c.aspect, uDay: this.day, uHigh: this.high });
+      this.put(this.grade, null, { uPicture: at.texture, uLevel: this.level[0].texture, uTime: this.time, uAspect: c.aspect, uDay: this.day, uNight: this.sky.uniforms.uNight.value, uHigh: this.high });
       r.toneMapping = tone;
     } else this.put((this.plainEnd ??= pass(PLAIN_END, { uPicture: { value: null } })), null, { uPicture: at.texture });
     if (this.fresh) this.fresh--;

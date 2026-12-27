@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { sunThrough } from "../src/scene/filmSky.ts";
 import { Pace } from "../src/scene/pace.ts";
+import { Sky } from "../src/scene/sky.ts";
 
 test("a low sun is dimmer and redder than a high one", () => {
   const high = sunThrough(1.2), low = sunThrough(0.12);
@@ -32,4 +33,15 @@ test("a picture that got softer sharpens again once drawing keeps up, and a slow
   // Too slow at full sharpness, fine a step below it.
   const { turns } = run((sharp) => (sharp < 0 ? 0.02 : 0.05), 600);
   assert.ok(turns.filter(([way]) => way > 0).length <= 6, JSON.stringify(turns));
+});
+
+test("a night has light to see by under any sky, and a day none of it", () => {
+  const sky = new Sky(16), light = (deg: number, cloud: number, gloom = 0) => {
+    sky.set((deg * Math.PI) / 180, 1, cloud, gloom);
+    return sky.sun.intensity * sky.sun.color.g + sky.fill.intensity * sky.fill.color.g;
+  };
+  const day = light(40, 0), clear = light(-30, 0), rain = light(-30, 1, 0.35);
+  assert.ok(rain > 0.3 && clear > rain && clear < day / 3, `${day} ${clear} ${rain}`);
+  light(1, 0.5);
+  assert.equal(sky.uniforms.uNight.value, 0);
 });

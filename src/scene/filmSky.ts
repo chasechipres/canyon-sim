@@ -259,7 +259,7 @@ export class SkyPicture {
     this.shown.uNight.value = dark * (1 - cloud);
     const up = [...this.up], grey = 0.25 * up[0] + 0.6 * up[1] + 0.15 * up[2];
     // Eyes and cameras make up for some of the blue of open shade.
-    for (let k = 0; k < 3; k++) up[k] += 0.4 * (grey - up[k]) + dark * [0.02, 0.026, 0.045][k];
+    for (let k = 0; k < 3; k++) up[k] += 0.4 * (grey - up[k]) + dark * (1 + 2 * deck) * [0.02, 0.026, 0.045][k]; // clouds spread the moon's light
     own.sky.setRGB(up[0], up[1], up[2]);
     // Sunlit ground lights what stands on it from below, a little.
     const s = night ? 0 : own.power * Math.max(0, Math.sin(el));
