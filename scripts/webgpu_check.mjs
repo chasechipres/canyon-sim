@@ -32,6 +32,7 @@ for (const [name, options, quality] of [["computer", { viewport: { width: 640, h
   const first = sent;
   await page.evaluate(() => window.canyon.view.hold(true));
   await page.waitForFunction(() => document.body.dataset.sharp, null, { timeout: 300_000, polling: 500 });
+  await page.waitForSelector("#arriving", { state: "detached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
   const hues = await page.evaluate(async () => {
     const { view } = window.canyon;
     view.still();
