@@ -6,7 +6,7 @@ Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other
 
 **[Open it](https://chasechipres.github.io/canyon-sim/).**
 
-![The first screen: the canyon, the weather there now, and two buttons, to drive and to find animals](docs/screenshots/first-screen.webp)
+![The first screen: the canyon with a pin on Lewis Peak, the weather there now, and two buttons, to drive and to find animals](docs/screenshots/first-screen.webp)
 
 | Snow | Rain |
 | --- | --- |
@@ -48,7 +48,7 @@ npm run dev        # then open http://127.0.0.1:5173
 ## Exploring
 
 You arrive with the canyon, its name and [its weather](#the-weather), and two buttons for [a car and animals](#a-car-and-animals). A tap
-does nothing.
+does nothing, except on a pin.
 
 - **Moving around by touch** works like Google Earth. The ground stays under your fingers, on slopes too.
   - One finger moves, and a flick carries on.
@@ -70,6 +70,9 @@ does nothing.
   Low over the ground it can look up at the hills. Flying to a place goes up and over what's in between, and stops where no hill hides it.
 - **Left alone**, the view sways slowly around what's in the middle, and stops the moment you move it. After a minute without a touch it sways again, around whatever you left it looking at.
   Not if your device is set to reduce motion.
+- **Pins** mark Lewis Peak, on the highest ground the lidar has there, Elk Road, on the road itself, and Tollgate Entrance, where the canyon's road leaves I-80. Tap one, or press Enter on it, to fly there. They stay the same
+  small size near and far, a drag can start on one, and one goes away while a hill hides its place. In the car they only show the way, and with animals there are none. They're words on
+  the page (`src/app/pins.ts`), so they add nothing to what's drawn and take about 0.01 ms of the page's time a picture. To add a place, give `PLACES` its name and metres.
 - **How far out:** the view stops about where homes stop reading, and the blurrier hills around the map stay mostly out of view. On
   the full map that's about 8 km from the ground in the middle; on the 12 km map of the small demo, 3.7 to 5.6 km.
 - **The round button** at the top right is for the picture: the whole canyon at once, [the film look](#the-film-look), detailed or

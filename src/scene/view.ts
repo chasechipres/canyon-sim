@@ -54,6 +54,8 @@ export class View {
   readonly light: boolean;
   /** Every frame, with seconds since the last. */
   onFrame: (dt: number) => void = () => {};
+  /** Every frame, once the camera is where it's drawn from. */
+  onStood: (dt: number) => void = () => {};
   readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private composer: EffectComposer | null;
@@ -519,6 +521,7 @@ export class View {
     this.time.value += dt;
     this.blow(dt);
     this.steer(dt);
+    this.onStood(dt);
     const p = this.camera.position;
     this.terrain.update(this.camera);
     this.forest.update(p);
