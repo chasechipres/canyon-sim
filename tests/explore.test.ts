@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { Car, SHOULDER } from "../src/explore/car.ts";
 import { antlers, flyersIn, groupsIn, readGround, type Ground, type Moment } from "../src/explore/habitat.ts";
 import { absent, about, EVERYONE, FEW, flies, known, recorded, WALKERS, type Anyone, type Kind } from "../src/explore/kinds.ts";
+import { past } from "../src/map/around.ts";
 import { nextKind } from "../src/explore/next.ts";
 import { Rough } from "../src/explore/rough.ts";
 import { clearTo, inSight, Lookout, pastLeaves } from "../src/explore/sight.ts";
@@ -11,9 +12,8 @@ import { Soarer } from "../src/explore/soar.ts";
 import { Herd } from "../src/explore/herd.ts";
 import { Ways, type Spot } from "../src/explore/ways.ts";
 import { PLACES } from "../src/app/pins.ts";
-import { past } from "../src/map/around.ts";
 import type { Building, Meta, Road } from "../src/map/decode.ts";
-import { decodeFire, unzip } from "../src/map/tiles.ts";
+import { decodePlants, unzip } from "../src/map/tiles.ts";
 import type { SquareFile } from "../src/map/window.ts";
 
 const flat = () => 0, same = (x: number, y: number): Spot => [x, -y];
@@ -174,7 +174,7 @@ test("a hill too steep to climb stops it, and it backs off again", () => {
 const DATA = "public/data/", have = existsSync(`${DATA}meta.json`);
 const ground = async (meta: Meta, name: string) => {
   const [c, r] = name.split("-").map(Number), q = meta.square_m, left = meta.whole[0] + c * q, low = meta.whole[3] - (r + 1) * q;
-  const f = decodeFire(await unzip(readFileSync(`${DATA}fire/${name}.bin`)), meta.elev.base_m, meta.elev.step_m), s = JSON.parse(readFileSync(`${DATA}squares/${name}.json`, "utf8")) as SquareFile;
+  const f = decodePlants(await unzip(readFileSync(`${DATA}plants/${name}.bin`)), meta.elev.base_m, meta.elev.step_m), s = JSON.parse(readFileSync(`${DATA}squares/${name}.json`, "utf8")) as SquareFile;
   const local = (line: Spot[]) => line.map(([x, y]): Spot => [x - left, y - low]);
   const roads = s.roads.map((o) => ({ ...o, line: local(o.line) })), buildings = s.buildings.map((b) => ({ ring: local(b.ring) }));
   return { g: readGround(q, meta.grid.cell_m, f, f.elev, roads, buildings, [...s.streams.map((o) => local(o.line)), ...(s.water ?? []).map((o) => local(o.ring))]), roads, buildings };
@@ -196,7 +196,7 @@ test("on the real map: up Tollgate Canyon Road on one button", { skip: !have }, 
 
 test("on the real map: animals stand in likely places, clear of roads and homes, and as many as live here", { skip: !have }, async () => {
   const meta = JSON.parse(readFileSync(`${DATA}meta.json`, "utf8")) as Meta, count = Object.fromEntries(WALKERS.map((k) => [k, 0])) as Record<Kind, number>, on = (day: number, sun = 10): Moment => ({ day, sun }), height = { july: 0, january: 0 }, elk = { july: 0, january: 0 };
-  const names = readdirSync(`${DATA}squares`).map((f) => f.replace(".json", "")).filter((_, k) => k % 6 === 0);
+  const names = readdirSync(`${DATA}squares`).map((f) => f.replace(".json", "")).filter((_, k) => k % 2 === 0);
   for (const name of names) {
     const { g, roads, buildings } = await ground(meta, name), july = groupsIn(g, name, on(190)), at = (o: { x: number; y: number }) => Math.floor(o.y / g.cell) * g.n + Math.floor(o.x / g.cell);
     assert.deepEqual(july, groupsIn(g, name, on(190)));
@@ -213,6 +213,17 @@ test("on the real map: animals stand in likely places, clear of roads and homes,
   const each = (n: number) => n / names.length;
   assert.ok(each(count.deer) > 8 && each(count.deer) < 30 && each(count.elk) > 15 && each(count.elk) < 60 && each(count.moose) <= 2, JSON.stringify(count));
   assert.ok(height.january / elk.january < height.july / elk.july - 50, "elk don't come down in winter");
+});
+
+test("on the real map: every kind that's around can be found where people can go, in any season and light", { skip: !have }, async () => {
+  const meta = JSON.parse(readFileSync(`${DATA}meta.json`, "utf8")) as Meta, q = meta.square_m, squares = await Promise.all(readdirSync(`${DATA}squares`).map((f) => f.replace(".json", "")).map(async (name) => ({ name, g: (await ground(meta, name)).g })));
+  for (const day of [15, 75, 120, 190, 240, 290, 340]) for (const sun of [-10, 5, 35]) {
+    const now = { day, sun }, seen = new Set(squares.flatMap(({ name, g }) => {
+      const [c, r] = name.split("-").map(Number);
+      return [...groupsIn(g, name, now), ...flyersIn(name, q, now)].filter((o) => past(meta.whole[0] + c * q + o.x, meta.whole[3] - r * q - o.y).by < -50).map((o) => o.kind);
+    }));
+    for (const kind of EVERYONE) assert.ok(absent(kind, now) || seen.has(kind), `no ${kind} on day ${day} with the sun at ${sun}`);
+  }
 });
 
 test("a herd grazes where it is, and moves off from a car without crossing its road", () => {
@@ -270,7 +281,8 @@ test("the seasons come from the records: cranes and vultures in summer, bald eag
 });
 
 test("what's said about each kind keeps recorded sightings apart from likely places", () => {
-  for (const kind of EVERYONE) assert.match(recorded(kind), /^[\d,]+ recorded$/);
+  for (const kind of EVERYONE) assert.match(recorded(kind), kind === "fox" ? /^Lives nearby$/ : /^[1-9][\d,]* recorded$/);
+  assert.match(known("fox", 0, 0), /^Nobody has recorded one on this map yet/);
   assert.match(known("moose", 0, 0), /^\d+ recorded on this map, the nearest (less than a mile|about \d+ miles?) away\.$/);
   for (const kind of ["bear", "lion"] as const) assert.match(known(kind, 0, 0), /not exactly where/); // never placed
   assert.match(known("raven", 0, 0), /by birders/);

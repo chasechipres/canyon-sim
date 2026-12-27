@@ -27,7 +27,6 @@
     "node": ">=22.18"
   },
   "dependencies": {
-    "fast-png": "^8.0.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

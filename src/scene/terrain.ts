@@ -1,9 +1,10 @@
 // The canyon surface: tiles of lidar ground draped with the aerial photo, coarse far away and fine up close, wet or
 // under snow as the weather has it. A tile is replaced by its four quarters once they've all
-// arrived, so there is never a hole, only ground that sharpens.
+// arrived, so there is never a hole, only ground that sharpens. The mountains around are the same, but for how fine they go.
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
 import type { Ground } from "../map/load.worker.ts";
+import { past } from "../map/around.ts";
 import { RELIEF, type Patch } from "../map/tiles.ts";
 import { photoTexture, unpack } from "./picture.ts";
 import { rush, spell } from "./share.ts";
@@ -52,8 +53,10 @@ interface Pixels {
 const CLOSE = 400;
 
 export class Terrain {
-  /** Edges of the map in the world: x to the east, z to the south. */
+  /** Edges of the ground with trees and homes in the world: x to the east, z to the south. */
   readonly edge: { west: number; north: number; east: number; south: number };
+  /** And of the part of it with the finest ground. */
+  readonly fine: Terrain["edge"];
   readonly group = new THREE.Group();
   readonly uniforms: {
     /** How much of the ground is under snow, how much the branches hold, and how wet everything is: each 0 to 1. */
@@ -85,10 +88,14 @@ export class Terrain {
   /** The biggest tiles, enough to cover the map. */
   private readonly roots: Tile[] = [];
   private readonly rootSide: number;
-  private readonly only: Meta["only"];
-  private readonly corner: [number, number];
-  /** Finest tiles across. */
-  readonly across: number;
+  private readonly half: number;
+  /** How far the map goes at each level that it hasn't everywhere, and how far the mountains around it do, in the world. */
+  private readonly only: Record<string, Terrain["edge"]> = {};
+  private readonly far: Record<string, Terrain["edge"]> = {};
+  /** Edges of the mountains around. */
+  private readonly outer: Terrain["edge"];
+  /** Finest tiles across, mountains and all. */
+  private readonly across: number;
   private readonly down: number;
   readonly segments: number;
   private readonly reach: number;
@@ -97,7 +104,7 @@ export class Terrain {
   private readonly uv: THREE.BufferAttribute;
   private readonly up: THREE.BufferAttribute;
   /** The finest loaded tile over each smallest square. */
-  readonly best: (Tile | null)[];
+  private readonly best: (Tile | null)[];
   readonly fineSide: number;
   private busy = 0;
   private wanted: { tile: Tile; rank: number }[] = [];
@@ -106,12 +113,15 @@ export class Terrain {
   private readonly look = { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), box: new THREE.Box3() };
 
   constructor(meta: Meta, load: TileLoader, private readonly season: Season, private readonly light: boolean) {
-    const S = meta.size_m, [west, south, east, north] = meta.whole;
-    this.edge = { west: west - S / 2, north: S / 2 - north, east: east - S / 2, south: S / 2 - south };
+    const S = meta.size_m, world = ([w, s, e, n]: [number, number, number, number]) => ({ west: w - S / 2, north: S / 2 - n, east: e - S / 2, south: S / 2 - s });
+    this.edge = world(meta.whole);
+    this.only[meta.ground.levels - 1] = this.fine = world(meta.fine);
+    const { west, north, east, south } = (this.outer = world(meta.far.whole));
+    for (const [level, box] of Object.entries(meta.only ?? {})) this.only[level] = world(box);
+    for (const [level, box] of Object.entries(meta.far.only)) this.far[level] = world(box);
+    this.half = S / 2;
     this.rootSide = meta.ground.root_m;
     this.levels = meta.ground.levels;
-    this.only = meta.only;
-    this.corner = [west, north];
     this.zero = meta.elev.min_m;
     this.load = load;
     this.segments = light ? 64 : 128;
@@ -122,9 +132,9 @@ export class Terrain {
     this.lanes = new Lanes(512);
     this.fineSide = this.rootSide / 2 ** (this.levels - 1);
     this.across = Math.round((east - west) / this.fineSide);
-    this.down = Math.round((north - south) / this.fineSide);
+    this.down = Math.round((south - north) / this.fineSide);
     this.best = Array.from({ length: this.across * this.down }, () => null);
-    for (let y = 0; y * this.rootSide < north - south; y++) for (let x = 0; x * this.rootSide < east - west; x++) this.roots.push(this.tile(0, x, y, null));
+    for (let y = 0; y * this.rootSide < south - north; y++) for (let x = 0; x * this.rootSide < east - west; x++) this.roots.push(this.tile(0, x, y, null));
 
     // Every tile has the same layout: a square grid, then a skirt hanging from its rim to hide the seams.
     const n = this.segments, m = n + 1, uv = new Float32Array(2 * (m * m + 4 * m)), tri: number[] = [];
@@ -157,21 +167,36 @@ export class Terrain {
   private tile(level: number, x: number, y: number, parent: Tile | null): Tile {
     const side = this.rootSide / 2 ** level;
     return {
-      level, x, y, side, left: this.edge.west + x * side, top: this.edge.north + y * side, state: "new", retry: 0, ground: null, photo: null, mesh: null, sent: false,
-      low: parent?.low ?? 0, high: parent?.high ?? 1200, used: 0, kids: null, parent,
+      level, x, y, side, left: this.outer.west + x * side, top: this.outer.north + y * side, state: "new", retry: 0, ground: null, photo: null, mesh: null, sent: false,
+      low: parent?.low ?? -600, high: parent?.high ?? 1900, used: 0, kids: null, parent, // from the valleys to the highest peaks around
     };
   }
   private kids(t: Tile): Tile[] {
-    return (t.kids ??= [0, 1, 2, 3].map((k) => this.tile(t.level + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1), t)).filter((k) => k.left < this.edge.east - 1 && k.top < this.edge.south - 1));
+    return (t.kids ??= [0, 1, 2, 3].map((k) => this.tile(t.level + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1), t)));
   }
 
-  /** Whether the map goes finer than this tile here. It does everywhere, but for a cut-down map. */
+  /** Whether it goes finer than this tile here. The map does, but the finest only in the detailed part. */
   private finer(t: Tile): boolean {
-    const box = this.only?.[t.level + 1], west = this.corner[0] + t.x * t.side, north = this.corner[1] - t.y * t.side;
-    return t.level + 1 < this.levels && (!box || (west >= box[0] && north - t.side >= box[1] && west + t.side <= box[2] && north <= box[3]));
+    const next = t.level + 1, inside = (e?: Terrain["edge"]) => !!e && t.left >= e.west && t.top >= e.north && t.left + t.side <= e.east && t.top + t.side <= e.south;
+    return next < this.levels && (next > 1 && inside(this.edge) ? !this.only[next] || inside(this.only[next]) : inside(this.far[next]));
+  }
+  /** Within how many of its sides a tile splits. On phones the mountains around make do with less, which leaves room for the canyon. By eye. */
+  private reachOf(t: Tile): number {
+    const { west, north, east, south } = this.edge, own = t.left < east && t.top < south && t.left + t.side > west && t.top + t.side > north;
+    return this.light && !own ? 0.7 * this.reach : this.reach;
+  }
+  /** How far past where anyone may go a place is, and which way is out. */
+  past(x: number, z: number): { by: number; x: number; z: number } {
+    const { by, east, north } = past(x + this.half, this.half - z);
+    return { by, x: east, z: -north };
+  }
+  /** The finest loaded tile over a place, mountains and all. */
+  over(x: number, z: number): Tile | null {
+    const { west, north } = this.outer, c = Math.floor((x - west) / this.fineSide), r = Math.floor((z - north) / this.fineSide);
+    return c < 0 || r < 0 || c >= this.across || r >= this.down ? null : this.best[r * this.across + c];
   }
 
-  /** Whether the map has ground at world x, z, at least `margin` metres from its edge. */
+  /** Whether the map has ground of its own at world x, z, at least `margin` metres from its edge. */
   covers(x: number, z: number, margin = 0): boolean {
     const e = this.edge;
     return x > e.west + margin && x < e.east - margin && z > e.north + margin && z < e.south - margin;
@@ -245,7 +270,7 @@ export class Terrain {
     geo.setIndex(this.index);
     const mid = new THREE.Vector3(t.left + t.side / 2, (low + high) / 2, t.top + t.side / 2);
     geo.boundingSphere = new THREE.Sphere(mid, Math.hypot(t.side * 0.71, (high - low) / 2 + 5));
-    t.mesh = new THREE.Mesh(geo, this.material(photo, slopeTexture(g), g, t));
+    t.mesh = new THREE.Mesh(geo, this.material(photo, slopeTexture(g), g, t.side));
     t.mesh.receiveShadow = t.mesh.castShadow = true;
     t.mesh.visible = false;
     t.mesh.matrixAutoUpdate = false;
@@ -266,18 +291,15 @@ export class Terrain {
     return this.finish.has(name);
   }
 
-  private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, { left, top, side }: Tile): THREE.Material {
-    // Big tiles can reach past the map, and leave the rest out. Only those: a chip can't tell ahead what such a tile will hide, so drawing it
-    // costs more.
-    const { edge } = this, past = left < edge.west - 0.01 || top < edge.north - 0.01 || left + side > edge.east + 0.01 || top + side > edge.south + 0.01;
+  private material(photo: THREE.Texture, slope: THREE.Texture, g: Ground, side: number): THREE.Material {
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
-    const relief = new THREE.DataTexture((g.relief ?? new Uint8Array(4).fill(128)) as Uint8Array<ArrayBuffer>, g.relief ? RELIEF : 1, g.relief ? RELIEF : 1);
+    const relief = new THREE.DataTexture(g.relief as Uint8Array<ArrayBuffer>, RELIEF, RELIEF);
     relief.magFilter = relief.minFilter = THREE.LinearFilter;
     relief.needsUpdate = true;
     mat.userData = { photo, slope, relief };
-    mat.customProgramCacheKey = () => `ground ${past} ${[...this.finish.keys()].sort()}`;
+    mat.customProgramCacheKey = () => `ground ${[...this.finish.keys()].sort()}`;
     mat.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.uniforms, this.lanes.uniforms, { uBanks: { value: this.light ? BANKS.phone : BANKS.computer } }, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side }, uEdge: { value: new THREE.Vector4(this.edge.west, this.edge.north, this.edge.east, this.edge.south) } });
+      Object.assign(s.uniforms, this.uniforms, this.lanes.uniforms, { uBanks: { value: this.light ? BANKS.phone : BANKS.computer } }, this.season, { uPhoto: { value: photo }, uSlope: { value: slope }, uCorners: { value: g.px }, uRelief: { value: relief }, uSide: { value: side } });
       s.vertexShader = s.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAt;\nvarying vec2 vTileAt;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = position;\nvTileAt = uv;");
@@ -287,11 +309,9 @@ varying vec3 vAt;
 varying vec2 vTileAt;
 uniform sampler2D uPhoto, uSlope;
 uniform float uSnow, uWet, uCorners;
-uniform vec4 uEdge;
 ${NOISE_GLSL}${SEASON_GLSL}${SNOW_GLSL}`)
         .replace("void main() {", `${SNOWED_GLSL}\nvoid main() {`)
         .replace("#include <map_fragment>", `
-${past ? "if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard;" : ""}
 vec2 sl = texture2D(uSlope, (vTileAt * uCorners + 0.5) / (uCorners + 1.0)).xy * 2.0 - 1.0;
 vec3 up = vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y);
 vec3 seen = texture2D(uPhoto, vTileAt).rgb, ground = season(seen);
@@ -366,7 +386,7 @@ diffuseColor.rgb = ground;`)
     const seen = (t: Tile) => frustum.intersectsBox(box.set(new THREE.Vector3(t.left, t.low - 10, t.top), new THREE.Vector3(t.left + t.side, t.high + 40, t.top + t.side)));
     // While nobody can move, what this view will need is asked for all at once, and not a level at a time.
     const ahead = (t: Tile) => {
-      if (!this.finer(t) || !seen(t) || this.distance(t, camera.position) >= this.reach * t.side) return;
+      if (!this.finer(t) || !seen(t) || this.distance(t, camera.position) >= this.reachOf(t) * t.side) return;
       for (const k of this.kids(t)) {
         k.used = this.frame;
         if (k.state === "new" && seen(k)) this.wanted.push({ tile: k, rank: k.level * 1e5 + this.distance(k, camera.position) });
@@ -376,8 +396,8 @@ diffuseColor.rgb = ground;`)
     const visit = (t: Tile) => {
       const d = this.distance(t, camera.position), wanted = d < CLOSE || seen(t);
       // Fine ground behind the camera stays only while there's room.
-      if (wanted || t.level < 2) t.used = this.frame;
-      if (this.finer(t) && d < this.reach * t.side) {
+      if (wanted || !t.level) t.used = this.frame;
+      if (this.finer(t) && d < this.reachOf(t) * t.side) {
         const kids = this.kids(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {
@@ -399,7 +419,8 @@ diffuseColor.rgb = ground;`)
     };
     for (const t of this.roots) {
       if (t.state === "ready") visit(t);
-      else if (t.state === "new" || (t.state === "failed" && performance.now() > t.retry)) this.wanted.push({ tile: t, rank: this.distance(t, camera.position) - 1e6 });
+      // The canyon first, and mountains only once someone looks their way.
+      else if (seen(t) && (t.state === "new" || (t.state === "failed" && performance.now() > t.retry))) this.wanted.push({ tile: t, rank: this.distance(t, camera.position) - 1e6 });
     }
     if (this.next.length) this.sendNext();
     this.wanted.sort((a, b) => a.rank - b.rank);
@@ -408,7 +429,7 @@ diffuseColor.rgb = ground;`)
       void this.ask(tile);
     }
     if (this.alive.size > this.most) {
-      const old = [...this.alive].filter((t) => t.used < this.frame && t.level > 1).sort((a, b) => a.used - b.used || b.level - a.level);
+      const old = [...this.alive].filter((t) => t.used < this.frame && t.level > 0).sort((a, b) => a.used - b.used || b.level - a.level);
       for (const t of old.slice(0, this.alive.size - this.most)) this.drop(t);
     }
   }
@@ -451,7 +472,7 @@ diffuseColor.rgb = ground;`)
   }
   /** The photo's colour at world x, z and the average around it, 0..255. False if the finest photo isn't here or read yet. */
   photoAt(x: number, z: number, out: number[], around: number[]): boolean {
-    const c = ((x - this.edge.west) / this.fineSide) | 0, r = ((z - this.edge.north) / this.fineSide) | 0, t = this.best[r * this.across + c];
+    const t = this.over(x, z);
     if (!t?.mesh || t.level < this.levels - 1) return false;
     const p = this.pixels.get(t);
     if (!p) {
@@ -470,7 +491,7 @@ diffuseColor.rgb = ground;`)
 
   /** Height of the ground at world x, z, from the finest ground loaded there. */
   heightAt(x: number, z: number): number {
-    const c = Math.min(this.across - 1, Math.max(0, ((x - this.edge.west) / this.fineSide) | 0)), r = Math.min(this.down - 1, Math.max(0, ((z - this.edge.north) / this.fineSide) | 0)), t = this.best[r * this.across + c];
+    const t = this.over(x, z);
     if (!t?.ground) return 0;
     const { px, height } = t.ground, w = px + 3;
     const fx = Math.min(px - 0.001, Math.max(0, ((x - t.left) / t.side) * px)) + 1, fy = Math.min(px - 0.001, Math.max(0, ((z - t.top) / t.side) * px)) + 1;
@@ -480,7 +501,7 @@ diffuseColor.rgb = ground;`)
 
   /** The ground as it's drawn: flat between the corners of a grid some metres wide, so up to half a metre off `heightAt`. For what has feet. */
   drawnAt(x: number, z: number): number {
-    const c = Math.min(this.across - 1, Math.max(0, ((x - this.edge.west) / this.fineSide) | 0)), r = Math.min(this.down - 1, Math.max(0, ((z - this.edge.north) / this.fineSide) | 0)), t = this.best[r * this.across + c];
+    const t = this.over(x, z);
     if (!t?.ground) return 0;
     const { px, height } = t.ground, n = this.segments, w = px + 3, f = px / n, at = (i: number, j: number) => height[(j * f + 1) * w + i * f + 1];
     const fx = Math.min(n - 0.001, Math.max(0, ((x - t.left) / t.side) * n)), fy = Math.min(n - 0.001, Math.max(0, ((z - t.top) / t.side) * n)), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j;
@@ -495,7 +516,7 @@ diffuseColor.rgb = ground;`)
     let last = 0, step = 20;
     for (let t = 0; t < 40000; t += step) {
       ray.at(t, p);
-      const above = !this.covers(p.x, p.z) ? 100 : p.y - this.heightAt(p.x, p.z);
+      const above = this.over(p.x, p.z)?.ground ? p.y - this.heightAt(p.x, p.z) : 100;
       if (above < 0) {
         let a = last, b = t;
         for (let k = 0; k < 20; k++) {

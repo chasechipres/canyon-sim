@@ -97,19 +97,17 @@ export function decodeTrees(b: Uint8Array, base: number): TileTrees {
   };
 }
 
-/** One square of what grows there (files in fire/, made when the app simulated wildfires), row 0 in the north. */
-export interface FireSquare {
+/** One square of what grows there, row 0 in the north. */
+export interface PlantSquare {
   elev: Float32Array;
   fuel: Uint8Array;
   tallCover: Uint8Array;
   tallHeight: Float32Array;
-  canopyBase: Float32Array;
-  canopyDensity: Float32Array;
 }
 
-export function decodeFire(b: Uint8Array, base: number, step: number): FireSquare {
-  const N = b.byteLength / 8, n = Math.sqrt(N);
-  if (n % 1) throw new Error("a fire square is cut short");
+export function decodePlants(b: Uint8Array, base: number, step: number): PlantSquare {
+  const N = b.byteLength / 5, n = Math.sqrt(N);
+  if (n % 1) throw new Error("a square of plants is cut short");
   const elev = new Float32Array(N), layer = (k: number) => b.subarray(k * N, (k + 1) * N), real = (k: number, f: number) => {
     const from = layer(k), out = new Float32Array(N);
     for (let i = 0; i < N; i++) out[i] = from[i] * f;
@@ -120,7 +118,7 @@ export function decodeFire(b: Uint8Array, base: number, step: number): FireSquar
     v = i % n ? v + e : e;
     elev[i] = base + v * step;
   }
-  return { elev, fuel: layer(2).slice(), tallCover: layer(3).slice(), tallHeight: real(4, 0.1), canopyBase: real(5, 0.1), canopyDensity: real(6, 0.01) };
+  return { elev, fuel: layer(2).slice(), tallCover: layer(3).slice(), tallHeight: real(4, 0.1) };
 }
 
 /** Undo gzip, in the browser, a worker or node. */

@@ -96,6 +96,7 @@ async function main() {
   view.onStood = (dt) => pins.tick(dt);
   pins.onGo = (place) => out.at(place);
   view.onTrouble = (what) => gate.open ? page.say(what) : (trouble = what);
+  view.terrain.onFailed = () => { if (!gate.open) trouble ||= "Some of the ground didn't load. Trying again."; };
   view.controls.onTwo = () => keep(HANDS, "yes");
 
   skies.begin();
@@ -105,7 +106,8 @@ async function main() {
   performance.mark("canyon");
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
-  await Promise.all([view.sharpen(), view.finish(rich, film.wanted)]); // after the first look, so it never delays it
+  void view.raiseTowers();
+  await view.finish(rich, film.wanted); // after the first look, so it never delays it
   await view.prepare();
   fetched = true;
   document.body.dataset.sharp = "yes";

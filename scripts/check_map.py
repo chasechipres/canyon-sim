@@ -20,6 +20,7 @@ import numpy as np
 from pyproj import Transformer
 from scipy.ndimage import map_coordinates
 
+import tiles
 from photo import Photo
 from prep_data import lidar_file, log
 from region import Region
@@ -36,22 +37,14 @@ def get(url: str):
         return json.loads(r.read())
 
 
-def tile(level: int, x: int, y: int) -> np.ndarray:
-    """A ground tile's heights, unpacked the way src/map/tiles.ts does."""
-    b = gzip.decompress((DATA / "ground" / f"{level}-{x}-{y}.bin").read_bytes())
-    w, step, low = struct.unpack("<HHi", b[:8])
-    z = np.frombuffer(b, np.uint8, w * w, 8).astype(np.int64) | (np.frombuffer(b, np.uint8, w * w, 8 + w * w).astype(np.int64) << 8)
-    e = np.where(z & 1, -((z + 1) >> 1), z >> 1).reshape(w, w)
-    return (e.cumsum(0).cumsum(1) + low) * step / 1e4
-
-
 def drawn(meta: dict, x: float, y: float) -> float:
     """Height of the finest drawn ground at the map's metres x, y."""
-    level = meta["ground"]["levels"] - 1
+    west, south, east, north = meta["fine"]
+    level = meta["ground"]["levels"] - (1 if west <= x < east and south < y <= north else 2)
     side = meta["ground"]["root_m"] / 2**level
     e, s = x - meta["whole"][0], meta["whole"][3] - y
     tx, ty = int(e // side), int(s // side)
-    h = tile(level, tx, ty)
+    h = tiles.unpack(DATA / "ground" / f"{level}-{tx}-{ty}.bin")
     px = h.shape[0] - 3
     return float(map_coordinates(h, [[(s - ty * side) / side * px + 1], [(e - tx * side) / side * px + 1]], order=1)[0])
 

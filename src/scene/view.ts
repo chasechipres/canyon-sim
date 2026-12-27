@@ -5,9 +5,9 @@ import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { photoTexture, repaint, unpack } from "./picture.ts";
+import { repaint } from "./picture.ts";
 import type { Patch } from "../map/tiles.ts";
-import { loadAround, loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
+import { loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { withSheds } from "../map/masts.ts";
 import { sunPosition } from "../weather/weather.ts";
 import { air, underAir, type Airs } from "./air.ts";
@@ -29,7 +29,6 @@ import { clear, natural, stand } from "./grip.ts";
 import { Mouse } from "./mouse.ts";
 import { Mover } from "./mover.ts";
 import { Pace } from "./pace.ts";
-import { createSurroundings } from "./surroundings.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
@@ -234,22 +233,9 @@ export class View {
 
   /** Something didn't load, in words for the person looking. */
   onTrouble: (what: string) => void = () => {};
-  /** Fetch the hills around the map. */
-  async sharpen(): Promise<void> {
-    void this.raiseTowers();
-    try {
-      const a = await loadAround(this.meta), { size_m: S, around } = this.meta;
-      const mid = { x: around.center[0] - S / 2, z: S / 2 - around.center[1] };
-      this.scene.add(createSurroundings(a.ground, photoTexture(await unpack(a.photo), a.photo), around.size_m, a.size, mid, this.terrain.edge, this.terrain.zero, this.terrain.uniforms.uSnow, this.season, this.light ? 255 : 383));
-    } catch (e) {
-      console.warn(`the hills around didn't load: ${(e as Error).message}`);
-      this.onTrouble("The hills around the map didn't load.");
-    }
-  }
-
   private afar: typeof import("./afar.ts") | null = null;
-  /** Clear light from far away, and how far that is. */
-  private async lookAfar() {
+  /** Clear light from far away, and how far back one may go. */
+  private async lookAfar(): Promise<void> {
     try {
       this.afar = await import("./afar.ts");
       this.afar.clear(this.terrain, this.light);
@@ -259,7 +245,7 @@ export class View {
   }
 
   /** Put up the radio towers. */
-  private async raiseTowers() {
+  async raiseTowers() {
     try {
       const mesh = (await import("./masts.ts")).towers(this.meta, this.terrain.zero);
       if (mesh) this.scene.add(mesh);
@@ -598,7 +584,7 @@ export class View {
   }
   /** What the film look needs to know each frame. */
   private brief(p: THREE.Vector3) {
-    const film = this.film!, up = this.terrain.covers(p.x, p.z) ? p.y - this.terrain.heightAt(p.x, p.z) : 1000, near = THREE.MathUtils.clamp(up * 0.15, 0.6, 3);
+    const film = this.film!, up = p.y - this.terrain.heightAt(p.x, p.z), near = THREE.MathUtils.clamp(up * 0.15, 0.6, 3);
     if (Math.abs(near - this.camera.near) > 0.1 * near) {
       this.camera.near = near; // grass right beside a low camera
       this.camera.updateProjectionMatrix();
@@ -614,8 +600,8 @@ export class View {
     this.controls.update(dt);
     this.drift.tick(dt);
     const p = this.camera.position;
-    this.afar?.limit(this);
-    if (this.terrain.covers(p.x, p.z)) p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
+    if (this.afar) this.controls.furthest = this.afar.furthest(this.terrain, this.camera);
+    p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
     this.camera.lookAt(this.controls.target);
   }
   private draw(dt: number, show = true) {

@@ -124,7 +124,7 @@ def find_trees(S: Surface, P: Photo, buildings, q: Square, fall, land) -> tuple[
     Columns: x, y, ground height, height, radius, kind, red, green, blue."""
     from scipy.spatial import cKDTree
 
-    block, pad, over = 1500, 24, 60  # trees up to 30 m past the edge are found too, so spacing there comes out right
+    block, pad, over = S.n // 4, 24, 60  # trees up to 30 m past the edge are found too, so spacing there comes out right
     rows, gone = [], 0
     for r in range(0, S.n, block):
         for c in range(0, S.n, block):
@@ -209,7 +209,7 @@ def write_trees(t: np.ndarray, base: float, q: Square, folder: Path) -> int:
 
 
 def cover(S: Surface, buildings, cell: float) -> np.ndarray:
-    """Per fire cell: % covered by plants over 2 m, their height in 0.1 m (90th percentile), % covered by brush 0.4 to 2 m."""
+    """Per 10 m cell: % covered by plants over 2 m, their height in 0.1 m (90th percentile), % covered by brush 0.4 to 2 m."""
     k = int(cell / PX)
     grid = S.n // k
     a = S.above(0, S.n, 0, S.n)

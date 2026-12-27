@@ -55,11 +55,13 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 /** What people have recorded, for the list. */
 export function recorded(kind: Anyone): string {
   const { n, rough = 0 } = KEPT[kind];
-  return `${(n + rough).toLocaleString("en-US")} recorded`;
+  return n + rough ? `${(n + rough).toLocaleString("en-US")} recorded` : "Lives nearby";
 }
 /** The same in full, for someone who has just been taken to where one is likely to be: metres east and north of the region's corner. */
 export function known(kind: Anyone, east: number, north: number): string {
   const { n, rough = 0, cells = [] } = KEPT[kind], all = (n + rough).toLocaleString("en-US");
+  // The cameras on the wildlife bridge at Parleys Summit, a few miles southwest, saw every kind there is none of here (README).
+  if (!n && !rough) return "Nobody has recorded one on this map yet, but they live nearby.";
   if (!cells.length) return flies(kind) || kind === "crane" ? `${all} recorded on this map by birders.` : `${all} recorded around here, but not exactly where.`;
   const near = Math.min(...cells.map(([x, y]) => Math.hypot((x + 0.5) * 1000 - east, (y + 0.5) * 1000 - north))) / 1609.34;
   return `${all} recorded on this map, the nearest ${near < 1 ? "less than a mile" : `about ${Math.round(near)} ${Math.round(near) === 1 ? "mile" : "miles"}`} away.`;

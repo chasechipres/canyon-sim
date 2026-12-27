@@ -1,14 +1,16 @@
 import { test, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { TILT, type Ground } from "../src/scene/grip.ts";
+import { TILT, about, type Ground } from "../src/scene/grip.ts";
 import { AGAIN, Mover } from "../src/scene/mover.ts";
 import { Touch } from "../src/scene/touch.ts";
 
 // Steep made-up hills, 0 to 500 m, with slopes up to about 38 degrees.
 const heightAt = (x: number, z: number) => 250 + 180 * Math.sin(x / 260) * Math.cos(z / 310) + 70 * Math.sin(z / 150);
+/** Anyone may go 6000 m each way. */
+const past = (x: number, z: number) => (Math.abs(x) > Math.abs(z) ? { by: Math.abs(x) - 6000, x: Math.sign(x), z: 0 } : { by: Math.abs(z) - 6000, x: 0, z: Math.sign(z) });
 const land: Ground = {
-  edge: { west: -6000, east: 6000, north: -6000, south: 6000 }, heightAt,
+  past, heightAt,
   hit(ray) {
     const p = new THREE.Vector3();
     for (let t = 0, last = 0; t < 30000; last = t, t += Math.max(1, Math.min(40, (p.y - heightAt(p.x, p.z)) * 0.4))) {
@@ -278,6 +280,30 @@ test("a touch the phone takes away does nothing, and the next one works", () => 
   assert.ok(p.camera.position.distanceTo(at) > 50);
 });
 
+test("at the limit it gives a little, less and less, and comes back when let go, whichever way it looks", () => {
+  for (const yaw of [0, 1.2, 2.6]) {
+    const p = phone([5000 - 900 * Math.sin(yaw), 900, 900 * Math.cos(yaw)], [5000, 250, 0]), out = () => past(...about(land, p.mover.pose)).by;
+    let last = p.camera.position.x, most = 0;
+    // Pull the ground west, over and over: that takes the view east, past the limit at 6000.
+    for (let k = 0; k < 6; k++) {
+      p.send("pointerdown", 0, W / 2, 330);
+      for (let s = 0; s <= 30; s++) {
+        p.send("pointermove", 0, W / 2 - 6 * s * Math.cos(yaw), 330 + 6 * s * Math.sin(yaw));
+        p.frame();
+        assert.ok(Math.abs(p.camera.position.x - last) < 160, `a leap of ${p.camera.position.x - last} m`);
+        last = p.camera.position.x;
+        most = Math.max(most, out());
+      }
+      p.send("pointerup", 0, W / 2 - 180 * Math.cos(yaw), 330 + 180 * Math.sin(yaw));
+      p.frame(4);
+      last = p.camera.position.x;
+    }
+    assert.ok(most > 40 && most < 355, `${most} m past it at most, facing ${yaw}`);
+    p.frame(120);
+    assert.ok(out() < 5, `still ${out()} m past it`);
+  }
+});
+
 test("near the ground, over hills, at the sky and past the map's edge: above ground, on the map, and no leaps", () => {
   let n = 7;
   const luck = () => (n = (n * 48271) % 2147483647) / 2147483647;
@@ -294,7 +320,7 @@ test("near the ground, over hills, at the sky and past the map's edge: above gro
       if (fingers === 1) assert.ok(level < 60 * up + 3000, `${level} m in one swipe from ${up} m up`);
       const { pitch } = p.pose();
       assert.ok(pitch > TILT[0] - 0.01 && pitch < 1.56, `pitch ${pitch}`);
-      const { x: cx, y: cy, z: cz } = p.camera.position, most = 6600 + 1.6 * (cy - heightAt(cx, cz));
+      const { x: cx, y: cy, z: cz } = p.camera.position, most = 6400 + 3 * (cy - heightAt(cx, cz)); // outside, looking in
       assert.ok(cy < 16600 && Math.abs(cx) < most && Math.abs(cz) < most, `standing at ${[cx, cy, cz]}`);
     }
   }
