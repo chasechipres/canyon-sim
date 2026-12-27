@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "public" / "data"
 META = json.loads((DATA / "meta.json").read_text())
 #: Picture width, drawn at DRAWN times that, and how much of the scenery shows beyond the detailed ground, m: to the sides, and above and below.
-WIDE, DRAWN, BESIDE, ABOVE = 1400, 2, 6000, 2200
+WIDE, DRAWN, BESIDE, ABOVE = 1400, 2, 7000, 1800
 MILE = 1609.344
 WHITE, DARK, ORANGE = (255, 255, 255), (20, 20, 25), (255, 160, 70)
 
@@ -30,7 +30,7 @@ def pins() -> list[tuple[str, float, float]]:
 
 
 def main() -> None:
-    w, s, e, n = META["whole"]
+    w, s, e, n = META["fine"]
     left, bottom, right, top = w - BESIDE, s - ABOVE, e + BESIDE, n + ABOVE
     k = WIDE * DRAWN / (right - left)
     size = (WIDE * DRAWN, round((top - bottom) * k))
@@ -49,7 +49,7 @@ def main() -> None:
     far = META["far"]["whole"]
     for level in (0, 1, 2):
         lay(DATA / "far/photo", (far[0], far[3]), level)
-    lay(DATA / "photo", (w, n), 2)
+    lay(DATA / "photo", (META["whole"][0], META["whole"][3]), 2)
 
     line, reach = limit()
 

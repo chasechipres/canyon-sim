@@ -33,8 +33,8 @@ function off(road: string, [x, y]: readonly [number, number], squares: string[])
 
 test("every pin is where people can go, with all of Tollgate's roads, and the limit is well inside the detailed map", () => {
   for (const { name, at: [e, n] } of PLACES) assert.ok(past(e, n).by < -500, name);
-  const own = /Tollgate|Forest Meadow|Pine Meadow|Arapaho|Elk Road|Navajo/, [w, s, e, n] = meta.whole, found = new Set<string>();
-  for (const q of squaresIn(meta, { x: w, y: s })) for (const r of readSquare(q).roads) if (own.test(r.name)) {
+  const own = /Tollgate|Forest Meadow|Pine Meadow|Arapaho|Elk Road|Navajo/, [w, s, e, n] = meta.fine, found = new Set<string>();
+  for (const q of squaresIn(meta, { x: meta.whole[0], y: meta.whole[1], wide: meta.whole[2] - meta.whole[0], tall: meta.whole[3] - meta.whole[1] })) for (const r of readSquare(q).roads) if (own.test(r.name)) {
     found.add(r.name);
     for (const [x, y] of r.line) assert.ok(past(x, y).by < -100, `${r.name} at ${x}, ${y}`);
   }
@@ -45,9 +45,9 @@ test("every pin is where people can go, with all of Tollgate's roads, and the li
 });
 
 test("the pins on roads are on them, and Elk Road's is well away from every building", () => {
-  const elk = at["Elk Road"], around = ["1-1", "2-1", "1-2", "2-2"];
+  const elk = at["Elk Road"], around = ["2-2", "3-2", "2-3", "3-3"];
   assert.ok(off("West Elk Road", elk, around) < 1);
-  assert.ok(off("Tollgate Canyon Road", at["Tollgate Entrance"], ["2-3"]) < 1);
+  assert.ok(off("Tollgate Canyon Road", at["Tollgate Entrance"], ["3-5"]) < 1);
   const home = Math.min(...around.flatMap((q) => readSquare(q).buildings).flatMap((b) => b.ring).map(([x, y]) => Math.hypot(x - elk[0], y - elk[1])));
   assert.ok(home > 100, `a building ${home} m away`);
 });

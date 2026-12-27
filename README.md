@@ -1,8 +1,8 @@
 # canyon-sim
 
 A real canyon in your browser, to look around in, drive through and find animals in, under the weather it's having right now. It's
-Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other public map data: every tree and roof the lidar saw on
-the 12 by 12 km from Lewis Peak down to I-80, and the real mountains around it.
+Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other public map data: every tree and roof the lidar saw
+from past Lewis Peak down to I-80 and beyond, and the real mountains around it.
 
 **[Open it](https://chasechipres.github.io/canyon-sim/).**
 
@@ -75,7 +75,7 @@ does nothing, except on a pin.
 - **Pins** mark Lewis Peak, over the highest ground the lidar has there and above its towers, Elk Road, on the road itself, and Tollgate Entrance, where the canyon's road leaves I-80. Tap one, or press Enter on it, to fly there. They stay the same
   small size near and far, a drag can start on one, and one goes away while a hill hides its place. In the car they only show the way, and with animals there are none. They're words on
   the page (`src/app/pins.ts`), so they add nothing to what's drawn and take about 0.01 ms of the page's time a picture. To add a place, give `PLACES` its name and metres.
-- **How far you can go:** about 4 by 7 miles, the canyon and its roads with all three pins ([the picture](#the-map)). Past that the view gives less and less,
+- **How far you can go:** about 4 by 7.5 miles, the canyon and its roads with all three pins and about a mile past Lewis Peak and Tollgate Entrance ([the picture](#the-map)). Past that the view gives less and less,
   like a rubber band, up to about 350 m, and eases back when you let go. From above, it stops about where homes stop reading. The line is in
   `src/map/around.ts`, for everything that moves. By eye.
 - **The round button** at the top right is for the picture: the whole canyon at once, [the film look](#the-film-look), detailed or
@@ -396,12 +396,12 @@ only then) ends with its results on one screen. It sends nothing. `npm run speed
 
 ## The map
 
-![The map from above: a white line around the ground people can explore and drive, from Tollgate Entrance by I-80 past Elk Road to Lewis Peak, inside the orange square mapped in detail, with mountains on every side](docs/screenshots/top-down.webp)
+![The map from above: a white line around the ground people can explore and drive, from Tollgate Entrance by I-80 past Elk Road to Lewis Peak, inside the orange box mapped in detail, with mountains on every side](docs/screenshots/top-down.webp)
 
-You can explore and drive inside the white line, the orange square is the ground in detail, 12 by 12 km (7.5 miles), and the rest is scenery that
-goes on to 60 km (37 miles) across. The photo is USDA NAIP, July 2024, and the roads are © OpenStreetMap contributors. `scripts/top_down.py` draws the picture.
+You can explore and drive inside the white line. The orange box is the ground in full detail, 11 by 14 km (7 by 9 miles). For 2.8 km past it the land still has its real
+trees, homes and roads on coarser ground, and the mountains go on from there to 56 km (35 miles) across, as scenery. The photo is USDA NAIP, July 2024, and the roads are © OpenStreetMap contributors. `scripts/top_down.py` draws the picture.
 
-It's all prepared by `scripts/prep_data.py` into `public/data/`. It's made of 3 km squares that are built and loaded separately, so
+It's all prepared by `scripts/prep_data.py` into `public/data/`. It's made of 2.8 km squares that are built and loaded separately, so
 it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source checked, with its licence, date and coverage, and why it was used or not.
 
 | Layer | Source | Detail |
@@ -413,7 +413,7 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
 | Lakes, ponds and wide rivers | USGS 3D Hydrography Program | outlines, at the lidar's height |
 | What buildings are for | USA Structures (FEMA, Oak Ridge) | one word each |
 | Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
-| The mountains around | USGS 3D Elevation Program, NAIP | 6 m by the map's edge to 47 m far out, photo 2.3 to 19 m |
+| The mountains around | USGS 3D Elevation Program, NAIP | 5.5 m by the map's edge to 44 m far out, photo 2.2 to 17.5 m |
 
 - **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. No corner may stand higher
   than the lidar beside it, which is what used to make odd spikes. Where trees or clutter hide the faces, the best of a
@@ -430,12 +430,12 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
   the lidar. That's where animals would be: in brush, in woods or on a meadow. They come with the animals.
 - **The mountains around** (`prep_far` in `scripts/prep_data.py`) are tiles like the map's own, from the USGS's heights and the same July 2024 photo, only as fine as they're ever
   seen: `far_m` in `data/region.json` says how far out each level goes. So they're drawn by the same code as the canyon, in the same light, season and snow. They have no trees, homes
-  or roads of their own beyond what the photo shows. Their heights are bent to the map's own over the first 500 m, where the two are 0.7 m apart as a rule, so there's no step.
+  or roads of their own beyond what the photo shows, and nobody gets closer to them than 3.4 km. Their heights are bent to the map's own over the first 500 m, where the two are 0.7 m apart as a rule, so there's no step.
 - **Radio towers** are in `data/masts.json`, put together by hand from the lidar, the photo and the FCC's licences. `python3 scripts/masts.py` checks those against the lidar and lists other
   tall, narrow things that stand alone. Most of those are power poles and lone evergreens. Two more look like real towers in the photo and aren't drawn: near
   4350, 2131 (a T-Mobile licence fits it) and 5283, 2572, in metres east and north of the region's corner.
 
-To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` (`whole_m` in steps of 12 km, one tile of the coarsest ground) and run:
+To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` (the note in it says what fits) and run:
 
 ```bash
 pip install -r requirements.txt

@@ -6,8 +6,10 @@ export interface Meta {
   corner_utm?: [number, number];
   /** Twice how far the middle of the picture's world is from the corner, each way, m. */
   size_m: number;
-  /** The detailed map's west, south, east and north edge, in metres from the region's corner. Whole tiles of the biggest size. */
+  /** West, south, east and north edge of the ground with lidar, trees and homes, in metres from the region's corner. */
   whole: [number, number, number, number];
+  /** The same for the part of it with the finest ground and photo: the detailed map. */
+  fine: [number, number, number, number];
   /** Side of the squares it's made of. */
   square_m: number;
   /** The middle of the canyon, and where the view starts. */
@@ -20,7 +22,7 @@ export interface Meta {
   photo: { px: number; taken: string };
   trees: { count: number; file_m: number; parts: number };
   roofs: { measured: number; fitted?: number; of: number };
-  /** The mountains around: how far their biggest tiles go, and for each finer level how far that does. */
+  /** The mountains around: how far the biggest tiles go, and for each finer level how far that does. The two biggest cover the map too. */
   far: { whole: [number, number, number, number]; only: Record<string, [number, number, number, number]> };
   sources: Record<string, { name: string; fetched: string }>;
   /** Only in a cut-down map: the west, south, east and north edge of what it has of a tile level, or of the trees. */

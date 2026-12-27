@@ -52,8 +52,10 @@ interface Pixels {
 const CLOSE = 400;
 
 export class Terrain {
-  /** Edges of the detailed map in the world: x to the east, z to the south. */
+  /** Edges of the ground with trees and homes in the world: x to the east, z to the south. */
   readonly edge: { west: number; north: number; east: number; south: number };
+  /** And of the part of it with the finest ground. */
+  readonly fine: Terrain["edge"];
   readonly group = new THREE.Group();
   readonly uniforms: {
     /** How much of the ground is under snow, how much the branches hold, and how wet everything is: each 0 to 1. */
@@ -86,7 +88,7 @@ export class Terrain {
   private readonly roots: Tile[] = [];
   private readonly rootSide: number;
   private readonly half: number;
-  /** How far the detailed map goes at each level where it's cut down, and how far the mountains around it do, in the world. */
+  /** How far the map goes at each level that it hasn't everywhere, and how far the mountains around it do, in the world. */
   private readonly only: Record<string, Terrain["edge"]> = {};
   private readonly far: Record<string, Terrain["edge"]> = {};
   /** Edges of the mountains around. */
@@ -112,6 +114,7 @@ export class Terrain {
   constructor(meta: Meta, load: TileLoader, private readonly season: Season, private readonly light: boolean) {
     const S = meta.size_m, world = ([w, s, e, n]: [number, number, number, number]) => ({ west: w - S / 2, north: S / 2 - n, east: e - S / 2, south: S / 2 - s });
     this.edge = world(meta.whole);
+    this.only[meta.ground.levels - 1] = this.fine = world(meta.fine);
     const { west, north, east, south } = (this.outer = world(meta.far.whole));
     for (const [level, box] of Object.entries(meta.only ?? {})) this.only[level] = world(box);
     for (const [level, box] of Object.entries(meta.far.only)) this.far[level] = world(box);
@@ -171,10 +174,15 @@ export class Terrain {
     return (t.kids ??= [0, 1, 2, 3].map((k) => this.tile(t.level + 1, 2 * t.x + (k & 1), 2 * t.y + (k >> 1), t)));
   }
 
-  /** Whether it goes finer than this tile here. The detailed map does everywhere, unless it's cut down. */
+  /** Whether it goes finer than this tile here. The map does, but the finest only in the detailed part. */
   private finer(t: Tile): boolean {
     const next = t.level + 1, inside = (e?: Terrain["edge"]) => !!e && t.left >= e.west && t.top >= e.north && t.left + t.side <= e.east && t.top + t.side <= e.south;
-    return next < this.levels && (inside(this.edge) ? !this.only[next] || inside(this.only[next]) : inside(this.far[next]));
+    return next < this.levels && (next > 1 && inside(this.edge) ? !this.only[next] || inside(this.only[next]) : inside(this.far[next]));
+  }
+  /** Within how many of its sides a tile splits. On phones the mountains around make do with less, which leaves room for the canyon. By eye. */
+  private reachOf(t: Tile): number {
+    const { west, north, east, south } = this.edge, own = t.left < east && t.top < south && t.left + t.side > west && t.top + t.side > north;
+    return this.light && !own ? 0.7 * this.reach : this.reach;
   }
   /** How far past where anyone may go a place is, and which way is out. */
   past(x: number, z: number): { by: number; x: number; z: number } {
@@ -187,7 +195,7 @@ export class Terrain {
     return c < 0 || r < 0 || c >= this.across || r >= this.down ? null : this.best[r * this.across + c];
   }
 
-  /** Whether the detailed map has ground at world x, z, at least `margin` metres from its edge. */
+  /** Whether the map has ground of its own at world x, z, at least `margin` metres from its edge. */
   covers(x: number, z: number, margin = 0): boolean {
     const e = this.edge;
     return x > e.west + margin && x < e.east - margin && z > e.north + margin && z < e.south - margin;
@@ -379,7 +387,7 @@ diffuseColor.rgb = ground;`)
       const d = this.distance(t, camera.position), wanted = d < CLOSE || seen(t);
       // Fine ground behind the camera stays only while there's room.
       if (wanted || !t.level) t.used = this.frame;
-      if (this.finer(t) && d < this.reach * t.side) {
+      if (this.finer(t) && d < this.reachOf(t) * t.side) {
         const kids = this.kids(t);
         let all = true;
         for (const k of kids) if (k.state !== "ready") {

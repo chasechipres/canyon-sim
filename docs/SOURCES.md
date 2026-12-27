@@ -2,13 +2,13 @@
 
 Every source checked for the map, looked up at its owner on 2026-12-22. All are free and need no key unless it says so.
 Until December 27, 2026 the map was 27 by 18 km, southwest to Summit Park and Lambs Canyon, and counts in the second table are for that. Now "the map"
-is the 12 by 12 km around Tollgate Canyon, Lewis Peak and I-80, with coarser mountains around it out to 60 km across.
+is 17 by 20 km around Tollgate Canyon, Lewis Peak and I-80, the middle 11 by 14 of it in full detail, with coarser mountains around it out to 56 km across.
 
 ## Used
 
 | What | Source | Licence | Date | Covers | Used for |
 | --- | --- | --- | --- | --- | --- |
-| Ground and surface heights, 0.5 m | [Utah Geospatial Resource Center lidar](https://gis.utah.gov/products/sgid/elevation/lidar/) | CC BY 4.0 | 2020 | All of it: 144 km² | Ground, roofs, trees, plant cover |
+| Ground and surface heights, 0.5 m | [Utah Geospatial Resource Center lidar](https://gis.utah.gov/products/sgid/elevation/lidar/) | CC BY 4.0 | 2020 | All of it: 329 km² | Ground, roofs, trees, plant cover |
 | Aerial photo, 0.6 m, with infrared | [USDA NAIP](https://planetarycomputer.microsoft.com/dataset/naip), from Microsoft's Planetary Computer | Public domain | 8 and 9 July 2024, the newest found | All of it | Ground colour, roof and tree colour, what's alive |
 | Late October greenness, 10 m | [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/), from Element 84's copy on AWS | Free with credit to Copernicus | 23 Oct 2024, 28 Oct and 2 Nov 2025 | All of it | **New.** Which tall trees stay green, so evergreens aren't drawn as aspen |
 | Vegetation types, 30 m | [LANDFIRE](https://landfire.gov/) existing vegetation | Public domain | 2025 | All of it | **New.** Where aspen, maple and oak grow |
@@ -18,7 +18,7 @@ is the 12 by 12 km around Tollgate Canyon, Lewis Peak and I-80, with coarser mou
 | Buildings, roads, streams | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL | Live | All of it | Outlines and roads |
 | More buildings | [Overture Maps](https://overturemaps.org/), which adds Microsoft's and Google's | ODbL | Release 2026-12-16 | All of it | Outlines |
 | Radio towers on Lewis Peak | FCC licences, read at [Radyn](https://portal.radyn.com/license-search/locations/WPQR330) and [City-Data](https://www.city-data.com/towers/other-Coalville-Utah.html) on 27 December 2026 | Public record | WPQR330 to 2030; WQWR347 cancelled 2023; WQXX932 to 2036 | Lewis Peak | Which way dishes point and how high they hang. Places and heights come from the lidar |
-| The mountains around the map, 60 km across | [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program), 10 m, and NAIP | Public domain | Heights fetched 27 December 2026; photo July 2024 | All of it | Scenery |
+| The mountains around the map, 56 km across | [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program), 10 m, and NAIP | Public domain | Heights fetched 27 December 2026; photo July 2024 | All of it | Scenery |
 
 For the weather:
 

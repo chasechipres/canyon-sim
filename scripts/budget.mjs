@@ -18,8 +18,8 @@ const pick = (...want) => files.filter((f) => want.some((w) => (w instanceof Reg
 const meta = JSON.parse(readFileSync("dist/data/meta.json", "utf8"));
 /** Tiles of one level inside the biggest tile around the starting view: what the app waits for (Terrain.begin). */
 const near = (level) => {
-  const side = meta.ground.root_m, x = Math.floor((meta.focus[0] - meta.whole[0]) / side), y = Math.floor((meta.whole[3] - meta.focus[1]) / side), n = 2 ** level;
-  return Array.from({ length: n * n }, (_, k) => [x * n + (k % n), y * n + Math.floor(k / n)]).flatMap(([a, b]) => [`ground/${level}-${a}-${b}.bin`, `photo/${level}-${a}-${b}.avif`]);
+  const side = meta.ground.root_m, x = Math.floor((meta.focus[0] - meta.far.whole[0]) / side), y = Math.floor((meta.far.whole[3] - meta.focus[1]) / side), n = 2 ** level;
+  return Array.from({ length: n * n }, (_, k) => [x * n + (k % n), y * n + Math.floor(k / n)]).flatMap(([a, b]) => [`far/ground/${level}-${a}-${b}.bin`, `far/photo/${level}-${a}-${b}.avif`]);
 };
 const first = pick(/^index\.html$/, /^assets\/index-.*\.(js|css)$/, /^assets\/load\.worker/, "meta.json", ...near(0), ...near(1));
 const kb = (list) => Math.round(list.reduce((a, f) => a + size(f), 0) / 1024);

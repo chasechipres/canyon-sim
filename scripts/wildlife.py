@@ -129,7 +129,7 @@ def birds(box, name: str | None) -> list[int]:
 def summary(rows: list[dict], region: Region, here: dict[str, list[int]], flown: dict[str, list[int]]) -> dict:
     to, (x0, y0) = Transformer.from_crs(4326, region.epsg, always_xy=True), region.corner
     out: dict = {
-        "about": "Counts of recorded sightings on the map, by scripts/wildlife.py. months: January to December, on 27 by 18 km around, and so are birds, all kinds together. cells: kilometres east and north of the region's corner, and how many. rough: recorded, but placed only roughly or blurred on purpose.",
+        "about": "Counts of recorded sightings on the detailed map (fine_m in data/region.json), by scripts/wildlife.py. months: January to December, on 27 by 18 km around, and so are birds, all kinds together. cells: kilometres east and north of the region's corner, and how many. rough: recorded, but placed only roughly or blurred on purpose.",
         "credit": [f"iNaturalist Research-grade Observations, https://doi.org/10.15468/ab3s5x, from GBIF's copy of {MONTH}, each record CC0, CC BY or CC BY-NC by its observer", f"EOD – eBird Observation Dataset, Cornell Lab of Ornithology, https://doi.org/10.15468/aomfnb, CC BY 4.0, counted by GBIF.org on {date.today()}"],
         "kinds": {},
     }
@@ -139,7 +139,7 @@ def summary(rows: list[dict], region: Region, here: dict[str, list[int]], flown:
         for r in mine:
             x, y = to.transform(r["decimallongitude"], r["decimallatitude"])
             x, y = x - x0, y - y0
-            on = region.west <= x < region.east and region.south <= y < region.north
+            on = region.fine[0] <= x < region.fine[2] and region.fine[1] <= y < region.fine[3]
             if (r["coordinateuncertaintyinmeters"] or 0) > BLUR:
                 rough += on
                 continue
@@ -166,7 +166,7 @@ if __name__ == "__main__":
         lon, lat = zip(*(back.transform(x0 + x, y0 + y) for x in (w, e) for y in (s, n)))
         return (round(min(lon), 3), round(min(lat), 3), round(max(lon), 3), round(max(lat), 3))
 
-    box, wide = degrees(region.west, region.south, region.east, region.north), degrees(*WIDER)
+    box, wide = degrees(*region.fine), degrees(*WIDER)
     # The two halves can be run apart: a saved file of either is used instead of asking again.
     saved = dict(a.split("=", 1) for a in sys.argv[1:])
     rows = pq.read_table(saved["mammals"]).to_pylist() if "mammals" in saved else mammals(wide)

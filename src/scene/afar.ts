@@ -48,6 +48,6 @@ export function clear(terrain: Terrain, light: boolean) {
 
 /** How far back the view may go, m: far enough to see the canyon whole, near enough that homes and trees still read. A share of the detailed
  * map's shorter side, by how much the screen shows. */
-export function furthest({ edge: e }: Pick<Terrain, "edge">, { fov, aspect }: Pick<THREE.PerspectiveCamera, "fov" | "aspect">): number {
+export function furthest({ fine: e }: Pick<Terrain, "fine">, { fov, aspect }: Pick<THREE.PerspectiveCamera, "fov" | "aspect">): number {
   return (0.45 * Math.min(e.east - e.west, e.south - e.north)) / (2 * Math.tan((fov * Math.PI) / 360) * Math.sqrt(aspect));
 }

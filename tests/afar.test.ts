@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { furthest } from "../src/scene/afar.ts";
 
-const map = { edge: { west: -9000, north: -6000, east: 3000, south: 6000 } }, desk = { fov: 40, aspect: 16 / 9 }, phone = { fov: 55, aspect: 390 / 844 };
+const map = { fine: { west: -9000, north: -6000, east: 3000, south: 6000 } }, desk = { fov: 40, aspect: 16 / 9 }, phone = { fov: 55, aspect: 390 / 844 };
 
 test("the view goes back far enough for the whole canyon, and no further than the detailed map fills the picture", () => {
   const a = furthest(map, desk), b = furthest(map, phone);
