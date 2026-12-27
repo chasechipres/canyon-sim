@@ -3,6 +3,7 @@
 // fetched when one is near enough to see.
 import * as THREE from "three";
 import type { Pictures } from "../scene/models.ts";
+import { sendFirst } from "../scene/spare.ts";
 import type { Animal, Herd } from "./herd.ts";
 import { flies, type Anyone, type Kind } from "./kinds.ts";
 import { look, type Look } from "./shapes.ts";
@@ -78,6 +79,8 @@ export class Beasts {
   /** Small devices draw without the film look, which opens up the shade: there the coats are lighter instead. */
   private readonly bright: number;
 
+  /** Have the code for drawing them made before they're seen. */
+  warm: () => Promise<void> = async () => {};
   private readonly looks = new Map<Anyone, Look | Promise<void>>();
 
   constructor(light: boolean, private readonly from: Pictures) {
@@ -96,10 +99,11 @@ export class Beasts {
   async want(kind: Anyone): Promise<void> {
     const have = this.looks.get(kind);
     if (have) return have instanceof Promise ? have : undefined;
-    const coming = look(kind, this.from).then((l) => {
-      this.looks.set(kind, l);
+    const coming = look(kind, this.from).then(async (l) => {
       const mat = coat(kind, l, this.bright);
       for (const [name, g] of l.shapes) this.bed(name, g, mat, name === kind ? Math.min(CLOSE, MOST[kind]) : MOST[kind]);
+      await this.warm();
+      this.looks.set(kind, l);
     });
     this.looks.set(kind, coming);
     coming.catch(() => setTimeout(() => this.looks.delete(kind), 15000));
@@ -187,11 +191,11 @@ export class Beasts {
       mesh.visible = n > 0;
       if (!n) continue;
       this.drawn.triangles += (n * mesh.geometry.index!.count) / 3;
-      mesh.instanceMatrix.needsUpdate = move.needsUpdate = tone.needsUpdate = true;
+      sendFirst(n, mesh.instanceMatrix, move, tone);
     }
     this.shade.count = shades;
     this.shade.visible = shades > 0;
-    this.shade.instanceMatrix.needsUpdate = true;
+    if (shades) sendFirst(shades, this.shade.instanceMatrix);
   }
 }
 

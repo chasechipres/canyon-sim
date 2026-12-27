@@ -55,6 +55,8 @@ export class Turf {
   private readonly squares: (Square | null)[];
   private readonly levels: { mesh: THREE.Mesh; corners: THREE.InstancedBufferAttribute; from: number }[] = [];
   private stale = true;
+  /** Near enough to the ground to see any: from higher up nothing is worked out. */
+  private low = false;
   private readonly at = { x: 1e9, z: 0 };
   private readonly view = { frustum: new THREE.Frustum(), m: new THREE.Matrix4(), ball: new THREE.Sphere() };
   private readonly terrain: Terrain;
@@ -104,12 +106,12 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0,
   }
   /** Some squares in reach are still to be worked out: it goes on with every update. */
   get behind(): boolean {
-    return this.stale;
+    return this.low && this.stale;
   }
 
   /** @param up how high the camera is over the ground, m */
   update(camera: THREE.PerspectiveCamera, up: number) {
-    const { x, z } = camera.position, { size: { reach }, squares, levels, view } = this, low = up < reach;
+    const { x, z } = camera.position, { size: { reach }, squares, levels, view } = this, low = (this.low = up < reach);
     if (low && (this.stale || Math.floor(x / SIDE) !== this.at.x || Math.floor(z / SIDE) !== this.at.z)) this.fill(x, z);
     const n = levels.map(() => 0);
     if (low) {

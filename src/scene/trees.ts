@@ -4,9 +4,10 @@
 // detail, is in treeLooks.ts.
 import * as THREE from "three";
 import type { Meta } from "../map/decode.ts";
-import { ASPEN, EVERGREEN, MAPLE, type TileTrees } from "../map/tiles.ts";
+import { ASPEN, EVERGREEN, MAPLE, type Patch, type TileTrees } from "../map/tiles.ts";
 import type { Season } from "./groundGlsl.ts";
 import type { Models } from "./models.ts";
+import { finerThan, sendFirst } from "./spare.ts";
 import { disposeOwn } from "./terrain.ts";
 import { BARE, fineLook, plainLook, type TreeLook } from "./treeLooks.ts";
 import { SHAPES } from "./treeModels.ts";
@@ -38,8 +39,8 @@ const corners = (g: THREE.BufferGeometry) => (g.index ?? g.getAttribute("positio
 
 export class Forest {
   readonly group = new THREE.Group();
-  /** New trees are standing: shadows need another look. */
-  onGrown: () => void = () => {};
+  /** New trees are standing, in a square or everywhere: shadows need another look. */
+  onGrown: (where?: Patch) => void = () => {};
   private readonly squares: Square[] = [];
   private readonly side: number;
   /** World position of the north-west corner. */
@@ -112,6 +113,7 @@ export class Forest {
         out.center.set(at.getX(i), at.getY(i) + tall / 2, at.getZ(i));
         out.radius = tall / 2 + 1.5 * mesh.geometry.getAttribute("aShape").getX(i) + 1; // and room to sway
       };
+      finerThan(1, mesh);
       this.group.add(mesh);
       return mesh;
     }));
@@ -165,7 +167,7 @@ export class Forest {
       });
       q.state = "ready";
       this.stale = true;
-      this.onGrown();
+      this.onGrown({ left: west, top: this.north + q.y * this.side, side: this.side });
     } catch {
       q.state = "new";
       q.retry = performance.now() + 15000;
@@ -256,7 +258,7 @@ export class Forest {
         tint.array.set(s.tint.subarray(4 * i, 4 * i + 4), 4 * j);
         form.array.set(s.shape.subarray(2 * i, 2 * i + 2), 2 * j);
       });
-      at.needsUpdate = tint.needsUpdate = form.needsUpdate = true;
+      sendFirst(list.length, at, tint, form);
     }));
   }
 

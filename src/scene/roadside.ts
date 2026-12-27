@@ -6,6 +6,7 @@ import type { RoadLine } from "./cover.ts";
 import { NOISE_GLSL } from "./groundGlsl.ts";
 import { SNOW_GLSL, TONED_GLSL } from "./snow.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
+import { emptyShape, finerThan, sendFirst } from "./spare.ts";
 import type { Terrain } from "./terrain.ts";
 
 const dice = (a: number, b: number, k: number) => {
@@ -71,7 +72,8 @@ export class Roadside {
     this.grass.frustumCulled = false;
     this.grass.castShadow = this.grass.receiveShadow = true;
     this.grass.count = 0;
-    this.road = new THREE.Mesh(new THREE.BufferGeometry(), this.roadMaterial());
+    finerThan(0.3, this.grass);
+    this.road = new THREE.Mesh(emptyShape(), this.roadMaterial());
     this.road.frustumCulled = false;
     this.road.receiveShadow = true;
     this.road.visible = false;
@@ -328,7 +330,7 @@ if (uSnow > 0.0) {
       }
     }
     this.grass.count = n;
-    this.grass.instanceMatrix.needsUpdate = this.tint.needsUpdate = true;
+    sendFirst(n, this.grass.instanceMatrix, this.tint);
   }
 }
 

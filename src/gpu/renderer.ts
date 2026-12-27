@@ -819,7 +819,7 @@ export class GpuRenderer {
     this.lit = { suns: [], skies: [], ambient: new THREE.Color(0), shadows: [] };
     (around ?? what).traverseVisible((o) => { if ((o as THREE.Light).isLight) this.light(o as THREE.Light); });
     // Asked for the screen, it's for wherever the canyon was last drawn: with the film look on, that's a picture first.
-    const onto = this.target ? this.onto() : this.started ?? this.onto(), mood = this.mood(onto, this.lit, !!((around ?? what) as THREE.Scene).fog);
+    const flat = !this.lit.suns.length, onto = this.target ? this.onto() : flat ? this.onto(true) : this.started ?? this.onto(), mood = this.mood(onto, this.lit, !!((around ?? what) as THREE.Scene).fog);
     const shade = this.known({ format: null, samples: 1, depth: DEPTH, screen: false, width: 1, height: 1, canvas: null }), dark = this.mood(shade, { suns: [], skies: [], ambient: hue, shadows: [] }, false);
     this.turn++;
     what.traverse((x) => {

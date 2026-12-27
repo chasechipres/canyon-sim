@@ -179,6 +179,9 @@ export class SkyPicture {
     });
   }
 
+  get materials(): THREE.Material[] {
+    return [this.quad, this.plain, this.shrink].map((q) => q.material as THREE.Material);
+  }
   /** Paint it for a sun height and direction and a share of cloud: at once, or over the next frames. */
   paint(sky: Sky, elevation: number, azimuth: number, cloud: number, gloom: number, atOnce: boolean) {
     this.light(sky, elevation, cloud, gloom);
