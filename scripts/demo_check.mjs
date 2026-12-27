@@ -54,7 +54,7 @@ async function arrive(page, asked) {
     if (out.length || (await buttons(page)).join() !== FIRST(await sky(page))) wrong.push(`with the phone on its side these don't fit, or some are missing: ${out.join(", ")}`);
     await page.setViewportSize(size);
   }
-  const early = asked().filter((u) => /\/fire\/|\/(car|animals|wildlife)\.glb/.test(u));
+  const early = asked().filter((u) => /\/fire\/|\/car\.glb|\/models\/animals\//.test(u));
   if (early.length) wrong.push(`fetched before anyone asked for it: ${early.slice(0, 3).join(", ")}`);
   return wrong;
 }
@@ -361,6 +361,8 @@ async function drive(page, touch) {
   await press("#get-out");
   await run(0.1);
   check(await page.evaluate(() => !document.body.dataset.driving && document.querySelector(".drive").hidden && !window.canyon.view.controls.busy), "getting out left the car's view on");
+  // By day, whenever this runs: the birds are asleep once the sun is down, and the list is shorter.
+  await page.evaluate(() => { document.getElementById("weather-clear").click(); window.canyon.skies.set(13); });
   await press("#animals");
   await page.waitForSelector("#finder:not([hidden])");
   const list = await page.evaluate(() => { const r = document.getElementById("finder").getBoundingClientRect(); return { in: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, kinds: document.querySelectorAll("#finder button:not(:disabled) small").length, counts: document.getElementById("find-moose").textContent }; });

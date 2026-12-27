@@ -78,7 +78,7 @@ does nothing.
 
 **Drive** puts you in a car on the road you're looking at. **Find animals** lists thirteen kinds that live here, with how often people have
 really recorded each, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
-car when you get in (about 250 KB), the animals when you come down near the ground (about 1 MB, the three big ones first).
+car when you get in (about 250 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
 
@@ -120,9 +120,9 @@ places, and the app says so each time it takes you to one.
 - **Around noon** up to half of the deer and elk lie down, and they keep nearer the shade. How many is an estimate. That they move more by night comes from four years of cameras on the
   [wildlife bridge over I-80](https://rosap.ntl.bts.gov/view/dot/94307) at Parleys Summit, which is on this map (Utah DOT and Utah State University, May 2020 to September 2024): over
   3,600 mule deer, about 500 coyotes and 150 moose, and a few bears, mountain lions, bobcats, foxes and elk. 57% of the deer came by night.
-- They graze, wander, look up when you come near, and move off if you come too close. They never go on a road, so the car can't hit one.
+- They graze, wander, look up when you come near, and move off if you come too close, but not in the first moments after you pick them. They never go on a road, so the car can't hit one.
 - **Birds** circle, climb and glide on to the next place, over the real slopes. Pick one and you fly along with it. Drag to look around, scroll or pinch to
-  go closer. How they fly is by feel.
+  go closer. From behind and a little above, so its back, head and tail show. How they fly is by feel.
 - **Next** takes you on to another kind in another place, for as long as you like. It goes round the kinds that are out at this date and hour before it repeats one, takes a bird
   only now and then, and doesn't go back to a herd you've been to until you've been to them all. Done or Esc brings the first screen back.
 
@@ -132,7 +132,10 @@ places, and the app says so each time it takes you to one.
 
 - Antlers grow and drop with the date, by the National Park Service's months for [elk](https://www.nps.gov/yell/learn/nature/elk.htm),
   [mule deer](https://www.nps.gov/yell/learn/nature/mule-deer.htm) and [moose](https://www.nps.gov/yell/learn/nature/moose.htm) in Yellowstone.
-- The shapes are made by [models/car.py and models/animals.py](models/). The car is no real make.
+- **Up close** you stand by one of a herd, 4 to 8 m off, with the others behind it. If a tree turns out to be in the way, the view goes round it. Their feet are on the
+  ground as it's drawn, which on a phone can be half a metre off the measured one.
+- The shapes, coats and feathers are made by [models/car.py and models/animals.py](models/), from nothing but code and published sizes: each hair and
+  feather is drawn, then flattened into two pictures a kind, so an animal is 4,400 to 6,400 triangles close by and 500 to 700 further off. The car is no real make.
 - `src/explore/open.ts` is the way in: `main.ts` gives it a row for its buttons and calls `tick` every picture.
 
 ## The weather
@@ -224,6 +227,9 @@ npm run demo                                         # the small demo, in dist-d
   itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. `?quality=low` or `?quality=high` picks one.
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture.
+- The brush and grass around you are worked out in squares of 12.5 m, once, and kept while they're near. So is the picture of roads and shade under
+  the ground's detail: only its new edge is drawn. In a 20-second drive on a computer without a graphics card, the page's own work
+  went over 8 ms 24 times, down from 69, for the same plants. How that feels on a real computer or phone hasn't been measured.
 - Everything is drawn from near to far, the sky last, so what a hill or a tree hides costs next to nothing.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
   A phone closes a page that holds too much.

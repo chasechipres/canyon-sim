@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FROM, RELIEF, reaches, tileNormals, tileRelief } from "../src/map/tiles.ts";
+import * as THREE from "three";
+import { Brush } from "../src/scene/brush.ts";
 import { faces, longAxis } from "../src/scene/buildings.ts";
+import { makeSeason } from "../src/scene/groundGlsl.ts";
+import type { Terrain } from "../src/scene/terrain.ts";
 import { treeShapes } from "../src/scene/treeModels.ts";
 
 test("baked slopes point away from the climb", () => {
@@ -62,4 +66,43 @@ test("only what stands near a finer piece of ground is laid out again", () => {
   assert.ok(reaches(q, 200, 0, 1), "inside it");
   assert.ok(reaches(q, 70, 0, 40) && !reaches(q, 50, 0, 40), "west of it");
   assert.ok(!reaches(q, 330, 180, 40), "off its corner, where each way alone is near enough");
+});
+
+test("plants stay where they are as you move on, and only new ground is planted", () => {
+  const pen = new Proxy({}, { get: () => () => {}, set: () => true });
+  Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => pen }) } });
+  let asked = 0, high = 0, photo = true;
+  const land = {
+    edge: { west: -1000, north: -1000, east: 1000, south: 1000 }, uniforms: { uSnow: { value: 0 } }, covers: () => true, heightAt: () => high,
+    photoAt: (x: number, z: number, rgb: number[], soft: number[]) => {
+      asked++;
+      const v = 60 + 40 * Math.sin(x) * Math.sin(z);
+      Object.assign(rgb, [v, v + 25, v - 10]);
+      Object.assign(soft, [70, 90, 50]);
+      return photo;
+    },
+  } as unknown as Terrain;
+  const make = () => new Brush(land, makeSeason(), false), settle = (b: Brush, x: number, z: number) => { do b.update(new THREE.Vector3(x, high + 2, z)); while (b.behind); };
+  const plants = (b: Brush) => b.group.children.flatMap((o) => { const m = o as THREE.InstancedMesh; return Array.from({ length: m.count }, (_, k) => [...m.instanceMatrix.array.subarray(16 * k, 16 * k + 16)].join()); }).sort();
+  const walked = make(), fresh = make();
+  settle(walked, 0, 0);
+  const all = asked;
+  asked = 0;
+  settle(walked, 15, 0);
+  assert.ok(plants(walked).length > 1000 && asked < all * 0.3, `${asked} spots looked at again, of ${all}`);
+  settle(fresh, 15, 0);
+  assert.deepEqual(plants(walked), plants(fresh), "the same plants as someone sees who starts here");
+  high = 5; // finer ground
+  walked.again({ left: 0, top: 0, side: 50 });
+  settle(walked, 15, 0);
+  const ys = new Set(plants(walked).map((m) => Number(m.split(",")[13]).toFixed(2)));
+  assert.deepEqual([...ys].sort(), ["-0.05", "4.95"], "only the plants on the finer ground moved");
+  photo = false;
+  const early = make();
+  settle(early, 0, 0);
+  assert.equal(plants(early).length, 0);
+  photo = true;
+  early.again({ left: -500, top: -500, side: 1000 }, false);
+  settle(early, 0, 0);
+  assert.ok(plants(early).length > 1000, "planted once the photo is here");
 });

@@ -42,7 +42,7 @@ export const fromSite: Pictures = {
   model: async (file) => (await get(file)).arrayBuffer(),
 };
 
-async function texture(from: Pictures, file: string, across?: number): Promise<THREE.Texture> {
+export async function texture(from: Pictures, file: string, across?: number): Promise<THREE.Texture> {
   const get = () => from.picture(file, across) as Promise<ImageBitmap>, t = new THREE.Texture(await get());
   t.flipY = false;
   t.anisotropy = 8;

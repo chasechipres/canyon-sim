@@ -115,15 +115,16 @@ export class View {
     this.cover = new Cover(light ? 100 : 170, light ? 256 : 512, () => this.buildings.roads(), (x, z, r, each) => this.forest.crowns(x, z, r, each));
     this.brush.road = (x, z) => this.cover.road(x, z);
     this.sky = new Sky(light ? 2048 : 4096);
-    this.brush.onGrown = () => this.reshade();
+    this.brush.onGrown = () => (this.wearing ? this.film!.again(0) : this.reshade()); // only what stands close by casts a shadow
     this.buildings.onBuilt = this.forest.onGrown = () => {
       this.reshade();
       this.cover.again();
     };
+    this.buildings.onRoads = (where) => this.brush.again(where);
     this.buildings.onDressed = () => this.reshade();
     this.terrain.onRead = (where) => {
       this.roadside?.again(where);
-      this.brush.again(where);
+      this.brush.again(where, false);
     };
     this.terrain.onSharper = (where) => {
       this.roadside?.again(where);
@@ -179,7 +180,7 @@ export class View {
       this.forest.update(this.camera.position);
       this.buildings.update(this.camera.position);
       this.plant(this.camera.position, 0);
-      if (this.terrain.settled && this.forest.settled && this.buildings.settled) return;
+      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.brush.behind) return;
       await new Promise((ok) => setTimeout(ok, 50));
     }
     throw new Error("the view never finished loading");
@@ -458,7 +459,7 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
-    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 60) this.cover.update(p); // nothing grows on roads
+    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 110) this.cover.update(p); // nothing grows on roads, and plants start from this high
     this.brush.update(p);
     if (!this.wearing) return;
     const { roadside } = this;
