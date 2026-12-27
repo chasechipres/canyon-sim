@@ -269,9 +269,9 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. Behind is under 25 pictures a second, or under 48 on a
   screen so fine that a little softness hardly shows, like a phone's or a 4K one. If that doesn't make it quicker, it's undone (`src/scene/pace.ts`). `?quality=low` or `?quality=high` picks one.
 - **With no graphics card**, or in a browser that doesn't use it, the processor draws. The site notices by the name of what draws (`soft` in `src/scene/pace.ts`), starts with
-  the simple shapes, the plain look and half the sharpness, and says that hardware acceleration may help. Moving is still slow.
-  Chrome draws like that only when asked to; without a card
-  it otherwise says that it can't draw 3D.
+  the simple shapes, the plain look and half the sharpness, and says that turning on hardware acceleration may help. Moving is still slow. On a GitHub machine with 4 cores
+  and no card (Chrome, 1440 by 900, December 27, 2026) it opens after 17 s instead of 49, and a picture takes about 1.5 s instead of 5 to 7. Browsers that won't draw 3D without a card
+  say so instead. `?quality=high` turns this off.
 - **Shadows** are a second drawing of the whole scene, so they're only drawn anew when something that casts one has changed or come
   into their reach. New ones that come close together share a drawing (`src/scene/due.ts`), and what's too small to show in one is left out of it.
 - **Nothing long at once:** homes go up a few at a time, and what's laid out around the camera takes turns if it would hold up a picture
