@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   measure:
-    if: github.event.label.name == 'measure'
+    if: github.event.label.name == 'measure' || github.event.label.name == 'look'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -27,4 +27,4 @@ jobs:
           npx vite build --outDir "$RUNNER_TEMP/new" --emptyOutDir > /dev/null
           git checkout -q "$(cat .github/faster-before)" -- src index.html
           npx vite build --outDir "$RUNNER_TEMP/old" --emptyOutDir > /dev/null
-          node .github/faster.mjs ${{ matrix.size }} "old=$RUNNER_TEMP/old" "new=$RUNNER_TEMP/new"
+          ${{ github.event.label.name == 'look' && 'LOOK=1' || '' }} node .github/faster.mjs ${{ matrix.size }} "old=$RUNNER_TEMP/old" "new=$RUNNER_TEMP/new"

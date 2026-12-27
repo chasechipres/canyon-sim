@@ -82,8 +82,8 @@ uniform sampler2DShadow uShade0, uShade1, uShade2;
 uniform mat4 uShadeAt[3];
 uniform vec2 uPx;
 uniform float uBase, uThick, uCorners, uShafts, uTick;
-float lit(vec3 p) {
-  vec3 a = (uShadeAt[0] * vec4(p, 1.0)).xyz, b = (uShadeAt[1] * vec4(p, 1.0)).xyz, c = (uShadeAt[2] * vec4(p, 1.0)).xyz;
+/** Where the sun reaches, at a place in each of the three shadow pictures. */
+float lit(vec3 a, vec3 b, vec3 c) {
   if (all(lessThan(abs(a.xy - 0.5), vec2(0.49)))) return texture(uShade0, vec3(a.xy, a.z - 0.00001));
   if (all(lessThan(abs(b.xy - 0.5), vec2(0.49)))) return texture(uShade1, vec3(b.xy, b.z - 0.00003));
   if (all(lessThan(abs(c.xy - 0.5), vec2(0.49)))) return texture(uShade2, vec3(c.xy, c.z - 0.0001));
@@ -121,12 +121,13 @@ void main() {
   if (uShafts > 0.0) {
     // More steps close by, where shafts of light between trees are narrow.
     float end = min(far, 5000.0), got = 0.0, all_ = 0.0, was = 0.0;
+    // Where the way there begins in each shadow picture, and how it goes on a metre at a time: they're flat, so it stays straight.
+    vec3 a = (uShadeAt[0] * vec4(uEye, 1.0)).xyz, b = (uShadeAt[1] * vec4(uEye, 1.0)).xyz, c = (uShadeAt[2] * vec4(uEye, 1.0)).xyz, da = mat3(uShadeAt[0]) * ray, db = mat3(uShadeAt[1]) * ray, dc = mat3(uShadeAt[2]) * ray;
     for (int k = 0; k < 14; k++) {
       float t = pow((float(k) + dice) / 14.0, 2.2) * end, next = pow((float(k) + 1.0) / 14.0, 2.2) * end;
-      vec3 at = uEye + ray * t;
-      float w = (next - was) * exp(-max(at.y - uBase, -200.0) / TALL) * exp(-airUpTo(uEye, ray, t, uBase, uThick));
+      float w = (next - was) * exp(-max(uEye.y + ray.y * t - uBase, -200.0) / TALL) * exp(-airUpTo(uEye, ray, t, uBase, uThick));
       was = next;
-      got += w * lit(at);
+      got += w * lit(a + da * t, b + db * t, c + dc * t);
       all_ += w;
     }
     sun = got / max(all_, 1e-5);
@@ -236,6 +237,10 @@ void main() {
   vec4 q = uLast * vec4(w, 1.0), box = uKeep * vec4(w, 1.0);
   vec2 v = q.w > 0.0 && !(box.w > 0.0 && all(lessThan(abs(box.xyz), vec3(1.0)))) ? (vUv - (q.xy / q.w * 0.5 + 0.5)) * uShutter : vec2(0.0);
   float l = length(v);
+  if (l < 0.0003) { // under half a dot: nothing to smear
+    gl_FragColor = vec4(min(textureLod(uPicture, vUv, 0.0).rgb, 30.0), 1.0);
+    return;
+  }
   v *= min(1.0, 0.035 / max(l, 1e-5));
   vec3 s = vec3(0.0);
   float dice = ign(gl_FragCoord.xy) - 0.5;
