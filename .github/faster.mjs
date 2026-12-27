@@ -1,6 +1,6 @@
 // Temporary: what each part costs the page, and how much it asks of the graphics card, for two builds on one machine.
 // Usage: node .github/faster.mjs <phone|computer> name=url [name=url]
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import * as playwright from "playwright-core";
@@ -9,7 +9,7 @@ const serve = (dir) => new Promise((ok) => {
   const s = createServer((q, a) => {
     const file = join(dir, normalize(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"));
     if (!existsSync(file)) return a.writeHead(404).end();
-    a.writeHead(200, { "content-type": kinds[extname(file)] ?? "application/octet-stream" });
+    a.writeHead(200, { "content-type": kinds[extname(file)] ?? "application/octet-stream", "content-length": statSync(file).size });
     createReadStream(file).pipe(a);
   }).listen(0, "127.0.0.1", () => ok(`http://127.0.0.1:${s.address().port}/`));
 });
@@ -113,15 +113,42 @@ if (process.env.LOOK) {
   await browser.close();
   process.exit(0);
 }
+/** The longest stretches the page was busy without a break, and who had the time. */
+function stops({ nodes, samples, timeDeltas, startTime }, most = 5) {
+  const by = new Map(nodes.map((n) => [n.id, n])), up = new Map();
+  for (const n of nodes) for (const c of n.children ?? []) up.set(c, n.id);
+  const idle = (id) => /^\((idle|program|root)\)$/.test(by.get(id).callFrame.functionName);
+  const runs = []; let at = startTime, run = null;
+  samples.forEach((id, k) => {
+    at += timeDeltas[k];
+    if (idle(id)) { if (run && at - run.last > 1500) { runs.push(run); run = null; } return; }
+    run ??= { from: at, last: at, ids: [] };
+    if (at - run.last > 4000 + timeDeltas[k]) { runs.push(run); run = { from: at, last: at, ids: [] }; }
+    run.last = at; run.ids.push([id, timeDeltas[k + 1] ?? 0]);
+  });
+  if (run) runs.push(run);
+  return runs.map((q) => ({ ms: Math.round((q.last - q.from) / 1000), q })).sort((a, b) => b.ms - a.ms).slice(0, most).filter((o) => o.ms > 25).map(({ ms, q }) => {
+    const self = {}, all = {};
+    for (const [id, d] of q.ids) { let first = true; const seen = new Set(); for (let k = id; k; k = up.get(k)) { const f = by.get(k).callFrame.functionName || "(unnamed)"; if (first) self[f] = (self[f] ?? 0) + d / 1000; first = false; if (!seen.has(f)) all[f] = (all[f] ?? 0) + d / 1000; seen.add(f); } }
+    const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ");
+    return `${ms} ms at ${Math.round((q.from - startTime) / 1000)}: itself ${top(self, 6)} | within ${top(all, 16)}`;
+  });
+}
 const wanted = /^(opening the page|driving|flying.*|done|Getting ready.*)$/;
 for (const b of builds) {
   const [name, dir] = b.split(/=(.*)/), url = await serve(dir), page = await (await browser.newContext(options)).newPage();
   page.on("pageerror", (e) => console.log(`${name} crashed: ${e.message}`));
   await page.addInitScript(spy);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
+  const profile = () => cdp.send("Profiler.start"), told = async (what) => { for (const l of stops((await cdp.send("Profiler.stop")).profile)) console.log(`${name} ${size} stop, ${what}: ${l}`); };
   try {
     const t = Date.now();
+    await profile();
     await page.goto(`${url}?speed&quality=${quality}`);
     await page.waitForSelector("body[data-sharp=yes]", { state: "attached", timeout: 240_000 });
+    await told("opening");
     const ready = Date.now() - t, marks = await page.evaluate(() => ({ canyon: Math.round(performance.getEntriesByName("canyon")[0]?.startTime ?? 0), long: window.__long }));
     console.log(`${name} ${size} opening: first look ${marks.canyon} ms, all here ${ready} ms, freezes ${JSON.stringify((marks.long ?? []).filter(([, d]) => d > 80))}`);
     await page.waitForSelector("body[data-speed=done]", { state: "attached", timeout: 900_000 });
@@ -134,13 +161,16 @@ for (const b of builds) {
     await page.evaluate(() => localStorage.clear());
     await page.goto(`${url}?quality=${quality}`);
     await page.waitForSelector("body[data-sharp=yes]", { state: "attached", timeout: 240_000 });
+    await profile();
     const snowy = await page.evaluate(async () => {
       const { view, explore, skies } = window.canyon, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), c = window.__c;
       delete document.body.dataset.sharp;
       const gaps = []; let last = 0, on = true;
       const tick = (t) => { if (last) gaps.push(t - last); last = t; if (on) requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
-      const sum = (what, from) => { const g = gaps.splice(0).sort((a, b) => a - b), at = (k) => Math.round(g[Math.min(g.length - 1, Math.floor(k * g.length))]); return { what, pictures: g.length, usual: at(0.5), slow5: at(0.95), slow1: at(0.99), worst: at(1), over34: g.filter((x) => x > 34).length, ...Object.fromEntries(["shades", "links", "bufMB", "texMB", "shadeTris", "tris"].map((k) => [k, Math.round(c[k] - from[k])])) }; };
+      const known = new Set(view.renderer.info.programs.map((p) => p.cacheKey)), had = new Set(known);
+      const fresh = () => { const now = view.renderer.info.programs.map((p) => p.cacheKey), out = now.filter((k) => !had.has(k)).map((k) => (known.has(k) ? "again " : "") + k.replace(/#[^]*\n/g, "").split(",").filter((x) => /[a-z]{3}/.test(x)).join(",").slice(0, 60)); had.clear(); for (const k of now) { had.add(k); known.add(k); } return out; };
+      const sum = (what, from) => { const g = gaps.splice(0).sort((a, b) => a - b), at = (k) => Math.round(g[Math.min(g.length - 1, Math.floor(k * g.length))]); return { what, made: fresh(), pictures: g.length, usual: at(0.5), slow5: at(0.95), slow1: at(0.99), worst: at(1), over34: g.filter((x) => x > 34).length, ...Object.fromEntries(["shades", "links", "bufMB", "texMB", "shadeTris", "tris"].map((k) => [k, Math.round(c[k] - from[k])])) }; };
       const out = [];
       let from = { ...c };
       await wait(5000); out.push(sum("opening view", from)); from = { ...c };
@@ -160,6 +190,7 @@ for (const b of builds) {
       on = false;
       return out;
     });
+    await told("as used");
     for (const o of snowy) console.log(`${name} ${size} as used, ${JSON.stringify(o)}`);
   } catch (e) { console.log(`${name} ${size}: ${e.message}`); }
   await page.close();

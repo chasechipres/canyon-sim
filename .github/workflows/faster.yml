@@ -24,7 +24,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - run: |
-          npx vite build --outDir "$RUNNER_TEMP/new" --emptyOutDir > /dev/null
+          npx vite build --outDir "$RUNNER_TEMP/new" --emptyOutDir --minify false > /dev/null
           git checkout -q "$(cat .github/faster-before)" -- src index.html
-          npx vite build --outDir "$RUNNER_TEMP/old" --emptyOutDir > /dev/null
+          npx vite build --outDir "$RUNNER_TEMP/old" --emptyOutDir --minify false > /dev/null
           ${{ github.event.label.name == 'look' && 'LOOK=1' || '' }} node .github/faster.mjs ${{ matrix.size }} "old=$RUNNER_TEMP/old" "new=$RUNNER_TEMP/new"
