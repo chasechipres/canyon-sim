@@ -4,6 +4,7 @@
 // are drawn as distances alone, and code is made beside the page while what it's for keeps its old look.
 import * as THREE from "three-itself";
 import { getDFGLUT } from "three/src/renderers/shaders/DFGLUTData.js";
+import { Ahead, pack, signOf, type Asked, type File, type Known } from "./ahead.ts";
 import { assemble, keyOf, refresh, type Around, type Uniforms } from "./assemble.ts";
 import { theCard } from "./device.ts";
 import { PICTURE, SUNS, THING, toWgsl, type Field, type Kind, type Program } from "./glsl.ts";
@@ -18,17 +19,20 @@ type Attribute = THREE.BufferAttribute & { isInterleavedBufferAttribute?: boolea
 
 /** Numbers of a shape on the card. */
 interface Store { buffer: GPUBuffer; version: number; format: GPUVertexFormat; stride: number; way: "f" | "i" | "u"; /** Numbers there are for each corner here, and are kept for it on the card. */ from: number; to: number }
+/** A pipeline, or word of when it'll be there. */
+interface Made { ready: GPURenderPipeline | null; coming: Promise<void> | null }
 /** One shader, for all materials that come to the same. */
-interface Code {
+interface Code extends Omit<Known, "asked"> {
   id: number;
-  program: Program;
   vertex: GPUShaderModule;
   fragment: GPUShaderModule;
   /** Whether its second half decides if there's anything there at all: shadows can do without it otherwise. */
   cuts: boolean;
   own: GPUBindGroupLayout;
   layout: GPUPipelineLayout;
-  pipelines: Map<number, { ready: GPURenderPipeline | null; coming: Promise<void> | null }>;
+  pipelines: Map<number, Made>;
+  /** The same by what was asked for, as many a key comes to the same in the end. */
+  same: Map<string, Made>;
 }
 /** A material together with its shader. */
 interface Dressed {
@@ -113,6 +117,8 @@ export class GpuRenderer {
     this.nothing = device.createBindGroup({ layout: this.none, entries: [] });
     this.numbers = this.room(1 << 20);
     this.full = [];
+    this.ahead = new Ahead((known, asked) => device.createRenderPipelineAsync(this.recipe(this.coded(known), asked)), (sign, asked) => !!this.signed.get(sign)?.same.has(asked));
+    void this.ahead.from(new URL(`ahead/${this.samples > 1 ? "phone" : "computer"}.json`, document.baseURI).href);
   }
 
   // ------------------------------------------------------------------------------------------------ settings
@@ -378,6 +384,10 @@ export class GpuRenderer {
 
   // ------------------------------------------------------------------------------------------------ materials
   private readonly codes = new Map<string, Code>();
+  /** The same by what they were made from. */
+  private readonly signed = new Map<string, Code>();
+  /** Shaders and pipelines that were found out about before the page was opened. */
+  private readonly ahead: Ahead;
   private readonly pictureLayout: GPUBindGroupLayout;
   private readonly thingLayout: GPUBindGroupLayout;
   private readonly wardrobe = new WeakMap<THREE.Material, { version: number; last: Last | null; by: Map<string, Dressed>; /** From before it changed, to draw with until its new shader is made. */ old: Map<string, Dressed> | null }>();
@@ -430,7 +440,16 @@ export class GpuRenderer {
     let code = this.codes.get(key);
     if (!code) {
       const has = { ...g.attributes, ...(o.isInstancedMesh && { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor }) } as Record<string, Attribute | null>;
-      code = this.build(toWgsl(source.vertex, source.fragment, { points: !!o.isPoints, kind: (n) => kinds.get(n)?.kind, attribute: (n) => (has[n] ? wayOf(has[n]) : null) }), m, kinds);
+      const options = { points: !!o.isPoints, kind: (n: string) => kinds.get(n)?.kind, attribute: (n: string) => (has[n] ? wayOf(has[n]) : null) };
+      const sign = signOf([source.vertex, source.fragment, options.points, ...[...kinds].map(([n, p]) => `${n}${p.kind}${+p.exact}`), ...Object.keys(has).filter((n) => has[n]).sort().map((n) => n + options.attribute(n))].join("|"));
+      code = this.signed.get(sign);
+      if (!code) {
+        const early = this.ahead.code(sign);
+        code = this.coded(early ?? (() => {
+          const program = toWgsl(source.vertex, source.fragment, options);
+          return { sign, program, entries: bindings(program, kinds) };
+        })());
+      }
       this.codes.set(key, code);
     }
     const d: Dressed = {
@@ -441,20 +460,29 @@ export class GpuRenderer {
     this.fits(d);
     return d;
   }
-  private build(program: Program, m: THREE.Material, kinds: Map<string, Picture>): Code {
-    const { device } = this, label = m.name || m.customProgramCacheKey().slice(0, 40) || m.type, entries: GPUBindGroupLayoutEntry[] = [];
-    if (program.own.size) entries.push({ binding: 0, visibility: VERTEX | FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: program.own.size } });
-    for (const { name, kind, binding } of program.textures) {
-      const exact = kinds.get(name)?.exact, deep = kind === "depth" || kind === "depths";
-      entries.push({ binding, visibility: VERTEX | FRAGMENT, texture: { sampleType: deep || kind === "shade" ? "depth" : exact ? "unfilterable-float" : "float", viewDimension: kind === "stack" ? "2d-array" : "2d", multisampled: kind === "depths" } });
-      if (!deep) entries.push({ binding: binding + 1, visibility: VERTEX | FRAGMENT, sampler: { type: kind === "shade" ? "comparison" : exact ? "non-filtering" : "filtering" } });
-    }
-    const own = entries.length ? device.createBindGroupLayout({ entries }) : this.none;
-    return {
-      id: this.codes.size, program, own, cuts: /\bdiscard;|gl_FragDepth/.test(program.fragment), pipelines: new Map(),
-      vertex: device.createShaderModule({ code: program.vertex, label: `${label} corners` }), fragment: device.createShaderModule({ code: program.fragment, label: `${label} pixels` }),
+  /** The card's side of a shader. */
+  private coded(k: Omit<Known, "asked">): Code {
+    let code = this.signed.get(k.sign);
+    if (code) return code;
+    const { device } = this, { program, entries, sign } = k, own = entries.length ? device.createBindGroupLayout({ entries }) : this.none;
+    code = {
+      id: this.signed.size, sign, program, entries, own, cuts: /\bdiscard;|gl_FragDepth/.test(program.fragment), pipelines: new Map(), same: new Map(),
+      vertex: this.module(program.vertex), fragment: this.module(program.fragment),
       layout: device.createPipelineLayout({ bindGroupLayouts: [this.pictureLayout, own, this.thingLayout] }),
     };
+    this.signed.set(sign, code);
+    return code;
+  }
+  /** Many materials differ in one half only. */
+  private readonly modules = new Map<string, GPUShaderModule>();
+  private module(code: string): GPUShaderModule {
+    let m = this.modules.get(code);
+    if (!m) this.modules.set(code, (m = this.device.createShaderModule({ code })));
+    return m;
+  }
+  /** All shaders so far and what they were used for, to be put beside the page for the next one who opens it. */
+  kept(): File {
+    return pack([...this.signed.values()].filter((c) => c.same.size).map(({ sign, program, entries, same }) => ({ sign, program, entries, asked: [...same.keys()] })));
   }
   /** What a material asks of the card besides its shader, as a number. */
   private readonly rares = new Map<string, number>([["", 0]]);
@@ -472,24 +500,34 @@ export class GpuRenderer {
     const mirrored = !!o.isMesh && o.matrixWorld.determinant() < 0, key = this.ask(m, o, mirrored) + 2 ** 24 * (onto.id + 64 * this.form(g));
     let p = code.pipelines.get(key);
     if (p && (p.ready || !now)) return p.ready;
-    const instanced = (name: string) => o.isPoints || name === "instanceMatrix" || name === "instanceColor" || !!(g.attributes[name] as Attribute | undefined)?.isInstancedBufferAttribute, flipY = onto.screen ? 1 : -1, shade = !onto.format;
-    const d: GPURenderPipelineDescriptor = {
-      layout: code.layout,
-      vertex: { module: code.vertex, constants: { flipY }, buffers: stores.map((s, k): GPUVertexBufferLayout => {
+    const instanced = (name: string) => o.isPoints || name === "instanceMatrix" || name === "instanceColor" || !!(g.attributes[name] as Attribute | undefined)?.isInstancedBufferAttribute, shade = !onto.format;
+    const what: Asked = {
+      flipY: onto.screen ? 1 : -1,
+      buffers: stores.map((s, k): GPUVertexBufferLayout => {
         const { name, type, location } = code.program.attributes[k];
         return { arrayStride: s.stride, stepMode: instanced(name) ? "instance" : "vertex", attributes: type === "mat4" ? [0, 1, 2, 3].map((q) => ({ shaderLocation: location + q, offset: 16 * q, format: "float32x4" })) : [{ shaderLocation: location, offset: 0, format: s.format }] };
-      }) },
+      }),
       // Pictures drawn into are upside down here, and so is what counts as the front.
       primitive: { topology: o.isLineSegments ? "line-list" : o.isLine ? "line-strip" : "triangle-list", frontFace: onto.screen !== mirrored ? "ccw" : "cw", cullMode: m.side === THREE.DoubleSide || o.isPoints ? "none" : m.side === THREE.BackSide ? "front" : "back" },
       multisample: { count: onto.samples, alphaToCoverageEnabled: m.alphaToCoverage && onto.samples > 1 },
       ...(onto.depth && { depthStencil: { format: onto.depth, depthCompare: m.depthTest ? NEARER[m.depthFunc] : "always", depthWriteEnabled: m.depthTest && m.depthWrite, ...(m.polygonOffset && !o.isLine && !o.isPoints && { depthBias: m.polygonOffsetUnits, depthBiasSlopeScale: m.polygonOffsetFactor }) } }),
-      ...((!shade || code.cuts) && { fragment: { module: code.fragment, constants: { flipY }, targets: shade ? [] : [{ format: onto.format!, blend: blend(m), writeMask: m.colorWrite ? 0xf : 0 }] } }),
-    };
-    const made = (p = { ready: null as GPURenderPipeline | null, coming: null as Promise<void> | null });
-    if (now) made.ready = this.device.createRenderPipeline(d);
-    else made.coming = this.device.createRenderPipelineAsync(d).then((x) => { made.ready = x; }, (e: Error) => console.error(`the WebGPU version couldn't make a shader: ${e.message}`));
+      targets: shade ? (code.cuts ? [] : null) : [{ format: onto.screen ? "canvas" : onto.format!, blend: blend(m), writeMask: m.colorWrite ? 0xf : 0 }],
+    }, asked = JSON.stringify(what);
+    p = code.same.get(asked);
+    if (!p) {
+      const early = this.ahead.pipeline(code.sign, asked, now), made: Made = (p = { ready: early?.ready ?? null, coming: null });
+      if (!p.ready && !now) p.coming = (early?.made ?? this.device.createRenderPipelineAsync(this.recipe(code, what))).then((x) => { made.ready = x; }, (e: Error) => console.error(`the WebGPU version couldn't make a shader: ${e.message}`));
+      code.same.set(asked, p);
+    }
+    if (now) p.ready ??= this.device.createRenderPipeline(this.recipe(code, what));
     code.pipelines.set(key, p);
     return p.ready;
+  }
+  private recipe(code: Pick<Code, "layout" | "vertex" | "fragment">, { flipY, buffers, targets, ...rest }: Asked): GPURenderPipelineDescriptor {
+    return {
+      ...rest, layout: code.layout, vertex: { module: code.vertex, constants: { flipY }, buffers },
+      ...(targets && { fragment: { module: code.fragment, constants: { flipY }, targets: targets.map((t) => ({ ...t, format: t.format === "canvas" ? this.screenFormat : t.format })) } }),
+    };
   }
 
   /** Lay a material's numbers out for the card, once for each scene, and have the group of its pictures ready. */
@@ -845,6 +883,17 @@ export class GpuRenderer {
 }
 
 const m4v = new THREE.Vector3();
+/** What a shader's own numbers and pictures are to the card. */
+function bindings(program: Program, kinds: Map<string, Picture>): GPUBindGroupLayoutEntry[] {
+  const entries: GPUBindGroupLayoutEntry[] = [];
+  if (program.own.size) entries.push({ binding: 0, visibility: VERTEX | FRAGMENT, buffer: { hasDynamicOffset: true, minBindingSize: program.own.size } });
+  for (const { name, kind, binding } of program.textures) {
+    const exact = kinds.get(name)?.exact, deep = kind === "depth" || kind === "depths";
+    entries.push({ binding, visibility: VERTEX | FRAGMENT, texture: { sampleType: deep || kind === "shade" ? "depth" : exact ? "unfilterable-float" : "float", viewDimension: kind === "stack" ? "2d-array" : "2d", multisampled: kind === "depths" } });
+    if (!deep) entries.push({ binding: binding + 1, visibility: VERTEX | FRAGMENT, sampler: { type: kind === "shade" ? "comparison" : exact ? "non-filtering" : "filtering" } });
+  }
+  return entries;
+}
 const PLACE = Object.fromEntries(PICTURE.fields.map((f) => [f.name, f])), SPOT = Object.fromEntries(THING.fields.map((f) => [f.name, f]));
 /** How the numbers of an attribute come into a shader. */
 function wayOf(a: Attribute): "f" | "i" | "u" {

@@ -28,7 +28,7 @@ export const LEAF_PX = [1024, 512];
 export function leafTexture(): THREE.Texture {
   const c = document.createElement("canvas");
   [c.width, c.height] = LEAF_PX;
-  const g = c.getContext("2d")!, r = dice(7);
+  const g = c.getContext("2d", { willReadFrequently: true })!, r = dice(7);
   const grey = (v: number) => `rgb(${v | 0},${v | 0},${v | 0})`;
   // Sprays of leaves with gaps between, darker underneath.
   for (let k = 0; k < 46; k++) {

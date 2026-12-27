@@ -18,7 +18,7 @@ export function twigTexture(light: boolean): THREE.Texture {
   if (made) return made;
   const px = light ? 256 : 512, c = document.createElement("canvas");
   c.width = c.height = 2 * px;
-  const g = c.getContext("2d")!, r = dice(19), one = px / 256;
+  const g = c.getContext("2d", { willReadFrequently: true })!, r = dice(19), one = px / 256;
   g.lineCap = "round";
   const lines: [number, number, number, number, number, number][] = [];
   const grow = (x: number, y: number, way: number, long: number, wide: number, depth: number) => {

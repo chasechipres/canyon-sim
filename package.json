@@ -14,6 +14,7 @@
     "map": "node scripts/map.mjs",
     "site": "SITE=1 vite build && WEBGPU=1 vite build",
     "webgpu": "WEBGPU=1 vite --host 127.0.0.1",
+    "webgpu:ahead": "node scripts/webgpu_ahead.mjs",
     "webgpu:check": "node scripts/webgpu_check.mjs",
     "demo": "python3 scripts/demo_map.py && DEMO=1 vite build",
     "demo:check": "node scripts/demo_check.mjs",
