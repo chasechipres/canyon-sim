@@ -7,21 +7,21 @@ Everything comes from free public services, no keys:
   - Aerial photo: USDA NAIP, 0.6 m with near infrared (photo.py).
   - Which trees are evergreens, aspen or maple: Sentinel-2 in late October (fall.py) and LANDFIRE's vegetation types.
   - Lakes and ponds: USGS 3D Hydrography Program. What buildings are used for: USA Structures.
-  - Fuel and canopy: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, canopy base height and bulk density.
+  - What else grows where: LANDFIRE 2025 (or 2024) 40 Scott & Burgan fuel models, for where animals would be.
   - Buildings, roads, streams: OpenStreetMap through the Overpass API, plus Overture Maps building footprints
     (which add Microsoft's and Google's) for homes OpenStreetMap doesn't have yet.
-  - The hills around the map: USGS 3D Elevation Program and NAIP, coarse.
+  - The mountains around the map: USGS 3D Elevation Program and NAIP, coarser the further out.
 
 Outputs (north-up; squares are named X-Y from the map's north-west corner):
   meta.json          region, extent, scales, how well things matched, sources and when they were fetched
   squares/X-Y.json   buildings (outlines), roads and streams, in metres from the region's corner
   roofs/X-Y.json     the measured roof faces of those buildings
-  fire/X-Y.bin       what a fire needs per 10 m cell: height, fuel, plant cover, canopy (fire_square in tiles.py)
+  plants/X-Y.bin     what grows there per 10 m cell: height, kind, cover (plant_square in tiles.py)
   trees/X-Y.bin      every tree of a 1.5 km square (write_trees in lidar.py)
   ground/, photo/    tiles that load as you zoom (tiles.py)
-  around-*           elevation and photo of the hills around the map, for the view only
+  far/ground/, far/photo/   the same kind of tiles of the mountains around, for the view only (prep_far)
 
-Usage: python3 scripts/prep_data.py [--region data/region.json] [--out public/data] [--squares 0-0,3-1] [--again]
+Usage: python3 scripts/prep_data.py [--region data/region.json] [--out public/data] [--squares 0-0,3-1] [--again] [--far]
 Squares already made are skipped unless --again is given, so it can be stopped and restarted. A square downloads about
 400 MB of lidar and part of a 450 MB photo. Only the newest are kept in .cache/ (git-ignored): 14 GB at most.
 """
@@ -129,9 +129,6 @@ def read_tiff(body: bytes) -> np.ndarray:
     return tifffile.imread(io.BytesIO(body))
 
 
-LANDFIRE_USED: dict[str, str] = {}
-
-
 def landfire(layer: str, region: Region) -> np.ndarray:
     size = (int((region.east - region.west) / region.cell), int((region.north - region.south) / region.cell))
     errors = []
@@ -143,7 +140,6 @@ def landfire(layer: str, region: Region) -> np.ndarray:
                 interpolation="RSP_NearestNeighbor",
             )
             a = read_tiff(body)
-            LANDFIRE_USED[layer] = f"{version}: {url.split('/rest/services/')[1].split('/exportImage')[0].format(layer=layer)}"
             break
         except Exception as e:
             errors.append(str(e))
@@ -156,7 +152,7 @@ def landfire(layer: str, region: Region) -> np.ndarray:
 
 
 def fuel_layers(region: Region) -> dict[str, np.ndarray]:
-    """LANDFIRE over the whole map, a value per fire cell: fuel model, canopy base height (m x 10), bulk density (x 100)."""
+    """LANDFIRE and late greenness over the whole map, a value per 10 m cell."""
     fuel = landfire("FBFM40", region)
     fuel[(fuel < 91) | (fuel > 204)] = 99  # no data: treat as bare ground
     grows = landfire("EVT", region)
@@ -165,13 +161,13 @@ def fuel_layers(region: Region) -> dict[str, np.ndarray]:
     if not keep.exists():
         log("late October greenness: Sentinel-2")
         np.save(keep, fall.late_green(region.utm, ll, region.raw["fall_days"], "12TVL"))
-    return {"grows": grows, "fall": np.load(keep), "fuel": fuel, "cbh": np.clip(landfire("CBH", region), 0, 255), "cbd": np.clip(landfire("CBD", region), 0, 255)}
+    return {"grows": grows, "fall": np.load(keep), "fuel": fuel}
 
 
 def sharpen_fuel(lf: np.ndarray, veg: np.ndarray, roads: list[dict], q: Square, cell: float) -> np.ndarray:
     """LANDFIRE's fuel is one value per 30 m, and it calls whole house lots "urban, doesn't burn", oak and all. Use the
     lidar's 10 m plant cover to put back clearings, thickets and the brush around homes. Rules are this project's
-    estimate; LANDFIRE's own value is kept beside it for comparison."""
+    estimate."""
     n = lf.shape[0]
     tall, height, brush = veg[..., 0].astype(int), veg[..., 1] / 10, veg[..., 2].astype(int)
     woody = tall + brush
@@ -198,25 +194,32 @@ def sharpen_fuel(lf: np.ndarray, veg: np.ndarray, roads: list[dict], q: Square, 
     return fuel
 
 
-def prep_around(region: Region, out: Path, meta: dict) -> None:
-    """The hills around the map, so it doesn't end in thin air. Coarse, and only for looking at."""
-    size, dem_px, photo_px = region.raw["around_m"], 512, 2560
-    log(f"surroundings: {size / 1000:g} km square")
-    bbox = region.utm
-    cx, cy = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
-    box = (cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
-    h = read_tiff(export_image(DEM_SERVICE, box, region.epsg, (dem_px, dem_px), format="tiff", pixelType="F32",
-                               noData="-9999", compression="None", interpolation="RSP_BilinearInterpolation")).astype(np.float64)
-    if h.ndim == 3:
-        h = h[..., 0]
-    h[h < -1000] = np.median(h[h > -1000])
-    base = math.floor(float(h.min()))
-    Image.fromarray(np.round((h - base) / 0.5).astype(np.uint16)).save(out / "around-dem.png", optimize=True)
-    to_ll = Transformer.from_crs(region.epsg, 4326, always_xy=True)
-    rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], photo_px, log)
-    Image.fromarray(rgb).save(out / "around-photo.avif", quality=55, subsampling="4:4:4", speed=6)
-    x, y = region.corner
-    meta["around"] = {"size_m": size, "center": [cx - x, cy - y], "px": dem_px, "base_m": base, "step_m": 0.5}
+def prep_far(region: Region, out: Path) -> dict:
+    """The mountains around the map, to look at and not to go to: tiles like the map's own, but only as fine as anyone gets to see. region.json's
+    far_m says how far out each level goes. They count from the corner of level 0, and leave out what the map has itself."""
+    to_ll, (x, y) = Transformer.from_crs(region.epsg, 4326, always_xy=True), region.corner
+    boxes = region.raw["far_m"]
+    left, _, _, top = boxes["0"]
+    for level, (west, south, east, north) in boxes.items():
+        side = tiles.ROOT_M / 2 ** int(level)
+        n = round((east - west) / side)
+        log(f"far level {level}: {(east - west) / 1000:g} km square")
+        box, px, k = (x + west, y + south, x + east, y + north), n * tiles.GROUND, side / tiles.GROUND
+        # Middles of cells where the tiles want corners, with one more all round for slopes.
+        wide = (box[0] - 1.5 * k, box[1] - 1.5 * k, box[2] + 1.5 * k, box[3] + 1.5 * k)
+        h = read_tiff(export_image(DEM_SERVICE, wide, region.epsg, (px + 3, px + 3), format="tiff", pixelType="F32", noData="-9999", compression="None", interpolation="RSP_BilinearInterpolation")).astype(np.float64)
+        h = h[..., 0] if h.ndim == 3 else h
+        h[h < -1000] = np.median(h[h > -1000])
+        rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], n * tiles.PHOTO, log)
+        for r in range(n):
+            for c in range(n):
+                w, t = west + c * side, north - r * side
+                if w >= region.west and w + side <= region.east and t <= region.north and t - side >= region.south:
+                    continue
+                name, G, P = f"{level}-{round((w - left) / side)}-{round((top - t) / side)}", tiles.GROUND, tiles.PHOTO
+                (out / "far/ground" / f"{name}.bin").write_bytes(tiles.pack(h[r * G : (r + 1) * G + 3, c * G : (c + 1) * G + 3], tiles.STEPS[int(level)]))
+                tiles.picture(Image.fromarray(rgb[r * P : (r + 1) * P, c * P : (c + 1) * P]), out / "far/photo" / f"{name}.avif", int(level))
+    return {"whole": boxes["0"], "only": {k: v for k, v in boxes.items() if k != "0"}}
 
 
 ROAD_WIDTH_M = {
@@ -514,7 +517,7 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
         b["mine"] = q.holds(*mid(b))
     close, found = drop_mapped(close, lidar.measure_roofs(S, P, close))
     mine = [b.pop("mine") for b in close]
-    # The fire's grid, looked up at any place. Trees just past the map's edge take the nearest cell.
+    # The 10 m grid, looked up at any place. Trees just past the map's edge take the nearest cell.
     pick = lambda layer: lambda x, y: layer[np.clip(((region.north - y) / region.cell).astype(int), 0, layer.shape[0] - 1), np.clip(((x - region.west) / region.cell).astype(int), 0, layer.shape[1] - 1)]
     trees, gone = lidar.find_trees(S, P, close, q, pick(lf["fall"]), pick(lf["grows"]))
     lidar.write_trees(trees, BASE_M, q, out / "trees")
@@ -536,8 +539,8 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
                 if np.subtract(*np.percentile(seen, (95, 5))) > RIVER_FALL:
                     pond.update(river_banks(S, ring))
                 ponds.append(pond)
-    body, low, high = tiles.fire_square(S, region.cell, BASE_M, ELEV_STEP_M, [fuel, veg[..., 0], veg[..., 1], part["cbh"], part["cbd"], part["fuel"]])
-    (out / "fire" / f"{q.name}.bin").write_bytes(body)
+    body, low, high = tiles.plant_square(S, region.cell, BASE_M, ELEV_STEP_M, [fuel, veg[..., 0], veg[..., 1]])
+    (out / "plants" / f"{q.name}.bin").write_bytes(body)
     place = {k: i for i, k in enumerate(k for k in range(len(close)) if mine[k])}
     cut = lambda kind: [{**r, "line": line} for r in features[kind] for line in cut_line(r["line"], q)]
     own = {"buildings": [close[k] for k in place], "roads": cut("roads"), "streams": cut("streams"), "water": ponds}
@@ -548,12 +551,10 @@ def make_square(region: Region, q: Square, features: dict, lf: dict, out: Path) 
     _, fine = tiles.ground_tiles(S, close, q, region, out / "ground", WORK)
     whole = S.n + 2 * MARGIN
     tiles.photo_tiles(P, q, out / "photo", WORK, S, lidar.footprints(close, S, -MARGIN, -MARGIN, whole, 0.3), road_mask(S, features["roads"]))
-    codes, counts = np.unique(fuel, return_counts=True)
     return {
         "low": low, "high": high, "buildings": len(place), "ponds": len(ponds), "roads": len(own["roads"]), "streams": len(own["streams"]), "empty": S.empty, "photo_gaps": P.gaps,
         "off": [r["off"] for r in shapes], "moved": moved, "faces": sum(len(r["faces"]) for r in shapes),
         "trees": len(trees), "gone": gone, "kinds": np.bincount(trees[:, 5].astype(int), minlength=4).tolist(), "simple": sum("simple" in r for r in shapes), "fine": fine, "days": P.days,
-        "fuel": {int(c): int(k) for c, k in zip(codes, counts)}, "changed": int((fuel != part["fuel"]).sum()),
     }
 
 
@@ -564,6 +565,7 @@ def main() -> None:
     ap.add_argument("--squares", help="only these, such as 0-0,3-1, and leave meta.json alone")
     ap.add_argument("--start", action="store_true", help="only fetch what all squares share")
     ap.add_argument("--groups", type=int, help="print the squares in this many even groups, for .github/workflows/data.yml")
+    ap.add_argument("--far", action="store_true", help="only the mountains around, and leave meta.json alone")
     ap.add_argument("--again", action="store_true", help="make squares even if they're done")
     args = ap.parse_args()
 
@@ -574,9 +576,12 @@ def main() -> None:
         names = [q.name for q in region.squares()]
         print("groups=" + json.dumps([",".join(names[i :: args.groups]) for i in range(args.groups)]))
         return
-    for d in ("squares", "roofs", "fire", "trees", "ground", "photo"):
+    for d in ("squares", "roofs", "plants", "trees", "ground", "photo", "far/ground", "far/photo"):
         (out / d).mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
+    if args.far:
+        prep_far(region, out)
+        return
     log(f"{region.name}: {region.cols} x {region.rows} squares of {region.side / 1000:g} km")
     features = get_features(region)
     lf = fuel_layers(region)
@@ -601,43 +606,36 @@ def main() -> None:
     if want:
         return
     log(guesses.improve(out, features["buildings"]))
-    meta: dict = {}
     tiles.top(region, out, WORK)
-    prep_around(region, out, meta)
+    far = prep_far(region, out)
     every = list(done.values())
     add = lambda k: sum(d[k] for d in every)
     off, moved = np.concatenate([d["off"] for d in every]), np.concatenate([d["moved"] for d in every])
     spread = lambda a, digits: [round(float(np.percentile(a, p)), digits) for p in (50, 90)]
     days: dict[str, int] = {}
-    codes: dict[int, int] = {}
     for d in every:
         for k, v in d["days"].items():
             days[k] = days.get(k, 0) + v
-        for k, v in d["fuel"].items():
-            codes[int(k)] = codes.get(int(k), 0) + v
-    cells = region.cols * region.rows * (region.side / region.cell) ** 2
     taken = max(days, key=days.get)
     lidar_name = "Utah Geospatial Resource Center: 2020 Northern and Central Utah lidar, 0.5 m"
     names = {
         "features": "OpenStreetMap contributors and Overture Maps (ODbL)", "lidar": lidar_name, "photo": f"USDA NAIP aerial photo, {taken}, 0.6 m",
         "water": "USGS 3D Hydrography Program", "uses": "FEMA and Oak Ridge National Laboratory: USA Structures (CC BY 4.0)",
         "kinds": "LANDFIRE existing vegetation, and modified Copernicus Sentinel-2 data " + ", ".join(region.raw["fall_days"]),
-        "fuel": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), canopy base height and bulk density; sharpened with lidar",
-        "around": "USGS 3D Elevation Program and USDA NAIP",
+        "fuel": "LANDFIRE: 40 Scott & Burgan fuel models (FBFM40), sharpened with lidar",
+        "far": "USGS 3D Elevation Program and USDA NAIP",
     }
     meta = {
-        "region": region.name, "epsg": region.epsg, "size_m": region.fire, "corner_utm": region.corner,
+        "region": region.name, "epsg": region.epsg, "size_m": region.size, "corner_utm": region.corner,
         "whole": [region.west, region.south, region.east, region.north], "square_m": region.side,
-        "center": region.raw["center"], "focus": region.raw["focus_m"], "grid": {"px": int(region.fire / region.cell), "cell_m": region.cell},
+        "center": region.raw["center"], "focus": region.raw["focus_m"], "grid": {"px": int(region.size / region.cell), "cell_m": region.cell},
         "elev": {"base_m": BASE_M, "step_m": ELEV_STEP_M, "min_m": round(min(d["low"] for d in every), 2), "max_m": round(max(d["high"] for d in every), 2)},
         "features": {"buildings": add("buildings"), "roads": add("roads"), "streams": add("streams"), "water": add("ponds")},
         "roofs": {"measured": len(off) - add("simple"), "fitted": add("simple"), "of": add("buildings"), "faces": add("faces"), "height_off_m": spread(off, 3), "outline_moved_m": spread(moved, 2)},
         "trees": {"count": add("trees"), "file_m": region.side / lidar.TREE_FILES, "parts": lidar.PARTS, "gone": add("gone"), "kinds": dict(zip(("oak", "evergreen", "aspen", "maple"), np.sum([d["kinds"] for d in every], 0).tolist()))},
         "ground": {"levels": tiles.LEVELS, "root_m": tiles.ROOT_M, "corners": tiles.GROUND, "fine_tiles": add("fine"), "empty_cells": add("empty")},
         "photo": {"px": tiles.PHOTO, "taken": taken, "days": days, "gaps": add("photo_gaps")},
-        "landfire": dict(LANDFIRE_USED),
-        "fuel": {"changed_from_landfire": round(add("changed") / cells, 3), "share": {k: round(v / cells, 4) for k, v in sorted(codes.items())}},
-        **meta, "sources": {k: {"name": v, "fetched": stamp} for k, v in names.items()},
+        "far": far, "sources": {k: {"name": v, "fetched": stamp} for k, v in names.items()},
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     log("done")

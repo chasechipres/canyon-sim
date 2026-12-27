@@ -209,7 +209,7 @@ def write_trees(t: np.ndarray, base: float, q: Square, folder: Path) -> int:
 
 
 def cover(S: Surface, buildings, cell: float) -> np.ndarray:
-    """Per fire cell: % covered by plants over 2 m, their height in 0.1 m (90th percentile), % covered by brush 0.4 to 2 m."""
+    """Per 10 m cell: % covered by plants over 2 m, their height in 0.1 m (90th percentile), % covered by brush 0.4 to 2 m."""
     k = int(cell / PX)
     grid = S.n // k
     a = S.above(0, S.n, 0, S.n)

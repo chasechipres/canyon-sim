@@ -218,8 +218,8 @@ def top(region: Region, out: Path, work: Path) -> int:
     return total
 
 
-def fire_square(S: Surface, cell: float, base: float, step: float, layers: list[np.ndarray]) -> tuple[bytes, float, float]:
-    """What the fire needs for one square, gzipped, one layer after another with row 0 in the north: the average height of
+def plant_square(S: Surface, cell: float, base: float, step: float, layers: list[np.ndarray]) -> tuple[bytes, float, float]:
+    """What grows on one square, gzipped, one layer after another with row 0 in the north: the average height of
     each cell (u16, `step` above `base`, as the difference from the cell to its left, sign folded in; low bytes then high),
     then each of `layers` (u8). Also returns the lowest and highest cell."""
     k = int(cell / PX)
@@ -227,10 +227,10 @@ def fire_square(S: Surface, cell: float, base: float, step: float, layers: list[
     e = S.ground(0, S.n, 0, S.n).reshape(n, k, n, k).mean((1, 3), dtype=np.float64)
     v = np.round((e - base) / step).astype(np.int32)
     if v.min() < 0 or v.max() > 65535:
-        raise SystemExit("heights don't fit the fire grid's range")
+        raise SystemExit("heights don't fit the grid's range")
     d = np.diff(v, axis=1, prepend=0)
     z = np.where(d < 0, -2 * d - 1, 2 * d).ravel()
     if z.max() > 65535:
-        raise SystemExit("a step in the ground is too tall for the fire grid")
+        raise SystemExit("a step in the ground is too tall for the grid")
     body = (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes() + b"".join(a.astype(np.uint8).tobytes() for a in layers)
     return gzip.compress(body, 9, mtime=0), float(e.min()), float(e.max())

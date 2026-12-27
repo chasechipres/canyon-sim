@@ -39,9 +39,9 @@ class Region:
         self.raw, self.name, self.epsg = r, r["name"], r["epsg"]
         self.corner = tuple(r["corner_utm"])
         self.west, self.south, self.east, self.north = r["whole_m"]
-        self.side, self.fire, self.cell = r["square_m"], r["fire_m"], r["cell_m"]
+        self.side, self.size, self.cell = r["square_m"], r["size_m"], r["cell_m"]
         self.cols, self.rows = (self.east - self.west) / self.side, (self.north - self.south) / self.side
-        if self.cols % 1 or self.rows % 1 or self.fire % self.side or self.side % self.cell:
+        if self.cols % 1 or self.rows % 1 or self.size % self.side or self.side % self.cell:
             raise SystemExit("region.json: edges must be whole squares")
         self.cols, self.rows = int(self.cols), int(self.rows)
 
