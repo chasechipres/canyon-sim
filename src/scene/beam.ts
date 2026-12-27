@@ -25,7 +25,8 @@ export class Beam {
     g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
     g.setIndex([0, 1, 2, 2, 1, 3, 4, 6, 5, 5, 6, 7, 0, 4, 1, 1, 4, 5, 2, 3, 6, 6, 3, 7, 0, 2, 4, 4, 2, 6, 1, 5, 3, 3, 5, 7]);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uBeam: { value: air.lamps }, uMuch: this.much }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { uBeam: { value: air.lamps }, uMuch: this.much }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `
 uniform vec4 uBeam[2];
 varying vec3 vWay;
@@ -61,13 +62,16 @@ void main() {
     }
   }
   vec3 light = vec3(1.0, 0.93, 0.8) * uMuch * uBeam[0].w * sum;
-  light *= 0.3 / (1.0 + light);
+  light *= 0.4 / (1.0 + light);
   #ifndef TONE_MAPPING
-  light *= 5.0; // the film look's night is exposed for less, and its haze takes some of this back out
+  light *= 3.75; // the film look's night is exposed for less, and its haze takes some of this back out
   #endif
-  gl_FragColor = vec4(light, 1.0);
+  gl_FragColor = vec4(light, 0.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  #ifdef TONE_MAPPING
+  gl_FragColor.a = gl_FragColor.g; // without the film's curve to come, light laid on a white road would leave nothing of the road
+  #endif
 }`,
     }));
     this.mesh.frustumCulled = false;
