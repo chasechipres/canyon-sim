@@ -45,6 +45,9 @@ body:is([data-along], :has(.drive.watching)) .pins { display: none; } /* nothing
 #loading.done .drawing { opacity: 0; transition: opacity 0.6s 0.65s; }
 #loading.done .words { opacity: 0; transition: opacity 0.3s; }
 #loading.off { opacity: 0; transition: opacity 0.2s; }
+/* The buttons come in over the lines. */
+#ui { position: relative; z-index: 1; transition: opacity 0.6s 0.15s; }
+#ui[inert] { opacity: 0; }
 
 /* ---- Words and controls */
 h1, h2, h3, p, dl, ol, ul { margin: 0; padding: 0; }

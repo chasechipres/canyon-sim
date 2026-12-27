@@ -13,6 +13,16 @@ const s = createServer((q, a) => {
 }).listen(4180, "127.0.0.1");
 const options = phone ? { viewport: { width: 390, height: 720 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } };
 const args = ["--no-sandbox", "--use-angle=swiftshader", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"];
+{ // Safari's engine: the drawing itself, before there's a canyon.
+  const browser = await playwright.webkit.launch(), page = await (await browser.newContext(options)).newPage();
+  await page.route(/\/(data|assets\/.*\.js)/, (r) => r.abort());
+  await page.goto("http://127.0.0.1:4180/");
+  await page.waitForSelector("#loading .words");
+  await page.evaluate(() => document.getElementById("loading").style.setProperty("--lit", 0.6));
+  await page.waitForTimeout(1500);
+  console.log(`IMAGE ${size}|safari|lit|data:image/jpeg;base64,${(await page.screenshot({ type: "jpeg", quality: 86 })).toString("base64")}`);
+  await browser.close();
+}
 for (const [name, path] of [["webgl", ""], ["webgpu", "webgpu/"]]) {
   const browser = await playwright.chromium.launch({ channel: "chrome", args }), page = await (await browser.newContext(options)).newPage();
   page.setDefaultTimeout(600_000);
@@ -46,15 +56,17 @@ for (const [name, path] of [["webgl", ""], ["webgpu", "webgpu/"]]) {
     let off = document.getElementById("off");
     if (!off) document.head.append(off = Object.assign(document.createElement("style"), { id: "off" }));
     off.textContent = "* { transition: none !important; animation: none !important; }";
+    document.getElementById("ui").inert = true;
     sign.className = "over";
     sign.style.setProperty("--lit", l);
     sign.getBoundingClientRect(); getComputedStyle(sign.querySelector(".lit")).transform;
     if (!done) return;
-    off.textContent = "";
+    off.textContent = ".hint { animation: none !important; }";
     getComputedStyle(sign.querySelector(".lit")).transform;
     sign.className = "over done";
+    document.getElementById("ui").inert = false;
     sign.style.setProperty("--lit", 1);
-    for (const a of document.getAnimations()) if (sign.contains(a.effect.target)) { a.pause(); a.currentTime = t; }
+    for (const a of document.getAnimations()) if (sign.contains(a.effect.target) || a.effect.target.id === "ui") { a.pause(); a.currentTime = t; }
   }, [l, done, t]);
   for (const l of [0.06, 0.25, 0.5, 0.75, 0.94]) { await set(l); await shot(`lit-${l}`); }
   for (let t = 0; t <= 1320; t += 40) { await set(0.94, true, t); await shot(`open-${String(t).padStart(4, "0")}`); }

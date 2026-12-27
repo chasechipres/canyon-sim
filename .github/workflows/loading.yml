@@ -25,6 +25,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - if: github.event.label.name == 'sign'
         run: |
+          npx playwright-core install --with-deps webkit > /dev/null
           npm run site > /dev/null
           npm run webgpu:ahead
           node .github/sign.mjs ${{ matrix.size }} dist-site "$RUNNER_TEMP/out"

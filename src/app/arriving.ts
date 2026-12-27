@@ -33,7 +33,7 @@ export class Arrival {
 }
 
 /** How many files the opening view takes, about, on a phone and on a computer. Counted in Chrome, December 27, 2026. */
-export const FILES = { light: 200, full: 300 };
+export const FILES = { light: 225, full: 300 };
 /** The share of the lines that's lit: the app itself has come, which is the first of it, then file by file, and the last bit is for
  * everything to move smoothly. */
 export const lit = (here: number, all: number) => 0.06 + 0.88 * Math.min(1, here / all);
