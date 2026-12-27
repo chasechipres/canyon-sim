@@ -1,5 +1,6 @@
 // Opens the built WebGPU version (`npm run site`) in a real browser with software WebGPU and checks that it starts, that the canyon is
-// drawn, that WebGPU has nothing to complain about, on a computer's screen and a phone's, and how much it downloads before there's something to look at.
+// drawn, that WebGPU has nothing to complain about, on a computer's screen and a phone's, and how much code it
+// downloads before there's something to look at. The map it reads is the usual version's (scripts/budget.mjs).
 // Then that a browser without WebGPU gets words and a way to the usual version. Run by .github/workflows/pages.yml.
 // CHROME=path uses that browser instead of the installed Chrome.
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -13,7 +14,7 @@ const server = createServer((q, r) => {
   const f = ROOT + new URL(q.url, "http://x").pathname.replace(/\/$/, "/index.html");
   if (!existsSync(f) || !statSync(f).isFile()) return void r.writeHead(404).end();
   const body = readFileSync(f), kind = TYPES[f.split(".").pop()];
-  sent += kind ? gzipSync(body).length : body.length;
+  if (q.url.startsWith("/webgpu/")) sent += gzipSync(body).length;
   r.writeHead(200, { "Content-Type": kind ?? "application/octet-stream" }).end(body);
 }).listen(4176, "127.0.0.1");
 const wrong = [], where = process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" };
@@ -42,9 +43,9 @@ for (const [name, options, quality] of [["computer", { viewport: { width: 640, h
     return new Set(Array.from({ length: 1024 }, (_, k) => [d[4 * k] >> 4, d[4 * k + 1] >> 4, d[4 * k + 2] >> 4].join())).size;
   });
   if (hues < 20) wrong.push(`${name}: the picture has only ${hues} colours in it`);
-  if (!(await page.locator("#webgpu").count())) wrong.push(`${name}: nothing says that this is the WebGPU version`);
+  if (!(await page.evaluate(() => getComputedStyle(document.querySelector(".title h1"), "::after").content.includes("WebGPU")))) wrong.push(`${name}: nothing says that this is the WebGPU version`);
   wrong.push(...[...said].map((x) => `${name}: ${x}`));
-  console.log(`${name}: ${Math.round(first / 1024)} KB before there's something to look at, ${hues} colours in the picture`);
+  console.log(`${name}: ${Math.round(first / 1024)} KB of its own before there's something to look at, on top of the map, ${hues} colours in the picture`);
   await page.context().close();
 }
 await browser.close();

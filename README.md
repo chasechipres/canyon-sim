@@ -358,7 +358,7 @@ next.
 ## The WebGPU version
 
 [The same app drawn with WebGPU](https://chasechipres.github.io/canyon-sim/webgpu/), the newer way for a page to use the graphics card, to see on
-real devices whether it's faster. The usual version stays as it is. A small "WebGPU" in the corner says which one is open.
+real devices whether it's faster. The usual version stays as it is. A small "WebGPU" beside the name says which one is open.
 A browser without WebGPU gets a line saying so and a link to the usual version.
 
 - **One app, two ways to draw.** Everything outside `src/gpu/` is shared, shaders included, so a change lands in both versions. `vite.config.ts` hands

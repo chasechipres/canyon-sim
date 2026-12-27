@@ -59,7 +59,6 @@ export class Pictures {
   private shrinkCode: GPUShaderModule | null = null;
   private readonly blanks = new Map<Kind, Picture>();
   private next = 1;
-  readonly count = { textures: 0 };
 
   constructor(device: GPUDevice, pen: () => GPUCommandEncoder, bin: (what: { destroy: () => void }) => void) {
     this.device = device;
@@ -104,7 +103,6 @@ export class Pictures {
       had = { texture, version: 0, levels, picture: { view: texture.createView({ dimension: d.isDataArrayTexture ? "2d-array" : "2d" }), sampler: this.sampler(t, exact), kind: d.isDataArrayTexture ? "stack" : "flat", exact, id: this.next++ } };
       if (!this.got.has(t)) t.addEventListener("dispose", this.forget);
       this.got.set(t, had);
-      this.count.textures++;
     }
     if (data) device.queue.writeTexture({ texture: had.texture }, data, { bytesPerRow: data.byteLength / (height * layers), rowsPerImage: height }, [width, height, layers]);
     else device.queue.copyExternalImageToTexture({ source: t.image as ImageBitmap, flipY: t.flipY }, { texture: had.texture, premultipliedAlpha: t.premultiplyAlpha }, [width, height]);
@@ -124,7 +122,6 @@ export class Pictures {
     if (!had) return;
     this.bin(had.texture);
     this.got.delete(e.target);
-    this.count.textures--;
   };
 
   private blank(kind: Kind): Picture {

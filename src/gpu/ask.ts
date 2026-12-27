@@ -21,8 +21,6 @@ function gone() {
 
 try {
   void (await start()).device.lost.then(gone);
-  // So it's plain which of the two versions is open.
-  document.body.append(h("p", { id: "webgpu" }, "WebGPU"));
 } catch (e) {
   const why = e instanceof NoWebGpu ? e.message : "WebGPU didn't start on this device.";
   document.getElementById("loading")!.replaceChildren(h("p", {}, "This version needs WebGPU"), h("p", {}, why), h("p", {}, h("a", { href: "../" }, "Open the usual version")));

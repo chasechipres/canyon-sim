@@ -73,7 +73,7 @@ function blend(m: THREE.Material): GPUBlendState | undefined {
 export class GpuRenderer {
   readonly domElement: HTMLCanvasElement;
   readonly shadowMap = { enabled: false, type: THREE.PCFShadowMap as THREE.ShadowMapType, autoUpdate: true, needsUpdate: false };
-  readonly info = { render: { calls: 0, triangles: 0, frame: 0 }, memory: { geometries: 0, textures: 0 }, programs: [] as unknown[] };
+  readonly info = { render: { calls: 0, triangles: 0, frame: 0 }, memory: { geometries: 0 } };
   toneMapping: THREE.ToneMapping = THREE.NoToneMapping;
   toneMappingExposure = 1;
   outputColorSpace = THREE.SRGBColorSpace;
@@ -93,7 +93,6 @@ export class GpuRenderer {
   /** What to wipe the picture with before anything else is drawn into it, if it's to be. */
   private wipe: GPUColorDict | null = null;
   private nearFirst: ((a: Item, b: Item) => number) | null = null;
-  private farFirst: ((a: Item, b: Item) => number) | null = null;
 
   constructor(o: { antialias?: boolean; canvas?: HTMLCanvasElement } = {}) {
     const { device, canvas } = theCard();
@@ -132,14 +131,8 @@ export class GpuRenderer {
   getSize(out: THREE.Vector2): THREE.Vector2 {
     return out.copy(this.wide);
   }
-  getDrawingBufferSize(out: THREE.Vector2): THREE.Vector2 {
-    return out.copy(this.wide).multiplyScalar(this.ratio).floor();
-  }
   setOpaqueSort(f: ((a: never, b: never) => number) | null) {
     this.nearFirst = f as typeof this.nearFirst;
-  }
-  setTransparentSort(f: ((a: never, b: never) => number) | null) {
-    this.farFirst = f as typeof this.farFirst;
   }
   setClearColor(c: THREE.ColorRepresentation, alpha = 1) {
     this.back.colour.set(c);
@@ -208,7 +201,7 @@ export class GpuRenderer {
   }
   /** Make sure this many things more fit in one piece. */
   private spacious(things: number) {
-    const { numbers } = this, need = numbers.used + 8 * STEP + things * (THING.size + 3 * STEP);
+    const { numbers } = this, need = numbers.used + 64 * STEP + things * (THING.size + 3 * STEP);
     if (need <= numbers.buffer.size) return;
     this.full.push(numbers);
     const k = this.empty.findIndex((x) => x.buffer.size >= need);
@@ -439,7 +432,6 @@ export class GpuRenderer {
       const has = { ...g.attributes, ...(o.isInstancedMesh && { instanceMatrix: o.instanceMatrix, instanceColor: o.instanceColor }) } as Record<string, Attribute | null>;
       code = this.build(toWgsl(source.vertex, source.fragment, { points: !!o.isPoints, kind: (n) => kinds.get(n)?.kind, attribute: (n) => (has[n] ? wayOf(has[n]) : null) }), m, kinds);
       this.codes.set(key, code);
-      this.info.programs.push(key);
     }
     const d: Dressed = {
       code, uniforms: u, found: [], group: null, room: 0, others: new Map(), at: 0, since: 0,
@@ -709,7 +701,7 @@ export class GpuRenderer {
     this.spent = 0;
     this.gather(scene, camera, 0);
     solid.sort(this.nearFirst ?? ((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z || a.id - b.id));
-    clear.sort(this.farFirst ?? ((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || b.z - a.z || a.id - b.id));
+    clear.sort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || b.z - a.z || a.id - b.id);
     this.info.render.frame++;
     this.info.render.calls = this.info.render.triangles = 0;
     this.shade(scene, camera, lit);
