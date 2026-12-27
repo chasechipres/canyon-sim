@@ -360,7 +360,8 @@ A browser without WebGPU gets a line saying so and a link to the usual version.
   ([issue 30560](https://github.com/mrdoob/three.js/issues/30560)), and its shaders would have to be written a second time.
 - **The shaders** are put into WebGPU's language in the page, as they're needed (`src/gpu/glsl.ts`).
 - **What it does differently:** the numbers of everything in a picture go to the card in one piece, things that never move share theirs, and shadows are
-  distances alone. New shaders are made beside the page while things keep their old look, and the last step to the screen skips smoothing edges that aren't there.
+  distances alone. Trees close by that
+  aren't in the picture are left out one by one: in the woods that's about a fifth of all triangles. New shaders are made beside the page while things keep their old look, and the last step to the screen skips smoothing edges that aren't there.
 - It has no `?speed` test: that one times WebGL.
 - `npm run webgpu:check` opens the built one in Chrome with software WebGPU, at a computer's size and a phone's.
 

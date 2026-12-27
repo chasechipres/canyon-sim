@@ -51,7 +51,7 @@ interface Mood { id: number; around: Omit<Around, "instanced" | "tinted" | "has"
 interface Item { id: number; object: Thing; geometry: THREE.BufferGeometry; material: THREE.Material; groupOrder: number; renderOrder: number; z: number; group: null }
 /** What pictures are drawn into: how, and which. */
 interface Onto { id: number; format: GPUTextureFormat | null; samples: number; depth: GPUTextureFormat | null; screen: boolean; width: number; height: number; canvas: Canvas | null }
-interface Ready { pipeline: GPURenderPipeline; dressed: Dressed; own: GPUBindGroup | null; stores: Store[]; index: { buffer: GPUBuffer; format: GPUIndexFormat } | null; thing: number; first: number; count: number; instances: number; points: boolean }
+interface Ready { pipeline: GPURenderPipeline; dressed: Dressed; own: GPUBindGroup | null; stores: Store[]; index: { buffer: GPUBuffer; format: GPUIndexFormat } | null; thing: number; first: number; count: number; instances: number; /** Which of the instances: from, how many, and so on. */ runs: number[] | null; points: boolean }
 interface Lit { suns: THREE.DirectionalLight[]; skies: THREE.HemisphereLight[]; ambient: THREE.Color; shadows: THREE.DirectionalLight[] }
 
 interface Numbers { f: Float32Array<ArrayBuffer>; u: Uint32Array<ArrayBuffer>; buffer: GPUBuffer; used: number; id: number; things: GPUBindGroup }
@@ -169,23 +169,20 @@ export class GpuRenderer {
     this.wipe = this.backdrop;
   }
   clearDepth() { /* every picture starts with its own distances */ }
-  private going: ((t: number) => void) | null = null;
+  private coming = 0;
   setAnimationLoop(f: ((t: number) => void) | null) {
-    const was = this.going;
-    this.going = f;
-    if (was || !f) return;
+    cancelAnimationFrame(this.coming);
     const step = (t: number) => {
-      if (!this.going) return;
-      requestAnimationFrame(step);
-      this.going(t);
+      this.coming = requestAnimationFrame(step);
+      f!(t);
     };
-    requestAnimationFrame(step);
+    if (f) this.coming = requestAnimationFrame(step);
   }
   initTexture(t: THREE.Texture) {
     this.pictures.look(t);
   }
   dispose() {
-    this.going = null;
+    this.setAnimationLoop(null);
   }
 
   // ------------------------------------------------------------------------------------------------ sending work to the card
@@ -264,6 +261,9 @@ export class GpuRenderer {
       const c = this.pictures.canvas(target), over = c.samples > 1 && c.used && !this.wipe && !this.autoClear && this.open?.target !== target;
       o = { format: c.format, samples: over ? 1 : c.samples, depth: over ? null : c.depthFormat, screen: false, width: c.width, height: c.height, canvas: c };
     }
+    return this.known(o);
+  }
+  private known(o: Omit<Onto, "id">): Onto {
     const key = `${o.format}${o.samples}${o.depth}${o.screen}`;
     let id = this.ontos.get(key);
     if (id === undefined) this.ontos.set(key, (id = this.ontos.size));
@@ -633,12 +633,30 @@ export class GpuRenderer {
     return at;
   }
 
+  private readonly ball = new THREE.Sphere();
+  /** Which of its instances are in the picture, for things that say where each one is: the trees close by are all around the camera, and
+   * most of them behind it. */
+  private seenOf(o: Thing, instances: number, reach: THREE.Frustum): number[] | null {
+    const where = o.userData.ball as ((i: number, out: THREE.Sphere) => void) | undefined;
+    if (!where) return null;
+    const runs: number[] = [];
+    for (let i = 0; i < instances; i++) {
+      where(i, this.ball);
+      if (!reach.intersectsSphere(this.ball)) continue;
+      const n = runs.length;
+      if (n && runs[n - 2] + runs[n - 1] === i) runs[n - 1]++;
+      else runs.push(i, 1);
+    }
+    return runs;
+  }
   /** Everything the card needs to draw one thing, or null if there's nothing of it to draw, or nothing to draw it with yet. With `ahead`
    * only its shader is wanted. */
-  private prepare(o: Thing, g: THREE.BufferGeometry, m: THREE.Material, onto: Onto, mood: Mood, view: THREE.Matrix4, now: boolean, ahead = false): Ready | null {
+  private prepare(o: Thing, g: THREE.BufferGeometry, m: THREE.Material, onto: Onto, mood: Mood, view: THREE.Matrix4, reach: THREE.Frustum, now: boolean, ahead = false): Ready | null {
     const instances = o.isInstancedMesh ? o.count : (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? Math.min((g as THREE.InstancedBufferGeometry).instanceCount, instancesIn(g)) : 1, { drawRange: r, index: ix } = g;
     const first = Math.max(0, r.start), count = Math.min(first + r.count, ix ? ix.count : g.attributes.position?.count ?? 0) - first, some = instances > 0 && count > 0;
     if (!some && !ahead) return null;
+    const runs = ahead ? null : this.seenOf(o, instances, reach);
+    if (runs && !runs.length) return null;
     const { now: want, before } = this.dress(o, g, m, mood);
     let stores: Store[] = [], d = want;
     const get = (wait: boolean) => {
@@ -650,9 +668,10 @@ export class GpuRenderer {
       d = before;
       pipeline = get(false);
     }
+    if (!pipeline && !ahead) this.late = true;
     if (!pipeline || !some || ahead) return null;
     this.lay(d, m);
-    return { pipeline, dressed: d, own: d.group, stores, index: ix && this.index(ix), thing: this.place(o, view), first, count, instances, points: !!o.isPoints };
+    return { pipeline, dressed: d, own: d.group, stores, index: ix && this.index(ix), thing: this.place(o, view), first, count, instances, runs, points: !!o.isPoints };
   }
   private draw(pass: GPURenderPassEncoder, list: Ready[], at: number, whole: GPUBindGroup) {
     const { things } = this.numbers, bound: GPUBuffer[] = [], { render: told } = this.info;
@@ -667,14 +686,20 @@ export class GpuRenderer {
       if (r.points) pass.draw(6, r.count, 0, r.first);
       else if (r.index) {
         if (r.index.buffer !== index) pass.setIndexBuffer((index = r.index.buffer), r.index.format);
-        pass.drawIndexed(r.count, r.instances, r.first);
-      } else pass.draw(r.count, r.instances, r.first);
-      told.calls++;
-      told.triangles += r.points ? 2 * r.count : Math.floor(r.count / 3) * r.instances;
+        if (r.runs) for (let k = 0; k < r.runs.length; k += 2) pass.drawIndexed(r.count, r.runs[k + 1], r.first, 0, r.runs[k]);
+        else pass.drawIndexed(r.count, r.instances, r.first);
+      } else if (r.runs) for (let k = 0; k < r.runs.length; k += 2) pass.draw(r.count, r.runs[k + 1], r.first, r.runs[k]);
+      else pass.draw(r.count, r.instances, r.first);
+      const many = r.runs ? r.runs.reduce((a, n, k) => a + (k % 2 ? n : 0), 0) : r.instances;
+      told.calls += r.runs ? r.runs.length / 2 : 1;
+      told.triangles += r.points ? 2 * r.count : Math.floor(r.count / 3) * many;
     }
   }
 
-  private started = false;
+  /** The canyon has been drawn, and what it was drawn into. */
+  private started: Onto | null = null;
+  /** Something was left out of the last scene, because its shader is still being made. */
+  private late = false;
   render(scene: THREE.Object3D, camera: THREE.Camera) {
     if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
     if (!camera.parent && camera.matrixWorldAutoUpdate) camera.updateMatrixWorld();
@@ -692,14 +717,14 @@ export class GpuRenderer {
     const { target } = this, items = [...solid, ...clear], wipe = this.wipe ?? (this.autoClear && !target?.scissorTest ? this.backdrop : null), onto = this.onto(items.length === 1 && !items[0].material.depthTest), view = camera.matrixWorldInverse;
     // The canyon goes on moving while a shader is made. Anything drawn once, like the pictures of far trees, waits for it.
     const now = !lit.suns.length || !this.started, mood = this.mood(onto, lit, !!(scene as THREE.Scene).fog);
-    if (lit.suns.length) this.started = true;
+    if (lit.suns.length) this.started = onto;
     this.spacious(items.length);
     this.turn++;
     const ready: Ready[] = [];
     for (const { object: o, geometry: g, material: m } of items) {
       o.onBeforeRender(this as unknown as THREE.WebGLRenderer, scene as THREE.Scene, camera, g, m, null as never);
       const add = () => {
-        const r = this.prepare(o, g, m, onto, mood, view, now);
+        const r = this.prepare(o, g, m, onto, mood, view, this.frustum, now);
         if (r) ready.push(r);
       };
       if (m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass) { // its far side first
@@ -769,11 +794,12 @@ export class GpuRenderer {
       this.wipe = null;
       this.spacious(casters.length);
       this.turn++;
+      this.late = false;
       const onto = this.onto(), mood = this.mood(onto, dark, false);
       for (const o of casters) {
         const g = o.geometry, d = this.depthOf(o, o.material as THREE.MeshStandardMaterial);
         o.onBeforeShadow(me, o as never, camera, cam, g, d, null as never);
-        const r = this.prepare(o, g, d, onto, mood, cam.matrixWorldInverse, true);
+        const r = this.prepare(o, g, d, onto, mood, cam.matrixWorldInverse, reach, !this.started);
         if (r) list.push(r);
         o.onAfterShadow(me, o as never, camera, cam, g, d, null as never);
       }
@@ -783,7 +809,7 @@ export class GpuRenderer {
       this.end();
       this.target = was;
       this.wipe = wipe;
-      s.needsUpdate = false;
+      s.needsUpdate = this.late; // then once more
     }
   }
 
@@ -792,11 +818,20 @@ export class GpuRenderer {
   async compileAsync(what: THREE.Object3D, _camera: THREE.Camera, around: THREE.Object3D | null = null): Promise<THREE.Object3D> {
     this.lit = { suns: [], skies: [], ambient: new THREE.Color(0), shadows: [] };
     (around ?? what).traverseVisible((o) => { if ((o as THREE.Light).isLight) this.light(o as THREE.Light); });
-    const onto = this.onto(), mood = this.mood(onto, this.lit, !!((around ?? what) as THREE.Scene).fog);
+    // Asked for the screen, it's for wherever the canyon was last drawn: with the film look on, that's a picture first.
+    const onto = this.target ? this.onto() : this.started ?? this.onto(), mood = this.mood(onto, this.lit, !!((around ?? what) as THREE.Scene).fog);
+    const shade = this.known({ format: null, samples: 1, depth: DEPTH, screen: false, width: 1, height: 1, canvas: null }), dark = this.mood(shade, { suns: [], skies: [], ambient: hue, shadows: [] }, false);
     this.turn++;
     what.traverse((x) => {
       const o = x as Thing;
-      if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.geometry.attributes.position) this.prepare(o, o.geometry, o.material as THREE.Material, onto, mood, m4, false, true);
+      if ((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.geometry.attributes.position) {
+        const m = o.material as THREE.MeshStandardMaterial;
+        if ((m as unknown as THREE.MeshDepthMaterial).isMeshDepthMaterial) this.prepare(o, o.geometry, m, shade, dark, m4, this.frustum, false, true);
+        else {
+          this.prepare(o, o.geometry, m, onto, mood, m4, this.frustum, false, true);
+          if (o.castShadow) this.prepare(o, o.geometry, this.depthOf(o, m), shade, dark, m4, this.frustum, false, true);
+        }
+      }
     });
     await this.made();
     return what;

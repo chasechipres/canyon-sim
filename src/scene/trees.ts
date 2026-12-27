@@ -106,6 +106,12 @@ export class Forest {
       mesh.customDepthMaterial = shades[k];
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = mesh.visible = false;
+      // Where each stands, for a renderer that can leave out those that aren't in the picture (src/gpu/renderer.ts). WebGL draws them all.
+      mesh.userData.ball = (i: number, out: THREE.Sphere) => {
+        const at = mesh.geometry.getAttribute("aAt"), tall = at.getW(i);
+        out.center.set(at.getX(i), at.getY(i) + tall / 2, at.getZ(i));
+        out.radius = tall / 2 + 1.5 * mesh.geometry.getAttribute("aShape").getX(i) + 1; // and room to sway
+      };
       this.group.add(mesh);
       return mesh;
     }));
