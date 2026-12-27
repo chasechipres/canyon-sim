@@ -5,7 +5,7 @@ import { Car, SHOULDER } from "../src/explore/car.ts";
 import { antlers, flyersIn, groupsIn, readGround, type Ground, type Moment } from "../src/explore/habitat.ts";
 import { absent, about, EVERYONE, FEW, flies, known, recorded, WALKERS, type Anyone, type Kind } from "../src/explore/kinds.ts";
 import { nextKind } from "../src/explore/next.ts";
-import { clearTo, inSight, Lookout } from "../src/explore/sight.ts";
+import { clearTo, inSight, Lookout, pastLeaves } from "../src/explore/sight.ts";
 import { Soarer } from "../src/explore/soar.ts";
 import { Herd } from "../src/explore/herd.ts";
 import { Ways, type Spot } from "../src/explore/ways.ts";
@@ -257,6 +257,16 @@ test("the camera comes in where a tree would hide the car, but looks under high 
   assert.ok(at >= 6.4 && at < 8.5, `${at}`);
   assert.equal(clearTo([{ ...tree, x: -3, kind: 1 }], car, back, 10), 6.4); // never on top of the car
   assert.equal(clearTo([{ ...tree, x: -3, kind: 1 }], car, back, 5.5), 5.5); // unless they came nearer themselves
+});
+
+test("the camera swings round a tree, to the open side, and back when it's gone", () => {
+  const oak = { x: -4, z: 1.5, r: 2, tall: 6, foot: 0, kind: 1 }, car: [number, number, number][] = [[0, 1.5, 0]];
+  const way = (turn: number): [number, number, number] => [-Math.cos(turn), 0.2, Math.sin(turn)]; // more than nothing goes toward z
+  assert.equal(pastLeaves([], car, way, 0.4), 0);
+  const turn = pastLeaves([oak], car, way, 0);
+  assert.ok(turn < -0.1, `${turn}`);
+  assert.equal(pastLeaves([{ ...oak, z: -1.5 }], car, way, 0), -turn);
+  assert.equal(pastLeaves([{ ...oak, x: -9 }], car, way, 0), 0, "coming closer is enough");
 });
 
 test("a tree in between hides an animal, but not one beside the way, a low bush or the bare trunk of an aspen", () => {

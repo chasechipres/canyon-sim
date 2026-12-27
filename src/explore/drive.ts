@@ -10,7 +10,7 @@ import { CarLook } from "./carLook.ts";
 import type { Herd, Threat } from "./herd.ts";
 import type { Land } from "./open.ts";
 import { mark } from "./seen.ts";
-import { clearTo, Lookout, type Crown } from "./sight.ts";
+import { clearTo, Lookout, pastLeaves, type Crown } from "./sight.ts";
 import { surfaceAt } from "./surface.ts";
 import { Ways, type On, type Spot } from "./ways.ts";
 import type { Wild } from "./wild.ts";
@@ -40,6 +40,9 @@ export class Drive {
   private readonly held = new Set<string>();
   private readonly thumb = { steer: 0, go: false, back: false };
   private behind = 0;
+  /** How far round the camera stands to see past leaves, and how far it should. */
+  private swing = 0;
+  private past = 0;
   private handAt = -1e9;
   private time = 0;
   private stuck = 0;
@@ -232,6 +235,7 @@ export class Drive {
     this.sat = this.car.gone;
     this.from.textContent = this.other().from;
     this.crowns = [];
+    this.swing = this.past = 0;
     this.chase.room = Infinity;
     this.chase.begin(0, DOWN, this.reach(), true);
   }
@@ -343,7 +347,7 @@ export class Drive {
     }
     this.keepClear(dt);
     chase.lift += ((this.self ? -0.03 : 0.13) - chase.lift) * Math.min(1, 2 * dt); // no thumbs to keep clear of
-    chase.hold(look.seat, this.behind, dt);
+    chase.hold(look.seat, this.behind + this.swing, dt);
     const { camera } = view, fov = (innerWidth < innerHeight ? 64 : 50) + 9 * Math.min(1, v / 29), near = view.roadside?.group.parent ? camera.near : 1; // the film look sets its own
     if (Math.abs(camera.fov - fov) > 0.05 || camera.near !== near) {
       camera.fov += (fov - camera.fov) * Math.min(1, 3 * dt);
@@ -389,15 +393,20 @@ export class Drive {
     this.owned = true;
     this.how.classList.remove("gone");
   }
-  /** Bring the camera in where a tree would be between it and the car. */
+  /** Swing the camera round a tree that would be between it and the car, or else bring it in. */
   private keepClear(dt: number) {
-    const { chase, look, car, land: { view } } = this;
+    const { chase, look: { seat }, car, land: { view } } = this, c = Math.cos(chase.pitch), up = Math.sin(chase.pitch);
+    const way = (turn: number): [number, number, number] => { const a = this.behind + chase.yaw + turn; return [-Math.cos(a) * c, up, Math.sin(a) * c]; };
     if (this.time > this.felt + 0.2 || this.felt > this.time) {
       this.felt = this.time;
       this.crowns = [];
-      view.forest.crowns(car.x, car.z, chase.far + 2, (x, z, r, tall, kind) => this.crowns.push({ x, z, r, tall, kind, foot: view.terrain.heightAt(x, z) }));
+      const [hx, hz] = car.heading, soon = 0.7 * car.speed;
+      view.forest.crowns(car.x, car.z, chase.far + 2 + Math.abs(soon), (x, z, r, tall, kind) => this.crowns.push({ x, z, r, tall, kind, foot: view.terrain.heightAt(x, z) }));
+      // Not while they're looking round themselves.
+      this.past = this.time < this.handAt + 1.8 ? 0 : pastLeaves(this.crowns, [0, 0.5, 1].map((k) => [seat.x + hx * soon * k, seat.y, seat.z + hz * soon * k]), way, this.past);
     }
-    const a = this.behind + chase.yaw, c = Math.cos(chase.pitch), room = clearTo(this.crowns, [look.seat.x, look.seat.y, look.seat.z], [-Math.cos(a) * c, Math.sin(chase.pitch), Math.sin(a) * c], chase.far);
+    this.swing += (this.past - this.swing) * (1 - Math.exp(-dt * 2.5));
+    const room = clearTo(this.crowns, [seat.x, seat.y, seat.z], way(this.swing), chase.far);
     const was = Math.min(chase.room, chase.far);
     chase.room = was + (room - was) * (1 - Math.exp(-dt * (room < was ? 7 : 1.2)));
   }
