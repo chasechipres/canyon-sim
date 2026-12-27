@@ -1,12 +1,13 @@
 // The car as it's drawn: body, four wheels that turn and ride up and down, lamps, the dust it leaves on dirt. The shape is models/car.py's.
 import * as THREE from "three";
+import { air } from "../scene/air.ts";
 import type { Pictures } from "../scene/models.ts";
 import { shapesIn } from "../scene/models.ts";
 import type { Sky } from "../scene/sky.ts";
 import { softShade } from "./beasts.ts";
 import { BASE, TRACK, wrap, type Car } from "./car.ts";
 
-const RADIUS = 0.39, PUFFS = 60, FRONT = 1.33, REAR = FRONT - BASE;
+const BEAM = 26, RADIUS = 0.39, PUFFS = 60, FRONT = 1.33, REAR = FRONT - BASE;
 const WHEELS: [number, number][] = [[FRONT, -1], [FRONT, 1], [REAR, -1], [REAR, 1]]; // z grows to the right
 
 const at = new THREE.Vector3(), size = new THREE.Vector3(), still = new THREE.Quaternion();
@@ -162,15 +163,24 @@ if (vKind > 0.5 && vKind < 3.5) {
     u.uLand.value.copy(fill.groundColor).multiplyScalar(0.25 * (fill.intensity + sun.intensity * 0.4));
     u.uLamps.value = sun.intensity < 1.3 ? 1 : 0;
     u.uBrake.value += ((car.braking ? 1 : 0) - u.uBrake.value) * Math.min(1, 18 * dt);
+    // Headlights: from the front bumper, along the car, and only as strong as it's dark, so a rainy noon pays nothing for them.
+    const l = air.lamps, [hx, hz] = car.heading, level = Math.cos(nose);
+    l.set([car.x + 1.95 * hx, y + 0.8 + 1.95 * Math.sin(nose), car.z + 1.95 * hz, BEAM * this.sky.dark, hx * level, Math.sin(nose), hz * level, 16]);
     this.tall.value = screen;
     this.blow(car, dt, y);
+  }
+
+  /** Lamps off: nobody's in it. */
+  off() {
+    air.lamps[3] = this.uniforms.uLamps.value = 0;
   }
 
   /** Dust off the back wheels, where the road isn't paved. */
   private blow(car: Car, dt: number, y: number) {
     const { sun, fill } = this.sky, spots = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute, puff = this.dust.geometry.getAttribute("aPuff") as THREE.BufferAttribute, v = Math.abs(car.speed);
     const loose = car.rough ? 0.7 : car.on?.way.feel === "dirt" ? 1 : car.on?.way.feel === "lane" ? 0.15 : 0;
-    this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(0.28 * sun.intensity * Math.max(0.3, this.sky.toSun.y) + 0.5 * fill.intensity);
+    // By the light there is, or dust would glow at night.
+    this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(0.28 * sun.intensity * Math.max(0.3, this.sky.toSun.y) + 0.5 * fill.intensity * Math.min(1, 6 * fill.color.g));
     this.owed += v > 3 ? loose * dt * Math.min(26, 2.2 * v) : 0;
     const [hx, hz] = car.heading;
     for (; this.owed >= 1; this.owed--) {
