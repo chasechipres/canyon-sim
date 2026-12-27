@@ -219,7 +219,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 
 - The live site is about 250 MB of the 1 GB GitHub Pages takes, in some 5,200 files, and nobody downloads it all: ground, photos, trees
   and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn. Arriving
-  downloads about 20 MB on a phone, and more as you look around. `npm run demo:check` says
+  downloads about 19 MB on a phone, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
 - **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts the map down: coarse ground and
   photos everywhere, the finest only near where it begins, and trees as far as they show. It packs them into a few dozen
@@ -354,21 +354,17 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
 
 | Check | Typical difference | Nine in ten within |
 | --- | --- | --- |
-| Drawn ground and the lidar | 4 cm | 12 cm |
-| Drawn ground and USGS elevation | 21 cm | 56 cm |
-| Roof faces and the lidar | 7 cm | 30 cm |
+| Drawn ground and the lidar | 4 cm | 15 cm |
+| Drawn ground and USGS elevation | 22 cm | 53 cm |
+| Roof faces and the lidar | 7 cm | 32 cm |
 | Tree heights and the lidar | 4 cm | 7 cm |
-| Photo and roof edges, sideways | 1.4 m | 4.9 m |
+| Photo and roof edges, sideways | 0.8 m | 4.0 m |
 
-- These numbers are for the 27 by 18 km map this one was cut from on December 27, 2026: its files are the same, only fewer. The lidar and photo rows come from 8 of
-  that map's 54 squares.
-- Of eight government survey marks on that map, four agree with the ground to 0.2 m, and one to 0.5 m on top of Lewis
-  Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
+- The lidar and photo rows come from 8 of the map's 42 squares, on December 27, 2026.
+- Of six government survey marks on the map, three agree with the ground to about half a metre, one of them on top of Lewis
+  Peak. Two are off by 0.8 and 1.2 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
   its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
   some of the same lidar, so the marks are the more independent check.
-- Of 6,826 buildings, 5,206 roofs are measured, 394 are plain shapes fitted to the lidar and 1,226 are guesses.
-- Mapped outlines sat about 2.6 m from the real roofs, so they were moved to fit.
-- Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
 
 `npm run screenshots` takes pictures in a real browser, with the real weather and every kind. On GitHub, label a pull request `pictures` to run it there.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the

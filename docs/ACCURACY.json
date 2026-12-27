@@ -1,94 +1,82 @@
 {
   "ground_vs_usgs": {
     "checked": 150,
-    "typical_m": 0.21,
-    "nine_in_ten_within_m": 0.56,
-    "average_m": -0.04
+    "typical_m": 0.22,
+    "nine_in_ten_within_m": 0.53,
+    "average_m": -0.02
   },
   "ground_vs_survey_marks": [
     {
       "id": "LO0722",
       "name": "SON",
       "mark_m": 2180.6,
-      "map_m": 2179.43
-    },
-    {
-      "id": "LO0237",
-      "name": "R 85",
-      "mark_m": 1984.71,
-      "map_m": 1984.57
+      "map_m": 2179.4
     },
     {
       "id": "LO0305",
       "name": "D 107",
       "mark_m": 1851.88,
-      "map_m": 1864.06
+      "map_m": 1864.09
     },
     {
       "id": "LO0306",
       "name": "E 107",
       "mark_m": 1855.09,
-      "map_m": 1855.29
+      "map_m": 1855.51
     },
     {
       "id": "LO0822",
       "name": "KIMBALL",
       "mark_m": 2176.8,
-      "map_m": 2176.94
+      "map_m": 2176.98
     },
     {
       "id": "LO0727",
       "name": "WANSHIP",
       "mark_m": 2837.0,
-      "map_m": 2836.49
+      "map_m": 2836.48
     },
     {
-      "id": "LO0847",
-      "name": "VA 8620",
-      "mark_m": 2629.0,
-      "map_m": 2627.25
-    },
-    {
-      "id": "LO0819",
-      "name": "BEAR",
-      "mark_m": 2398.7,
-      "map_m": 2398.55
+      "id": "LO0729",
+      "name": "AP 1",
+      "mark_m": 2434.6,
+      "map_m": 2433.82
     }
   ],
   "squares_checked": [
-    "3-4",
-    "4-5",
-    "5-5",
-    "2-4",
-    "1-0",
-    "2-5",
-    "7-1",
-    "6-2"
+    "0-6",
+    "0-5",
+    "2-6",
+    "3-6",
+    "2-0",
+    "4-3",
+    "2-2",
+    "5-1"
   ],
   "ground_drawn_vs_lidar": {
     "checked": 400,
     "typical_m": 0.04,
-    "nine_in_ten_within_m": 0.12
+    "nine_in_ten_within_m": 0.15
   },
   "roof_height_vs_lidar": {
-    "checked": 15741,
+    "checked": 22650,
     "typical_m": 0.07,
-    "nine_in_ten_within_m": 0.3
+    "nine_in_ten_within_m": 0.32
   },
   "roofs_measured": {
-    "measured": 8206,
-    "plain_shape_fitted": 560,
-    "of": 10499
+    "measured": 5206,
+    "plain_shape_fitted": 394,
+    "of": 6826
   },
   "mapped_outlines_moved": {
-    "typical_m": 2.55,
+    "typical_m": 3.0,
     "nine_in_ten_within_m": 5.02
   },
   "photo_vs_roofs": {
-    "checked": 289,
-    "typical_m": 1.35,
-    "nine_in_ten_within_m": 4.93,
-    "average_east_m": 0.0,
+    "checked": 313,
+    "typical_m": 0.79,
+    "nine_in_ten_within_m": 4.01,
+    "average_east_m": -0.25,
     "average_north_m": 0.0
   },
   "tree_height_vs_lidar": {

@@ -40,6 +40,8 @@ test("every pin is where people can go, with all of Tollgate's roads, and the li
   }
   assert.ok(found.size >= 8, [...found].join());
   for (let k = 0; k <= 400; k++) for (const [x, y] of [[w + ((e - w) * k) / 400, s + 600], [w + ((e - w) * k) / 400, n - 600], [w + 600, s + ((n - s) * k) / 400], [e - 600, s + ((n - s) * k) / 400]]) assert.ok(past(x, y).by >= 0, `${x}, ${y}`);
+  // About where the first view is held on a computer (src/app/explore.ts): outside, it would slide in right after loading.
+  assert.ok(past(2110, 860).by < 0);
   // Straight out is straight out: a step that way is a step further past it.
   for (const [x, y] of [[8000, 3000], [-1000, 6000], [3700, 11900], [5000, 0]]) { const a = past(x, y), b = past(x + 100 * a.east, y + 100 * a.north); assert.ok(Math.abs(b.by - a.by - 100) < 0.01, `${x}, ${y}`); }
 });
