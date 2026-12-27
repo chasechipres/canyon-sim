@@ -19,7 +19,7 @@ const options = phone ? { viewport: { width: 390, height: 844 }, deviceScaleFact
 {
   // The same places drawn for real by both, and how long each took. Slow without a graphics card, so small.
   const shots = {}, S = (e, n, up, te, tn, tup) => [e, n, up, te, tn, tup];
-  const places = process.env.PLACES === "few" ? [] : [["from high up, snow at night", S(2300, -1900, 2100, 2700, 2300, 0), "snow", 1, 15], ["from high up, snow by day", S(2300, -1900, 2100, 2700, 2300, 0), "snow", 12, 15], ["from high up, clear", S(2300, -1900, 2100, 2700, 2300, 0), "clear", 12, 262], ["towards the peak, snow by day", S(2600, 900, 700, 2700, 4300, 0), "snow", 11, 15], ["opening, snow by day", S(1450, 150, 330, 2650, 1450, 0), "snow", 13, 15]]; const unused = [["opening, clear", S(1450, 150, 330, 2650, 1450, 0), "clear", 15, 262], ["opening, snow at night", S(1450, 150, 330, 2650, 1450, 0), "snow", 23, 15], ["close to the ground, clear", S(2690, 1370, 28, 2800, 1465, 6), "clear", 9, 262], ["homes, snow by day", S(2920, 1000, 130, 2750, 1500, 10), "snow", 13, 15], ["low sun, high up", S(450, -1400, 1600, 2000, 1500, 0), "clear", 18, 262], ["car", null, "clear", 15, 262], ["car, snow at night", null, "snow", 23, 15], ["elk", "elk", "clear", 10, 262]];
+  const H = S(2750, 200, 2300, 2750, 2300, 0), places = [["snow lying, night, from high up", H, "clear", 1, 361, 1], ["snow lying, day, from high up", H, "clear", 12, 361, 1], ["thin snow, day, from high up", H, "clear", 12, 361, 0.55], ["thin snow, night, from high up", H, "clear", 1, 361, 0.55], ["snow lying, day, opening", S(1450, 150, 330, 2650, 1450, 0), "clear", 13, 15, 1], ["snow lying, day, low", S(2600, 900, 250, 2700, 2300, 100), "clear", 11, 15, 1]]; const unused = [["opening, clear", S(1450, 150, 330, 2650, 1450, 0), "clear", 15, 262], ["opening, snow at night", S(1450, 150, 330, 2650, 1450, 0), "snow", 23, 15], ["close to the ground, clear", S(2690, 1370, 28, 2800, 1465, 6), "clear", 9, 262], ["homes, snow by day", S(2920, 1000, 130, 2750, 1500, 10), "snow", 13, 15], ["low sun, high up", S(450, -1400, 1600, 2000, 1500, 0), "clear", 18, 262], ["car", null, "clear", 15, 262], ["car, snow at night", null, "snow", 23, 15], ["elk", "elk", "clear", 10, 262]];
   for (const b of builds) {
     const [name, dir] = b.split(/=(.*)/), url = await serve(dir), page = await (await browser.newContext(phone ? { viewport: { width: 390, height: 700 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true } : { viewport: { width: 760, height: 430 } })).newPage();
     page.setDefaultTimeout(600_000);
@@ -29,8 +29,8 @@ const options = phone ? { viewport: { width: 390, height: 844 }, deviceScaleFact
     await page.waitForFunction(() => window.canyon);
     await page.evaluate(() => { const { view } = window.canyon; view.onDetail = () => {}; });
     await page.waitForSelector("body[data-sharp=yes]", { state: "attached" });
-    for (const [what, at, kind, hour, day] of places) try {
-      const got = await page.evaluate(async ([at, kind, hour, day]) => {
+    for (const [what, at, kind, hour, day, lying] of places) try {
+      const got = await page.evaluate(async ([at, kind, hour, day, lying]) => {
         const { view, first, skies, explore, page } = window.canyon, S = first.meta.size_m, px = new Uint8Array(4), gl = view.renderer.getContext();
         delete document.body.dataset.sharp;
         view.hold(true);
@@ -53,7 +53,7 @@ const options = phone ? { viewport: { width: 390, height: 844 }, deviceScaleFact
         }
         if (view.flight) view.flight = null;
         const one = (dt) => { view.draw(dt); view.renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
-        view.onFrame = (dt) => { tick(dt); skies.finish(); };
+        view.onFrame = (dt) => { tick(dt); skies.finish(); if (lying) view.setAir({ ...view.airs, cover: lying, laden: 0.3, cloud: 0.7 }); };
         for (let k = 0; k < 6; k++) one(0.2);
         const ms = [];
         for (let k = 0; k < 7; k++) { const t = performance.now(); one(0.016); ms.push(performance.now() - t); }
@@ -63,7 +63,7 @@ const options = phone ? { viewport: { width: 390, height: 844 }, deviceScaleFact
         const png = view.canvas.toDataURL("image/png"), webp = view.canvas.toDataURL("image/webp", 0.82);
         view.onFrame = tick;
         return { ms: Math.round(ms[3]), png, webp };
-      }, [at, kind, hour, day]);
+      }, [at, kind, hour, day, lying]);
       (shots[what] ??= {})[name] = got;
       console.log(`${name} ${size} picture, ${what}: ${got.ms} ms`);
     } catch (e) { console.log(`${name} ${size} ${what}: ${e.message}`); }
