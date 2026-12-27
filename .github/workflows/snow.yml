@@ -18,6 +18,7 @@ jobs:
         part: [0, 1, 2, 3, 4, 5]
         include:
           - { size: phone, api: webgpu, part: 1 }
+          - { size: phone, api: webgpu, part: 2 }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }

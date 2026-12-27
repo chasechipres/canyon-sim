@@ -61,7 +61,11 @@ void main() {
     }
   }
   vec3 light = vec3(1.0, 0.93, 0.8) * uMuch * uBeam[0].w * sum;
-  gl_FragColor = vec4(0.6 * light / (1.0 + light), 1.0);
+  light *= 0.45 / (1.0 + light);
+  #ifndef TONE_MAPPING
+  light *= 3.0; // the film look's night is exposed for less, and its haze takes some of this back out
+  #endif
+  gl_FragColor = vec4(light, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,

@@ -3,10 +3,10 @@ const TRACK = { at: [5470, 3299], to: [0.69, -0.73] }, FOREST = { at: [3585, 357
 export const SCENES = [
   { name: "wheels-track", sky: ["clear", 14], drive: { ...TRACK, secs: 4.5, look: true, yaw: 0.55, far: 10, pitch: 0.16 } },
   { name: "beams-snow", sky: ["snow", 21], drive: { ...ROAD, secs: 4, top: 11 } },
-  { name: "glow-sunward", sky: ["clear", 16.5], drive: { ...SUNWARD, secs: 7, top: 3, look: true, yaw: -0.4, far: 8, pitch: 0.06 } },
+  { name: "glow-sunward", sky: ["clear", 16.5], drive: { ...SUNWARD, secs: 7, top: 3, look: true, yaw: 0.55, far: 8, pitch: 0.06 } },
   { name: "wheels-behind", sky: ["clear", 14], drive: { ...TRACK, secs: 4.5 } },
-  { name: "beams-side", sky: ["snow", 21], drive: { ...ROAD, secs: 4, top: 11, look: true, yaw: 1.0, far: 13, pitch: 0.2 } },
-  { name: "glow-west", sky: ["clear", 16.5], drive: { ...WEST, secs: 7, top: 3, look: true, yaw: 0.45, far: 8, pitch: 0.06 } },
+  { name: "beams-side", sky: ["snow", 21], drive: { ...ROAD, secs: 6, top: 11, look: true, yaw: -0.8, far: 12, pitch: 0.16 } },
+  { name: "glow-west", sky: ["clear", 16.5], drive: { ...SUNWARD, secs: 12, top: 4, look: true, yaw: 1.0, far: 7, pitch: 0.04 } },
   { name: "wheels-lane", sky: ["snow", 15], drive: { ...FOREST, secs: 5 }, fresh: true },
   { name: "beams-rain", sky: ["rain", 21, 150], drive: { ...ROAD, secs: 4, top: 11 } },
   { name: "beams-fog", sky: ["fog", 21, 270], drive: { at: [4672, 1621], to: [-1, 0], secs: 4, top: 11 } },
