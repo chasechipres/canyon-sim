@@ -235,11 +235,19 @@ npm run demo                                         # the small demo, in dist-d
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 0.7 MB. The whole map is 456 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and the car, comes later too.
-  A phone also gets the drawing code for near trees, brush and house parts ready then (`src/scene/ready.ts`), so coming close to the
-  first ones doesn't stop the picture.
+  The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
+  (`src/scene/ready.ts`), so the first ones don't stop the picture.
   `npm run budget` fails the build if any of that grows. Slow devices drop to a softer picture, and go back to a sharp one once they keep up.
 - Phones and computers with few cores get simpler shapes and load less, but the same sharp screen; the picture softens by
-  itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. `?quality=low` or `?quality=high` picks one.
+  itself if drawing falls behind, and sharpens again after 10 seconds or more of keeping up. Behind is under 25 pictures a second, or under 48 on a
+  screen so fine that a little softness hardly shows, like a phone's or a 4K one. If that doesn't make it quicker, it's undone (`src/scene/pace.ts`). `?quality=low` or `?quality=high` picks one.
+- **Shadows** are a second drawing of the whole scene, so they're only drawn anew when something that casts one has changed or come
+  into their reach. New ones that come close together share a drawing (`src/scene/due.ts`), and what's too small to show in one is left out of it.
+- **Nothing long at once:** homes go up a few at a time, and what's laid out around the camera takes turns if it would hold up a picture
+  for more than 4 ms (`src/scene/share.ts`). Of what's drawn many times over, only what's in use is sent to the graphics card.
+- **What those two saved** (December 27, 2026, before and after on the same computer, which has no graphics card): the longest stop when getting in the car
+  went from 0.27 s to 0.07, and flying to a herd from 0.55 s to 0.07. At a phone's size they went from 0.43 s to 0.07 and from 0.12 s to 0.05, and a flight
+  draws a tenth of the shadows it did. None of it has been timed on a real phone or graphics card yet.
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture.
 - The brush and grass around you are worked out in squares of 12.5 m, once, and kept while they're near. So is the picture of roads and shade under

@@ -12,8 +12,10 @@ export class Pace {
   /** The usual time of a picture lately, s, and what it was before giving up dots to spare, until it's clear whether that helped. */
   private usual = 0;
   private trial: { was: number; left: number } | null = null;
-  /** Seconds not to try that again. Some screens ask for only 30 pictures a second whatever's drawn, like a phone's saving power. */
+  /** Seconds not to try that again, and how long that will be next time. Some screens ask for only 30 pictures a second whatever's drawn,
+   * like a phone's saving power. */
   private useless = 0;
+  private pause = 300;
 
   /** Once a picture: -1 for a step down, after a second or so of late ones, 1 for a step back up, else 0.
    * @param spare whether the picture has dots to spare: a step down would hardly show */
@@ -24,7 +26,8 @@ export class Pace {
     if (trial && (trial.left -= dt) < 0) {
       this.trial = null;
       if (this.usual > 0.9 * trial.was) {
-        this.useless = 300;
+        this.useless = this.pause;
+        this.pause *= 3;
         this.slow = this.good = 0;
         return 1;
       }
