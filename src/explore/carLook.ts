@@ -109,15 +109,20 @@ void main() {
   vEdge = aPuff.x < 0.2 ? 0.45 : 0.0; // small bits have an edge, clouds have none
   vThick = aPuff.y * min(1.0, size) * (vEdge > 0.0 ? smoothstep(1.5, 4.0, -p.z) : 1.0); // right before the eye they'd be balls
   gl_Position = projectionMatrix * p;
-  // Drawn as if it were nearer by its own size, or the road would cut white clouds off along a line.
-  vec4 closer = projectionMatrix * vec4(p.xyz * (1.0 - min(0.5, uSnowy * aPuff.x / max(length(p.xyz), 0.1))), 1.0);
+  // Drawn as if it were nearer by three times its size, or the road would cut white clouds off along a line.
+  vec4 closer = projectionMatrix * vec4(p.xyz * (1.0 - min(0.6, 3.0 * uSnowy * aPuff.x / max(length(p.xyz), 0.1))), 1.0);
   gl_Position.z = closer.z / closer.w * gl_Position.w;
   gl_PointSize = clamp(size, 1.0, 400.0);
 }`,
-      fragmentShader: `uniform vec3 uAir, uThrough;
+      fragmentShader: `uniform float uSnowy;
+uniform vec3 uAir, uThrough;
 varying float vThick, vEdge, vToward;
 void main() {
-  gl_FragColor = vec4(uAir + uThrough * vToward, vThick * (1.0 - smoothstep(vEdge, 1.0, length(gl_PointCoord - 0.5) * 2.0)));
+  float thick = vThick * (1.0 - smoothstep(vEdge, 1.0, length(gl_PointCoord - 0.5) * 2.0));
+  #ifndef TONE_MAPPING
+  thick *= 1.0 - 0.45 * uSnowy * (1.0 - step(0.1, vEdge)); // laid on before the film's curve, and not after as on a phone, white hides more
+  #endif
+  gl_FragColor = vec4(uAir + uThrough * vToward, thick);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -231,8 +236,8 @@ void main() {
     // By the light there is, or it would glow at night.
     this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(straight + 0.5 * fill.intensity * Math.min(1, 6 * fill.color.g));
     if (snowy > 0) this.air.value.lerp(tint.copy(sun.color).multiplyScalar(0.25 * sunny * sun.intensity * Math.max(0.5, toSun.y)).add(shade.copy(fill.color).multiplyScalar(0.75 * fill.intensity)), snowy);
-    this.through.value.copy(sun.color).multiplyScalar(snowy * sunny * 0.35 * sun.intensity);
-    this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 4.5 * snow) : 0;
+    this.through.value.copy(sun.color).multiplyScalar(snowy * sunny * 0.2 * sun.intensity);
+    this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 4 * snow) : 0;
     const [hx, hz] = car.heading;
     for (; this.owed >= 1; this.owed--) {
       const n = (this.next = (this.next + 1) % PUFFS), p = this.puffs[n], side = (n % 2 ? 1 : -1) * 0.75, wild = Math.sin(n * 12.9 + car.gone), odd = Math.sin(n * 78.2 + 3 * car.gone), hop = Math.min(1.3, 0.4 + v / 12), kind = snowy > 0.5 ? n % 6 >> 1 : 0;
@@ -256,8 +261,8 @@ void main() {
       }
       spots.setXYZ(k, p.x, p.y, p.z);
       if (p.kind === CLOD) puff.setXY(k, 0.012 + 0.035 * ((k * 0.618) % 1) ** 2, t < 1 ? 0.9 * Math.min(1, 4 - 4 * t) : 0);
-      else if (p.kind) puff.setXY(k, 0.22 + 0.7 * Math.min(1, t), t < 1 ? 0.5 * Math.min(1, t * 10) * (1 - t) : 0);
-      else puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? (0.18 + 0.27 * snowy) * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
+      else if (p.kind) puff.setXY(k, 0.22 + 0.7 * Math.min(1, t), t < 1 ? 0.42 * Math.min(1, t * 10) * (1 - t) : 0);
+      else puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? (0.18 + 0.2 * snowy) * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
     });
     this.dust.visible = any;
     if (any) spots.needsUpdate = puff.needsUpdate = true;

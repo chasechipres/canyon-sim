@@ -15,9 +15,9 @@ jobs:
       matrix:
         size: [phone, computer]
         api: [webgl]
-        part: [0, 1, 2]
+        part: [0, 1, 2, 3, 4, 5]
         include:
-          - { size: phone, api: webgpu, part: 0 }
+          - { size: phone, api: webgpu, part: 1 }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
@@ -27,7 +27,7 @@ jobs:
       - run: npm run map
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - env: { PART: "${{ matrix.part }}", PARTS: 3 }
+      - env: { PART: "${{ matrix.part }}", PARTS: 6 }
         run: |
           npm run site > /dev/null && mv dist-site "$RUNNER_TEMP/new"
           git checkout -q 27f5e78 -- src
