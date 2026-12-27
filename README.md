@@ -152,7 +152,7 @@ places, and the app says so each time it takes you to one.
   rack with a case and boards for digging out. About 48,000 triangles with all five wheels. Its paint mirrors the sky, a line of hills and the road, which are made up from the light there is,
   as no picture is taken of what's really around it. Dust gathers low on it on dirt and off the road, and snow settles on it while it lies on the branches.
 - **The car's shadow** falls the way the sun or moon stands and follows the ground. It's worked out from three boxes the size of the car, so it's soft and plain, and it takes only the light that's
-  still there: under a tree or a cloud there's no second shadow. It doesn't fall on trees, animals or the car itself, and a low sun's stops a few metres off.
+  still there: under a tree or a cloud there's no second shadow. It doesn't fall on trees, animals or the car itself, and a low sun's stops a few metres off. Once the lamps are on it's lighter.
 - **What the car costs** (December 27, 2026, software drawing with no graphics card, where shapes cost far more than on one): the whole picture from the driving view at a phone's size took the
   same time as with the plainer car before it, within how much runs differ. On an empty plain, so with nothing else to draw, the car took 80 ms where the old one took 28. Getting in took 0.22 to 0.25 s
   against 0.18 to 0.22.

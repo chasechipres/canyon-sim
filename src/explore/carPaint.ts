@@ -124,14 +124,15 @@ void main() {
 /** What the car takes from the light on the ground: its shadow, for the light from the sun or the moon, and the dark under it, for the rest.
  * It multiplies what's drawn there by the share that's left, so in the shade of a tree or a cloud there's no second shadow. The car is three
  * boxes for this: exact enough for a soft edge. */
-export function carShade(): THREE.Material & { sun: THREE.Vector3; turn: THREE.Matrix4 } {
+export function carShade(uLamps: { value: number }): THREE.Material & { sun: THREE.Vector3; turn: THREE.Matrix4 } {
   const sun = new THREE.Vector3(0, 1, 0), turn = new THREE.Matrix4();
   const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uCarSun: { value: sun }, uCarTurn: { value: turn } });
+    Object.assign(s.uniforms, { uCarSun: { value: sun }, uCarTurn: { value: turn }, uLamps });
     s.vertexShader = nearer(s.vertexShader, 0.03).replace("#include <common>", "#include <common>\nuniform mat4 uCarTurn;\nvarying vec3 vFrom;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvFrom = (uCarTurn * modelMatrix * vec4(position, 1.0)).xyz;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
 uniform vec3 uCarSun;
+uniform float uLamps;
 varying vec3 vFrom;
 /** How far the way to the sun goes through a box: a little is the soft edge of its shadow. */
 float through(vec3 mid, vec3 size, float soft) {
@@ -140,7 +141,7 @@ float through(vec3 mid, vec3 size, float soft) {
 }
 float beside(vec2 at, vec2 size) { vec2 d = abs(vFrom.xz - at) - size; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }`)
       .replace("#include <opaque_fragment>", `
-float dark = max(max(through(vec3(-0.02, 0.76, 0.0), vec3(2.12, 0.34, 0.93), 0.35), through(vec3(-0.75, 1.45, 0.0), vec3(1.25, 0.42, 0.74), 0.35)), through(vec3(-0.02, 0.42, 0.0), vec3(1.74, 0.1, 0.8), 0.25));
+float dark = max(max(through(vec3(-0.02, 0.76, 0.0), vec3(2.12, 0.34, 0.93), 0.35), through(vec3(-0.75, 1.45, 0.0), vec3(1.25, 0.42, 0.74), 0.35)), through(vec3(-0.02, 0.42, 0.0), vec3(1.74, 0.1, 0.8), 0.25)) * (1.0 - 0.4 * uLamps); // its own lamps brighten what the moon doesn't reach
 float under = 0.9 * smoothstep(0.85, -0.4, beside(vec2(0.0), vec2(2.0, 0.8)));
 for (float x = -1.30; x < 2.0; x += 2.63) under = max(under, 0.97 * smoothstep(0.22, -0.03, min(beside(vec2(x, 0.8), vec2(0.13, 0.12)), beside(vec2(x, -0.8), vec2(0.13, 0.12)))));
 vec3 sunny = reflectedLight.directDiffuse, rest = reflectedLight.indirectDiffuse;

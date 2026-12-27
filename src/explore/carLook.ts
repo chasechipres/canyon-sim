@@ -80,7 +80,7 @@ export class CarLook {
       this.body.add(o);
     }
     for (const o of this.body.children) o.receiveShadow = true;
-    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(SHADE, SHADE, NET, NET).rotateX(-Math.PI / 2), carShade());
+    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(SHADE, SHADE, NET, NET).rotateX(-Math.PI / 2), carShade(this.light.uLamps));
     this.shade.receiveShadow = true;
     this.shade.frustumCulled = false;
     this.shade.renderOrder = 1;
