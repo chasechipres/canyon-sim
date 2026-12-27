@@ -2,41 +2,25 @@
 // drawn, that WebGPU has nothing to complain about, on a computer's screen and a phone's, and how much code it
 // downloads before there's something to look at. The map it reads is the usual version's (scripts/budget.mjs).
 // Then that a browser without WebGPU gets words and a way to the usual version. Run by .github/workflows/pages.yml.
-// CHROME=path uses that browser instead of the installed Chrome.
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
-import { gzipSync } from "node:zlib";
-import { chromium } from "playwright-core";
+import { existsSync, readFileSync } from "node:fs";
+import { AT, SIZES, aheadFile, drawn, launch, open, serve, told } from "./webgpu_page.mjs";
 
-const ROOT = new URL("../dist-site", import.meta.url).pathname, TYPES = { html: "text/html", js: "text/javascript", css: "text/css", json: "application/json" };
-let sent = 0;
-const server = createServer((q, r) => {
-  const f = ROOT + new URL(q.url, "http://x").pathname.replace(/\/$/, "/index.html");
-  if (!existsSync(f) || !statSync(f).isFile()) return void r.writeHead(404).end();
-  const body = readFileSync(f), kind = TYPES[f.split(".").pop()];
-  if (q.url.startsWith("/webgpu/")) sent += gzipSync(body).length;
-  r.writeHead(200, { "Content-Type": kind ?? "application/octet-stream" }).end(body);
-}).listen(4176, "127.0.0.1");
-const wrong = [], where = process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" };
-const SOFTWARE = ["--no-sandbox", "--use-angle=swiftshader", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader"];
-
-const browser = await chromium.launch({ ...where, args: SOFTWARE });
-for (const [name, options, quality] of [["computer", { viewport: { width: 640, height: 400 } }, "high"], ["phone", { viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true }, "low"]]) {
-  const page = await (await browser.newContext(options)).newPage(), said = new Set();
-  sent = 0;
-  page.on("console", (m) => (m.type() === "error" || /WebGPU|WGSL|Invalid|GPU/.test(m.text())) && !/Failed to load resource/.test(m.text()) && said.add(m.text().slice(0, 400)));
-  page.on("pageerror", (e) => said.add(e.message));
-  await page.route("https://api.open-meteo.com/**", (r) => r.abort());
-  await page.goto(`http://127.0.0.1:4176/webgpu/?quality=${quality}`);
-  await page.waitForFunction(() => document.getElementById("loading").classList.contains("over"), null, { timeout: 120_000 });
-  const first = sent;
-  await page.evaluate(() => window.canyon.view.hold(true));
-  await page.waitForFunction(() => document.body.dataset.sharp, null, { timeout: 300_000, polling: 500 });
+const server = serve(), wrong = [], browser = await launch();
+for (const size of SIZES) {
+  const [name] = size, said = new Set(), file = aheadFile(name);
+  let first = 0;
+  told.sent = 0;
+  const page = await open(browser, size, (x) => said.add(x), () => (first = told.sent));
   await page.waitForSelector("#loading.done", { state: "attached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
+  const uses = ({ codes }) => codes.flatMap((c) => c.asked.map((x) => `${c.sign} ${x}`)), used = uses(await drawn(page));
+  if (!existsSync(file)) wrong.push(`${name}: there are no shaders made ahead: run npm run webgpu:ahead first`);
+  else {
+    const ahead = new Set(uses(JSON.parse(readFileSync(file, "utf8")))), late = used.filter((x) => !ahead.has(x)).length;
+    console.log(`${name}: ${used.length - late} of ${used.length} uses of shaders were made ahead`);
+    if (late > used.length / 10) wrong.push(`${name}: the page asks for other shaders than the time before, so making them ahead is no help`);
+  }
   const hues = await page.evaluate(async () => {
     const { view } = window.canyon;
-    view.still();
-    await view.renderer.made();
     view.still();
     const c = Object.assign(document.createElement("canvas"), { width: 32, height: 32 }), g = c.getContext("2d");
     g.drawImage(view.canvas, 0, 0, 32, 32);
@@ -51,13 +35,13 @@ for (const [name, options, quality] of [["computer", { viewport: { width: 640, h
 }
 await browser.close();
 
-const old = await chromium.launch({ ...where, args: ["--no-sandbox", "--disable-features=WebGPU", "--disable-gpu"] }), page = await old.newPage();
+const old = await launch(["--no-sandbox", "--disable-features=WebGPU", "--disable-gpu"]), page = await old.newPage();
 await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
-await page.goto("http://127.0.0.1:4176/webgpu/");
+await page.goto(`${AT}webgpu/`);
 const link = page.locator("#loading a");
 await link.waitFor({ timeout: 20_000 }).catch(() => wrong.push("without WebGPU there's no way to the usual version"));
 console.log(`Without WebGPU: ${(await page.locator("#loading").innerText()).replace(/\s*\n\s*/g, " / ")}`);
-if ((await link.evaluate((a) => a.href)) !== "http://127.0.0.1:4176/") wrong.push("the link to the usual version goes elsewhere");
+if ((await link.evaluate((a) => a.href)) !== AT) wrong.push("the link to the usual version goes elsewhere");
 await old.close();
 server.close();
 if (wrong.length) console.error(wrong.join("\n"));

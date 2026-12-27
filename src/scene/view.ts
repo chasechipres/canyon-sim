@@ -313,7 +313,7 @@ export class View {
       this.renderer.initTexture(t);
     }
     await pauses.rest();
-    await this.warm(this.forest.prepare(models));
+    await this.warm(this.forest.prepare(models), this.wearing ? this.film!.setting : this.scene);
   }
 
   /** Above 0 while the code for a new look is being made: the last picture stays up for that moment, and the page goes on. */
@@ -328,10 +328,10 @@ export class View {
     }
   }
   /** Have the code for drawing something made beside the page, so that its first picture doesn't hold up the rest. */
-  async warm(o: THREE.Object3D = this.scene): Promise<void> {
+  async warm(o: THREE.Object3D = this.scene, lit: THREE.Scene = this.scene): Promise<void> {
     try {
       const { warm } = await import("./ready.ts");
-      await warm(this.renderer, o, this.scene, this.camera, this.composer?.readBuffer ?? null);
+      await warm(this.renderer, o, lit, this.camera, this.composer?.readBuffer ?? null);
     } catch (e) {
       console.warn(`couldn't get ready ahead: ${(e as Error).message}`); // then it's done on the way
     }

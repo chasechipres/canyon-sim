@@ -23,7 +23,7 @@ function sprigs(): THREE.Texture {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 256;
-  const g = c.getContext("2d")!, r = (k: number) => dice(k, 5, 1), grey = (v: number) => `rgb(${v | 0},${v | 0},${v | 0})`;
+  const g = c.getContext("2d", { willReadFrequently: true })!, r = (k: number) => dice(k, 5, 1), grey = (v: number) => `rgb(${v | 0},${v | 0},${v | 0})`;
   g.lineCap = "round";
   for (let k = 0; k < 60; k++) {
     // Stems fan up from the foot, with small leaves along the outer half.

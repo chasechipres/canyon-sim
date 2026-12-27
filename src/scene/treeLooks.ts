@@ -244,19 +244,20 @@ const SPRIGS = 2 / 0.875;
 
 function fineMaterial(dress: Dress, kind: TreeKind, { leaf, bumps }: Plants, twigs: Uniform<THREE.Texture>): THREE.Material {
   const { deep, glow, solid } = LEAFY[kind];
-  return dress(new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide, alphaToCoverage: true }), `fine ${kind}`, (s) => {
-    Object.assign(s.uniforms, { uLeaf: { value: leaf }, uBumps: { value: bumps }, uTwig: twigs });
+  // One shader for all four kinds, or each would have to be made by itself while the page loads.
+  return dress(new THREE.MeshStandardMaterial({ roughness: 0.75, side: THREE.DoubleSide, alphaToCoverage: true }), "fine near", (s) => {
+    Object.assign(s.uniforms, { uLeaf: { value: leaf }, uBumps: { value: bumps }, uTwig: twigs, uDeep: { value: new THREE.Vector2(...deep) }, uGlow: { value: new THREE.Vector3(...glow) }, uSolid: { value: solid } });
     NEAR_VERTEX(s);
     SWAY(s);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform sampler2D uLeaf, uBumps;${FRAGMENT}${BUMP}${TWIG_GLSL}`)
+      .replace("#include <common>", `#include <common>\nuniform sampler2D uLeaf, uBumps;\nuniform vec2 uDeep;\nuniform vec3 uGlow;\nuniform float uSolid;${FRAGMENT}${BUMP}${TWIG_GLSL}`)
       .replace("#include <map_fragment>", `
 vec2 across = vec2(textureSize(uLeaf, 0)), dx = dFdx(vPic * across), dy = dFdy(vPic * across);
 float small = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy))));
 vec4 pic = texture2D(uLeaf, vPic);
 // Keep crowns full as the picture shrinks with distance, and let the edge of a leaf be partly clear.
 float edge = pic.a * (1.0 + 0.25 * small);
-edge = mix(clamp((edge - 0.45) / max(fwidth(edge), 0.0001) + 0.5, 0.0, 1.0), smoothstep(0.12, ${solid}, edge), clamp(small, 0.0, 1.0));
+edge = mix(clamp((edge - 0.45) / max(fwidth(edge), 0.0001) + 0.5, 0.0, 1.0), smoothstep(0.12, uSolid, edge), clamp(small, 0.0, 1.0));
 bool wood = vTone.y < 0.5, bare = !wood && vBare > ${BARE};
 vec4 t = vec4(0.0);
 if (bare) { // the leaves are down: twigs stand there instead
@@ -270,7 +271,7 @@ vec3 flat_ = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
 if (!wood && !bare && !(abs(dot(flat_, normalize(vViewPosition))) > 0.16 + 0.12 * pic.b)) discard; // a card seen edge-on is only a streak
 if (!bare && edge < 0.05) discard;
 if (!wood && !bare && pic.g > 0.12 && pic.b * 0.5 < vBare) discard; // leaves are coming down
-if (!wood) pic.r = pow(pic.r, ${deep[0].toFixed(2)}) * ${deep[1].toFixed(2)};
+if (!wood) pic.r = pow(pic.r, uDeep.x) * uDeep.y;
 vec2 tone = vec2(pic.r * shaded, vTone.y);
 // Bark has its own colour; twigs among the leaves are brown; each leaf is a little different.
 vec3 ownLeaf = vLeaf * mix(vec3(0.72, 0.92, 0.55), vec3(1.02, 1.06, 0.55), pic.b);
@@ -288,7 +289,7 @@ else normal = bumped(uBumps, vPic, vViewPosition, normal, wood ? 1.0 : 1.25);`)
 if (!wood && !bare) {
   reflectedLight.indirectDiffuse *= 1.35;
   float behind = pow(saturate(0.35 - 0.65 * dot(normal, directLight.direction)), 1.3);
-  reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(${glow}) * behind * RECIPROCAL_PI;
+  reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * uGlow * behind * RECIPROCAL_PI;
 }
 if (bare) reflectedLight.indirectDiffuse *= 1.7;`);
   });

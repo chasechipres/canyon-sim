@@ -42,7 +42,7 @@ npm run dev        # then open http://127.0.0.1:5173
 | `npm run screenshots` | Take pictures of every screen in a real browser |
 | `npm run site`, `WHICH=site npm run demo:check` | Build [the live site](#the-live-site-and-the-demo) and check it in a real browser |
 | `npm run demo`, `npm run demo:check` | The same for the small demo |
-| `npm run webgpu`, `npm run webgpu:check` | Run [the WebGPU version](#the-webgpu-version), and check its build |
+| `npm run webgpu`, `npm run webgpu:ahead`, `npm run webgpu:check` | Run [the WebGPU version](#the-webgpu-version), make its shaders ahead of time, and check its build |
 | `BROWSER=webkit node scripts/memory-check.mjs` | Fly over the canyon at a phone's size and add up what the page holds in memory |
 | `node scripts/film-check.mjs` | Check the film look's switch in a real browser, and time it against the plain look |
 
@@ -383,12 +383,14 @@ A browser without WebGPU gets a line saying so and a link to the usual version.
 - **The renderer** (`src/gpu/renderer.ts`) answers to what this app uses of three.js's `WebGLRenderer`, and says so when it's asked for
   something else. three.js has a WebGPU renderer too. It's slow with many separate things in view
   ([issue 30560](https://github.com/mrdoob/three.js/issues/30560)), and its shaders would have to be written a second time.
-- **The shaders** are put into WebGPU's language in the page, as they're needed (`src/gpu/glsl.ts`).
+- **The shaders** are put into WebGPU's language by `src/gpu/glsl.ts`. So that nobody has to wait for that, `npm run webgpu:ahead` opens the
+  built site once and keeps what it needed beside the page, 40 to 50 KB of it. The page has the graphics card make all of that
+  while the map is still on its way (`src/gpu/ahead.ts`). A shader that isn't in there, or has changed since, is made in the page.
 - **What it does differently:** the numbers of everything in a picture go to the card in one piece, things that never move share theirs, and shadows are
   distances alone. Trees close by that
   aren't in the picture are left out one by one: in the woods that's about a fifth of all triangles. New shaders are made beside the page while things keep their old look, and the last step to the screen skips smoothing edges that aren't there.
 - It has no `?speed` test: that one times WebGL.
-- `npm run webgpu:check` opens the built one in Chrome with software WebGPU, at a computer's size and a phone's.
+- `npm run webgpu:check` opens the built one in Chrome with software WebGPU, at a computer's size and a phone's. Run `npm run webgpu:ahead` before it.
 
 ## What makes it slow
 
