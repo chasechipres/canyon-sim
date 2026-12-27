@@ -87,7 +87,14 @@ export class Cover {
 
   /** How much of a road there is at world x, z, 0..1. */
   road(x: number, z: number): number {
+    return this.look(x, z, 0);
+  }
+  /** Whether a tree's crown is over it, 0 or about 0.7. */
+  shade(x: number, z: number): number {
+    return this.look(x, z, 2);
+  }
+  private look(x: number, z: number, colour: number): number {
     const at = this.uniforms.uCoverAt.value, c = Math.floor(((x - at.x) / this.half + 1) * 0.5 * this.px), r = Math.floor(((z - at.y) / this.half + 1) * 0.5 * this.px);
-    return this.pixels && c >= 0 && r >= 0 && c < this.px && r < this.px ? this.pixels[4 * (r * this.px + c)] / 255 : 0;
+    return this.pixels && c >= 0 && r >= 0 && c < this.px && r < this.px ? this.pixels[4 * (r * this.px + c) + colour] / 255 : 0;
   }
 }

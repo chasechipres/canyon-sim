@@ -159,6 +159,7 @@ export class SpeedTest {
       "trees, far (flat pictures)": this.hide(() => v.forest.squares.flatMap((q: Any) => q.stands.map((s: Any) => s.far))),
       "trees, near (full shapes)": this.hide(() => v.forest.near.flat()),
       "brush and grass": this.hide(() => [v.brush.group]),
+      "blades of grass": this.hide(() => [v.turf?.group]),
       "homes": this.hide(() => [v.buildings.group]),
       "Detail switch": { off: () => v.setDetail(false), on: () => v.setDetail(true) },
     };
