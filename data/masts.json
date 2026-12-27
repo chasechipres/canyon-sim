@@ -1,0 +1,22 @@
+{
+ "about": "The radio towers on Lewis Peak and the equipment sheds the building maps don't have. at: metres east and north of the region's corner, from Utah's 2020 lidar, like ground (m above sea level), top (m above ground), whip (the part of that that is a thin aerial), foot and head (how wide a side is at the bottom and top) and the sheds. dishes: height, the way it points in degrees from north, and how wide it is, all in m. frames: height, and how far the antennas on it stand out from the middle. licence: the FCC licence whose place and height match, and whose dishes these are; the other dishes and all frames are where the lidar has something standing out, and what's there is a guess.",
+ "corner_utm": [455691, 4512298],
+ "masts": [
+  { "at": [3798.3, 10576.3], "ground": 2829.1, "top": 60.0, "foot": 8, "head": 2, "licence": "WQWR347", "dishes": [[42.7, 176, 1.8], [42.7, 191, 1.8], [42.7, 16, 1.8]], "frames": [[36.5, 4.5], [47, 3.2]] },
+  { "at": [3796.8, 10537.8], "ground": 2830.3, "top": 60.7, "foot": 8.5, "head": 2, "licence": "WPQR330", "dishes": [[21.3, 333, 2.4], [20.1, 144, 1.8], [33.5, 191, 1.8], [26.2, 16, 1.8]], "frames": [[41, 4.2], [50, 3.6]] },
+  { "at": [3811.7, 10536.3], "ground": 2833.8, "top": 23.2, "whip": 1.7, "foot": 3.2, "head": 1.6, "dishes": [], "frames": [[20.5, 3.6]] },
+  { "at": [3810.6, 10515], "ground": 2833.8, "top": 36.4, "foot": 4.2, "head": 1.2, "dishes": [[8, 60, 2.4], [22, 350, 1.2], [17, 185, 1.2]], "frames": [] },
+  { "at": [3831.2, 10507.5], "ground": 2836.1, "top": 14.3, "whip": 1.9, "foot": 2.6, "head": 1.8, "licence": "WQXX932", "dishes": [[4.5, 181, 1.8]], "frames": [[11.6, 4.4]] },
+  { "at": [3825.6, 10491], "ground": 2835.4, "top": 16.2, "whip": 3.7, "foot": 2.6, "head": 1.6, "dishes": [], "frames": [[11.6, 3.4]] },
+  { "at": [3756, 10432.6], "ground": 2832.1, "top": 37.5, "foot": 6, "head": 1.6, "dishes": [[35, 90, 1.8], [17, 260, 2.4], [20, 185, 1.8]], "frames": [[27, 3.4]] },
+  { "at": [3714.8, 10379.4], "ground": 2834.3, "top": 30.9, "foot": 5, "head": 1.4, "dishes": [[27, 95, 1.8], [20, 195, 1.8], [22, 0, 1.2], [16, 260, 1.8]], "frames": [] }
+ ],
+ "sheds": [
+  { "at": [3794.2, 10580], "size": [5.5, 2.6], "turn": 60, "tall": 3.3, "ground": 2829.1 },
+  { "at": [3811.9, 10526.6], "size": [12.5, 6.8], "turn": 90, "tall": 3.3, "ground": 2833.7 },
+  { "at": [3833.9, 10501.1], "size": [4.4, 2.6], "turn": 45, "tall": 2.6, "ground": 2835.6 },
+  { "at": [3739.7, 10410.2], "size": [5.4, 2.6], "turn": 63, "tall": 2.8, "ground": 2833.9 },
+  { "at": [3703.9, 10374.2], "size": [6.8, 6.2], "turn": -9, "tall": 3.9, "ground": 2832.6 },
+  { "at": [3715.5, 10373.2], "size": [11.2, 4.2], "turn": -3, "tall": 3.3, "ground": 2833.9 }
+ ]
+}
