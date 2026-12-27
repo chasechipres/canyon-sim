@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   loading:
-    if: github.event.label.name == 'loading' || github.event.label.name == 'stills' || github.event.label.name == 'sign'
+    if: github.event.label.name == 'loading' || github.event.label.name == 'stills' || github.event.label.name == 'freeze'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
