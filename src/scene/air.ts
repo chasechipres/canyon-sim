@@ -34,6 +34,9 @@ export const air = {
   mist: new Float32Array(4),
   /** Wind toward the east and the south, m/s, and the time things have swayed for. */
   gale: new Float32Array(4),
+  /** One lamp to see by at night, the car's or a flashlight: where it is and how strong, 0 when off, then which way it points and how
+   * flat its beam is. */
+  lamps: new Float32Array(8),
 };
 
 const CORNER = /* glsl */ `
@@ -59,6 +62,23 @@ float mistTo(vec3 at) {
   return start * far * (abs(k) < 1e-3 ? 1.0 : (1.0 - exp(-clamp(k, -30.0, 30.0))) / k);
 }
 `;
+/** The lamp, half as bright 26 m on: by eye, set to show a deer in time to stop for it. It's worked out at each pixel, since corners of
+ * the ground lie further apart than the beam is wide, and only while it's on. Rough ground throws some light back to where it came
+ * from, which the usual shading leaves out: without it a flat road would stay black. */
+const BEAM = /* glsl */ `
+#ifdef STANDARD
+if (uBeam[0].w > 0.0 && dot(vViewPosition, vViewPosition) < 3e4) {
+  vec3 ray = geometryPosition * mat3(viewMatrix) + cameraPosition - uBeam[0].xyz;
+  float ahead = dot(ray, uBeam[1].xyz), far2 = dot(ray, ray);
+  if (ahead > 0.0) {
+    float rise = ray.y / ahead - uBeam[1].y, off2 = far2 / (ahead * ahead) - 1.0;
+    float beam = uBeam[0].w * exp(-4.0 * off2 - uBeam[1].w * rise * rise) * saturate(1.0 - far2 / 25600.0) / (1.0 + far2 / 676.0);
+    vec3 lit = vec3(1.0, 0.93, 0.8) * beam * sqrt(saturate(dot(geometryNormal * mat3(viewMatrix), -ray)) * inversesqrt(far2)) * RECIPROCAL_PI * material.diffuseContribution;
+    reflectedLight.directDiffuse += lit / (1.0 + lit); // snow would blind the camera otherwise
+  }
+}
+#endif
+`;
 let taught = false;
 /** Call before the first material is made. */
 export function underAir() {
@@ -71,12 +91,13 @@ export function underAir() {
   c.shadowmap_pars_vertex = CORNER + c.shadowmap_pars_vertex;
   // Back from what the camera sees to a place in the world.
   c.shadowmap_vertex += `\n{ vec3 at_ = cameraPosition + mvPosition.xyz * mat3(viewMatrix); vSunny = sunnyAt(at_); vMist = mistTo(at_); }`;
-  c.lights_pars_begin = `varying float vSunny;\n${c.lights_pars_begin}`;
+  c.lights_pars_begin = `varying float vSunny;\nuniform vec4 uBeam[2];\n${c.lights_pars_begin}`;
   change("lights_pars_begin", "light.color = directionalLight.color;", "light.color = directionalLight.color * vSunny;");
+  c.lights_fragment_begin += BEAM;
   const lit = "#if defined(LAMBERT) || defined(PHONG) || defined(STANDARD) || defined(TOON)"; // the only ones with the corners' part
   c.fog_pars_fragment = `${lit}\nvarying float vMist;\n#else\nconst float vMist = 0.0;\n#endif\n${c.fog_pars_fragment}`;
   change("fog_fragment", "float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );", "float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth - vMist );");
   // Fog is water: greyer than the haze behind it.
   change("fog_fragment", "fogColor, fogFactor", "mix(fogColor, vec3(dot(fogColor, vec3(0.3, 0.6, 0.1))), 0.75 * (1.0 - exp(-vMist))), fogFactor");
-  for (const kind of ["lambert", "phong", "toon", "standard", "physical"] as const) Object.assign(THREE.ShaderLib[kind].uniforms, { uClouds: { value: air.clouds }, uMist: { value: air.mist }, uGale: { value: air.gale } });
+  for (const kind of ["lambert", "phong", "toon", "standard", "physical"] as const) Object.assign(THREE.ShaderLib[kind].uniforms, { uClouds: { value: air.clouds }, uMist: { value: air.mist }, uGale: { value: air.gale }, uBeam: { value: air.lamps } });
 }

@@ -250,7 +250,7 @@ export class SkyPicture {
     const deck = THREE.MathUtils.smoothstep(cloud, 0.55, 1), left = sunThrough(el), dim = (1 - 0.86 * deck) * (1 - 0.6 * gloom), night = el < -0.0175, dark = 1 - THREE.MathUtils.smoothstep(el, -0.17, -0.03), { own } = this;
     if (night) {
       own.sun.copy(sky.moon.color);
-      own.power = sky.moon.intensity * dim;
+      own.power = sky.moon.intensity;
     } else {
       own.sun.setRGB(left[0], left[1], left[2]);
       own.power = SUN * dim;
@@ -259,7 +259,7 @@ export class SkyPicture {
     this.shown.uNight.value = dark * (1 - cloud);
     const up = [...this.up], grey = 0.25 * up[0] + 0.6 * up[1] + 0.15 * up[2];
     // Eyes and cameras make up for some of the blue of open shade.
-    for (let k = 0; k < 3; k++) up[k] += 0.4 * (grey - up[k]) + dark * [0.02, 0.026, 0.045][k];
+    for (let k = 0; k < 3; k++) up[k] += 0.4 * (grey - up[k]) + dark * (1 + 2 * deck) * [0.02, 0.026, 0.045][k]; // clouds spread the moon's light
     own.sky.setRGB(up[0], up[1], up[2]);
     // Sunlit ground lights what stands on it from below, a little.
     const s = night ? 0 : own.power * Math.max(0, Math.sin(el));
