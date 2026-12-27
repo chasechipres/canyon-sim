@@ -23,8 +23,19 @@ export class Turns {
   }
 }
 
+/** How much of such work, ms, may go between two pictures, all of it together: half of a picture's time at 60 a second. */
+const BETWEEN = 8;
 /** For work that isn't tied to a picture: wait for it now and then, and pictures get drawn in between. */
 export class Pauses {
+  private static spent = 0;
+  private static last = -Infinity;
+  private static waiting: (() => void)[] = [];
+  /** A picture was drawn: there's time again until the next. */
+  static drawn(now = performance.now()) {
+    Pauses.spent = 0;
+    Pauses.last = now;
+    for (const go of Pauses.waiting.splice(0)) go();
+  }
   private from: number;
   private readonly spell: number;
   private readonly now: () => number;
@@ -36,8 +47,15 @@ export class Pauses {
   get due(): boolean {
     return this.now() - this.from >= this.spell;
   }
-  /** Lets the page do what else is waiting. Quicker than a timer, which browsers hold back after a few. */
+  /** Lets the page do what else is waiting. If there's no time left before the next picture, it waits for that, as long as they keep coming. */
   async rest(): Promise<void> {
+    const now = this.now();
+    Pauses.spent += now - this.from;
+    if (Pauses.spent >= BETWEEN && now - Pauses.last < 100) await new Promise<void>((ok) => {
+      Pauses.waiting.push(ok);
+      setTimeout(ok, 100); // the page was put away
+    });
+    // Quicker than a timer, which browsers hold back after a few.
     const { port1, port2 } = new MessageChannel();
     await new Promise<void>((ok) => {
       port1.onmessage = () => ok();

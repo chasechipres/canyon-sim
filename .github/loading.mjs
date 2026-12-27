@@ -26,8 +26,9 @@ const spy = () => {
     if (b?.dataset.sharp && !marks.sharp) { marks.sharp = performance.now(); marks.links = c.links; }
     if (v && !marks.first) marks.first = performance.getEntriesByName("canyon")[0]?.startTime;
     if (marks.sharp && !marks.settled && v.terrain.settled && v.forest.settled && v.buildings.settled && !v.brush.behind) marks.settled = performance.now();
-    if (document.querySelector("#arriving") && marks.first && !marks.sign) marks.sign = performance.now();
-    if (marks.sign && !marks.signGone && !(document.querySelector("#arriving")?.offsetWidth)) marks.signGone = performance.now();
+    const sign = document.querySelector("#arriving");
+    if (sign && marks.first && !marks.sign) marks.sign = performance.now();
+    if (marks.sign && !marks.signGone && (!sign || sign.className === "done")) marks.signGone = performance.now();
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -61,7 +62,7 @@ const browser = await playwright.chromium.launch({ channel: "chrome", args: ["--
 const options = phone ? { viewport: { width: 390, height: 664 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } : { viewport: { width: 1600, height: 900 } };
 const urls = {};
 for (const b of builds) { const [n, d] = b.split(/=(.*)/); urls[n] = await serve(d); }
-for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries(urls)) {
+for (let round = 0; round < 4; round++) for (const [name, url] of Object.entries(urls)) {
   const context = await browser.newContext(options), page = await context.newPage();
   page.on("pageerror", (e) => console.log(`${name} crashed: ${e.message}`));
   await page.route("https://api.open-meteo.com/**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: snow() }));
@@ -71,6 +72,7 @@ for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 40, downloadThroughput: 5e6, uploadThroughput: 1e6 }); // 40 Mbit/s, as good wifi or 5G
   await cdp.send("Profiler.enable"); await cdp.send("Profiler.setSamplingInterval", { interval: 500 }); await cdp.send("Profiler.start");
   try {
+    if (round % 2) await page.addInitScript(() => addEventListener("DOMContentLoaded", () => { const s = document.createElement("style"); s.textContent = "* { transition: none !important; }"; document.head.append(s); }));
     await page.goto(`${url}?quality=${quality}`);
     await page.waitForFunction(() => window.__marks.settled, null, { timeout: 120_000 });
     await page.waitForTimeout(2500);
@@ -81,9 +83,22 @@ for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries
       return { first: r(m.first), sharp: r(m.sharp), settled: r(m.settled), sign: m.sign && r(m.sign), signGone: m.signGone && r(m.signGone), linksBySharp: m.links, beforeSettled: part(from, till), afterSign: m.signGone && part(m.signGone, 1e9), after: part(till, 1e9), long: gaps.filter(([t, g]) => g > 60 && t >= from - 20).map(([t, g]) => [r(t), r(g)]) };
     });
     console.log(`${name} ${size} ${round}: ${JSON.stringify(got)}`);
-    if (round) for (const l of stops(profile, 9)) console.log(`${name} ${size} stop: ${l}`);
+    if (round === 3) for (const l of stops(profile, 9)) console.log(`${name} ${size} stop: ${l}`);
   } catch (e) { console.log(`${name} ${size} ${round}: ${e.message}`); }
   await context.close();
+}
+// When something fails or hangs, the sign still goes.
+for (const [what, on, how] of [["the detailed models fail", "**/models/**", (r) => r.abort()], ["the hills hang", "**/around*", () => {}], ["every finer piece of ground fails", /tiles.*\/[23]-/, (r) => r.abort()]]) {
+  const page = await (await browser.newContext(options)).newPage();
+  let hit = 0;
+  await page.addInitScript(spy);
+  await page.route(on, (r) => { hit++; return how(r); });
+  const t = Date.now();
+  await page.goto(`${urls.new}?quality=${quality}`);
+  await page.waitForFunction(() => window.__marks.first, null, { timeout: 60_000 });
+  const gone = await page.waitForFunction(() => window.__marks.signGone, null, { timeout: 90_000 }).then(() => true, () => false);
+  console.log(`new ${size} when ${what} (${hit} files): the sign ${gone ? `went after ${((Date.now() - t) / 1000).toFixed(1)} s` : "STAYED"}`);
+  await page.close();
 }
 await browser.close();
 process.exit(0);

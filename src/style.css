@@ -23,7 +23,12 @@ html, body { touch-action: pan-y; }
 body:is([data-along], :has(.drive.watching)) .pins { display: none; } /* nothing over the animals */
 #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); transition: opacity 0.7s; padding: 24px; }
 #loading p { margin: 4px 0; }
-#loading.done { opacity: 0; pointer-events: none; }
+#loading p:first-child { display: flex; align-items: center; justify-content: center; gap: 10px; }
+#loading:has(#loading-what:not(:empty)) p:first-child { display: none; } /* it isn't loading any more */
+/* On a layer of its own, so it goes on turning while the page is busy. */
+.ring { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid #ffffff3d; border-top-color: var(--ember); animation: turn 0.9s linear infinite; will-change: transform; }
+@keyframes turn { to { transform: rotate(1turn); } }
+#loading.done { opacity: 0; visibility: hidden; transition: opacity 0.7s, visibility 0s 0.7s; pointer-events: none; }
 
 /* ---- Words and controls */
 h1, h2, h3, p, dl, ol, ul { margin: 0; padding: 0; }
@@ -99,11 +104,16 @@ output { color: var(--dim); font-variant-numeric: tabular-nums; }
 
 .hint { background: var(--card); border-radius: var(--round); box-shadow: 0 10px 40px #0006; position: fixed; bottom: calc(120px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 14.5px; width: max-content; max-width: min(420px, calc(100vw - 32px)); pointer-events: none; text-align: center; animation: rise 0.3s var(--ease); }
 
+/* The canyon is still loading (app/arriving.ts): where hints go, which come first. */
+#arriving { position: fixed; bottom: calc(120px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 14px; font-size: 14.5px; white-space: nowrap; background: var(--card); border-radius: var(--round); box-shadow: 0 10px 40px #0006; pointer-events: none; }
+#arriving.done { opacity: 0; transition: opacity 0.4s; }
+.hint:not([hidden]) ~ #arriving, body:is([data-driving], [data-along]) #arriving { visibility: hidden; }
+
 @media (max-width: 720px) {
   .title { top: calc(16px + env(safe-area-inset-top)); left: 20px; }
   .title h1 { font-size: 28px; }
   .corner { top: calc(14px + env(safe-area-inset-top)); right: 12px; }
   .menu { max-height: 56dvh; }
-  .hint { bottom: calc(104px + env(safe-area-inset-bottom)); }
+  .hint, #arriving { bottom: calc(104px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
