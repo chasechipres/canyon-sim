@@ -20,6 +20,7 @@ import { makeSeason } from "./groundGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
+import { Turns } from "./share.ts";
 import { Sky } from "./sky.ts";
 import { Drift } from "./drift.ts";
 import { Flight } from "./flight.ts";
@@ -76,6 +77,8 @@ export class View {
   /** Share of full sharpness, lowered while frames are slow. */
   private sharp = 1;
   private readonly pace = new Pace();
+  /** What's worked out around the camera for each picture: a quarter of its time at 60 a second. */
+  private readonly turns = new Turns(4);
   /** The middle of the canyon: above its homes, looking up it. */
   private readonly middle: THREE.Vector3;
 
@@ -205,7 +208,7 @@ export class View {
       this.forest.update(this.camera.position);
       this.buildings.update(this.camera.position);
       this.plant(this.camera.position, 0);
-      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.brush.behind && !(this.detailed && this.turf?.behind)) {
+      if (this.terrain.settled && this.forest.settled && this.buildings.settled && !this.turns.behind && !this.brush.behind && !(this.detailed && this.turf?.behind)) {
         // Whoever waits for everything wants its shadows too.
         this.sky.sun.shadow.needsUpdate = true;
         this.film?.again();
@@ -544,15 +547,17 @@ export class View {
 
   /** What grows close to the camera, by the photo's colours there. */
   private plant(p: THREE.Vector3, dt: number) {
-    if (this.airs.cover > 0) this.terrain.lanes.update(p, p.y - this.terrain.heightAt(p.x, p.z), this.buildings.roads());
-    if (this.banks.update(p, this.airs.cover, () => this.buildings.roads())) this.reshade();
-    if (this.detailed || p.y - this.terrain.heightAt(p.x, p.z) < 110) this.cover.update(p); // nothing grows on roads, and plants start from this high
-    this.brush.update(p);
-    if (this.detailed) this.turf?.update(this.camera, p.y - this.terrain.heightAt(p.x, p.z));
-    if (!this.wearing) return;
-    const { roadside } = this;
-    roadside!.group.visible = this.film!.parts.roadside && this.detailed;
-    if (roadside!.group.visible) roadside!.update(p, dt * (0.4 + 0.12 * Math.hypot(this.airs.east, this.airs.south)));
+    const up = p.y - this.terrain.heightAt(p.x, p.z), { roadside } = this, verge = !!roadside && this.wearing && this.film!.parts.roadside && this.detailed;
+    if (roadside && !verge) roadside.group.visible = false;
+    // In this order: plants go by the roads and crowns in the cover.
+    this.turns.run([
+      () => { if (this.airs.cover > 0) this.terrain.lanes.update(p, up, this.buildings.roads()); },
+      () => { if (this.banks.update(p, this.airs.cover, () => this.buildings.roads())) this.reshade(); },
+      () => { if (this.detailed || up < 110) this.cover.update(p); }, // nothing grows on roads, and plants start from this high
+      () => this.brush.update(p),
+      () => { if (this.detailed) this.turf?.update(this.camera, up); },
+      () => { if (verge) roadside!.update(p, dt * (0.4 + 0.12 * Math.hypot(this.airs.east, this.airs.south))); },
+    ]);
   }
   /** What the film look needs to know each frame. */
   private brief(p: THREE.Vector3) {

@@ -135,7 +135,7 @@ function stops({ nodes, samples, timeDeltas, startTime }, most = 5) {
   });
 }
 const wanted = /^(opening the page|driving|flying.*|done|Getting ready.*)$/;
-for (const b of builds) {
+for (const b of process.env.USED ? [...builds, ...builds] : builds.slice(-1)) {
   const [name, dir] = b.split(/=(.*)/), url = await serve(dir), page = await (await browser.newContext(options)).newPage();
   page.on("pageerror", (e) => console.log(`${name} crashed: ${e.message}`));
   await page.addInitScript(spy);
@@ -144,6 +144,7 @@ for (const b of builds) {
   await cdp.send("Profiler.setSamplingInterval", { interval: 500 });
   const profile = () => cdp.send("Profiler.start"), told = async (what) => { const { profile: got } = await cdp.send("Profiler.stop"), self = {}; const names = new Map(got.nodes.map((n) => [n.id, n.callFrame.functionName || "(unnamed)"])); got.samples.forEach((id, k) => (self[names.get(id)] = (self[names.get(id)] ?? 0) + (got.timeDeltas[k + 1] ?? 0) / 1000)); console.log(`${name} ${size} all of it, ${what}: ${Object.entries(self).sort((a, b) => b[1] - a[1]).slice(0, 45).map(([k, v]) => `${k} ${Math.round(v)}`).join(", ")}`); for (const l of stops(got)) console.log(`${name} ${size} stop, ${what}: ${l}`); };
   try {
+    if (!process.env.USED) {
     const t = Date.now();
     await profile();
     await page.goto(`${url}?speed&quality=${quality}`);
@@ -157,6 +158,8 @@ for (const b of builds) {
     for (const [k, v] of Object.entries(got.s.views)) console.log(`${name} ${size} standing, ${k}: page ${v.page}, draws ${v.draws}, triangles ${v.triangles}, shadows redrawn: ${JSON.stringify(v.redrawingShadows)}, without: ${JSON.stringify(Object.fromEntries(Object.entries(v.without).map(([a, x]) => [a, [x[1], x[3], x[4]]])))}`);
     for (const [k, v] of Object.entries(got.s.runs)) console.log(`${name} ${size} moving, ${k}: ${JSON.stringify(v)}`);
     console.log(`${name} ${size} wrong: ${JSON.stringify(got.s.wrong)} memory ${JSON.stringify(got.s.memory)}`);
+    continue;
+    }
     // As it's used: no test, the app's own loop. Snow at night, then into the car.
     await page.evaluate(() => localStorage.clear());
     await page.goto(`${url}?quality=${quality}`);
@@ -193,8 +196,7 @@ for (const b of builds) {
     });
     await told("as used");
     for (const o of snowy) console.log(`${name} ${size} as used, ${JSON.stringify(o)}`);
-  } catch (e) { console.log(`${name} ${size}: ${e.message}`); }
-  await page.close();
+  } catch (e) { console.log(`${name} ${size}: ${e.message}`); } finally { await page.close(); }
 }
 await browser.close();
 process.exit(0);

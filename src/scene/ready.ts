@@ -5,8 +5,9 @@ import * as THREE from "three";
 type Shadowed = THREE.Mesh & { customDepthMaterial?: THREE.Material };
 /** three.js forgets code that no material uses, so these stay. */
 const kept = new Map<string, THREE.Material>();
-/** A stand-in for something with another material: the thing itself isn't touched. */
-const as = (o: THREE.Mesh, material: THREE.Material): THREE.Mesh => Object.create(o, { material: { value: material }, children: { value: [] } });
+/** A stand-in for something with another material: the thing itself isn't touched. A copy, and not made with the thing as its prototype:
+ * that would make JavaScript slower at reading the thing itself from then on, for every picture. */
+const as = (o: THREE.Mesh, material: THREE.Material): THREE.Mesh => Object.assign(Object.create(Object.getPrototypeOf(o) as object), o, { material, children: [] }) as THREE.Mesh;
 
 /** What shadows of these are drawn with, set the way three.js will set it (WebGLShadowMap.js). */
 function shades(of: THREE.Object3D): THREE.Object3D {

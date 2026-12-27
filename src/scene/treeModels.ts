@@ -199,6 +199,7 @@ export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.Bu
   const w = cell * SHAPES.length, h = cell * TILTS.length, scene = new THREE.Scene();
   const old = { target: renderer.getRenderTarget(), clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), auto: renderer.autoClear };
   const still = new THREE.ShaderMaterial({ uniforms: { uOf: { value: null as THREE.Texture | null } }, depthTest: false, depthWrite: false, toneMapped: false, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: "uniform sampler2D uOf; void main() { gl_FragColor = texelFetch(uOf, ivec2(gl_FragCoord.xy), 0); }" }), copy = new FullScreenQuad(still);
+  const used: THREE.Material[] = []; // let go of together: shapes share their drawing code as long as one still has it
   const shoot = (facing: boolean) => {
     const target = new THREE.WebGLRenderTarget(w, h, { samples: 4 });
     renderer.setRenderTarget(target);
@@ -234,7 +235,7 @@ export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.Bu
         renderer.setRenderTarget(target);
         renderer.render(scene, cam);
       });
-      for (const m of passes) m.dispose();
+      used.push(...passes);
     });
     // What smoothing the edges takes is eight times the picture, so keep only a copy of the picture.
     const kept = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
@@ -246,7 +247,7 @@ export function photograph(renderer: THREE.WebGLRenderer, set: { shape: THREE.Bu
     return kept;
   };
   const out = { tone: shoot(false), facing: shoot(true) };
-  still.dispose();
+  for (const m of [...used, still]) m.dispose();
   copy.dispose();
   renderer.setRenderTarget(old.target);
   renderer.setClearColor(old.clear, old.alpha);
