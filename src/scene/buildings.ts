@@ -86,7 +86,7 @@ export function faces(b: Building, roof?: Roof): Face[] {
 /** Everything the graphics card needs for a list of buildings. */
 interface Shell {
   pos: number[];
-  /** Which building, and 0 wall, 1 roof, 2 trim. */
+  /** Which building, and 0 wall, 1 roof, 2 trim, 3 anything but the roof of an equipment shed. */
   id: number[];
   colour: number[];
   /** On walls: metres along, metres up from the ground there, wall length and height. */
@@ -96,10 +96,10 @@ interface Shell {
 /** Adds a building's walls and roof, and says where they are for the windows and doors to be fitted to. */
 function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, half: number, zero: number): Walls {
   const shell: Walls = { base: b.floor - zero, walls: [], eaves: [], roof: [], area: b.area };
-  const base = b.floor - zero, list = faces(b, roof);
+  const base = b.floor - zero, list = faces(b, roof), shed = b.kind === "shed";
   const put = (x: number, y: number, up: number, part: number, rgb: number[], w: number[]) => {
     o.pos.push(x - half, base + up, half - y);
-    o.id.push(k, part);
+    o.id.push(k, shed && part !== 1 ? 3 : part);
     o.colour.push(rgb[0], rgb[1], rgb[2]);
     o.wall.push(w[0], w[1], w[2], w[3]);
   };
@@ -130,7 +130,7 @@ function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, h
     });
   }
   // The rest of the edges are the rim. Walls stand back from it all round, meeting at the corners.
-  const small = b.area < 25 ? 0.15 : OVERHANG, rim = [...edges.values()].filter((e) => !e.mate && Math.hypot(e.c[0] - e.a[0], e.c[1] - e.a[1]) > 0.03);
+  const small = b.area < 25 || shed ? 0.15 : OVERHANG, rim = [...edges.values()].filter((e) => !e.mate && Math.hypot(e.c[0] - e.a[0], e.c[1] - e.a[1]) > 0.03);
   const after = new Map(rim.map((e) => [key(e.a), e])), before = new Map(rim.map((e) => [key(e.c), e]));
   const way = (e: { a: P; c: P }): P => { const l = Math.hypot(e.c[0] - e.a[0], e.c[1] - e.a[1]); return [(e.c[0] - e.a[0]) / l, (e.c[1] - e.a[1]) / l]; };
   const corner = (p: P, one: P, two: P): P => {
@@ -144,14 +144,14 @@ function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, h
     // The roof's edge board, the soffit under it, and the wall.
     quad(e.a, e.c, e.ha - t, e.hc - t, e.ha, e.hc, 2, [0, 0, 0]);
     const line = (a: P, c: P) => { const length = Math.hypot(c[0] - a[0], c[1] - a[1]); return { x: a[0] - half, z: half - a[1], dx: (c[0] - a[0]) / length, dz: (a[1] - c[1]) / length, length }; };
-    if (Math.abs(e.ha - e.hc) < 0.12) shell.eaves.push({ ...line(e.a, e.c), y: base + (e.ha + e.hc) / 2 });
+    if (Math.abs(e.ha - e.hc) < 0.12 && !shed) shell.eaves.push({ ...line(e.a, e.c), y: base + (e.ha + e.hc) / 2 });
     const wa = corner(e.a, prev ? way(prev) : d, d), wc = corner(e.c, d, next ? way(next) : d);
     const soffit: [P, number][] = [[e.a, e.ha - t], [wa, e.ha - t], [wc, e.hc - t], [e.a, e.ha - t], [wc, e.hc - t], [e.c, e.hc - t]];
     for (const [p, y] of soffit) put(p[0], p[1], y, 2, [0, 0, 0], [0, 0, 0, 0]);
     if ((wc[0] - wa[0]) * d[0] + (wc[1] - wa[1]) * d[1] > 0.02) {
       const ta = Math.max(0.3, e.ha - t), tc = Math.max(0.3, e.hc - t), w = line(wa, wc);
       quad(wa, wc, -4, -4, ta, tc, 0, [0, 0, 0]);
-      shell.walls.push({ ...w, tops: [[0, base + ta], [w.length, base + tc]] });
+      if (!shed) shell.walls.push({ ...w, tops: [[0, base + ta], [w.length, base + tc]] });
     }
   }
   return shell;
@@ -295,6 +295,7 @@ float pickOne = dice(1.0);
 vec3 wall = pickOne < 0.35 ? mix(vec3(0.24, 0.13, 0.07), vec3(0.36, 0.22, 0.12), dice(2.0)) : pickOne < 0.75 ? mix(vec3(0.2, 0.17, 0.14), vec3(0.42, 0.36, 0.28), dice(2.0)) : mix(vec3(0.5, 0.46, 0.4), vec3(0.3, 0.33, 0.33), dice(2.0));
 vec3 trim = pickOne < 0.35 ? wall * 0.7 : mix(vec3(0.6, 0.58, 0.54), vec3(0.12, 0.1, 0.09), step(0.45, dice(3.0)));
 vec3 paint = isRoof ? vRoofColour : isWall ? wall : trim;
+if (vPart > 2.5) paint = vec3(0.4, 0.39, 0.36); // concrete or painted steel, by eye
 if (isWall) {
   float close = 1.0 - smoothstep(60.0, 220.0, seen), up = vWall.y, along = vWall.x, wide = vWall.z;
   float board = fract(up / (pickOne < 0.35 ? 0.32 : 0.2));

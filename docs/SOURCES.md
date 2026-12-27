@@ -17,6 +17,7 @@ Park and Lambs Canyon.
 | What a building is for | [USA Structures](https://gis-fema.hub.arcgis.com/pages/usa-structures), FEMA and Oak Ridge | CC BY 4.0 | Undated here | 10,078 here, 9,315 of them homes | **New.** 350 shops, schools and barns are no longer counted as homes |
 | Buildings, roads, streams | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL | Live | 2,721 buildings here | Outlines and roads |
 | More buildings | [Overture Maps](https://overturemaps.org/), which adds Microsoft's and Google's | ODbL | Release 2026-12-16 | 7,615 more here | Outlines |
+| Radio towers on Lewis Peak | FCC licences, read at [Radyn](https://portal.radyn.com/license-search/locations/WPQR330) and [City-Data](https://www.city-data.com/towers/other-Coalville-Utah.html) on 27 December 2026 | Public record | WPQR330 to 2030; WQWR347 cancelled 2023; WQXX932 to 2036 | Lewis Peak | Which way dishes point and how high they hang. Places and heights come from the lidar |
 | Hills around the map | USGS 3D Elevation Program, and NAIP | Public domain | Various | All of it | The view only |
 
 For the weather:

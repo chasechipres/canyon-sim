@@ -5,14 +5,15 @@ import type { Meta } from "../map/decode.ts";
 import type { View } from "../scene/view.ts";
 import { h } from "./dom.ts";
 
-/** Metres east and north of the region's corner, and how far off a tap stops, m, by eye. */
+/** Metres east and north of the region's corner, how far off a tap stops, m, by eye, and how high over the ground the pin hangs, m. */
 export const PLACES = [
   // The highest ground the lidar has there. The official place (USGS GNIS 1429598) is 9 m away.
-  { name: "Lewis Peak", at: [3824, 10511.7], far: 1500 },
+  // It hangs over the radio towers, the tallest 61 m: on the ground, its name would hide them from far away.
+  { name: "Lewis Peak", at: [3824, 10511.7], far: 1500, up: 65 },
   // On the road's own line (OpenStreetMap, "West Elk Road"), over 100 m from any building.
-  { name: "Elk Road", at: [3015.4, 6117.4], far: 700 },
+  { name: "Elk Road", at: [3015.4, 6117.4], far: 700, up: 0 },
   // On Tollgate Canyon Road's own line (OpenStreetMap), by the I-80 ramps and 10 m from where a drive starts (MOUTH in explore/drive.ts).
-  { name: "Tollgate Entrance", at: [4689.3, 1630.9], far: 700 },
+  { name: "Tollgate Entrance", at: [4689.3, 1630.9], far: 700, up: 0 },
 ] as const;
 /** Seconds between looks at whether a hill is in the way, a pin at a time. */
 const LOOK = 0.12;
@@ -33,13 +34,13 @@ export class Pins {
   constructor(view: View, meta: Meta) {
     this.view = view; // not in the arguments: the tests run this file as it is, and Node can't take that shorthand
     const half = meta.size_m / 2;
-    this.pins = PLACES.map(({ name: what, at: [e, n], far }) => {
+    this.pins = PLACES.map(({ name: what, at: [e, n], far, up }) => {
       const x = e - half, z = half - n, go = async () => {
         await view.terrain.under(x, z);
         view.lookAt(x, z, far);
       };
       const name = h("span", {}, what);
-      return { x, z, go, name, seen: false, half: 0, el: h("button", { className: "pin off", ariaLabel: `Fly to ${what}`, onclick: () => void go() }, name) };
+      return { x, z, up, go, name, seen: false, half: 0, el: h("button", { className: "pin off", ariaLabel: `Fly to ${what}`, onclick: () => void go() }, name) };
     });
     this.layer = h("div", { className: "pins" }, ...this.pins.map((p) => p.el));
     view.canvas.after(this.layer);
@@ -64,8 +65,8 @@ export class Pins {
       p.seen = y !== 0 && (terrain.hit(ray)?.distanceTo(ray.origin) ?? far) > 0.96 * far - 10;
     }
     for (const p of pins) {
-      const { x, z, seen, el, name } = p;
-      v.set(x, terrain.heightAt(x, z), z).project(camera);
+      const { x, z, up, seen, el, name } = p;
+      v.set(x, terrain.heightAt(x, z) + up, z).project(camera);
       const px = ((v.x + 1) / 2) * innerWidth, on = seen && v.z < 1 && px > EDGE && px < innerWidth - EDGE && Math.abs(v.y) < 1;
       el.classList.toggle("off", !on);
       if (!on) continue;
