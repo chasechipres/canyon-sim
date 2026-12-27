@@ -7,6 +7,7 @@ only gives counts. What's kept is counts: by month, and for most mammals by squa
 whose place was blurred on purpose, or is rough, are counted apart and never placed. Who to credit is in the file and the README."""
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import re
@@ -43,7 +44,7 @@ def get(url: str, **headers) -> bytes:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as r:
                 return r.read()
-        except OSError:
+        except (OSError, http.client.HTTPException):
             time.sleep(2**again)
     raise SystemExit(f"can't reach {url}")
 
