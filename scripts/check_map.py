@@ -39,7 +39,8 @@ def get(url: str):
 
 def drawn(meta: dict, x: float, y: float) -> float:
     """Height of the finest drawn ground at the map's metres x, y."""
-    level = meta["ground"]["levels"] - 1
+    west, south, east, north = meta["fine"]
+    level = meta["ground"]["levels"] - (1 if west <= x < east and south < y <= north else 2)
     side = meta["ground"]["root_m"] / 2**level
     e, s = x - meta["whole"][0], meta["whole"][3] - y
     tx, ty = int(e // side), int(s // side)
