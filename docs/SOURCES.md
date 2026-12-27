@@ -1,23 +1,23 @@
 # Where the map data comes from
 
 Every source checked for the map, looked up at its owner on 2026-12-22. All are free and need no key unless it says so.
-"The map" means 27 by 18 km: Tollgate Canyon, Lewis Peak and I-80, and southwest to the Parleys Canyon Fire near Summit
-Park and Lambs Canyon.
+Until December 27, 2026 the map was 27 by 18 km, southwest to Summit Park and Lambs Canyon, and counts in the second table are for that. Now "the map"
+is the 12 by 12 km around Tollgate Canyon, Lewis Peak and I-80, with coarser mountains around it out to 60 km across.
 
 ## Used
 
 | What | Source | Licence | Date | Covers | Used for |
 | --- | --- | --- | --- | --- | --- |
-| Ground and surface heights, 0.5 m | [Utah Geospatial Resource Center lidar](https://gis.utah.gov/products/sgid/elevation/lidar/) | CC BY 4.0 | 2020 | All of it: 532 tiles, 4.8 GB each for ground and surface | Ground, roofs, trees, plant cover |
+| Ground and surface heights, 0.5 m | [Utah Geospatial Resource Center lidar](https://gis.utah.gov/products/sgid/elevation/lidar/) | CC BY 4.0 | 2020 | All of it: 144 km² | Ground, roofs, trees, plant cover |
 | Aerial photo, 0.6 m, with infrared | [USDA NAIP](https://planetarycomputer.microsoft.com/dataset/naip), from Microsoft's Planetary Computer | Public domain | 8 and 9 July 2024, the newest found | All of it | Ground colour, roof and tree colour, what's alive |
 | Late October greenness, 10 m | [Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/), from Element 84's copy on AWS | Free with credit to Copernicus | 23 Oct 2024, 28 Oct and 2 Nov 2025 | All of it | **New.** Which tall trees stay green, so evergreens aren't drawn as aspen |
 | Vegetation types, 30 m | [LANDFIRE](https://landfire.gov/) existing vegetation | Public domain | 2025 | All of it | **New.** Where aspen, maple and oak grow |
-| Fuel models, canopy base height and bulk density, 30 m | LANDFIRE | Public domain | 2025 | All of it | Where animals would be |
-| Lakes, reservoirs and ponds | [USGS 3D Hydrography Program](https://www.usgs.gov/3d-hydrography-program) | Public domain | Older NHD shapes, republished 2023 | 110 here | **New.** Water that's drawn as water |
-| What a building is for | [USA Structures](https://gis-fema.hub.arcgis.com/pages/usa-structures), FEMA and Oak Ridge | CC BY 4.0 | Undated here | 10,078 here, 9,315 of them homes | **New.** 350 shops, schools and barns are no longer counted as homes |
-| Buildings, roads, streams | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL | Live | 2,721 buildings here | Outlines and roads |
-| More buildings | [Overture Maps](https://overturemaps.org/), which adds Microsoft's and Google's | ODbL | Release 2026-12-16 | 7,615 more here | Outlines |
-| Hills around the map | USGS 3D Elevation Program, and NAIP | Public domain | Various | All of it | The view only |
+| Fuel models, 30 m: which grass, brush or woods | LANDFIRE | Public domain | 2025 | All of it | Where animals would be |
+| Lakes, reservoirs and ponds | [USGS 3D Hydrography Program](https://www.usgs.gov/3d-hydrography-program) | Public domain | Older NHD shapes, republished 2023 | 56 here | **New.** Water that's drawn as water |
+| What a building is for | [USA Structures](https://gis-fema.hub.arcgis.com/pages/usa-structures), FEMA and Oak Ridge | CC BY 4.0 | Undated here | 34 of the 1,560 here aren't homes | **New.** Shops and barns are no longer counted as homes |
+| Buildings, roads, streams | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL | Live | All of it | Outlines and roads |
+| More buildings | [Overture Maps](https://overturemaps.org/), which adds Microsoft's and Google's | ODbL | Release 2026-12-16 | All of it | Outlines |
+| The mountains around the map, 60 km across | USGS 3D Elevation Program, and NAIP | Public domain | Various; photo July 2024 | All of it | Scenery |
 
 For the weather:
 
@@ -49,7 +49,7 @@ So one thing on the wish list has **no free source here: what walls are made of*
 
 ## Where the finished map is kept
 
-The map is 456 MB. Limits are from each service's own pages on 2026-12-22.
+The map is @@ MB. Limits are from each service's own pages on 2026-12-22.
 
 | Place | Free limit | Fits? |
 | --- | --- | --- |

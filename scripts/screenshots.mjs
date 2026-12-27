@@ -45,14 +45,11 @@ const VIEWS = {
   "view-hillside": [2100, 900, 220, 1500, 2600, 0],
   "view-north": [2600, 3300, 700, 3840, 10500, 0],
   "view-lewis-peak": [4300, 9300, 260, 3840, 10500, 0],
-  "view-i80": [8300, 7600, 420, 10700, 8900, 0],
-  "view-another-home": [11043, 5847, 16, 11021, 5877, 3],
+  "view-i80": [4300, 1000, 300, 5600, 2700, 0],
   "view-whole-map": [950, -800, 1600, 2500, 2100, 0],
-  "view-summit-park": [-6700, -200, 350, -7900, -1700, 0],
-  "view-parleys-fire": [-10500, -100, 450, -10500, -2700, 0], // where the 2021 fire burned
-  "view-lambs-canyon": [-10000, -2400, 450, -11000, -4600, 0],
-  "view-reservoir": [-12000, 900, 300, -13200, 2300, 0],
-  "view-all": [-1500, -13000, 11000, -1500, 2500, 0],
+  "view-north-from-lewis-peak": [3900, 10380, 60, 3650, 11200, 30], // the mountains around, past where the map ends
+  "view-wasatch": [3650, 10250, 50, 2900, 9500, -40],
+  "view-east-over-the-edge": [6400, 6200, 700, 7300, 6500, 300],
 };
 const open = async (page, quality) => {
   await page.goto(`${url}?quality=${quality}`);

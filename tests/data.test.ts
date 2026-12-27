@@ -16,13 +16,11 @@ test("map layers cover the same square and hold sensible values", () => {
   const low = map.elev.reduce((a, b) => Math.min(a, b)), high = map.elev.reduce((a, b) => Math.max(a, b));
   assert.ok(low > map.meta.elev.min_m - 0.1 && high < map.meta.elev.max_m + 0.1, `${low} to ${high} m, expected ${map.meta.elev.min_m} to ${map.meta.elev.max_m}`);
   assert.ok(map.grids.tallCover.every((v) => v <= 100));
-  assert.ok(map.grids.canopyDensity.every((v) => v < 0.6), "bulk density above anything LANDFIRE maps");
 });
 
 const [WEST, SOUTH, EAST, NORTH] = map.meta.whole;
 
 test("trees stand inside their squares, on the ground, with believable sizes, and match the cover layer", async () => {
-  // Only the 12 km around the canyon: that's the part with cover on a grid to compare with.
   const { trees, elev, size_m: S } = map.meta, side = trees.file_m, across = S / side, cells = side / 10;
   const left = (map.window.x - WEST) / side, top = (NORTH - map.window.y - S) / side;
   let wooded = 0, withTree = 0, total = 0, off = 0;
@@ -75,7 +73,7 @@ test("every tile is there, and all sizes agree on how high the ground is", async
   }
   for (let x = 0; x * map.meta.trees.file_m < EAST - WEST; x++) for (let y = 0; y * map.meta.trees.file_m < NORTH - SOUTH; y++) need(`trees/${x}-${y}.bin`);
   assert.deepEqual(missing, []);
-  // Look the same spots up at every level and in the 10 m grid. Metres east and south in the canyon's 12 km.
+  // Look the same spots up at every level and in the 10 m grid. Metres east and south of the map's corner.
   for (const [e, s] of [[2500, 9900], [3840, 1500], [11000, 3000], [6010, 6010], [812, 11333]]) {
     const cell = map.elev[Math.floor(s / 10) * n + Math.floor(e / 10)], we = e + map.window.x - WEST, ws = s + NORTH - map.window.y - S;
     for (let l = 1; l < ground.levels; l++) {
@@ -84,6 +82,26 @@ test("every tile is there, and all sizes agree on how high the ground is", async
       assert.ok(Math.abs(h - cell) < 4 + 0.3 * (side / g.px), `level ${l} at ${e}, ${s}: ${h} m against ${cell} m`);
     }
   }
+});
+
+test("the mountains around have every tile they say, and at the map's edge they're as high as the map", async () => {
+  const { ground: { root_m }, far } = map.meta, missing: string[] = [], [w, s, e, nn] = far.whole, inside = (b: number[], x: number, y: number, side: number) => x >= b[0] && y - side >= b[1] && x + side <= b[2] && y <= b[3];
+  for (const [l, box] of Object.entries({ 0: far.whole, ...far.only })) {
+    const side = root_m / 2 ** Number(l), up = Number(l) ? 2 * side : side; // four quarters of a bigger tile come together
+    for (const v of [box[0] - w, box[1] - s, e - box[2], nn - box[3]]) assert.equal(v % up, 0, `level ${l}: ${box}`);
+    for (let x = box[0]; x < box[2]; x += side) for (let y = box[3]; y > box[1]; y -= side) if (!inside(map.meta.whole, x, y, side)) {
+      const name = `${l}-${(x - w) / side}-${(nn - y) / side}`;
+      for (const f of [`far/ground/${name}.bin`, `far/photo/${name}.avif`]) if (!existsSync(new URL(`../public/data/${f}`, import.meta.url))) missing.push(f);
+    }
+  }
+  assert.deepEqual(missing, []);
+  // The finest of them just north and just west of the map, against the map's own tiles there.
+  const side = root_m / 8, off = async (own: [number, number], theirs: [number, number], row: (r: number, px: number) => [number, number, number, number]) => {
+    const [a, b] = await Promise.all([readGround(3, ...own), readGround(3, ...theirs, "far/")]);
+    return Array.from({ length: a.px + 1 }, (_, r) => { const [i, j, p, q] = row(r, a.px); return Math.abs(a.height[(j + 1) * (a.px + 3) + i + 1] - b.height[(q + 1) * (b.px + 3) + p + 1]); }).sort((x, y) => x - y);
+  };
+  const c = (WEST - w) / side, r = (nn - NORTH) / side;
+  for (const d of [await off([4, 0], [c + 4, r - 1], (k, px) => [k, 0, k, px]), await off([0, 3], [c - 1, r + 3], (k, px) => [0, k, px, k])]) assert.ok(d[128] < 1.5 && d[230] < 5, `${d[128]} m typically, ${d[230]} m`);
 });
 
 test("neighbouring ground tiles meet without a step, also between squares of the map", async () => {
@@ -98,8 +116,8 @@ test("roads are cut where squares meet, and join up again", () => {
   // Every cut end on a line between squares needs a partner on the other side at the same spot.
   const ends = new Map<string, number>(), q = map.meta.square_m, S = map.meta.size_m;
   for (const name of squaresIn(map.meta, map.window)) for (const r of readSquare(name).roads) for (const [x, y] of [r.line[0], r.line.at(-1)!]) {
-    const on = (v: number) => v > 1 && v < S - 1 && Math.abs(v - Math.round(v / q) * q) < 0.01;
-    if (on(x) || on(y)) ends.set(`${r.id} ${x.toFixed(1)} ${y.toFixed(1)}`, (ends.get(`${r.id} ${x.toFixed(1)} ${y.toFixed(1)}`) ?? 0) + 1);
+    const on = (v: number, from: number) => v - from > 1 && v - from < S - 1 && Math.abs(v - Math.round(v / q) * q) < 0.01;
+    if (on(x, map.window.x) || on(y, map.window.y)) ends.set(`${r.id} ${x.toFixed(1)} ${y.toFixed(1)}`, (ends.get(`${r.id} ${x.toFixed(1)} ${y.toFixed(1)}`) ?? 0) + 1);
   }
   const alone = [...ends].filter(([, k]) => k < 2);
   assert.ok(ends.size > 5);

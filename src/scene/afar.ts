@@ -1,10 +1,9 @@
 // How the land looks from far away. Up close, detail does the work; from a few hundred metres up it's light on the slopes, so
 // this makes that clear: hollows that see less of the sky are darker, and ridges and gullies stand out. It's light only: the
 // photo's colours and the measured ground stay what they are. It loads after the first view, and fades in with distance.
-import * as THREE from "three";
+import type * as THREE from "three";
 import { FROM, RELIEF } from "../map/tiles.ts";
 import type { Terrain } from "./terrain.ts";
-import type { View } from "./view.ts";
 
 /** Laid over the ground after its colour and slope are known. */
 const SHAPE = /* glsl */ `
@@ -47,23 +46,8 @@ export function clear(terrain: Terrain, light: boolean) {
   }, "afar");
 }
 
-/** How close to the map's edge the middle of the view may come, m. */
-const RIM = 600;
-const fit = THREE.MathUtils.clamp;
-/** How far back the view may go, m: far enough to see the canyon whole, near enough that the hills still read. A
- * share of the map's shorter side, by how much the screen shows, and less near the edge, where the blurry hills around the
- * map would fill the picture. */
-export function furthest({ edge: e }: Pick<Terrain, "edge">, { fov, aspect }: Pick<THREE.PerspectiveCamera, "fov" | "aspect">, aim: { x: number; z: number }): number {
-  const tall = 2 * Math.tan((fov * Math.PI) / 360), most = (0.45 * Math.min(e.east - e.west, e.south - e.north)) / (tall * Math.sqrt(aspect));
-  return fit(1.75 * Math.min(aim.x - e.west, e.east - aim.x, aim.z - e.north, e.south - aim.z), 0.66 * most, most);
-}
-/** Keep the middle of the view on the map, and move the camera along with it. */
-export function keepOn({ edge: e }: Pick<Terrain, "edge">, aim: THREE.Vector3, eye: THREE.Vector3) {
-  const x = fit(aim.x, e.west + RIM, e.east - RIM) - aim.x, z = fit(aim.z, e.north + RIM, e.south - RIM) - aim.z;
-  for (const p of [aim, eye]) p.set(p.x + x, p.y, p.z + z);
-}
-/** Every frame: how far out it may go from here. */
-export function limit(v: View) {
-  keepOn(v.terrain, v.controls.target, v.camera.position);
-  v.controls.furthest = furthest(v.terrain, v.camera, v.controls.target);
+/** How far back the view may go, m: far enough to see the canyon whole, near enough that homes and trees still read. A share of the detailed
+ * map's shorter side, by how much the screen shows. */
+export function furthest({ edge: e }: Pick<Terrain, "edge">, { fov, aspect }: Pick<THREE.PerspectiveCamera, "fov" | "aspect">): number {
+  return (0.45 * Math.min(e.east - e.west, e.south - e.north)) / (2 * Math.tan((fov * Math.PI) / 360) * Math.sqrt(aspect));
 }

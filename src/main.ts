@@ -84,7 +84,7 @@ async function main() {
   else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
-  await view.sharpen();
+  void view.lookAfar();
   await view.finish(rich, film.wanted); // after everything else, so it never delays the first look
   await view.prepare();
   document.body.dataset.sharp = "yes";

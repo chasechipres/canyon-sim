@@ -38,7 +38,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -57,7 +56,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / ".cache" / "work"  # main() moves this to a folder of the region's own
 UA = "terrain-data-prep/0.2"
 
-DEM_SERVICE = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage"
+# USGS 3D Elevation Program, a third of an arc second (10 m), a file for each degree.
+HEIGHTS = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/{0}/USGS_13_{0}.tif"
 # LANDFIRE moves its services between hosts and versions; try the newest first.
 LANDFIRE_SOURCES = [
     ("LF 2025", "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2025/LF2025_{layer}_CONUS/ImageServer/exportImage"),
@@ -196,20 +196,36 @@ def sharpen_fuel(lf: np.ndarray, veg: np.ndarray, roads: list[dict], q: Square, 
 
 
 def heights(epsg: int, west: float, north: float, k: float, n: int) -> np.ndarray:
-    """n by n heights from USGS, k metres apart, from one step outside a corner. In pieces, as the service gives up on big ones."""
-    P = 512
+    """n by n heights from USGS, k metres apart, from one step north-west of a corner. Its files hold smaller versions of themselves: the
+    smallest that's still finer than k is read, and only the parts of it that are needed."""
+    import tifffile
+    from scipy.ndimage import map_coordinates
 
-    def piece(at: tuple[int, int]) -> np.ndarray:
-        (r, c), tall, wide = at, min(P, n - at[0]), min(P, n - at[1])
-        # Middles of cells where the tiles want corners.
-        w, t = west + (c - 1.5) * k, north - (r - 1.5) * k
-        a = read_tiff(export_image(DEM_SERVICE, (w, t - tall * k, w + wide * k, t), epsg, (wide, tall), format="tiff", pixelType="F32", noData="-9999", compression="None", interpolation="RSP_BilinearInterpolation"))
-        return (a[..., 0] if a.ndim == 3 else a).astype(np.float64)
-
-    with ThreadPoolExecutor(4) as pool:
-        parts = list(pool.map(piece, [(r, c) for r in range(0, n, P) for c in range(0, n, P)]))
-    m = -(-n // P)
-    return np.block([parts[i * m : (i + 1) * m] for i in range(m)])
+    x, y = west + (np.arange(n) - 1) * k, north - (np.arange(n) - 1) * k
+    lon, lat = Transformer.from_crs(epsg, 4269, always_xy=True).transform(*np.meshgrid(x, y))
+    out = np.full((n, n), np.nan)
+    for a in range(math.floor(lon.min()), math.floor(lon.max()) + 1):
+        for b in range(math.floor(lat.min()), math.floor(lat.max()) + 1):
+            here = (np.floor(lon) == a) & (np.floor(lat) == b)
+            if not here.any():
+                continue
+            with tifffile.TiffFile(io.BufferedReader(photo.Remote(HEIGHTS.format(f"n{b + 1}w{-a:03}")), 1 << 16)) as t:
+                first = t.pages[0]
+                tie, scale = first.tags[33922].value, first.tags[33550].value[0]
+                page = max((q for q in t.pages if q.photometric == 1 and first.shape[1] / q.shape[1] * scale * 111e3 * math.cos(math.radians(b)) <= max(k, 10)), key=lambda q: first.shape[1] / q.shape[1])
+                step = first.shape[1] / page.shape[1] * scale
+                r, c = (tie[4] - lat[here]) / step - 0.5, (lon[here] - tie[3]) / step - 0.5
+                size, across = page.tilewidth, -(-page.shape[1] // page.tilewidth)
+                rows, cols = (range(max(0, int(v.min()) - 1) // size, min(m - 1, int(v.max()) + 2) // size + 1) for v, m in ((r, page.shape[0]), (c, page.shape[1])))
+                part = np.zeros((len(rows) * size, len(cols) * size), np.float32)
+                for i, row in enumerate(rows):
+                    for j, col in enumerate(cols):
+                        at = row * across + col
+                        t.filehandle.seek(page.dataoffsets[at])
+                        got = np.squeeze(page.decode(t.filehandle.read(page.databytecounts[at]), at)[0])
+                        part[i * size : i * size + got.shape[0], j * size : j * size + got.shape[1]] = got
+                out[here] = map_coordinates(part, [r - rows[0] * size, c - cols[0] * size], order=1, mode="nearest")
+    return out
 
 
 def prep_far(region: Region, out: Path) -> dict:
@@ -224,7 +240,6 @@ def prep_far(region: Region, out: Path) -> dict:
         log(f"far level {level}: {(east - west) / 1000:g} km square")
         box, px, k = (x + west, y + south, x + east, y + north), n * tiles.GROUND, side / tiles.GROUND
         h = heights(region.epsg, box[0], box[3], k, px + 3)
-        h[h < -1000] = np.median(h[h > -1000])
         rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], n * tiles.PHOTO, log)
         for r in range(n):
             for c in range(n):

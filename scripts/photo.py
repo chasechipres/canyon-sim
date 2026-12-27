@@ -119,7 +119,7 @@ def ndvi(p: np.ndarray) -> np.ndarray:
     return (p[3] - p[0]) / np.maximum(1, p[3] + p[0])
 
 
-class _Remote(io.RawIOBase):
+class Remote(io.RawIOBase):
     """Reads parts of a file on the web, so a picture's small versions can be had without its 450 MB of detail."""
 
     BLOCK = 1 << 18
@@ -178,7 +178,7 @@ def overview(folder: Path, box, box_ll, year: int, px: int, log) -> np.ndarray:
     out, have = np.zeros((px, px, 3), np.float32), np.zeros((px, px), bool)
 
     def small(url: str):
-        with tifffile.TiffFile(io.BufferedReader(_Remote(f"{url}?{token}"), 1 << 16)) as t:
+        with tifffile.TiffFile(io.BufferedReader(Remote(f"{url}?{token}"), 1 << 16)) as t:
             first = t.pages[0]
             tie, scale = first.tags[33922].value, first.tags[33550].value[0]
             # The smallest stored version that is still finer than what's wanted.

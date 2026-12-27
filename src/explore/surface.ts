@@ -5,7 +5,7 @@ import type { View } from "../scene/view.ts";
 export function surfaceAt({ terrain: t, roadside }: View, x: number, z: number): number {
   const road = roadside?.group.parent && roadside.group.visible ? roadside.heightAt(x, z) : null;
   if (road !== null) return road;
-  const c = ((x - t.edge.west) / t.fineSide) | 0, r = ((z - t.edge.north) / t.fineSide) | 0, tile = t.best[r * t.across + c];
+  const tile = t.over(x, z);
   if (!tile?.mesh) return t.heightAt(x, z);
   const n = t.segments, y = tile.mesh.geometry.getAttribute("position").array, u = Math.min(n - 1e-3, Math.max(0, ((x - tile.left) / tile.side) * n)), v = Math.min(n - 1e-3, Math.max(0, ((z - tile.top) / tile.side) * n));
   const i = u | 0, j = v | 0, p = u - i, q = v - j, at = (a: number, b: number) => y[3 * ((j + b) * (n + 1) + i + a) + 1];

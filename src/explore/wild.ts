@@ -3,6 +3,7 @@
 import { MathUtils, Matrix4, Vector3 } from "three";
 import { air } from "../scene/air.ts";
 import { Chase } from "./chase.ts";
+import { past } from "../map/around.ts";
 import { loadGrids, loadSquare } from "../map/load.ts";
 import type { Pictures } from "../scene/models.ts";
 import { Beasts } from "./beasts.ts";
@@ -134,7 +135,7 @@ export class Wild {
       const local = (line: [number, number][]) => line.map(([x, y]): [number, number] => [x - s.left, y - s.top + q]);
       const g = readGround(q, meta.grid.cell_m, grids, elev, file.roads.map((r) => ({ width: r.width, line: local(r.line) })), file.buildings.map((b) => ({ ring: local(b.ring) })), [...file.streams.map((o) => local(o.line)), ...(file.water ?? []).map((o) => local(o.ring))]);
       this.grounds.set(s.name, { n: g.n, cell: g.cell, free: g.free, shade: g.grids.tallCover.slice() });
-      this.squares.set(s.name, groupsIn(g, s.name, now).map((o) => {
+      this.squares.set(s.name, groupsIn(g, s.name, now).filter((o) => this.near(s.left + o.x, s.top - o.y)).map((o) => {
         const wood = new Wood(), h = new Herd(o, ...land.world(s.left + o.x, s.top - o.y), (x, z) => !!this.ground(x, z, (f, i) => f.free[i]) && !wood.at(x, z));
         this.woods.set(h, wood);
         return h;
@@ -145,12 +146,14 @@ export class Wild {
     }
   }
 
-  /** The squares around a place, nearest first. */
+  /** Whether that's where people can go. Nobody would get to see an animal further out. */
+  private near = (e: number, n: number) => past(e, n).by < -50;
+  /** The squares around a place that people can go to, nearest first. */
   private around(x: number, z: number): { name: string; left: number; top: number }[] {
     const q = this.land.meta.square_m, out = new Map<string, { s: { name: string; left: number; top: number }; off: number }>();
     for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) {
       const s = this.spot(x + i * q, z + j * q);
-      if (!s || out.has(s.name)) continue;
+      if (!s || out.has(s.name) || past(s.left + q / 2, s.top - q / 2).by > q * Math.SQRT1_2) continue;
       const [e, n] = this.land.place(x, z);
       out.set(s.name, { s, off: Math.hypot(s.left + q / 2 - e, s.top - q / 2 - n) });
     }
@@ -160,7 +163,7 @@ export class Wild {
     const { land } = this, { now } = this;
     let birds = this.skies.get(s.name);
     if (!birds) {
-      birds = flyersIn(s.name, land.meta.square_m, now).map((b) => new Soarer(b, ...land.world(s.left + b.x, s.top - b.y), (x, z) => land.view.terrain.heightAt(x, z)));
+      birds = flyersIn(s.name, land.meta.square_m, now).filter((b) => this.near(s.left + b.x, s.top - b.y)).map((b) => new Soarer(b, ...land.world(s.left + b.x, s.top - b.y), (x, z) => land.view.terrain.heightAt(x, z)));
       this.skies.set(s.name, birds);
     }
     return birds;

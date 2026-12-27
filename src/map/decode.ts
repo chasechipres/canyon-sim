@@ -1,14 +1,12 @@
-// Turns the prepared files in public/data (see scripts/prep_data.py) into plain arrays. No browser needed, so the
-// tests read the real map the same way the app does. tiles.ts unpacks the ones that aren't pictures.
-import { decode } from "fast-png";
+// What's in the prepared files in public/data (see scripts/prep_data.py). tiles.ts unpacks them.
 
 export interface Meta {
   region: string;
   /** The region's corner, UTM m: where the map's metres count from. */
   corner_utm?: [number, number];
-  /** Side of the part around the canyon, m: the middle of the picture's world. */
+  /** Twice how far the middle of the picture's world is from the corner, each way, m. */
   size_m: number;
-  /** The whole map's west, south, east and north edge, in metres from the region's corner. */
+  /** The detailed map's west, south, east and north edge, in metres from the region's corner. Whole tiles of the biggest size. */
   whole: [number, number, number, number];
   /** Side of the squares it's made of. */
   square_m: number;
@@ -22,7 +20,8 @@ export interface Meta {
   photo: { px: number; taken: string };
   trees: { count: number; file_m: number; parts: number };
   roofs: { measured: number; fitted?: number; of: number };
-  around: { size_m: number; center: [number, number]; px: number; base_m: number; step_m: number };
+  /** The mountains around: how far their biggest tiles go, and for each finer level how far that does. */
+  far: { whole: [number, number, number, number]; only: Record<string, [number, number, number, number]> };
   sources: Record<string, { name: string; fetched: string }>;
   /** Only in a cut-down map: the west, south, east and north edge of what it has of a tile level, or of the trees. */
   only?: Record<string, [number, number, number, number]>;
@@ -72,14 +71,4 @@ export interface Grids {
   tallCover: Uint8Array;
   /** Height of those plants, m. */
   tallHeight: Float32Array;
-  /** Canopy base height, m, and canopy bulk density, kg/m^3 (LANDFIRE). */
-  canopyBase: Float32Array;
-  canopyDensity: Float32Array;
-}
-
-export function decodeElevation(png: Uint8Array, base: number, step: number): Float32Array {
-  const img = decode(png);
-  const out = new Float32Array(img.width * img.height);
-  for (let i = 0; i < out.length; i++) out[i] = base + img.data[i * img.channels] * step;
-  return out;
 }

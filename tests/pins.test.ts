@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PLACES } from "../src/app/pins.ts";
+import { past } from "../src/map/around.ts";
 import { readGround, readMap, readSquare } from "../src/map/readFiles.ts";
+import { squaresIn } from "../src/map/window.ts";
 
 const { meta } = readMap(), at = Object.fromEntries(PLACES.map((p) => [p.name, p.at]));
 
@@ -29,10 +31,23 @@ function off(road: string, [x, y]: readonly [number, number], squares: string[])
   return near;
 }
 
+test("every pin is where people can go, with all of Tollgate's roads, and the limit is well inside the detailed map", () => {
+  for (const { name, at: [e, n] } of PLACES) assert.ok(past(e, n).by < -500, name);
+  const own = /Tollgate|Forest Meadow|Pine Meadow|Arapaho|Elk Road|Navajo/, [w, s, e, n] = meta.whole, found = new Set<string>();
+  for (const q of squaresIn(meta, { x: w, y: s })) for (const r of readSquare(q).roads) if (own.test(r.name)) {
+    found.add(r.name);
+    for (const [x, y] of r.line) assert.ok(past(x, y).by < -100, `${r.name} at ${x}, ${y}`);
+  }
+  assert.ok(found.size >= 8, [...found].join());
+  for (let k = 0; k <= 400; k++) for (const [x, y] of [[w + ((e - w) * k) / 400, s + 600], [w + ((e - w) * k) / 400, n - 600], [w + 600, s + ((n - s) * k) / 400], [e - 600, s + ((n - s) * k) / 400]]) assert.ok(past(x, y).by >= 0, `${x}, ${y}`);
+  // Straight out is straight out: a step that way is a step further past it.
+  for (const [x, y] of [[8000, 3000], [-1000, 6000], [3700, 11900], [5000, 0]]) { const a = past(x, y), b = past(x + 100 * a.east, y + 100 * a.north); assert.ok(Math.abs(b.by - a.by - 100) < 0.01, `${x}, ${y}`); }
+});
+
 test("the pins on roads are on them, and Elk Road's is well away from every building", () => {
-  const elk = at["Elk Road"], around = ["5-1", "6-1", "5-2", "6-2"];
+  const elk = at["Elk Road"], around = ["1-1", "2-1", "1-2", "2-2"];
   assert.ok(off("West Elk Road", elk, around) < 1);
-  assert.ok(off("Tollgate Canyon Road", at["Tollgate Entrance"], ["6-3"]) < 1);
+  assert.ok(off("Tollgate Canyon Road", at["Tollgate Entrance"], ["2-3"]) < 1);
   const home = Math.min(...around.flatMap((q) => readSquare(q).buildings).flatMap((b) => b.ring).map(([x, y]) => Math.hypot(x - elk[0], y - elk[1])));
   assert.ok(home > 100, `a building ${home} m away`);
 });

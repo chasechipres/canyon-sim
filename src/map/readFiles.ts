@@ -1,7 +1,7 @@
 // Reads the real map from disk for tests and scripts. Not used by the app.
 import { existsSync, readFileSync } from "node:fs";
 import type { Grids, Meta, Roof } from "./decode.ts";
-import { decodeFire, decodeGround, decodeTrees, unzip, type TileGround, type TileTrees } from "./tiles.ts";
+import { decodePlants, decodeGround, decodeTrees, unzip, type TileGround, type TileTrees } from "./tiles.ts";
 import { joinGrids, squaresIn, type SquareFile, type Window } from "./window.ts";
 import { gunzipSync } from "node:zlib";
 
@@ -18,15 +18,18 @@ export interface FileMap {
   elev: Float32Array;
 }
 
-/** What grows on a part of the map, with this south-west corner. */
-export function readMap(window: Window = { x: 0, y: 0 }): FileMap {
-  const meta = json<Meta>("meta.json"), names = squaresIn(meta, window);
-  const fire = names.map((q) => decodeFire(new Uint8Array(gunzipSync(bytes(`fire/${q}.bin`))), meta.elev.base_m, meta.elev.step_m));
-  return { meta, window, ...joinGrids(meta, window, fire) };
+/** What grows on a part of the map, with this south-west corner, or on all of it. */
+export function readMap(window?: Window): FileMap {
+  const meta = json<Meta>("meta.json");
+  window ??= { x: meta.whole[0], y: meta.whole[1] };
+  const names = squaresIn(meta, window);
+  const squares = names.map((q) => decodePlants(new Uint8Array(gunzipSync(bytes(`plants/${q}.bin`))), meta.elev.base_m, meta.elev.step_m));
+  return { meta, window, ...joinGrids(meta, window, squares) };
 }
 
 export const readSquare = (name: string): SquareFile => json(`squares/${name}.json`);
 export const readRoofs = (name: string): Roof[] => json(`roofs/${name}.json`);
 /** One ground tile, and one file of trees, for the tests. */
-export const readGround = async (level: number, x: number, y: number): Promise<TileGround> => decodeGround(await unzip(bytes(`ground/${level}-${x}-${y}.bin`)));
+/** `from` is "far/" for the mountains around. */
+export const readGround = async (level: number, x: number, y: number, from = ""): Promise<TileGround> => decodeGround(await unzip(bytes(`${from}ground/${level}-${x}-${y}.bin`)));
 export const readTrees = async (meta: Meta, x: number, y: number): Promise<TileTrees> => decodeTrees(await unzip(bytes(`trees/${x}-${y}.bin`)), meta.elev.base_m);

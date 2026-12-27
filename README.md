@@ -1,8 +1,8 @@
 # canyon-sim
 
 A real canyon in your browser, to look around in, drive through and find animals in, under the weather it's having right now. It's
-Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other public map data: every tree and roof the lidar saw, 27 by
-18 km, from Lewis Peak and I-80 southwest to Summit Park, Lambs Canyon and the ground the 2021 Parleys Canyon Fire burned.
+Tollgate Canyon, near Park City, Utah, in 3D from lidar, aerial photos and other public map data: every tree and roof the lidar saw on
+the 12 by 12 km from Lewis Peak down to I-80, and the real mountains around it.
 
 **[Open it](https://chasechipres.github.io/canyon-sim/).**
 
@@ -73,8 +73,9 @@ does nothing, except on a pin.
 - **Pins** mark Lewis Peak, on the highest ground the lidar has there, Elk Road, on the road itself, and Tollgate Entrance, where the canyon's road leaves I-80. Tap one, or press Enter on it, to fly there. They stay the same
   small size near and far, a drag can start on one, and one goes away while a hill hides its place. In the car they only show the way, and with animals there are none. They're words on
   the page (`src/app/pins.ts`), so they add nothing to what's drawn and take about 0.01 ms of the page's time a picture. To add a place, give `PLACES` its name and metres.
-- **How far out:** the view stops about where homes stop reading, and the blurrier hills around the map stay mostly out of view. On
-  the full map that's about 8 km from the ground in the middle; on the 12 km map of the small demo, 3.7 to 5.6 km.
+- **How far you can go:** about 4 by 7 miles, the canyon and its roads with all three pins ([the picture](#the-map)). Past that the view gives less and less,
+  like a rubber band, up to about 350 m, and eases back when you let go. From above, it stops about where homes stop reading. The line is in
+  `src/map/around.ts`, for everything that moves. By eye.
 - **The round button** at the top right is for the picture: the whole canyon at once, [the film look](#the-film-look), detailed or
   simple trees and homes, and where the map comes from.
 
@@ -123,7 +124,7 @@ places, and the app says so each time it takes you to one.
 - **How many:** as many elk and deer as the agency counts on average (2,900 elk in 2023 and 2,700 deer in 2024, over the unit), and bears as few as were counted elsewhere in
   northern Utah, 0.03 to the square mile. No count was found for the others: those numbers, herd sizes and everything they do are guesses.
 - **Around noon** up to half of the deer and elk lie down, and they keep nearer the shade. How many is an estimate. That they move more by night comes from four years of cameras on the
-  [wildlife bridge over I-80](https://rosap.ntl.bts.gov/view/dot/94307) at Parleys Summit, which is on this map (Utah DOT and Utah State University, May 2020 to September 2024): over
+  [wildlife bridge over I-80](https://rosap.ntl.bts.gov/view/dot/94307) at Parleys Summit, a few miles southwest of this map (Utah DOT and Utah State University, May 2020 to September 2024): over
   3,600 mule deer, about 500 coyotes and 150 moose, and a few bears, mountain lions, bobcats, foxes and elk. 57% of the deer came by night.
 - They graze, wander, look up when you come near, and move off if you come too close, but not in the first moments after you pick them. They never go on a road, so the car can't hit one.
 - **Birds** circle, climb and glide on to the next place, over the real slopes. Pick one and you fly along with it. Drag to look around, scroll or pinch to
@@ -195,17 +196,15 @@ Driving through snow, timed the same way, takes within 4% of what it takes in su
 no other site for anything but [the weather](#the-weather). The small demo leaves that out.
 
 ```bash
-npm run map && npm run site                          # the live site, in dist-site/
-
-npm run map -- --list data/demo-map.json --replace   # the 12 km map around the canyon; replaces the one in public/data/
-npm run demo                                         # the small demo, in dist-demo/; needs python3 with pillow 11.3 or newer
+npm run map && npm run site     # the live site, in dist-site/
+npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 with pillow 11.3 or newer
 ```
 
 - The live site is about 460 MB of the 1 GB GitHub Pages takes, in some 9,600 files, and nobody downloads it all: ground, photos, trees
   and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn. Arriving
   downloads about 20 MB on a phone, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
-- **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts a 12 km map down: coarse ground and
+- **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts the map down: coarse ground and
   photos everywhere, the finest only near where it begins, and trees as far as they show. It packs them into a few dozen
   files, which `src/map/files.ts` takes apart. It's about 60 MB, and a visit downloads about 28 MB, less where the host
   squeezes JSON.
@@ -220,8 +219,8 @@ npm run demo                                         # the small demo, in dist-d
 
 - The ground is the lidar surface with the 2024 aerial photo on it. Up close, the trees, shadows and roofs in the photo
   are painted over with the ground colour around them, because the real ones stand there in 3D. Hidden
-  road is filled in from the road. It's set in the 48 km of hills around it.
-- All 5,934,113 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
+  road is filled in from the road.
+- All 2,090,499 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape. Sagebrush, shrubs and grass appear close to the ground, and bend with the wind.
 - **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
   fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
@@ -232,8 +231,8 @@ npm run demo                                         # the small demo, in dist-d
   or in ponds. Blades take the ground's colour at their foot, turn to straw or green toward the tip, and only the tallest show
   through snow. They get fewer and wider with distance, and shrink away before they end. The graphics card places them, so the page
   only looks up each new 4 m square once. By eye: heights, how thick, and which colours count as soil.
-- 8,206 of 10,499 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
-  Another 560 have a plain shape fitted to the lidar.
+- 1,123 of 1,560 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
+  Another 139 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 0.7 MB. The whole map is 456 MB, but nobody loads it all.
@@ -316,7 +315,7 @@ An older timing of each view, in milliseconds for the middle picture at 1600x900
 | | Measured | A guess |
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Everything finer than the 0.6 m photo: grass, stones, gravel, fallen leaves |
-| Homes | Outline, and for 8,766 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 1,733 roofs |
+| Homes | Outline, and for 1,262 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 298 roofs |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -338,17 +337,9 @@ and writes [docs/ACCURACY.json](docs/ACCURACY.json):
   Peak. Two are off by 1.2 and 1.8 m. The last is 12 m off: it's on a rock outcrop beside the road on a steep slope, and
   its own position is only good to 10 m. The map reaches its height within 20 m of there. USGS elevation may share
   some of the same lidar, so the marks are the more independent check.
-- Of 10,499 buildings, 8,206 roofs are measured, 560 are plain shapes fitted to the lidar and 1,733 are guesses.
+- Of 1,560 buildings, 1,123 roofs are measured, 139 are plain shapes fitted to the lidar and 298 are guesses.
 - Mapped outlines sat about 2.6 m from the real roofs, so they were moved to fit.
 - Tall things lean in the photo, so roofs and treetops in it can be a few metres from where they stand.
-
-The same views on the 12 km map before this one (left) and now (right):
-
-![Four views and a phone, before and after](docs/screenshots/before-after.webp)
-
-New ground: Summit Park, the hillside the 2021 Parleys Canyon Fire burned, Lambs Canyon and the end of Rockport Reservoir:
-
-![Four places added in the southwest and east](docs/screenshots/new-ground.webp)
 
 `npm run screenshots` takes pictures in a real browser, with the real weather and every kind. On GitHub, label a pull request `pictures` to run it there.
 It also takes the same views (`VIEWS` in `scripts/screenshots.mjs`) at full quality, to compare one version with the
@@ -370,8 +361,12 @@ only then) ends with its results on one screen. It sends nothing. `npm run speed
 
 ## The map
 
-27 by 18 km, from Lewis Peak and I-80 southwest to where the 2021 Parleys Canyon Fire burned, prepared by
-`scripts/prep_data.py` into `public/data/`. It's made of 3 km squares that are built and loaded separately, so
+![The map from above: a white line around the ground people can explore and drive, from Tollgate Entrance by I-80 past Elk Road to Lewis Peak, inside the orange square mapped in detail, with mountains on every side](docs/screenshots/top-down.webp)
+
+You can explore and drive inside the white line, the orange square is the ground in detail, 12 by 12 km (7.5 miles), and the rest is scenery that
+goes on to 60 km (37 miles) across. The photo is USDA NAIP, July 2024, and the roads are © OpenStreetMap contributors. `scripts/top_down.py` draws the picture.
+
+It's all prepared by `scripts/prep_data.py` into `public/data/`. It's made of 3 km squares that are built and loaded separately, so
 it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](docs/SOURCES.md) has every source checked, with its licence, date and coverage, and why it was used or not.
 
 | Layer | Source | Detail |
@@ -383,23 +378,26 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
 | Lakes, ponds and wide rivers | USGS 3D Hydrography Program | outlines, at the lidar's height |
 | What buildings are for | USA Structures (FEMA, Oak Ridge) | one word each |
 | Buildings, roads, streams | OpenStreetMap, Overture Maps | outlines |
-| Hills around the map (48 km square) | USGS elevation, NAIP | view only |
+| The mountains around | USGS 3D Elevation Program, NAIP | 6 m by the map's edge to 47 m far out, photo 2.3 to 19 m |
 
 - **Roofs** (`scripts/roofs.py`): flat faces are fitted to the lidar and squared up with the mapped outline. No corner may stand higher
   than the lidar beside it, which is what used to make odd spikes. Where trees or clutter hide the faces, the best of a
   few plain shapes (flat, one slope, gable, hip) is fitted to what shows. Homes built since 2020 can't be measured.
   `scripts/guesses.py` sets their heights from what the measured homes around them show, about 1 m off on homes it was tried
   on. Homes no map has yet come from `data/traced.json`, outlines traced from the 2024 photo and checked by eye.
-  262 of those are on the map. The small demo has an older map without them. [docs/GAPS.md](docs/GAPS.md) says what else
+  44 of those are on the map. [docs/GAPS.md](docs/GAPS.md) says what else
   the lidar misses.
 - **Trees** (`scripts/lidar.py`) are peaks in the lidar's height above ground. An evergreen is a tall tree that's
   still green in late October satellite scenes and dark in July's infrared, or that has a spire's shape. LANDFIRE says
   where aspen and maple grow; the rest are oak. The limits are an estimate, checked against a November photo. Trees that
   were bare in 2024 and lone masts are left out. Growth since 2020 isn't in it.
-- **The `fire/` files** hold plants and fuel on a 10 m grid. They have that name from when this app simulated wildfires. Now they say
-  where animals would be: in brush, in woods or on a meadow. They come with the animals.
+- **The `plants/` files** say what grows on each 10 m: how tall, how thick, and LANDFIRE's kinds of grass, brush and woods sharpened with
+  the lidar. That's where animals would be: in brush, in woods or on a meadow. They come with the animals.
+- **The mountains around** (`prep_far` in `scripts/prep_data.py`) are tiles like the map's own, from the USGS's heights and the same July 2024 photo, only as fine as they're ever
+  seen: `far_m` in `data/region.json` says how far out each level goes. So they're drawn by the same code as the canyon, in the same light, season and snow. They have no trees, homes
+  or roads of their own beyond what the photo shows.
 
-To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` and run:
+To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` (`whole_m` in steps of 12 km, one tile of the coarsest ground) and run:
 
 ```bash
 pip install -r requirements.txt
@@ -409,7 +407,7 @@ python3 scripts/prep_data.py --squares 0-3,1-3 --again   # or just some squares,
 
 A square takes two to three minutes. Downloads are kept in `.cache/`, up to about 8 GB, oldest dropped first.
 
-**Where the map is kept** (`scripts/map.mjs`): on a release of this repository, in four files, with their fingerprints in
+**Where the map is kept** (`scripts/map.mjs`): on a release of this repository, in five files, with their fingerprints in
 `data/map.json`. `npm run map -- --pack public/data NAME` makes the files for a new one. The **data** workflow builds and
 packs a map on GitHub's machines, nine at once, when started by hand or when a pull request gets the `map` label.
 
