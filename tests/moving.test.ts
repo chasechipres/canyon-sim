@@ -10,8 +10,10 @@ import { AGAIN, Mover } from "../src/scene/mover.ts";
 import type { View } from "../src/scene/view.ts";
 
 const heightAt = (x: number, z: number) => 250 + 180 * Math.sin(x / 260) * Math.cos(z / 310) + 70 * Math.sin(z / 150);
+/** Anyone may go 9000 m each way. */
+const past = (x: number, z: number) => (Math.abs(x) > Math.abs(z) ? { by: Math.abs(x) - 9000, x: Math.sign(x), z: 0 } : { by: Math.abs(z) - 9000, x: 0, z: Math.sign(z) });
 const land: Ground = {
-  edge: { west: -9000, east: 9000, north: -9000, south: 9000 }, heightAt,
+  past, heightAt,
   hit(ray) {
     const p = new THREE.Vector3();
     for (let t = 0, last = 0; t < 40000; last = t, t += Math.max(1, Math.min(40, (p.y - heightAt(p.x, p.z)) * 0.4))) {

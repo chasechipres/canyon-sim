@@ -1,7 +1,7 @@
 // The map is one piece, made of squares that load by themselves. A window is a part of it, a few squares a side.
 // Places on the whole map are in metres from the region's corner (data/region.json) and can be negative.
 import type { Building, Grids, Meta, Road } from "./decode.ts";
-import type { FireSquare } from "./tiles.ts";
+import type { PlantSquare } from "./tiles.ts";
 
 /** South-west corner of a part of the map, in the map's metres. */
 export interface Window {
@@ -42,15 +42,15 @@ export function squaresIn(m: Meta, w: Window): string[] {
 }
 
 /** The window's grids from its squares, in the order squaresIn gives. */
-export function joinGrids(m: Meta, w: Window, squares: FireSquare[]): { grids: Grids; elev: Float32Array } {
+export function joinGrids(m: Meta, w: Window, squares: PlantSquare[]): { grids: Grids; elev: Float32Array } {
   const { n, rows, cell } = infoOf(m, w), c = m.square_m / cell, side = n / c, N = n * rows;
-  const grids: Grids = { fuel: new Uint8Array(N), tallCover: new Uint8Array(N), tallHeight: new Float32Array(N), canopyBase: new Float32Array(N), canopyDensity: new Float32Array(N) };
+  const grids: Grids = { fuel: new Uint8Array(N), tallCover: new Uint8Array(N), tallHeight: new Float32Array(N) };
   const elev = new Float32Array(N);
   squares.forEach((q, i) => {
     for (let r = 0; r < c; r++) {
       const from = r * c, to = (Math.floor(i / side) * c + r) * n + (i % side) * c;
       elev.set(q.elev.subarray(from, from + c), to);
-      for (const k of ["fuel", "tallCover", "tallHeight", "canopyBase", "canopyDensity"] as const) grids[k].set(q[k].subarray(from, from + c), to);
+      for (const k of ["fuel", "tallCover", "tallHeight"] as const) grids[k].set(q[k].subarray(from, from + c), to);
     }
   });
   return { grids, elev };

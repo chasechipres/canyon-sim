@@ -18,13 +18,13 @@ test("every tower on Lewis Peak stands on the map's own ground, under the height
 });
 
 test("the buildings by the towers are sheds, and no others are", () => {
-  const was = readSquare("6-0").buildings, tops = readRoofs("6-0"), { buildings, roofs } = withSheds(meta, "6-0", was, tops), sheds = buildings.filter((b) => b.kind === "shed");
+  const was = readSquare("3-1").buildings, tops = readRoofs("3-1"), { buildings, roofs } = withSheds(meta, "3-1", was, tops), sheds = buildings.filter((b) => b.kind === "shed");
   assert.equal(buildings.length, was.length + 6);
   assert.equal(sheds.length, 4 + 6);
   assert.ok(sheds.every((b) => masts.some(({ at }) => b.ring.some(([x, y]) => Math.hypot(x - at[0], y - at[1]) < 30))));
   assert.ok(roofs.slice(tops.length).every((r) => buildings[r.b].kind === "shed"));
   assert.ok(was.every((b) => b.kind !== "shed"), "the square itself is left as it was");
-  assert.equal(withSheds(meta, "5-2", readSquare("5-2").buildings, []).buildings.filter((b) => b.kind === "shed").length, 0);
+  assert.equal(withSheds(meta, "1-3", readSquare("1-3").buildings, []).buildings.filter((b) => b.kind === "shed").length, 0);
 });
 
 test("the towers are as tall as measured and cheap to draw", () => {
