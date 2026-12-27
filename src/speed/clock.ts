@@ -55,6 +55,8 @@ export function follow(canyon: Any): Books {
   b.watch(v.cover, "update", "ground cover picture");
   b.watch(v.brush, "update", "brush and grass: plant");
   b.watch(v.roadside, "update", "roadside: plant");
+  b.watch(v.terrain.lanes, "update", "snowy roads: where they run");
+  b.watch(v.banks, "update", "snow banks: lay");
   b.watch(film, "render", "film look");
   const { drive, wild } = canyon.explore ?? {};
   b.watch(drive, "tick", "the car");

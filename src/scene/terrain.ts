@@ -274,7 +274,7 @@ ${NOISE_GLSL}${SEASON_GLSL}${SNOW_GLSL}`)
 if (any(lessThan(vAt.xz, uEdge.xy)) || any(greaterThan(vAt.xz, uEdge.zw))) discard; // big tiles can reach past the map
 vec2 sl = texture2D(uSlope, (vTileAt * uCorners + 0.5) / (uCorners + 1.0)).xy * 2.0 - 1.0;
 vec3 up = vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y);
-vec3 ground = season(texture2D(uPhoto, vTileAt).rgb), seen = ground;
+vec3 seen = texture2D(uPhoto, vTileAt).rgb, ground = season(seen);
 bool buried = uSnow > 0.9 && up.y > 0.87; // all under snow but for some brush and wheel tracks: no need for its finer looks
 float hollow = 1.0; // darker where the land sees less sky (afar.ts)
 float far = length(vViewPosition);
@@ -288,7 +288,7 @@ if (near > 0.0 && !buried) {
   up = normalize(up + loud * soft * 0.5 * vec3(noise(vAt.xz * 5.0) - 0.5, 0.0, noise(vAt.zx * 5.0 + 9.0) - 0.5));
 }
 ground *= 1.0 - 0.3 * uWet;
-if (uSnow > 0.0) snowed(ground, up, sl, seen, season(texture2D(uPhoto, vTileAt, 3.5).rgb), hollow, far);
+if (uSnow > 0.0) snowed(ground, up, sl, seen, texture2D(uPhoto, vTileAt, 3.5).rgb, hollow, far);
 diffuseColor.rgb = ground;`)
         .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(up, 0.0)).xyz);")
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness - 0.35 * uWet * (1.0 - uSnow);");
