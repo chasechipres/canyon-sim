@@ -156,7 +156,7 @@ places, and the app says so each time it takes you to one.
   rack with a case and boards for digging out. About 48,000 triangles with all five wheels. Its paint mirrors the sky, a line of hills and the road, which are made up from the light there is,
   as no picture is taken of what's really around it. Dust gathers low on it on dirt and off the road, and snow settles on it while it lies on the branches.
 - **What the wheels throw** goes by the ground: brown dust on dirt, and on a snowy road, paved or not, a fine white spray with small clods in it, lit by the light there is. Off the road and in bends there's more
-  of it. On the interstate and US 40, plowed to the asphalt, there's none. It's at most 150 dots, used over and over. How much and how high is by eye.
+  of it. On the interstate and US 40, plowed to the asphalt, there's none. It's at most 200 dots, used over and over. How much and how high is by eye.
 - **The car's shadow** falls the way the sun or moon stands and follows the ground. It's worked out from three boxes the size of the car, so it's soft and plain, and it takes only the light that's
   still there: under a tree or a cloud there's no second shadow. It doesn't fall on trees, animals or the car itself, and a low sun's stops a few metres off. Once the lamps are on it's lighter.
 - **What the car costs** (December 27, 2026, software drawing with no graphics card, where shapes cost far more than on one): the whole picture from the driving view at a phone's size took the

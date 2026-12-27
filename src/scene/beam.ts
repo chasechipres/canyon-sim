@@ -61,7 +61,7 @@ void main() {
     }
   }
   vec3 light = vec3(1.0, 0.93, 0.8) * uMuch * uBeam[0].w * sum;
-  gl_FragColor = vec4(light / (1.0 + light), 1.0);
+  gl_FragColor = vec4(0.6 * light / (1.0 + light), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -76,7 +76,7 @@ void main() {
   }
   set({ rain, snow }: Pick<Airs, "rain" | "snow">) {
     const [amount, floor] = air.mist, much = this.on ? shows(rain, snow, amount * Math.exp(Math.min(1.5, (floor - air.lamps[1]) / MIST_TALL))) : 0;
-    this.much.value = 0.06 * much;
+    this.much.value = 0.028 * much;
     this.mesh.visible = much > 0.02;
   }
 }

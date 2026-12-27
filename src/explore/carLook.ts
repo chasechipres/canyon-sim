@@ -8,9 +8,11 @@ import { BASE, TRACK, wrap, type Car } from "./car.ts";
 import { carGlass, carGlow, carLight, carPaint, carShade } from "./carPaint.ts";
 import { carShapes } from "./carShape.ts";
 
-const BEAM = 26, RADIUS = 0.42, PUFFS = 150, FRONT = 1.33, REAR = FRONT - BASE;
+const BEAM = 26, RADIUS = 0.42, PUFFS = 200, FRONT = 1.33, REAR = FRONT - BASE;
 const WHEELS: [number, number][] = [[FRONT, -1], [FRONT, 1], [REAR, -1], [REAR, 1]]; // z grows to the right
 
+/** Besides clouds, what wheels throw on snow. */
+const POWDER = 1, CLOD = 2;
 type Ground = Record<"uSnow" | "uLaden", { value: number }>;
 
 /** Its shade is laid over the ground in a net of this many squares each way, this far across, m. */
@@ -51,7 +53,7 @@ export class CarLook {
   private readonly shade: THREE.Mesh<THREE.PlaneGeometry, ReturnType<typeof carShade>>;
   private readonly dust: THREE.Points;
   private readonly glow: THREE.Points;
-  private readonly puffs = Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 9, life: 1, clod: false }));
+  private readonly puffs = Array.from({ length: PUFFS }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 9, life: 1, kind: 0 }));
   private next = 0;
   private owed = 0;
   private readonly up = new Spring(13, 0.8);
@@ -63,6 +65,7 @@ export class CarLook {
   private readonly air = { value: new THREE.Color() };
   /** What of the sun comes through what the wheels throw, for whoever looks toward it. */
   private readonly through = { value: new THREE.Color() };
+  private readonly snowy = { value: 0 };
   private slip = 0;
 
   static async load(from: Pictures, sky: Sky, ground: Ground): Promise<CarLook> {
@@ -94,8 +97,8 @@ export class CarLook {
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3 * PUFFS), 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("aPuff", new THREE.BufferAttribute(new Float32Array(2 * PUFFS), 2).setUsage(THREE.DynamicDrawUsage));
     this.dust = new THREE.Points(g, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, uniforms: { uTall: this.tall, uAir: this.air, uThrough: this.through, uToSun: this.light.uToSun },
-      vertexShader: `uniform float uTall;
+      transparent: true, depthWrite: false, uniforms: { uTall: this.tall, uAir: this.air, uThrough: this.through, uToSun: this.light.uToSun, uSnowy: this.snowy },
+      vertexShader: `uniform float uTall, uSnowy;
 uniform vec3 uToSun;
 attribute vec2 aPuff;
 varying float vThick, vEdge, vToward;
@@ -106,6 +109,9 @@ void main() {
   vEdge = aPuff.x < 0.2 ? 0.45 : 0.0; // small bits have an edge, clouds have none
   vThick = aPuff.y * min(1.0, size) * (vEdge > 0.0 ? smoothstep(1.5, 4.0, -p.z) : 1.0); // right before the eye they'd be balls
   gl_Position = projectionMatrix * p;
+  // Drawn as if it were nearer by its own size, or the road would cut white clouds off along a line.
+  vec4 closer = projectionMatrix * vec4(p.xyz * (1.0 - min(0.5, uSnowy * aPuff.x / max(length(p.xyz), 0.1))), 1.0);
+  gl_Position.z = closer.z / closer.w * gl_Position.w;
   gl_PointSize = clamp(size, 1.0, 400.0);
 }`,
       fragmentShader: `uniform vec3 uAir, uThrough;
@@ -208,17 +214,18 @@ void main() {
     const loose = car.rough ? 0.7 : car.on?.way.feel === "dirt" ? 1 : car.on?.way.feel === "lane" ? 0.15 : 0, straight = 0.28 * sun.intensity * Math.max(0.3, toSun.y);
     // Fresh snow is looser than packed, and a wheel throws more of it as it slips.
     const snow = snowy * (0.6 + 0.4 * this.ground.uLaden.value + (car.rough ? 0.3 : 0) + 0.05 * Math.min(8, Math.abs(car.side) + Math.abs(car.push)));
+    this.snowy.value = snowy;
     // By the light there is, or it would glow at night.
     this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(straight + 0.5 * fill.intensity * Math.min(1, 6 * fill.color.g));
     if (snowy > 0) this.air.value.lerp(tint.copy(sun.color).multiplyScalar(0.25 * sun.intensity * Math.max(0.5, toSun.y)).add(shade.copy(fill.color).multiplyScalar(0.75 * fill.intensity)), snowy);
     this.through.value.copy(sun.color).multiplyScalar(snowy * 0.35 * sun.intensity);
-    this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 3.2 * snow) : 0;
+    this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 4.5 * snow) : 0;
     const [hx, hz] = car.heading;
     for (; this.owed >= 1; this.owed--) {
-      const n = (this.next = (this.next + 1) % PUFFS), p = this.puffs[n], side = (n % 2 ? 1 : -1) * 0.75, wild = Math.sin(n * 12.9 + car.gone), odd = Math.sin(n * 78.2 + 3 * car.gone), clod = snowy > 0.5 && n % 5 > 1;
-      Object.assign(p, { x: car.x + hx * (REAR - 0.3) - hz * side, y: y + 0.15, z: car.z + hz * (REAR - 0.3) + hx * side, vx: hx * car.speed * 0.25 + wild, vy: 0.7, vz: hz * car.speed * 0.25 - wild, age: 0, life: 1.5 + 0.6 * Math.abs(wild), clod });
-      // A clod leaves the wheel upward and is left behind.
-      if (clod) Object.assign(p, { vx: hx * car.speed * (0.3 + 0.25 * odd) + 0.7 * wild, vy: (1.6 + 1.3 * odd) * Math.min(1.3, 0.4 + v / 12), vz: hz * car.speed * (0.3 + 0.25 * odd) - 0.7 * wild, life: 0.75 });
+      const n = (this.next = (this.next + 1) % PUFFS), p = this.puffs[n], side = (n % 2 ? 1 : -1) * 0.75, wild = Math.sin(n * 12.9 + car.gone), odd = Math.sin(n * 78.2 + 3 * car.gone), hop = Math.min(1.3, 0.4 + v / 12), kind = snowy > 0.5 ? n % 6 >> 1 : 0;
+      Object.assign(p, { x: car.x + hx * (REAR - 0.3) - hz * side, y: y + 0.15, z: car.z + hz * (REAR - 0.3) + hx * side, vx: hx * car.speed * 0.25 + wild, vy: 0.7, vz: hz * car.speed * 0.25 - wild, age: 0, life: 1.5 + 0.6 * Math.abs(wild), kind });
+      // Powder and clods leave the wheel upward and are left behind.
+      if (kind) Object.assign(p, { vx: hx * car.speed * (0.35 + 0.25 * odd) + 0.7 * wild, vy: (kind === POWDER ? 1.7 + 0.9 * odd : 1.9 + 1.3 * odd) * hop, vz: hz * car.speed * (0.35 + 0.25 * odd) - 0.7 * wild, life: 0.75 });
       else if (snowy > 0.5) Object.assign(p, { vy: 1.1 + 0.5 * odd, vx: p.vx * 1.4, vz: p.vz * 1.4, life: 0.75 * p.life });
     }
     let any = false;
@@ -230,12 +237,13 @@ void main() {
         p.x += p.vx * dt;
         p.z += p.vz * dt;
         p.y += p.vy * dt;
-        if (p.clod) p.vy -= 9.8 * dt;
+        if (p.kind) p.vy -= (p.kind === CLOD ? 9.8 : 4) * dt; // the air holds powder up
         p.vx *= 1 - 1.5 * dt;
         p.vz *= 1 - 1.5 * dt;
       }
       spots.setXYZ(k, p.x, p.y, p.z);
-      if (p.clod) puff.setXY(k, 0.015 + 0.045 * ((k * 0.618) % 1) ** 2, t < 1 ? 0.9 * Math.min(1, 4 - 4 * t) : 0);
+      if (p.kind === CLOD) puff.setXY(k, 0.012 + 0.035 * ((k * 0.618) % 1) ** 2, t < 1 ? 0.9 * Math.min(1, 4 - 4 * t) : 0);
+      else if (p.kind) puff.setXY(k, 0.22 + 0.7 * Math.min(1, t), t < 1 ? 0.5 * Math.min(1, t * 10) * (1 - t) : 0);
       else puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? (0.18 + 0.27 * snowy) * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
     });
     this.dust.visible = any;

@@ -151,7 +151,7 @@ irradiance += 0.5 * (1.0 - lit.y) * ${THROWS} * (hemisphereLights[0].skyColor + 
 // A low sun comes through where the bank is thin, at its crest and in clods, unless something else keeps it off the far side. Redder than it
 // went in, as it's low; how much is by eye.
 #if NUM_DIR_LIGHTS > 0 && NUM_DIR_LIGHT_SHADOWS > 0
-float thin = shining(vAt) * smoothstep(0.93, 1.05, vSkin.z);
+float thin = shining(vAt) * smoothstep(0.97, 1.06, vSkin.z);
 if (thin > 0.01) {
   thin *= getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias, directionalLightShadows[0].shadowRadius, vBehind);
   reflectedLight.directDiffuse += 0.3 * thin * vSunny * directionalLights[0].color * vec3(1.0, 0.78, 0.55);
