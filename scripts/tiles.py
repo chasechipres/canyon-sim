@@ -51,6 +51,15 @@ def pack(h: np.ndarray, step: float) -> bytes:
     return gzip.compress(body, 9, mtime=0)
 
 
+def unpack(file: Path) -> np.ndarray:
+    """A ground tile's heights, the way src/map/tiles.ts does it."""
+    b = gzip.decompress(file.read_bytes())
+    w, step, low = struct.unpack("<HHi", b[:8])
+    z = np.frombuffer(b, np.uint8, w * w, 8).astype(np.int64) | (np.frombuffer(b, np.uint8, w * w, 8 + w * w).astype(np.int64) << 8)
+    e = np.where(z & 1, -((z + 1) >> 1), z >> 1).reshape(w, w)
+    return (e.cumsum(0).cumsum(1) + low) * step / 1e4
+
+
 def corners(soft: np.ndarray, S: Surface, x: float, y: float, side: float, px: int, pad: int) -> np.ndarray:
     """Heights at px + 1 corners a side from the corner x, y metres into the square, plus `pad` rows all round. `soft` is
     the square's ground with its margin."""

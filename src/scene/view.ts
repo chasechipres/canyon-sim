@@ -8,6 +8,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { repaint } from "./picture.ts";
 import type { Patch } from "../map/tiles.ts";
 import { loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
+import { withSheds } from "../map/masts.ts";
 import { sunPosition } from "../weather/weather.ts";
 import { air, underAir, type Airs } from "./air.ts";
 import { Brush } from "./brush.ts";
@@ -124,7 +125,7 @@ export class View {
     });
     this.buildings = new Buildings(first.meta, async (q) => {
       const [{ buildings, water, roads }, shapes] = await Promise.all([loadSquare(q), roofs(q)]);
-      return { buildings, roads, water: water ?? [], roofs: shapes };
+      return { roads, water: water ?? [], ...withSheds(first.meta, q, buildings, shapes) };
     }, this.terrain, this.time, light ? 4500 : 9000, light);
     this.forest = new Forest(r, first.meta, (x, y) => loadTrees(first.meta, x, y), (left, top, side, p) => this.terrain.sees(left, top, side, p), this.time, this.season, this.terrain.uniforms, light);
     this.brush = new Brush(this.terrain, this.season, light);
@@ -230,6 +231,17 @@ export class View {
       this.afar.clear(this.terrain, this.light);
     } catch {
       // It only adds to the look: the canyon works without it.
+    }
+  }
+
+  /** Put up the radio towers. */
+  async raiseTowers() {
+    try {
+      const mesh = (await import("./masts.ts")).towers(this.meta, this.terrain.zero);
+      if (mesh) this.scene.add(mesh);
+      this.reshade();
+    } catch {
+      this.onTrouble("The towers on Lewis Peak didn't load.");
     }
   }
 

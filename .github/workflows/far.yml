@@ -22,9 +22,24 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
-      - run: python scripts/prep_data.py --far
       - run: |
-          tar -C public/data -cf far.tar far
+          cat > far_photos.py <<'E' # only the photos: the heights are made where the map is
+          import sys
+          sys.path.insert(0, "scripts")
+          from pathlib import Path
+          import numpy as np, prep_data as p
+          from region import Region
+          p.heights = lambda *a: np.zeros((a[-1], a[-1]))
+          p.meet = lambda *a: None
+          out = Path("public/data")
+          for f in ("ground", "photo"):
+              (out / "far" / f).mkdir(parents=True, exist_ok=True)
+          p.WORK.mkdir(parents=True, exist_ok=True)
+          p.prep_far(Region(Path("data/region.json")), out)
+          E
+          python far_photos.py
+      - run: |
+          tar -C public/data -cf far.tar far/photo
           gh release create "far-${{ github.run_id }}" far.tar --draft --prerelease --target "${{ github.event.pull_request.head.sha }}" --title "Mountains around, being tried" --notes "Made by scripts/prep_data.py --far."
 
   wildlife:

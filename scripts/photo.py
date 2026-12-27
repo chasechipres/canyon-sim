@@ -119,6 +119,11 @@ def ndvi(p: np.ndarray) -> np.ndarray:
     return (p[3] - p[0]) / np.maximum(1, p[3] + p[0])
 
 
+def piece(url: str, start: int, size: int) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={start}-{start + size - 1}"}), timeout=60) as r:
+        return r.read()
+
+
 class Remote(io.RawIOBase):
     """Reads parts of a file on the web, so a picture's small versions can be had without its 450 MB of detail."""
 
@@ -146,9 +151,7 @@ class Remote(io.RawIOBase):
     def _block(self, k: int) -> bytes:
         if k not in self.have:
             a = k * self.BLOCK
-            req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{min(self.size, a + self.BLOCK) - 1}"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                self.have[k] = r.read()
+            self.have[k] = piece(self.url, a, min(self.BLOCK, self.size - a))
         return self.have[k]
 
     def readinto(self, b):

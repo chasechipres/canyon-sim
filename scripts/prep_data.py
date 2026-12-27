@@ -38,6 +38,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -209,7 +210,8 @@ def heights(epsg: int, west: float, north: float, k: float, n: int) -> np.ndarra
             here = (np.floor(lon) == a) & (np.floor(lat) == b)
             if not here.any():
                 continue
-            with tifffile.TiffFile(io.BufferedReader(photo.Remote(HEIGHTS.format(f"n{b + 1}w{-a:03}")), 1 << 16)) as t:
+            url = HEIGHTS.format(f"n{b + 1}w{-a:03}")
+            with tifffile.TiffFile(io.BufferedReader(photo.Remote(url), 1 << 16)) as t:
                 first = t.pages[0]
                 tie, scale = first.tags[33922].value, first.tags[33550].value[0]
                 page = max((q for q in t.pages if q.photometric == 1 and first.shape[1] / q.shape[1] * scale * 111e3 * math.cos(math.radians(b)) <= max(k, 10)), key=lambda q: first.shape[1] / q.shape[1])
@@ -218,14 +220,42 @@ def heights(epsg: int, west: float, north: float, k: float, n: int) -> np.ndarra
                 size, across = page.tilewidth, -(-page.shape[1] // page.tilewidth)
                 rows, cols = (range(max(0, int(v.min()) - 1) // size, min(m - 1, int(v.max()) + 2) // size + 1) for v, m in ((r, page.shape[0]), (c, page.shape[1])))
                 part = np.zeros((len(rows) * size, len(cols) * size), np.float32)
-                for i, row in enumerate(rows):
-                    for j, col in enumerate(cols):
-                        at = row * across + col
-                        t.filehandle.seek(page.dataoffsets[at])
-                        got = np.squeeze(page.decode(t.filehandle.read(page.databytecounts[at]), at)[0])
-                        part[i * size : i * size + got.shape[0], j * size : j * size + got.shape[1]] = got
+
+                def lay(row: int, col: int) -> None:
+                    at = row * across + col
+                    got = np.squeeze(page.decode(photo.piece(url, page.dataoffsets[at], page.databytecounts[at]), at)[0])
+                    y0, x0 = (row - rows[0]) * size, (col - cols[0]) * size
+                    part[y0 : y0 + got.shape[0], x0 : x0 + got.shape[1]] = got
+
+                with ThreadPoolExecutor(8) as pool:
+                    list(pool.map(lay, *zip(*((row, col) for row in rows for col in cols))))
                 out[here] = map_coordinates(part, [r - rows[0] * size, c - cols[0] * size], order=1, mode="nearest")
     return out
+
+
+#: How far out from the map's edge the mountains around are bent to meet it, m: the two are 0.7 m apart there as a rule, at most 4. By eye.
+MEET = 500
+
+
+def meet(region: Region, out: Path, h: np.ndarray, west: float, north: float, k: float) -> None:
+    """Bend heights k metres apart, from a corner, to the map's own at its edge."""
+    from scipy.ndimage import map_coordinates
+
+    level, G = 3, tiles.GROUND
+    side = tiles.ROOT_M / 2**level
+    cols, rows = round((region.east - region.west) / side), round((region.north - region.south) / side)
+    own = np.zeros((rows * G + 1, cols * G + 1))
+    for r in range(rows):
+        for c in range(cols):
+            own[r * G : (r + 1) * G + 1, c * G : (c + 1) * G + 1] = tiles.unpack(out / "ground" / f"{level}-{c}-{r}.bin")[1:-1, 1:-1]
+    x, y = np.meshgrid(west + np.arange(h.shape[1]) * k, north - np.arange(h.shape[0]) * k)
+    at_x, at_y = np.clip(x, region.west, region.east), np.clip(y, region.south, region.north)
+    off = np.hypot(x - at_x, y - at_y)
+    near = off < MEET
+    at_x, at_y, t = at_x[near], at_y[near], off[near] / MEET
+    mine = map_coordinates(own, [(region.north - at_y) / side * G, (at_x - region.west) / side * G], order=1)
+    theirs = map_coordinates(h, [(north - at_y) / k, (at_x - west) / k], order=1)
+    h[near] += (mine - theirs) * (1 - t * t * (3 - 2 * t))
 
 
 def prep_far(region: Region, out: Path) -> dict:
@@ -240,6 +270,7 @@ def prep_far(region: Region, out: Path) -> dict:
         log(f"far level {level}: {(east - west) / 1000:g} km square")
         box, px, k = (x + west, y + south, x + east, y + north), n * tiles.GROUND, side / tiles.GROUND
         h = heights(region.epsg, box[0], box[3], k, px + 3)
+        meet(region, out, h, west - k, north + k, k)
         rgb = photo.overview(WORK, box, to_ll.transform_bounds(*box), region.raw["photo_year"], n * tiles.PHOTO, log)
         for r in range(n):
             for c in range(n):
@@ -595,7 +626,7 @@ def main() -> None:
     ap.add_argument("--squares", help="only these, such as 0-0,3-1, and leave meta.json alone")
     ap.add_argument("--start", action="store_true", help="only fetch what all squares share")
     ap.add_argument("--groups", type=int, help="print the squares in this many even groups, for .github/workflows/data.yml")
-    ap.add_argument("--far", action="store_true", help="only the mountains around, and leave meta.json alone")
+    ap.add_argument("--far", action="store_true", help="only the mountains around a map that's there already, and leave meta.json alone")
     ap.add_argument("--again", action="store_true", help="make squares even if they're done")
     args = ap.parse_args()
 

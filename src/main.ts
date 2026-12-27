@@ -85,6 +85,7 @@ async function main() {
   // For the scripts that take pictures and check the site.
   Object.assign(window, { canyon: { view, first, page, skies, explore: out } });
   void view.lookAfar();
+  void view.raiseTowers();
   await view.finish(rich, film.wanted); // after everything else, so it never delays the first look
   await view.prepare();
   document.body.dataset.sharp = "yes";

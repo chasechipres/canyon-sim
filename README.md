@@ -14,7 +14,7 @@ the 12 by 12 km from Lewis Peak down to I-80, and the real mountains around it.
 
 | Lewis Peak | Toward I-80 |
 | --- | --- |
-| ![Lewis Peak with aspen and brush on its slopes](docs/screenshots/lewis-peak.webp) | ![Fields and homes on the way to I-80](docs/screenshots/i80.webp) |
+| ![The radio towers and their sheds on top of Lewis Peak](docs/screenshots/lewis-peak.webp) | ![Fields and homes on the way to I-80](docs/screenshots/i80.webp) |
 
 - **[The weather](#the-weather)** is the canyon's own, now, or any kind you pick.
 - **[A car and animals](#a-car-and-animals)** to explore with.
@@ -70,7 +70,7 @@ does nothing, except on a pin.
   Low over the ground it can look up at the hills. Flying to a place goes up and over what's in between, and stops where no hill hides it.
 - **Left alone**, the view sways slowly around what's in the middle, and stops the moment you move it. After a minute without a touch it sways again, around whatever you left it looking at.
   Not if your device is set to reduce motion.
-- **Pins** mark Lewis Peak, on the highest ground the lidar has there, Elk Road, on the road itself, and Tollgate Entrance, where the canyon's road leaves I-80. Tap one, or press Enter on it, to fly there. They stay the same
+- **Pins** mark Lewis Peak, over the highest ground the lidar has there and above its towers, Elk Road, on the road itself, and Tollgate Entrance, where the canyon's road leaves I-80. Tap one, or press Enter on it, to fly there. They stay the same
   small size near and far, a drag can start on one, and one goes away while a hill hides its place. In the car they only show the way, and with animals there are none. They're words on
   the page (`src/app/pins.ts`), so they add nothing to what's drawn and take about 0.01 ms of the page's time a picture. To add a place, give `PLACES` its name and metres.
 - **How far you can go:** about 4 by 7 miles, the canyon and its roads with all three pins ([the picture](#the-map)). Past that the view gives less and less,
@@ -231,6 +231,12 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   or in ponds. Blades take the ground's colour at their foot, turn to straw or green toward the tip, and only the tallest show
   through snow. They get fewer and wider with distance, and shrink away before they end. The graphics card places them, so the page
   only looks up each new 4 m square once. By eye: heights, how thick, and which colours count as soil.
+- **The radio towers on Lewis Peak**, all eight, stand where the lidar found them and as tall as it measured: 14 to 61 m, two of them near 60. The FCC licence of
+  AT&T fits one of those and an older one of T-Mobile's the other, by place and height, and the licences say which way some dishes point. How the steel is braced and what
+  the antennas look like are by eye. They have no red lights: all stay under the 200 ft (61 m) from which the
+  [FAA](https://www.faa.gov/faq/what-are-requirements-aircraft-warning-lights-tall-structures) generally wants them, and nothing was found that says they have any. The sheds by them are plain, with no
+  windows; six that no building map has come from the lidar too. From kilometres away they stay thin lines on the ridge, because the legs are drawn at least about a pixel wide
+  (`src/scene/masts.ts`). It's all one thing to draw, about 7,900 triangles, fetched after the first view.
 - 1,123 of 1,560 buildings have their real roof: every face at its measured height and slope, in its colour in the photo.
   Another 139 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
@@ -316,6 +322,7 @@ An older timing of each view, in milliseconds for the middle picture at 1600x900
 | --- | --- | --- |
 | Ground | Height every 0.7 m near buildings, 1.5 m elsewhere (lidar, 2020) | Everything finer than the 0.6 m photo: grass, stones, gravel, fallen leaves |
 | Homes | Outline, and for 1,262 the roof's faces, heights and colours | Walls, windows, doors, decks and overhangs; what they're built of; the other 298 roofs |
+| Radio towers on Lewis Peak | Place, height and width, and where dishes and antennas stand out | Bracing, number of legs, what the antennas look like |
 | Trees | Place, height and spacing | Species (from satellite, shape and infrared), leaves and branches; crown width comes from spacing |
 | Brush and grass | Share of each 10 m that's covered | Where each plant stands (led by the photo) |
 | Season | The photo's colours, 9 July 2024 | Every other time of year |
@@ -396,6 +403,9 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
 - **The mountains around** (`prep_far` in `scripts/prep_data.py`) are tiles like the map's own, from the USGS's heights and the same July 2024 photo, only as fine as they're ever
   seen: `far_m` in `data/region.json` says how far out each level goes. So they're drawn by the same code as the canyon, in the same light, season and snow. They have no trees, homes
   or roads of their own beyond what the photo shows.
+- **Radio towers** are in `data/masts.json`, put together by hand from the lidar, the photo and the FCC's licences. `python3 scripts/masts.py` checks those against the lidar and lists other
+  tall, narrow things that stand alone. Most of those are power poles and lone evergreens. Two more look like real towers in the photo and aren't drawn: near
+  4350, 2131 (a T-Mobile licence fits it) and 5283, 2572, in metres east and north of the region's corner.
 
 To rebuild it, or map somewhere else in the same lidar area, edit `data/region.json` (`whole_m` in steps of 12 km, one tile of the coarsest ground) and run:
 

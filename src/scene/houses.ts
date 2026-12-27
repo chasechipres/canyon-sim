@@ -96,7 +96,7 @@ export class Houses {
       const k = b.id, kind = pick(k, 1) < 0.34 ? 1 : pick(k, 1) < 0.72 ? 0 : 2; // logs, lap siding, board and batten
       const body = WALLS[kind === 1 ? (pick(k, 2) * 3) | 0 : (pick(k, 2) * WALLS.length) | 0], v = 0.88 + 0.24 * pick(k, 3);
       const blue = b.rgb[2] + b.rgb[1] - 2 * b.rgb[0];
-      style.set([kind, 0.35, blue > 18 || pick(k, 5) < 0.18 ? 4 : 3, 0], 4 * i); // greenish and bluish roofs are most likely metal
+      style.set([kind, 0.35, blue > 18 || b.kind === "shed" || pick(k, 5) < 0.18 ? 4 : 3, 0], 4 * i); // greenish and bluish roofs are most likely metal, and so are sheds'
       wall.set([...body.map((c) => c * v), 1], 4 * i);
       return { trim: TRIMS[kind === 1 ? (pick(k, 4) < 0.5 ? 0 : 2) : (pick(k, 4) * 3) | 0], door: DOORS[(pick(k, 6) * DOORS.length) | 0] };
     });
@@ -138,7 +138,7 @@ export class Houses {
       s.fragmentShader = s.fragmentShader
         .replace("void main() {", `varying vec3 vFace;\nuniform highp sampler2D uStyle, uWallC;${PATTERN}${NOISE_GLSL}\nvoid main() {`)
         .replace("diffuseColor.rgb = paint;", `
-  {
+  if (vPart < 2.5) { // an equipment shed stays plain
     ivec2 me = ivec2(int(vId + 0.5), 0);
     vec4 st = texelFetch(uStyle, me, 0);
     vec3 body = texelFetch(uWallC, me, 0).rgb, n = normalize(vFace);
