@@ -157,7 +157,7 @@ uniform vec4 uLanesAt; // middle, half its side, and how far from a road it tell
 uniform float uLaden, uBanks; // uBanks: how far off the plowed banks still have a shape, m
 void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, float hollow, float far) {
   vec2 at = vAt.xz;
-  // Where it holds goes by how steep the land is. From far away `up` is drawn steeper than that (afar.ts), which is for the light alone.
+  // Where it holds goes by how steep the land is. From far away up is drawn steeper than that (afar.ts), which is for the light alone.
   vec3 slope = normalize(vec3(sl.x, sqrt(max(0.05, 1.0 - dot(sl, sl))), sl.y)), land = normalize(mix(slope, up, smoothstep(140.0, 350.0, far)));
   // Roads first, as nothing below shows on them.
   vec2 c = (at - uLanesAt.xy) / uLanesAt.z;
