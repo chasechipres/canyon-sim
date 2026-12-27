@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { FullScreenQuad, Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { reaches, type Patch } from "../map/tiles.ts";
-import { MIST_TALL, air } from "./air.ts";
+import { CLEARER, MIST_TALL, air } from "./air.ts";
 import { Due } from "./due.ts";
 import { SkyPicture } from "./filmSky.ts";
 import type { Sky } from "./sky.ts";
@@ -158,6 +158,7 @@ uniform vec2 uPx;
 uniform float uBase, uThick, uHaze, uGlare;
 uniform vec4 uMist;
 float shaded;
+${CLEARER}
 /** Mist lies lower and thins out sooner than haze. */
 float mistUpTo(vec3 ray, float far) {
   if (uMist.x <= 0.0) return 0.0;
@@ -166,7 +167,7 @@ float mistUpTo(vec3 ray, float far) {
 }
 /** What a colour looks like through the air between here and that many metres off. */
 vec3 through(vec3 c, vec3 ray, float far, float sun, float glare) {
-  vec3 thin = exp(-airUpTo(uEye, ray, far, uBase, uThick) * vec3(0.78, 1.0, 1.32) - mistUpTo(ray, far));
+  vec3 thin = exp(-airUpTo(uEye, ray, far, uBase, uThick) * clearer(far) / far * vec3(0.78, 1.0, 1.32) - mistUpTo(ray, far));
   vec3 hue = skyAt(normalize(vec3(ray.x, max(ray.y, 0.035), ray.z)), 4.0) * (1.0 + uGlare * glare);
   return c * thin + hue * (1.0 - thin) * mix(shaded, 1.0, sun);
 }

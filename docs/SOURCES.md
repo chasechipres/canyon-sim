@@ -18,7 +18,7 @@ is the 12 by 12 km around Tollgate Canyon, Lewis Peak and I-80, with coarser mou
 | Buildings, roads, streams | [OpenStreetMap](https://www.openstreetmap.org/copyright) | ODbL | Live | All of it | Outlines and roads |
 | More buildings | [Overture Maps](https://overturemaps.org/), which adds Microsoft's and Google's | ODbL | Release 2026-12-16 | All of it | Outlines |
 | Radio towers on Lewis Peak | FCC licences, read at [Radyn](https://portal.radyn.com/license-search/locations/WPQR330) and [City-Data](https://www.city-data.com/towers/other-Coalville-Utah.html) on 27 December 2026 | Public record | WPQR330 to 2030; WQWR347 cancelled 2023; WQXX932 to 2036 | Lewis Peak | Which way dishes point and how high they hang. Places and heights come from the lidar |
-| The mountains around the map, 60 km across | USGS 3D Elevation Program, and NAIP | Public domain | Various; photo July 2024 | All of it | Scenery |
+| The mountains around the map, 60 km across | [USGS 3D Elevation Program](https://www.usgs.gov/3d-elevation-program), 10 m, and NAIP | Public domain | Heights fetched 27 December 2026; photo July 2024 | All of it | Scenery |
 
 For the weather:
 
@@ -50,7 +50,7 @@ So one thing on the wish list has **no free source here: what walls are made of*
 
 ## Where the finished map is kept
 
-The map is @@ MB. Limits are from each service's own pages on 2026-12-22.
+The map is 154 MB. Limits are from each service's own pages on 2026-12-22.
 
 | Place | Free limit | Fits? |
 | --- | --- | --- |

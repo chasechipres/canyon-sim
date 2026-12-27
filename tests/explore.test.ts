@@ -194,7 +194,8 @@ test("the seasons come from the records: cranes and vultures in summer, bald eag
 });
 
 test("what's said about each kind keeps recorded sightings apart from likely places", () => {
-  for (const kind of EVERYONE) assert.match(recorded(kind), /^[\d,]+ recorded$/);
+  for (const kind of EVERYONE) assert.match(recorded(kind), kind === "fox" ? /^Lives nearby$/ : /^[1-9][\d,]* recorded$/);
+  assert.match(known("fox", 0, 0), /^Nobody has recorded one on this map yet/);
   assert.match(known("moose", 0, 0), /^\d+ recorded on this map, the nearest (less than a mile|about \d+ miles?) away\.$/);
   for (const kind of ["bear", "lion"] as const) assert.match(known(kind, 0, 0), /not exactly where/); // never placed
   assert.match(known("raven", 0, 0), /by birders/);

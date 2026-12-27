@@ -35,6 +35,9 @@ INAT = "50c9509d-22c7-4a22-a47d-8c48425ef4a7"
 SINCE, ROUGH, BLUR = 2000, 1000, 5000
 MAMMALS = {"deer": "Odocoileus hemionus", "elk": "Cervus canadensis", "moose": "Alces alces", "coyote": "Canis latrans", "fox": "Vulpes vulpes", "bear": "Ursus americanus", "lion": "Puma concolor"}
 BIRDS = {"crane": "Grus canadensis", "hawk": "Buteo jamaicensis", "golden": "Aquila chrysaetos", "bald": "Haliaeetus leucocephalus", "vulture": "Cathartes aura", "raven": "Corvus corax"}
+#: Which months each is seen in goes by more ground than the map, west, south, east and north in metres from the region's corner: the map has too few
+#: records to tell the seasons by. It's the 27 by 18 km the map was until December 27, 2026.
+WIDER = (-15000, -6000, 12000, 12000)
 #: Never placed, not even by square kilometre: hunted, rare, or both.
 QUIET = {"bear", "lion"}
 
@@ -123,28 +126,33 @@ def birds(box, name: str | None) -> list[int]:
     return [by.get(m, 0) for m in range(1, 13)]
 
 
-def summary(rows: list[dict], region: Region, flown: dict[str, list[int]]) -> dict:
+def summary(rows: list[dict], region: Region, here: dict[str, list[int]], flown: dict[str, list[int]]) -> dict:
     to, (x0, y0) = Transformer.from_crs(4326, region.epsg, always_xy=True), region.corner
     out: dict = {
-        "about": "Counts of recorded sightings on the map, by scripts/wildlife.py. months: January to December. cells: kilometres east and north of the region's corner, and how many. rough: recorded, but placed only roughly or blurred on purpose.",
+        "about": "Counts of recorded sightings on the map, by scripts/wildlife.py. months: January to December, on 27 by 18 km around, and so are birds, all kinds together. cells: kilometres east and north of the region's corner, and how many. rough: recorded, but placed only roughly or blurred on purpose.",
         "credit": [f"iNaturalist Research-grade Observations, https://doi.org/10.15468/ab3s5x, from GBIF's copy of {MONTH}, each record CC0, CC BY or CC BY-NC by its observer", f"EOD – eBird Observation Dataset, Cornell Lab of Ornithology, https://doi.org/10.15468/aomfnb, CC BY 4.0, counted by GBIF.org on {date.today()}"],
         "kinds": {},
     }
     for kind, name in MAMMALS.items():
         mine = [r for r in rows if r["species"] == name and r["datasetkey"] == INAT and (r["year"] or 0) >= SINCE]
-        rough = [r for r in mine if (r["coordinateuncertaintyinmeters"] or 0) > BLUR]
-        good, months, cells = [r for r in mine if r not in rough], Counter(), Counter()
-        for r in good:
+        rough, n, months, cells = 0, 0, Counter(), Counter()
+        for r in mine:
             x, y = to.transform(r["decimallongitude"], r["decimallatitude"])
             x, y = x - x0, y - y0
-            if not (region.west <= x < region.east and region.south <= y < region.north):
+            on = region.west <= x < region.east and region.south <= y < region.north
+            if (r["coordinateuncertaintyinmeters"] or 0) > BLUR:
+                rough += on
                 continue
-            months[r["month"]] += 1
+            if WIDER[0] <= x < WIDER[2] and WIDER[1] <= y < WIDER[3]:
+                months[r["month"]] += 1
+            if not on:
+                continue
+            n += 1
             if (r["coordinateuncertaintyinmeters"] or 0) <= ROUGH and kind not in QUIET:
                 cells[int(x // 1000), int(y // 1000)] += 1
-        out["kinds"][kind] = {"n": sum(months.values()), "rough": len(rough), "months": [months[m] for m in range(1, 13)], "cells": [[*c, n] for c, n in sorted(cells.items())]}
+        out["kinds"][kind] = {"n": n, "rough": rough, "months": [months[m] for m in range(1, 13)], "cells": [[*c, n] for c, n in sorted(cells.items())]}
     for kind in BIRDS:
-        out["kinds"][kind] = {"n": sum(flown[kind]), "months": flown[kind]}
+        out["kinds"][kind] = {"n": sum(here[kind]), "months": flown[kind]}
     out["birds"] = flown["all"]
     return out
 
@@ -152,14 +160,18 @@ def summary(rows: list[dict], region: Region, flown: dict[str, list[int]]) -> di
 if __name__ == "__main__":
     region = Region(ROOT / "data/region.json")
     back = Transformer.from_crs(region.epsg, 4326, always_xy=True)
-    w, s, e, n = region.utm
-    lon, lat = zip(*(back.transform(x, y) for x in (w, e) for y in (s, n)))
-    box = (round(min(lon), 3), round(min(lat), 3), round(max(lon), 3), round(max(lat), 3))
+    x0, y0 = region.corner
+
+    def degrees(w, s, e, n):
+        lon, lat = zip(*(back.transform(x0 + x, y0 + y) for x in (w, e) for y in (s, n)))
+        return (round(min(lon), 3), round(min(lat), 3), round(max(lon), 3), round(max(lat), 3))
+
+    box, wide = degrees(region.west, region.south, region.east, region.north), degrees(*WIDER)
     # The two halves can be run apart: a saved file of either is used instead of asking again.
     saved = dict(a.split("=", 1) for a in sys.argv[1:])
-    rows = pq.read_table(saved["mammals"]).to_pylist() if "mammals" in saved else mammals(box)
-    flown = json.loads(Path(saved["birds"]).read_text()) if "birds" in saved else {k: birds(box, v) for k, v in [*BIRDS.items(), ("all", None)]}
-    got = summary(rows, region, flown)
+    rows = pq.read_table(saved["mammals"]).to_pylist() if "mammals" in saved else mammals(wide)
+    here, flown = json.loads(Path(saved["birds"]).read_text()) if "birds" in saved else [{k: birds(b, v) for k, v in [*BIRDS.items(), ("all", None)]} for b in (box, wide)]
+    got = summary(rows, region, here, flown)
     text = json.dumps(got, indent=1, ensure_ascii=False)
     text = re.sub(r'(?<="cells": \[)[^"}]+(?=\])', lambda m: " ".join(m[0].split()), text)  # numbers on one line
     text = re.sub(r"\[[-\d,\s]+\]", lambda m: " ".join(m[0].split()).replace("[ ", "[").replace(" ]", "]"), text)

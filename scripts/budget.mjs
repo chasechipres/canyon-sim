@@ -23,7 +23,7 @@ const near = (level) => {
 };
 const first = pick(/^index\.html$/, /^assets\/index-.*\.(js|css)$/, /^assets\/load\.worker/, "meta.json", ...near(0), ...near(1));
 const kb = (list) => Math.round(list.reduce((a, f) => a + size(f), 0) / 1024);
-const rows = [["Something to look at", kb(first), 1300], ["Everything (GitHub Pages takes 1 GB)", kb(files), 900000]];
+const rows = [["Something to look at", kb(first), 1300], ["Everything (GitHub Pages takes 1 GB)", kb(files), 300000]];
 let over = false;
 for (const [what, is, most] of rows) {
   console.log(`${what.padEnd(38)}${String(is).padStart(6)} KB of ${most} KB`);

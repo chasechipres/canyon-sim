@@ -82,7 +82,7 @@ does nothing, except on a pin.
 ### A car and animals
 
 **Drive** puts you in a car on the road you're looking at. **Find animals** lists thirteen kinds that live here, with how often people have
-really recorded each, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
+really recorded each on this map, and takes you to the one you pick. Nothing of them is fetched until it's wanted: the
 car when you get in (about 250 KB), and each kind of animal when one is close enough to see (110 to 160 KB a kind).
 
 ![The car on Tollgate Canyon Road](docs/screenshots/drive.webp)
@@ -107,14 +107,15 @@ car when you get in (about 250 KB), and each kind of animal when one is close en
 **What's recorded, and what's made up.** The numbers in the list are real sightings. The animals you see are not: they're made up and stand in likely
 places, and the app says so each time it takes you to one.
 
-- **Recorded:** `data/wildlife.json`, made by `scripts/wildlife.py`, counts what people have recorded on this map since 2000.
-  - Mammals, 277 records of the seven kinds here, from [iNaturalist](https://doi.org/10.15468/ab3s5x), research grade, by way of
-    [GBIF](https://www.gbif.org)'s copy of December 1, 2026. Each record is CC0, CC BY or CC BY-NC by its observer. Moose lead with 117, then mule deer (80) and elk (61).
+- **Recorded:** `data/wildlife.json`, made by `scripts/wildlife.py`, counts what people have recorded on this map since 2000. Most people look elsewhere, so it's few.
+  - Mammals, 38 records of the seven kinds here, from [iNaturalist](https://doi.org/10.15468/ab3s5x), research grade, by way of
+    [GBIF](https://www.gbif.org)'s copy of December 1, 2026. Each record is CC0, CC BY or CC BY-NC by its observer. Moose lead with 14, then mule deer (12) and elk (8). There's no red fox yet, so
+    the list says "Lives nearby": the cameras below saw them a few miles off.
   - Birds, from the [eBird Observation Dataset](https://doi.org/10.15468/aomfnb) of the Cornell Lab of Ornithology (CC BY 4.0) and iNaturalist, counted by GBIF on
-    December 26, 2026: 181,607 records of all birds, 13,522 of them of the six kinds here.
+    December 27, 2026: 2,968 records of all birds, 224 of them of the six kinds here.
   - Only counts are kept: by month, and for the commoner mammals by square kilometre, which is how the app knows how far the nearest one was. No
     names, no photos, no exact places. Bears and mountain lions are never placed at all, and records whose place was blurred are only counted.
-- **When they're here** comes from the same records. Cranes are here from mid February to October, turkey vultures from March to early October, and bald eagles
+- **When they're here** comes from the same kind of records on 27 by 18 km around, 181,605 of birds, as the map alone has too few to tell the seasons by. Cranes are here from mid February to October, turkey vultures from March to early October, and bald eagles
   from late August to early June. For each month it's the share of all bird records that are of that kind, so a month with more birders doesn't count for more. Bears are in their dens
   from about November to April, by Utah's [black bear plan](https://wildlife.utah.gov/pdf/bears/black_bear_plan_2023-35.pdf). Red foxes and mountain lions come out toward dark. Birds don't fly by night.
 - **Where they stand** is worked out in `src/explore/habitat.ts` from the plants, the slope and the water, away from roads and homes: elk on high meadows in
@@ -122,7 +123,8 @@ places, and the app says so each time it takes you to one.
   [elk](https://wildlife.utah.gov/pdf/bg/plans/elk_05.pdf) and [mule deer](https://wildlife.utah.gov/pdf/bg/plans/deer_05_2023.pdf) in the East Canyon unit and for
   [moose](https://wildlife.utah.gov/pdf/bg/moose_plan.pdf), and the National Park Service's pages for Yellowstone.
 - **How many:** as many elk and deer as the agency counts on average (2,900 elk in 2023 and 2,700 deer in 2024, over the unit), and bears as few as were counted elsewhere in
-  northern Utah, 0.03 to the square mile. No count was found for the others: those numbers, herd sizes and everything they do are guesses.
+  northern Utah, 0.03 to the square mile. There's always one bear, one golden eagle and one pair or so of cranes inside the line you can go to, in season, so that
+  each kind can be found. No count was found for the others: those numbers, herd sizes and everything they do are guesses.
 - **Around noon** up to half of the deer and elk lie down, and they keep nearer the shade. How many is an estimate. That they move more by night comes from four years of cameras on the
   [wildlife bridge over I-80](https://rosap.ntl.bts.gov/view/dot/94307) at Parleys Summit, a few miles southwest of this map (Utah DOT and Utah State University, May 2020 to September 2024): over
   3,600 mule deer, about 500 coyotes and 150 moose, and a few bears, mountain lions, bobcats, foxes and elk. 57% of the deer came by night.
@@ -200,7 +202,7 @@ npm run map && npm run site     # the live site, in dist-site/
 npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 with pillow 11.3 or newer
 ```
 
-- The live site is about 460 MB of the 1 GB GitHub Pages takes, in some 9,600 files, and nobody downloads it all: ground, photos, trees
+- The live site is about 160 MB of the 1 GB GitHub Pages takes, in some 3,300 files, and nobody downloads it all: ground, photos, trees
   and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn. Arriving
   downloads about 20 MB on a phone, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
@@ -241,7 +243,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   Another 139 have a plain shape fitted to the lidar.
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
-  about 0.7 MB. The whole map is 456 MB, but nobody loads it all.
+  about 0.7 MB. The whole map is 154 MB, but nobody loads it all.
   Code that isn't needed at first, like detailed homes and the car, comes later too.
   The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
   (`src/scene/ready.ts`), so the first ones don't stop the picture.
@@ -282,6 +284,7 @@ view. It's light only: the photo and the measured ground don't change. All of it
 - **Slopes** are lit as if they were a quarter steeper, or up to 60% with the sun high, with crisper edges. Hollows get less
   light from the sky than ridges, as on a shaded map.
 - **Trees** darken with distance to about what woods are in the photo (`treeLooks.ts`).
+- **The mountains around** keep their colours: past 8 km haze thickens less than half as fast as before it, in both looks (`CLEARER` in `src/scene/air.ts`).
 - **Haze** in the film look is a third as thick from 700 m up as on the ground, the hills' shadows reach up to twice as far, and
   a high sun gets more contrast.
 - **What it costs:** how the land bends is worked out once, as each tile of ground loads and away from the page, so a pixel only
@@ -402,7 +405,7 @@ it can grow. Every source is free, public and needs no key. [docs/SOURCES.md](do
   the lidar. That's where animals would be: in brush, in woods or on a meadow. They come with the animals.
 - **The mountains around** (`prep_far` in `scripts/prep_data.py`) are tiles like the map's own, from the USGS's heights and the same July 2024 photo, only as fine as they're ever
   seen: `far_m` in `data/region.json` says how far out each level goes. So they're drawn by the same code as the canyon, in the same light, season and snow. They have no trees, homes
-  or roads of their own beyond what the photo shows.
+  or roads of their own beyond what the photo shows. Their heights are bent to the map's own over the first 500 m, where the two are 0.7 m apart as a rule, so there's no step.
 - **Radio towers** are in `data/masts.json`, put together by hand from the lidar, the photo and the FCC's licences. `python3 scripts/masts.py` checks those against the lidar and lists other
   tall, narrow things that stand alone. Most of those are power poles and lone evergreens. Two more look like real towers in the photo and aren't drawn: near
   4350, 2131 (a T-Mobile licence fits it) and 5283, 2572, in metres east and north of the region's corner.
