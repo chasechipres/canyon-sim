@@ -1,0 +1,2 @@
+/* So it's plain which of the two versions is open. */
+.title h1::after { content: "WebGPU"; margin-left: 8px; font-size: 11px; font-weight: 500; letter-spacing: 0; vertical-align: middle; opacity: 0.75; }

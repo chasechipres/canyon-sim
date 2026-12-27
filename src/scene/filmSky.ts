@@ -239,7 +239,7 @@ export class SkyPicture {
       this.up = up;
       this.light(sky, el, cloud, gloom);
     };
-    if (atOnce) {
+    if (atOnce && this.renderer.readRenderTargetPixels) { // WebGPU can only be asked, and answers a picture or two later
       this.renderer.readRenderTargetPixels(this.small, 0, 0, SMALL, SMALL / 2, out);
       use();
     } else void this.renderer.readRenderTargetPixelsAsync(this.small, 0, 0, SMALL, SMALL / 2, out).then(use);
