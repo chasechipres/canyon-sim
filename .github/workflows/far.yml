@@ -26,3 +26,15 @@ jobs:
       - run: |
           tar -C public/data -cf far.tar far
           gh release create "far-${{ github.run_id }}" far.tar --draft --prerelease --target "${{ github.event.pull_request.head.sha }}" --title "Mountains around, being tried" --notes "Made by scripts/prep_data.py --far."
+
+  wildlife:
+    if: github.event.label.name == 'wildlife'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "pyarrow>=18" "pyproj>=3.7"
+      - run: python scripts/wildlife.py
+      - run: base64 -w 0 data/wildlife.json

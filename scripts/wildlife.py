@@ -16,6 +16,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -125,7 +126,7 @@ def summary(rows: list[dict], region: Region, flown: dict[str, list[int]]) -> di
     to, (x0, y0) = Transformer.from_crs(4326, region.epsg, always_xy=True), region.corner
     out: dict = {
         "about": "Counts of recorded sightings on the map, by scripts/wildlife.py. months: January to December. cells: kilometres east and north of the region's corner, and how many. rough: recorded, but placed only roughly or blurred on purpose.",
-        "credit": [f"iNaturalist Research-grade Observations, https://doi.org/10.15468/ab3s5x, from GBIF's copy of {MONTH}, each record CC0, CC BY or CC BY-NC by its observer", "EOD – eBird Observation Dataset, Cornell Lab of Ornithology, https://doi.org/10.15468/aomfnb, CC BY 4.0, counted by GBIF.org on 2026-12-26"],
+        "credit": [f"iNaturalist Research-grade Observations, https://doi.org/10.15468/ab3s5x, from GBIF's copy of {MONTH}, each record CC0, CC BY or CC BY-NC by its observer", f"EOD – eBird Observation Dataset, Cornell Lab of Ornithology, https://doi.org/10.15468/aomfnb, CC BY 4.0, counted by GBIF.org on {date.today()}"],
         "kinds": {},
     }
     for kind, name in MAMMALS.items():
