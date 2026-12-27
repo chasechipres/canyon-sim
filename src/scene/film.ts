@@ -384,6 +384,8 @@ export class Film extends Pass {
     if (moved) this.again();
   }
   override setSize(w: number, h: number) {
+    // Less than full sharpness gives sizes like 1170.3, and the pictures hold whole pixels only.
+    [w, h] = [Math.floor(w), Math.floor(h)];
     for (const t of this.full) t.setSize(w, h);
     for (const t of this.half) t.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
     this.bloom.setSize(w, h);
