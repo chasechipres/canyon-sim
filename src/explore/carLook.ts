@@ -184,7 +184,7 @@ void main() {
     const l = air.lamps, [hx, hz] = car.heading, level = Math.cos(nose);
     l.set([car.x + 1.95 * hx, y + 0.8 + 1.95 * Math.sin(nose), car.z + 1.95 * hz, BEAM * this.sky.dark, hx * level, Math.sin(nose), hz * level, 16]);
     this.tall.value = screen;
-    this.blow(car, dt, y, snowy);
+    this.blow(car, dt, y, snowy, snowy ? 1 - this.hill(car, dt, y, height) : 1);
   }
 
   private readonly laid = { x: NaN, z: 0, yaw: 0, y: 0, sun: 0 };
@@ -208,8 +208,21 @@ void main() {
     this.glow.visible = false;
   }
 
+  private readonly shaded = { by: 0, now: 0, next: 0 };
+  /** How much a hill keeps the sun off the car, 0 to 1. White snow in the air would glow there otherwise. Looked up a few times a second. */
+  private hill(car: Car, dt: number, y: number, height: (x: number, z: number) => number): number {
+    const { shaded: s, sky: { toSun } } = this;
+    if ((s.next -= dt) < 0) {
+      s.next = 0.25;
+      const flat = Math.max(1e-3, Math.hypot(toSun.x, toSun.z)), rise = toSun.y / flat;
+      s.by = 0;
+      for (let d = 10; d < 1500 && !s.by; d *= 1.5) if (height(car.x + (toSun.x / flat) * d, car.z + (toSun.z / flat) * d) > y + 1 + rise * d) s.by = 1;
+    }
+    return (s.now += (s.by - s.now) * Math.min(1, 4 * dt));
+  }
+
   /** What the back wheels throw: dust where the road isn't paved, and on snow a white spray with clods of it that fall back. */
-  private blow(car: Car, dt: number, y: number, snowy: number) {
+  private blow(car: Car, dt: number, y: number, snowy: number, sunny: number) {
     const { sun, fill, toSun } = this.sky, spots = this.dust.geometry.getAttribute("position") as THREE.BufferAttribute, puff = this.dust.geometry.getAttribute("aPuff") as THREE.BufferAttribute, v = Math.abs(car.speed);
     const loose = car.rough ? 0.7 : car.on?.way.feel === "dirt" ? 1 : car.on?.way.feel === "lane" ? 0.15 : 0, straight = 0.28 * sun.intensity * Math.max(0.3, toSun.y);
     // Fresh snow is looser than packed, and a wheel throws more of it as it slips.
@@ -217,8 +230,8 @@ void main() {
     this.snowy.value = snowy;
     // By the light there is, or it would glow at night.
     this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(straight + 0.5 * fill.intensity * Math.min(1, 6 * fill.color.g));
-    if (snowy > 0) this.air.value.lerp(tint.copy(sun.color).multiplyScalar(0.25 * sun.intensity * Math.max(0.5, toSun.y)).add(shade.copy(fill.color).multiplyScalar(0.75 * fill.intensity)), snowy);
-    this.through.value.copy(sun.color).multiplyScalar(snowy * 0.35 * sun.intensity);
+    if (snowy > 0) this.air.value.lerp(tint.copy(sun.color).multiplyScalar(0.25 * sunny * sun.intensity * Math.max(0.5, toSun.y)).add(shade.copy(fill.color).multiplyScalar(0.75 * fill.intensity)), snowy);
+    this.through.value.copy(sun.color).multiplyScalar(snowy * sunny * 0.35 * sun.intensity);
     this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 4.5 * snow) : 0;
     const [hx, hz] = car.heading;
     for (; this.owed >= 1; this.owed--) {

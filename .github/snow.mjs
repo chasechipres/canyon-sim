@@ -112,7 +112,7 @@ if (job === "look") {
     say(`PACE ${size} ${api} ${what}: main ${r(mid(t.old))}, new ${r(mid(t.new))}${t.without.length ? `, new without it ${r(mid(t.without))}` : ""} ms; spread new ${r(Math.min(...t.new))} to ${r(Math.max(...t.new))}`);
     for (const p of Object.values(pages)) await p.evaluate(() => { window.canyon.view.onFrame = window.was; });
   }
-  say("BLOW " + await pages.new.evaluate(() => { const { explore: { drive: d }, view } = window.canyon; if (!d.look.blow) return "-"; const t = performance.now(); for (let k = 0; k < 5000; k++) d.look.blow(d.car, 0.016, 0, 1); return `${((performance.now() - t) / 5).toFixed(1)} us a picture of the page's time`; }));
+  say("BLOW " + await pages.new.evaluate(() => { const { explore: { drive: d }, view } = window.canyon; if (!d.look.blow) return "-"; const t = performance.now(); for (let k = 0; k < 5000; k++) d.look.blow(d.car, 0.016, 0, 1, 1); return `${((performance.now() - t) / 5).toFixed(1)} us a picture of the page's time`; }));
 }
 await browser.close();
 say("done");
