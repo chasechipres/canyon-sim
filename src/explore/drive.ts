@@ -283,7 +283,7 @@ export class Drive {
   private felt = 0;
   /** @param wild the animals, once they've come */
   tick(dt: number, wild: Wild | null = null) {
-    if (!this.on) return;
+    if (!this.on || !dt) return; // a picture drawn only to get ready takes no time, and the car's springs divide by it
     const { car, chase, look, thumb, held, land: { view } } = this, press = (what: string) => [...held].some((k) => KEYS[k] === what);
     this.time += dt;
     this.wild = wild;
