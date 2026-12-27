@@ -98,7 +98,7 @@ vFace = normal;`)
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vAt, vFace;\n${NOISE_GLSL}${SNOW_GLSL}\nvec3 lit;`)
         .replace("void main() {", `${TONED_GLSL}\nvoid main() {`)
         .replace("#include <map_fragment>", `
-float far = length(vViewPosition), near_ = 1.0 - smoothstep(25.0, 80.0, far);
+float far = length(vViewPosition), near_ = bumpy() * (1.0 - smoothstep(25.0, 80.0, far));
 vec2 at = vAt.xz + vAt.y * vec2(0.37, 0.71);
 vec3 a = rise(at * 1.9), b = rise(at * 6.7 + 9.0), face = normalize(vFace);
 lit = normalize(face - vec3(1.0, 0.0, 0.0) * (0.14 * 1.9 * a.y + near_ * 0.045 * 6.7 * b.y) - vec3(0.0, 0.0, 1.0) * (0.14 * 1.9 * a.z + near_ * 0.045 * 6.7 * b.z));

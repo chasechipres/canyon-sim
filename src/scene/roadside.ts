@@ -148,7 +148,7 @@ if (uSnow > 0.0) {
   float lies = smoothstep(0.25, 0.6, uSnow), cut;
   vec2 bumps, right = normalize(vRight.xz + 1e-5);
   vec3 snow = packedSnow(u, half_, smoothstep(0.3, 1.0, uLaden), far, at, cut, bumps);
-  bumps += right * cut;
+  bumps = bumpy() * (bumps + right * cut);
   vec3 land = normalize((vec4(normalize(vNormal), 0.0) * viewMatrix).xyz), lit = normalize(land - vec3(bumps.x, 0.0, bumps.y));
   diffuseColor.rgb = mix(diffuseColor.rgb, half_ * vRoad.w > 7.9 ? cleared(u, at, diffuseColor.rgb) : toned(snow, normalize(mix(land, lit, 0.4)), land), lies);
   lean = mix(lean, half_ * vRoad.w > 7.9 ? vec3(0.0) : lit - land, lies);

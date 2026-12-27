@@ -130,6 +130,8 @@ vec3 cleared(float across, vec2 at, vec3 under) {
 /** Snow turned from the sun goes blue rather than dark, as it scatters light about. Under clouds hardly anything would show, so
  * some of that is kept there (by eye). Goes right before main, after the lights. `lit` is which way it faces, and `land` the slope it lies on. */
 export const TONED_GLSL = /* glsl */ `
+/** How much of small bumps to keep. A lamp close to the ground (air.ts) would turn them into black and white specks. */
+float bumpy() { return 1.0 - 0.8 * min(1.0, uBeam[0].w); }
 vec3 toned(vec3 snow, vec3 lit, vec3 land) {
   float turned = 0.0;
   #if NUM_DIR_LIGHTS > 0
@@ -174,7 +176,7 @@ void snowed(inout vec3 ground, inout vec3 up, vec2 sl, vec3 seen, vec3 around, f
       // What the plow pushed aside lies in a bank along the edge. Close by that has a shape of its own (banks.ts).
       float k = (edge - 0.85) / 0.75;
       bank = inside * near_ * smoothstep(uBanks * 0.6, uBanks * 0.95, far) * exp(-k * k);
-      pressed = road * (right * cut + bumps) + out_ * (-2.0 * k * bank * 0.55 * (0.6 + 0.8 * ragged));
+      pressed = road * bumpy() * (right * cut + bumps) + out_ * (-2.0 * k * bank * 0.55 * (0.6 + 0.8 * ragged));
     }
   }
   vec2 tilt = pressed;
