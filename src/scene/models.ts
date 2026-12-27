@@ -1,8 +1,9 @@
-// The detailed trees, brush, house parts and ground made in Blender (models/*.py), and their pictures. About 7 MB, fetched after
-// the map is up. Everything here is a guess at what grows and stands on what was measured.
+// The detailed trees, brush, house parts and ground made in Blender (models/*.py), and their pictures. About 5 MB, or 3.5 on phones,
+// fetched along with the map. Everything here is a guess at what grows and stands on what was measured.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { mapFetch } from "../map/files.ts";
+import { counted, mapFetch } from "../map/files.ts";
+import { unzip } from "../map/tiles.ts";
 import { Houses, tidy } from "./houses.ts";
 import { onCardOnly } from "./picture.ts";
 import type { SHAPES } from "./treeModels.ts";
@@ -13,8 +14,7 @@ const KINDS: TreeKind[] = ["conifer", "oak", "aspen", "maple"];
 
 /** Where the files come from. The tests and scripts read them from disk. */
 export interface Pictures {
-  /** A picture, shrunk to a square this many pixels across if asked. */
-  picture: (file: string, across?: number) => Promise<TexImageSource>;
+  picture: (file: string) => Promise<TexImageSource>;
   model: (file: string) => Promise<ArrayBuffer>;
 }
 
@@ -41,12 +41,15 @@ const get = async (file: string) => {
   return r;
 };
 export const fromSite: Pictures = {
-  picture: async (file, across) => createImageBitmap(await (await get(file)).blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none", ...(across ? { resizeWidth: across, resizeHeight: across, resizeQuality: "high" as const } : {}) }),
-  model: async (file) => (await get(file)).arrayBuffer(),
+  picture: async (file) => createImageBitmap(await counted((await get(file)).blob()), { premultiplyAlpha: "none", colorSpaceConversion: "none" }),
+  model: async (file) => {
+    const b = await counted((await get(file)).arrayBuffer()), [a, c] = new Uint8Array(b, 0, 2);
+    return a === 0x1f && c === 0x8b ? (await unzip(b)).buffer as ArrayBuffer : b; // the built site has them zipped (vite.config.ts)
+  },
 };
 
-export async function texture(from: Pictures, file: string, across?: number): Promise<THREE.Texture> {
-  const get = () => from.picture(file, across) as Promise<ImageBitmap>, t = new THREE.Texture(await get());
+export async function texture(from: Pictures, file: string): Promise<THREE.Texture> {
+  const get = () => from.picture(file) as Promise<ImageBitmap>, t = new THREE.Texture(await get());
   t.flipY = false;
   t.anisotropy = 8;
   t.premultiplyAlpha = false;
@@ -70,8 +73,8 @@ export async function shapesIn(file: ArrayBuffer): Promise<Map<string, THREE.Buf
   return out;
 }
 
-async function plants(from: Pictures, name: string, across?: number): Promise<Plants> {
-  const [shapes, leaf, bumps] = await Promise.all([from.model(`${name}.glb`).then(shapesIn), texture(from, `${name}.webp`, across), texture(from, `${name}-facing.webp`, across)]);
+async function plants(from: Pictures, name: string, dir: string): Promise<Plants> {
+  const [shapes, leaf, bumps] = await Promise.all([from.model(`${name}.glb`).then(shapesIn), texture(from, `${dir}${name}.webp`), texture(from, `${dir}${name}-facing.webp`)]);
   return { shapes, leaf, bumps };
 }
 
@@ -98,9 +101,9 @@ async function surfaces(from: Pictures, file: string, layers: number): Promise<T
   return t;
 }
 
-/** `small` halves the pictures each way: a quarter of the graphics memory, for phones. */
+/** `small` takes the pictures at half the size (models/lighter.py): a quarter of the graphics memory, for phones. */
 export async function loadModels(small: boolean, from: Pictures = fromSite): Promise<Models> {
-  const across = small ? 1024 : undefined;
-  const [parts, surface, ground, brush, ...trees] = await Promise.all([from.model("house.glb").then(shapesIn), surfaces(from, "surfaces.webp", 6), surfaces(from, "ground.webp", 8), plants(from, "brush", across), ...KINDS.map((k) => plants(from, k, across))]);
+  const dir = small ? "phone/" : "";
+  const [parts, surface, ground, brush, ...trees] = await Promise.all([from.model("house.glb").then(shapesIn), surfaces(from, "surfaces.webp", 6), surfaces(from, "ground.webp", 8), plants(from, "brush", dir), ...KINDS.map((k) => plants(from, k, dir))]);
   return { trees: Object.fromEntries(KINDS.map((k, i) => [k, trees[i]])) as Models["trees"], brush, house: { parts, surface, Houses, tidy }, ground, Turf };
 }

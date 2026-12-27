@@ -7,6 +7,7 @@ import type { Building } from "../map/decode.ts";
 import { joinWalls, layOut, type House, type Shell, type Wall } from "./houseLayout.ts";
 import type { Models } from "./models.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
+import { spell } from "./share.ts";
 import { finerThan, sendFirst } from "./spare.ts";
 
 /** Stained and painted woods common on mountain homes, as light reflected. */
@@ -271,7 +272,7 @@ export class Houses {
       const whole = d < this.full && i < this.most;
       let plan = q.plans.get(k);
       if (!plan || plan.old) {
-        if (performance.now() - from > SPELL) {
+        if (performance.now() - from > spell(SPELL)) {
           this.late = true;
           if (!plan) return;
         }

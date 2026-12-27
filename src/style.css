@@ -21,14 +21,33 @@ html, body { touch-action: pan-y; }
 .pin::after { content: ""; position: absolute; left: calc(50% - 7px); bottom: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--ember); border: 2px solid #fff; box-shadow: 0 0 3px #000c; }
 .pin.off { opacity: 0; visibility: hidden; }
 body:is([data-along], :has(.drive.watching)) .pins { display: none; } /* nothing over the animals */
-#loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); transition: opacity 0.7s; padding: 24px; }
-#loading p { margin: 4px 0; }
-#loading p:first-child { display: flex; align-items: center; justify-content: center; gap: 10px; }
-#loading:has(#loading-what:not(:empty)) p:first-child { display: none; } /* it isn't loading any more */
-/* On a layer of its own, so it goes on turning while the page is busy. */
-.ring { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid #ffffff3d; border-top-color: var(--ember); animation: turn 0.9s linear infinite; will-change: transform; }
-@keyframes turn { to { transform: rotate(1turn); } }
-#loading.done { opacity: 0; visibility: hidden; transition: opacity 0.7s, visibility 0s 0.7s; pointer-events: none; }
+#loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: var(--ink); padding: 24px; touch-action: none; -webkit-user-select: none; user-select: none; --lit: 0.02; }
+#loading p { margin: 4px 0; position: relative; }
+#loading :is(.name, .words) { position: fixed; margin: 0; }
+#loading .name { top: 26px; left: 30px; font-size: 34px; font-weight: 640; line-height: 1.08; letter-spacing: -0.03em; } /* where .title is */
+#loading .words { left: 0; right: 0; bottom: calc(52px + env(safe-area-inset-bottom)); font-size: 16px; font-weight: 550; text-shadow: 0 0 12px var(--ink), 0 0 6px var(--ink), 0 0 3px var(--ink); }
+#loading:has(#loading-what:not(:empty)) :is(.words, .drawing) { display: none; } /* it isn't loading any more */
+.drawing, .drawing :is(svg, .lit) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drawing svg { fill: none; stroke-linejoin: round; stroke-width: 1.15px; }
+/* By what is inside each drawing: a browser shows a copy of it, which nothing outside it styles. */
+:is(#tall, #wide) path { stroke: var(--lines); vector-effect: non-scaling-stroke; }
+:is(#tall, #wide) .mid { opacity: 0.72; }
+:is(#tall, #wide) .beyond { opacity: 0.45; }
+:is(#tall, #wide) .ridges { stroke: var(--ridge); stroke-width: 1.5px; }
+.dim { --lines: #96a0ab30; --ridge: #dfe5ea48; }
+/* The lit lines are uncovered from the bottom to the skyline, at about a fifth from the top. Only moved, so it stays smooth while the page is busy. */
+.lit { --lines: var(--ember); --ridge: #f6f7f8; overflow: hidden; transform: translateY(calc((1 - var(--lit)) * 82%)); -webkit-mask: linear-gradient(#0000, #000 18%); mask: linear-gradient(#0000, #000 18%); }
+.lit svg { transform: translateY(calc((var(--lit) - 1) * 82%)); }
+.lit, .lit svg { transition: transform 0.9s linear; will-change: transform; }
+/* The last lines light up, the canyon comes through under them, and they go. */
+#loading.done { background-color: #11131500; visibility: hidden; pointer-events: none; transition: background-color 0.8s 0.15s, visibility 0s 1.3s; }
+#loading.done .lit, #loading.done .lit svg { transition-duration: 0.4s; }
+#loading.done .drawing { opacity: 0; transition: opacity 0.6s 0.65s; }
+#loading.done .words { opacity: 0; transition: opacity 0.3s; }
+#loading.off { opacity: 0; transition: opacity 0.2s; }
+/* The buttons come in over the lines. */
+#ui { position: relative; z-index: 1; transition: opacity 0.6s 0.15s; }
+#ui[inert] { opacity: 0; }
 
 /* ---- Words and controls */
 h1, h2, h3, p, dl, ol, ul { margin: 0; padding: 0; }
@@ -38,6 +57,7 @@ h2:focus { outline: none !important; }
 h3 { font-size: 15px; letter-spacing: -0.01em; }
 .small, small { color: var(--dim); font-size: 13px; }
 small { display: block; }
+.heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 button { font: inherit; font-size: 14.5px; color: inherit; background: var(--press); border: 0; border-radius: 12px; padding: 9px 14px; min-height: 42px; }
 button { cursor: pointer; font-weight: 550; transition: background-color 0.15s, transform 0.15s var(--ease); }
 button:hover:not(:disabled) { background-color: var(--over); }
@@ -104,16 +124,12 @@ output { color: var(--dim); font-variant-numeric: tabular-nums; }
 
 .hint { background: var(--card); border-radius: var(--round); box-shadow: 0 10px 40px #0006; position: fixed; bottom: calc(120px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 10px 18px; font-size: 14.5px; width: max-content; max-width: min(420px, calc(100vw - 32px)); pointer-events: none; text-align: center; animation: rise 0.3s var(--ease); }
 
-/* The canyon is still loading (app/arriving.ts): where hints go, which come first. */
-#arriving { position: fixed; bottom: calc(120px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 14px; font-size: 14.5px; white-space: nowrap; background: var(--card); border-radius: var(--round); box-shadow: 0 10px 40px #0006; pointer-events: none; }
-#arriving.done { opacity: 0; transition: opacity 0.4s; }
-.hint:not([hidden]) ~ #arriving, body:is([data-driving], [data-along]) #arriving { visibility: hidden; }
-
 @media (max-width: 720px) {
   .title { top: calc(16px + env(safe-area-inset-top)); left: 20px; }
-  .title h1 { font-size: 28px; }
+  .title h1, #loading .name { font-size: 28px; }
+  #loading .name { top: calc(16px + env(safe-area-inset-top)); left: 20px; }
   .corner { top: calc(14px + env(safe-area-inset-top)); right: 12px; }
   .menu { max-height: 56dvh; }
-  .hint, #arriving { bottom: calc(104px + env(safe-area-inset-bottom)); }
+  .hint { bottom: calc(104px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

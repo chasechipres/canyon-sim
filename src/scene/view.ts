@@ -21,13 +21,14 @@ import { makeSeason } from "./groundGlsl.ts";
 import { groundDetail } from "./groundDetail.ts";
 import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
-import { nextPicture, Pauses, Turns } from "./share.ts";
+import { Pauses, rush, Turns } from "./share.ts";
 import { Sky } from "./sky.ts";
 import { Drift } from "./drift.ts";
 import { Flight } from "./flight.ts";
 import { clear, natural, stand } from "./grip.ts";
 import { Mouse } from "./mouse.ts";
 import { Mover } from "./mover.ts";
+import { lens } from "./opening.ts";
 import { Pace } from "./pace.ts";
 import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
@@ -182,8 +183,11 @@ export class View {
     const clock = new THREE.Timer();
     this.loop = () => {
       clock.update();
-      if (this.changing) return;
-      this.draw(Math.min(0.06, clock.getDelta()));
+      // Nothing moves behind the loading sign: a picture now and then will do.
+      if (this.changing && !rush.on) return;
+      const now = performance.now(), show = !this.changing && (!rush.on || now - this.shown > 100);
+      if (show) this.shown = now;
+      this.draw(Math.min(0.06, clock.getDelta()), show);
       Pauses.drawn();
     };
   }
@@ -196,6 +200,7 @@ export class View {
     this.renderer.setAnimationLoop(this.loop);
   }
   private readonly loop: () => void;
+  private shown = 0;
   /** Stop drawing over and over, for taking pictures on a machine with no graphics card. */
   hold(on: boolean) {
     this.renderer.setAnimationLoop(on ? null : this.loop);
@@ -265,7 +270,7 @@ export class View {
     return this.detailed;
   }
   /** Fetch the Blender models, for showing in place of the simple shapes. Null if they won't come. */
-  private async fetchModels(from?: Pictures): Promise<Models | null> {
+  async fetchModels(from?: Pictures): Promise<Models | null> {
     try {
       return await (this.models ??= import("./models.ts").then((m) => m.loadModels(this.light, from ?? m.fromSite)));
     } catch (e) {
@@ -300,14 +305,15 @@ export class View {
     this.onFilm(this.filming);
   }
 
-  /** Hand the models' pictures to the graphics card one at a time, and get the trees ready, while the simple shapes are still shown. */
+  /** Hand the models' pictures to the graphics card a few at a time, and get the trees ready, while the simple shapes are still shown. */
   private async unpackAhead(models: Models) {
     const { trees, brush, house, ground } = models;
+    const pauses = new Pauses(1);
     for (const t of [...Object.values(trees), brush].flatMap((p) => [p.leaf, p.bumps]).concat(house.surface, ground)) {
-      await nextPicture();
+      if (pauses.due) await pauses.rest();
       this.renderer.initTexture(t);
     }
-    await nextPicture();
+    await pauses.rest();
     await this.warm(this.forest.prepare(models), this.wearing ? this.film!.setting : this.scene);
   }
 
@@ -514,10 +520,9 @@ export class View {
     return !!this.flight;
   }
 
-  /** How much the lens takes in, top to bottom, in degrees. Tall phone screens would otherwise see a thin slice. In between, in
-   * between, so nothing jumps as a window is resized. */
+  /** How much the lens takes in, top to bottom, in degrees. */
   get lensAngle(): number {
-    return THREE.MathUtils.clamp(55 - 25 * (innerWidth / innerHeight - 0.7), 40, 55);
+    return lens(innerWidth / innerHeight);
   }
   private resize() {
     const w = innerWidth, h = innerHeight;
@@ -599,7 +604,7 @@ export class View {
     p.y = Math.max(p.y, this.terrain.heightAt(p.x, p.z) + this.eyeUp);
     this.camera.lookAt(this.controls.target);
   }
-  private draw(dt: number) {
+  private draw(dt: number, show = true) {
     if (document.body.dataset.sharp && !document.hidden) this.pacing(dt);
     this.onFrame(dt);
     this.time.value += dt;
@@ -611,6 +616,7 @@ export class View {
     this.forest.update(p);
     this.buildings.update(p);
     this.plant(p, dt);
+    if (!show) return;
     if (this.wearing) this.brief(p);
     if (!this.wearing || !this.film!.parts.shadows) this.sky.follow(p, this.controls.target, dt);
     if (this.composer) this.composer.render(dt);
