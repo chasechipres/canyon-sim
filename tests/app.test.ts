@@ -31,9 +31,9 @@ test("people can move once the canyon is here and smooth, and nobody is kept out
   };
   const often = () => 1 / 60;
   const quick = opens(often, (t) => [t > 4, t]);
-  assert.ok(quick.how === "ready" && quick.t > 4.7 && quick.t < 4.9, `after ${quick.t} s, with everything there after 4`);
+  assert.ok(quick.how === "ready" && quick.t > 4.5 && quick.t < 4.7, `after ${quick.t} s, with everything there after 4`);
   const jerky = opens((t) => (t > 4 && t < 6 && t % 0.5 < 0.1 ? 0.1 : 1 / 60), (t) => [t > 4, t]);
-  assert.ok(jerky.how === "ready" && jerky.t > 6.2 && jerky.t < 7, `after ${jerky.t} s, with pictures late until 6`);
+  assert.ok(jerky.how === "ready" && jerky.t > 6 && jerky.t < 7, `after ${jerky.t} s, with pictures late until 6`);
   assert.ok(opens(() => 0.2, (t) => [t > 3, t]).t < 8.5, "a device that's always slow");
   const stuck = opens(often, (t) => [false, Math.min(t, 5)]);
   assert.ok(stuck.how === "late" && stuck.t < 15.1, "a file that never comes");

@@ -3,7 +3,7 @@
 import { h } from "./dom.ts";
 
 /** Seconds: pictures have to keep coming this quickly, for this long in a row. A screen that asks for 30 a second is quick enough. */
-const QUICK = 0.04, EVEN = 0.8;
+const QUICK = 0.04, EVEN = 0.6;
 /** Seconds: a slow device that never gets there is as ready as it'll be this long after the last file. With nothing new for a while, whatever is
  * missing hangs. And it never takes longer than MOST, on the slowest line. Estimates. */
 const PATIENCE = 5, STUCK = 10, MOST = 40;

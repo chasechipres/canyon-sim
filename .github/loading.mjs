@@ -3,10 +3,13 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createSecureServer } from "node:http2"; // as GitHub Pages: many files at once over one line
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { X509Certificate, createHash } from "node:crypto";
 import { extname, join, normalize } from "node:path";
 import * as playwright from "playwright-core";
 const kinds = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".avif": "image/avif" };
 execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "/tmp/k.pem", "-out", "/tmp/c.pem", "-days", "2", "-subj", "/CN=localhost"], { stdio: "ignore" });
+// A line the browser trusts, or it keeps nothing for the next visit.
+const spki = createHash("sha256").update(new X509Certificate(readFileSync("/tmp/c.pem")).publicKey.export({ type: "spki", format: "der" })).digest("base64");
 const serve = (dir) => new Promise((ok) => {
   const s = createSecureServer({ key: readFileSync("/tmp/k.pem"), cert: readFileSync("/tmp/c.pem") }, (q, a) => {
     const file = join(dir, normalize(new URL(q.url, "https://x").pathname).replace(/\/$/, "/index.html"));
@@ -75,14 +78,14 @@ const snow = () => {
   const v = { temperature_2m: -4, precipitation: 0, snowfall: 0, snow_depth: 0.3, weather_code: 3, cloud_cover: 75, cloud_cover_low: 60, cloud_cover_mid: 60, cloud_cover_high: 0, visibility: 40000, wind_speed_10m: 3, wind_direction_10m: 250, relative_humidity_2m: 70 };
   return JSON.stringify({ hourly: { time, ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, time.map(() => x)])) } });
 };
-const browser = await playwright.chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", "--ignore-certificate-errors"] });
+const browser = await playwright.chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog", `--ignore-certificate-errors-spki-list=${spki}`] });
 const options = phone ? { viewport: { width: 390, height: 664 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } : { viewport: { width: 1600, height: 900 } };
 const urls = {};
 for (const b of builds) { const [n, d] = b.split(/=(.*)/); urls[n] = await serve(d); }
 const plain = () => { const f = window.fetch; window.fetch = (u, o) => String(u).startsWith("https://api.open-meteo.com/") ? Promise.resolve(new Response(window.__snow, { headers: { "content-type": "application/json" } })) : f(u, o); };
 const median = (l) => l.sort((a, b) => a - b)[l.length >> 1], all = {};
 for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries(urls)) {
-  const context = await browser.newContext({ ...options, ignoreHTTPSErrors: true });
+  const context = await browser.newContext(options);
   await context.addInitScript(spy);
   await context.addInitScript(`window.__snow = ${JSON.stringify(snow())}; window.__old = ${name === "old"}; (${plain})()`);
   // Without a graphics card, putting the page together for each turn of the ring costs as much as a big picture.
@@ -118,7 +121,7 @@ for (let round = 0; round < 3; round++) for (const [name, url] of Object.entries
 for (const [k, l] of Object.entries(all)) console.log(`MEDIAN ${size} ${k}: first look ${median(l.map((x) => x.first))}, open ${median(l.map((x) => x.open))}`);
 // When something fails or hangs, the sign still goes.
 for (const [what, on, how] of [["the detailed models fail", "**/models/**", (r) => r.abort()], ["a tree model hangs", "**/oak.glb", () => {}], ["every finer piece of ground fails", /ground\/[2-9]-/, (r) => r.abort()]]) {
-  const page = await (await browser.newContext({ ...options, ignoreHTTPSErrors: true })).newPage();
+  const page = await (await browser.newContext(options)).newPage();
   let hit = 0;
   await page.addInitScript(spy);
   await page.addInitScript("window.__old = false");

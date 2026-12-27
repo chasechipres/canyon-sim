@@ -219,7 +219,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 
 - The live site is about 250 MB of the 1 GB GitHub Pages takes, in some 5,200 files, and nobody downloads it all: ground, photos, trees
   and homes come in tiles as they come into view. Behind you the ground stays coarse, with no trees or homes, until you turn. Arriving
-  downloads about 19 MB on a phone, and more as you look around. `npm run demo:check` says
+  downloads about 14 MB on a phone and 16 on a computer, and more as you look around. `npm run demo:check` says
   how much, and fails over 32 MB of files on a phone or 40 on a computer.
 - **The small demo** is for places that can't take thousands of files. `scripts/demo_map.py` cuts the map down: coarse ground and
   photos everywhere, the finest only near where it begins, and trees as far as they show. It packs them into about 170
@@ -240,7 +240,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - All 3,583,759 trees stand where the lidar found them, at their measured height. Near you each is a full shape; further
   off it's a lit picture of that shape. Sagebrush, shrubs and grass appear close to the ground, and bend with the wind.
 - **Detail:** trees, brush, homes and the ground close by are models and surfaces made in Blender ([models/](models/)),
-  fetched after everything else (7 MB). Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
+  4.5 MB on a computer and 3 on a phone, which gets the plants' pictures at half the size. Leaves, bark, siding, windows, doors, decks, stones and blades of grass are all a
   guess laid on what was measured; the photo still sets the ground's colour. "Detailed trees and homes", or `?detail=simple`,
   shows simpler shapes instead, and slow devices drop to those by themselves.
 - **Grass** (`src/scene/turf.ts`): with detail on, single blades in bunches fill the ground between the plants, up to 58 m around you, or 30 m on a phone. The
@@ -259,7 +259,7 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - The sun is where it would be at that hour. Grass greens in May and leaves turn in September.
 - **Loading:** the map is in tiles that load as you zoom, finest near the camera and in view. There's something to look at after
   about 0.7 MB. The whole map is 237 MB, but nobody loads it all.
-  Code that isn't needed at first, like detailed homes and the car, comes later too.
+  Everything the first view needs is asked for at once. What it doesn't, like the car and the animals, comes later.
   The drawing code for near trees, brush, house parts, the car and animals is made ahead of time and beside the page
   (`src/scene/ready.ts`), so the first ones don't stop the picture.
   The canyon shows dimmed behind the loading sign until everything for the first view is here and pictures keep coming quickly
