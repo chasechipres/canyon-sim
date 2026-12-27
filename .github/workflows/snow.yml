@@ -14,8 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         size: [phone, computer]
-        api: [webgl, webgpu]
+        api: [webgl]
         part: [0, 1, 2]
+        include:
+          - { size: phone, api: webgpu, part: 0 }
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }

@@ -8,7 +8,7 @@ import { BASE, TRACK, wrap, type Car } from "./car.ts";
 import { carGlass, carGlow, carLight, carPaint, carShade } from "./carPaint.ts";
 import { carShapes } from "./carShape.ts";
 
-const BEAM = 26, RADIUS = 0.42, PUFFS = 130, FRONT = 1.33, REAR = FRONT - BASE;
+const BEAM = 26, RADIUS = 0.42, PUFFS = 150, FRONT = 1.33, REAR = FRONT - BASE;
 const WHEELS: [number, number][] = [[FRONT, -1], [FRONT, 1], [REAR, -1], [REAR, 1]]; // z grows to the right
 
 type Ground = Record<"uSnow" | "uLaden", { value: number }>;
@@ -104,7 +104,7 @@ void main() {
   float size = projectionMatrix[1][1] * uTall * aPuff.x / max(-p.z, 0.1), toward = max(0.0, dot(normalize(position - cameraPosition), uToSun));
   vToward = toward * toward * toward * toward;
   vEdge = aPuff.x < 0.2 ? 0.45 : 0.0; // small bits have an edge, clouds have none
-  vThick = aPuff.y * min(1.0, size);
+  vThick = aPuff.y * min(1.0, size) * (vEdge > 0.0 ? smoothstep(1.5, 4.0, -p.z) : 1.0); // right before the eye they'd be balls
   gl_Position = projectionMatrix * p;
   gl_PointSize = clamp(size, 1.0, 400.0);
 }`,
@@ -210,16 +210,16 @@ void main() {
     const snow = snowy * (0.6 + 0.4 * this.ground.uLaden.value + (car.rough ? 0.3 : 0) + 0.05 * Math.min(8, Math.abs(car.side) + Math.abs(car.push)));
     // By the light there is, or it would glow at night.
     this.air.value.setRGB(0.4, 0.33, 0.24).multiplyScalar(straight + 0.5 * fill.intensity * Math.min(1, 6 * fill.color.g));
-    if (snowy > 0) this.air.value.lerp(tint.copy(sun.color).multiplyScalar(0.8 * straight).add(shade.copy(fill.color).multiplyScalar(0.75 * fill.intensity)), snowy);
+    if (snowy > 0) this.air.value.lerp(tint.copy(sun.color).multiplyScalar(0.25 * sun.intensity * Math.max(0.5, toSun.y)).add(shade.copy(fill.color).multiplyScalar(0.75 * fill.intensity)), snowy);
     this.through.value.copy(sun.color).multiplyScalar(snowy * 0.35 * sun.intensity);
-    this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 2.4 * snow) : 0;
+    this.owed += v > 3 ? dt * Math.min(26, 2.2 * v) * (loose * (1 - snowy) + 3.2 * snow) : 0;
     const [hx, hz] = car.heading;
     for (; this.owed >= 1; this.owed--) {
       const n = (this.next = (this.next + 1) % PUFFS), p = this.puffs[n], side = (n % 2 ? 1 : -1) * 0.75, wild = Math.sin(n * 12.9 + car.gone), odd = Math.sin(n * 78.2 + 3 * car.gone), clod = snowy > 0.5 && n % 5 > 1;
       Object.assign(p, { x: car.x + hx * (REAR - 0.3) - hz * side, y: y + 0.15, z: car.z + hz * (REAR - 0.3) + hx * side, vx: hx * car.speed * 0.25 + wild, vy: 0.7, vz: hz * car.speed * 0.25 - wild, age: 0, life: 1.5 + 0.6 * Math.abs(wild), clod });
       // A clod leaves the wheel upward and is left behind.
       if (clod) Object.assign(p, { vx: hx * car.speed * (0.3 + 0.25 * odd) + 0.7 * wild, vy: (1.6 + 1.3 * odd) * Math.min(1.3, 0.4 + v / 12), vz: hz * car.speed * (0.3 + 0.25 * odd) - 0.7 * wild, life: 0.75 });
-      else if (snowy > 0.5) p.life *= 0.7;
+      else if (snowy > 0.5) Object.assign(p, { vy: 1.1 + 0.5 * odd, vx: p.vx * 1.4, vz: p.vz * 1.4, life: 0.75 * p.life });
     }
     let any = false;
     this.puffs.forEach((p, k) => {
@@ -235,8 +235,8 @@ void main() {
         p.vz *= 1 - 1.5 * dt;
       }
       spots.setXYZ(k, p.x, p.y, p.z);
-      if (p.clod) puff.setXY(k, 0.03 + 0.07 * ((k * 0.618) % 1) ** 2, t < 1 ? 0.9 * Math.min(1, 4 - 4 * t) : 0);
-      else puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? (0.18 + 0.1 * snowy) * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
+      if (p.clod) puff.setXY(k, 0.015 + 0.045 * ((k * 0.618) % 1) ** 2, t < 1 ? 0.9 * Math.min(1, 4 - 4 * t) : 0);
+      else puff.setXY(k, 0.5 + 2.6 * Math.sqrt(Math.min(1, t)), t < 1 ? (0.18 + 0.27 * snowy) * Math.min(1, t * 8) * (1 - t) ** 1.5 * loosen(v) : 0);
     });
     this.dust.visible = any;
     if (any) spots.needsUpdate = puff.needsUpdate = true;

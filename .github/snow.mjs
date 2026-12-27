@@ -31,12 +31,12 @@ const helpers = () => {
   };
   H.sky = (kind, hour, day = 20) => { const { skies } = window.canyon; document.getElementById(`weather-${kind}`).click(); skies.set(hour, day); for (let k = 0; k < 4; k++) skies.finish(); };
   /** Drive from a spot for some seconds without drawing, and stop the clock. */
-  H.drive = async ({ at, to, secs, yaw = 0, far, pitch, steer = 0, look }) => {
+  H.drive = async ({ at, to, secs, yaw = 0, far, pitch, steer = 0, look, top }) => {
     const { view, explore: { drive } } = window.canyon;
     if (!drive.on) await drive.begin();
     await drive.put({ name: "", at, far: 0, up: 0, drive: { at, to } });
     drive.sit();
-    const step = (s) => { for (let t = 0; t < s; t += 1 / 30) { drive.thumb.go = true; drive.thumb.steer = steer; if (look) { drive.handAt = drive.time; drive.chase.yaw = yaw; if (far) drive.chase.far = far; if (pitch) drive.chase.pitch = pitch; } view.onFrame(1 / 30); view.time.value += 1 / 30; view.blow(1 / 30); view.steer(1 / 30); } };
+    const step = (s) => { for (let t = 0; t < s; t += 1 / 30) { drive.car.follows = true; drive.thumb.go = drive.car.speed < (top ?? 99); drive.thumb.steer = steer; if (look) { drive.handAt = drive.time; drive.chase.yaw = yaw; if (far) drive.chase.far = far; if (pitch) drive.chase.pitch = pitch; } view.onFrame(1 / 30); view.time.value += 1 / 30; view.blow(1 / 30); view.steer(1 / 30); } };
     step(1);
     await view.arrive();
     step(secs - 1);
@@ -91,6 +91,7 @@ if (job === "look") {
       const got = await set(page, s);
       const url = await page.evaluate(async () => { await window.H.still(); return window.canyon.view.canvas.toDataURL("image/jpeg", 0.88); });
       say(`${name} ${s.name} ${JSON.stringify(got)}`);
+      if (url.length < 9000) say("EMPTY");
       console.log(`IMAGE ${s.name}|${size}|${api}|${name}|${url}`);
     } catch (e) { say(`${name} ${s.name} FAILED ${e.message.slice(0, 500)}`); }
     await page.context().close();
