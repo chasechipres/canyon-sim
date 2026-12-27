@@ -211,6 +211,8 @@ internet address. It's the only thing the page asks another site for. If it can'
 phone's size on a computer with no graphics card, so only the differences mean something: every kind is within 7% of a clear day from the first view and within 3% down among the trees, which is
 about as much as two runs differ. A clear day takes 5 to 9% less time than the version before, which drew the ground ready to burn. On an iPhone, a thunderstorm and falling snow each added less than 1 ms a picture, too little to tell from none.
 Driving through snow, timed the same way, takes within 4% of what it takes in summer: under full snow the ground skips the close-up surfaces it hides.
+What the wheels throw, the beams and the glow were timed the same way beside the version before, the first two on and off too, at a phone's and a computer's size, in WebGL and in WebGPU. On a phone each adds 0.5 to 2% where it shows, and the worst case, a night drive in
+falling snow with everything on, takes 4 to 5% longer than before. At a computer's size, where the film look takes most of the time, nothing was more than 2%. The page itself spends under 0.01 ms a picture on what the wheels throw.
 
 ## The live site and the demo
 
