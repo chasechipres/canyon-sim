@@ -17,40 +17,33 @@ const [size, ...builds] = process.argv.slice(2), phone = size === "phone", quali
 const browser = await playwright.chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-gpu-watchdog"] });
 const options = phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1600, height: 900 } };
 
-const url = await serve(builds.at(-1).split(/=(.*)/)[1]);
-const page = await (await browser.newContext(phone ? { viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } })).newPage();
-page.setDefaultTimeout(400_000);
-const shot = async (what) => console.log(`IMAGE ${size}|${what}|new|data:image/jpeg;base64,${(await page.screenshot({ type: "jpeg", quality: 86, timeout: 400_000 })).toString("base64")}`);
-await page.goto(`${url}?quality=low`, { waitUntil: "commit" });
-await page.waitForFunction(() => document.querySelector("#loading.over"));
-await page.waitForTimeout(900);
-await shot("0 over");
-await page.waitForSelector("#loading.done", { state: "attached" });
-await page.waitForTimeout(1200);
-await page.evaluate(() => window.canyon.view.hold(true));
-const draw = (kind, hour, day, how) => page.evaluate(async ([kind, hour, day, how]) => {
-  const { view, skies, page, first } = window.canyon, half = first.meta.size_m / 2;
-  document.getElementById(`weather-${kind}`).click(); skies.set(hour, day); skies.finish(); page.say("");
-  document.querySelectorAll(".menu").forEach((m) => (m.hidden = true));
-  view.drift.still();
-  const [e, n, up, te, tn, tup] = how === "home" ? [] : innerWidth < innerHeight ? [1560, 60, 470, 2620, 1330, -90] : [1450, 150, 330, 2650, 1450, 0];
-  if (how === "home") view.flyHome(true);
-  else {
-    const at = (x, y, z) => view.camera.position.clone().set(x - half, view.terrain.heightAt(x - half, half - y) + z, half - y);
-    view.flyTo(at(e, n, up), at(te, tn, tup), true);
-    if (how === "mid") view.camera.position.lerp(view.camera.position.clone().add(view.camera.position.clone().set(-900, 1500, 1500)), 0.6);
+const shoot = async (name, url) => {
+  const page = await (await browser.newContext(phone ? { viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } })).newPage();
+  page.setDefaultTimeout(400_000);
+  await page.goto(`${url}?quality=low`);
+  await page.waitForSelector("body[data-sharp]", { state: "attached" });
+  await page.waitForFunction(() => !document.querySelector("#arriving") && document.querySelector("#loading.done"));
+  await page.evaluate(() => window.canyon.view.hold(true));
+  for (const [what, hour, day, e, n, up, te, tn, tup] of [["opening", 17, 200, 1560, 60, 470, 2620, 1330, -90], ["trees", 15, 200, 2990, 6160, 5, 3040, 6230, 3], ["brush", 12, 200, 2600, 3300, 2, 2612, 3318, 0.4], ["home", 16, 262, 2640, 1240, 12, 2700, 1330, 2]]) {
+    await page.evaluate(async ([hour, day, e, n, up, te, tn, tup]) => {
+      const { view, skies, page, first } = window.canyon, half = first.meta.size_m / 2;
+      document.getElementById("weather-clear").click(); skies.set(hour, day); skies.finish(); page.say("");
+      document.querySelectorAll(".menu").forEach((m) => (m.hidden = true));
+      for (const el of [document.getElementById("ui"), document.querySelector(".pins")]) el.style.visibility = "hidden";
+      await view.terrain.under(e - half, half - n);
+      for (let k = 0; k < 2; k++) {
+        const at = (x, y, z) => view.camera.position.clone().set(x - half, view.terrain.heightAt(x - half, half - y) + z, half - y);
+        view.flyTo(at(e, n, up), at(te, tn, tup), true);
+        view.drift.still();
+        await view.arrive();
+      }
+      view.time.value = 5; view.eyeUp = 1;
+      for (let k = 0; k < 4; k++) view.draw(0);
+    }, [hour, day, e, n, up, te, tn, tup]);
+    console.log(`IMAGE ${size}|${what}|${name}|data:image/png;base64,${(await page.screenshot({ type: "png", timeout: 400_000 })).toString("base64")}`);
   }
-  view.still();
-  await view.arrive();
-  for (let k = 0; k < 3; k++) view.draw(0.05);
-  const c = view.camera;
-  return { p: c.projectionMatrix.elements, v: c.matrixWorldInverse.elements, at: c.position.toArray(), aim: view.controls.target.toArray(), fov: c.fov };
-}, [kind, hour, day, how]);
-const hide = (on) => page.evaluate((on) => { for (const e of [document.getElementById("ui"), document.querySelector(".pins")]) e.style.visibility = on ? "hidden" : ""; }, on);
-for (const [what, kind, hour, day, how] of [["day", "clear", 17, 262, "open"], ["snow", "clear", 14, 15, "open"], ["night", "clear", 22, 200, "open"], ["home", "clear", 17, 262, "home"], ["mid", "clear", 17, 262, "mid"]]) {
-  console.log("CAMERA", size, what, JSON.stringify(await draw(kind, hour, day, how)));
-  await shot(`${what} whole`);
-  await hide(true); await shot(`${what} bare`); await hide(false);
-}
+  await page.close();
+};
+for (const b of builds) { const [name, dir] = b.split(/=(.*)/); await shoot(name, await serve(dir)); }
 await browser.close();
 process.exit(0);

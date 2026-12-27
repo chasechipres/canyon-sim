@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
 
@@ -19,19 +20,23 @@ const webgpu = (): Plugin => ({
 });
 
 /** Zips the Blender models in the finished site, under the same names: GitHub Pages sends them as they are. src/scene/models.ts unzips them. */
-const zipped = (dir: string): Plugin => ({
-  name: "zipped",
-  apply: "build",
-  closeBundle() {
-    for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" })) if (f.endsWith(".glb")) writeFileSync(`${dir}/${f}`, gzipSync(readFileSync(`${dir}/${f}`), { level: 9 }));
-  },
-});
+const zipped = (): Plugin => {
+  let dir = "";
+  return {
+    name: "zipped",
+    apply: "build",
+    configResolved(c) { dir = resolve(c.root, c.build.outDir, "models"); },
+    closeBundle() {
+      for (const f of readdirSync(dir, { recursive: true, encoding: "utf8" })) if (f.endsWith(".glb")) writeFileSync(`${dir}/${f}`, gzipSync(readFileSync(`${dir}/${f}`), { level: 9 }));
+    },
+  };
+};
 
 export default defineConfig(({ command }) => ({
   base: demo || (gpu && command === "build") ? "./" : (process.env.BASE_PATH ?? "/"),
   publicDir: small ? ".demo" : gpu && command === "build" ? false : "public",
   define: { __PACKED__: JSON.stringify(small), ...(gpu && { "import.meta.env.BASE_URL": '"../"' }) },
-  plugins: gpu ? [webgpu()] : small ? [] : [zipped(demo ? "dist-site/models" : "dist/models")],
+  plugins: gpu ? [webgpu()] : small ? [] : [zipped()],
   optimizeDeps: { exclude: gpu ? ["three"] : [] },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 1500, outDir: gpu ? "dist-site/webgpu" : small ? "dist-demo" : demo ? "dist-site" : "dist" },
