@@ -7,7 +7,7 @@ name: pages
 # a paid plan.
 on:
   pull_request:
-    paths: [src/**, index.html, vite.config.ts, scripts/demo_*, data/demo-map.json, data/map.json, .github/workflows/pages.yml]
+    paths: [src/**, index.html, vite.config.ts, scripts/demo_*, scripts/webgpu_check.mjs, data/demo-map.json, data/map.json, .github/workflows/pages.yml]
   push:
     branches: [main]
   workflow_dispatch:
@@ -63,6 +63,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: npm run site
       - run: npm run demo:check
+      - run: npm run webgpu:check
       - name: The same on a phone's screen in Safari's engine, which every iPhone browser uses
         run: |
           npx playwright-core install --with-deps webkit > /dev/null

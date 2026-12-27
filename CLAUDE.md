@@ -8,6 +8,8 @@ find animals, under the real weather. Vite + TypeScript + three.js. Map data is 
   everything chosen, and add one only if people can't do without it.
 - `src/weather/`: the weather as numbers, no browser drawing here, so tests run it. `src/scene/`: drawing. `air.ts` is what the weather does to
   every material at once.
+- `src/gpu/`: the WebGPU version's renderer, and what turns the GLSL shaders into WGSL. Everything else is shared by both versions, so new
+  drawing code has to work in both: run `npm run webgpu:check` after changing a shader or using something new of three.js.
 - `src/explore/`: the car and the animals. `src/map/`: map files.
 - It has to run well on a phone. Work things out per corner and not per pixel where that's enough, and say what a change costs.
 - The simulations that used to be here (wildfire, floods) are in the git history. Don't bring parts of them back unless asked.
