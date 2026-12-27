@@ -65,7 +65,9 @@ export class Drive {
   private readonly height = (x: number, z: number) => surfaceAt(this.land.view, x, z);
 
   static async load(land: Land, from: Pictures): Promise<Drive> {
-    return new Drive(land, await CarLook.load(from, land.view.sky));
+    const look = await CarLook.load(from, land.view.sky);
+    await land.view.warm(look.group);
+    return new Drive(land, look);
   }
   private constructor(private readonly land: Land, private readonly look: CarLook) {
     this.car = new Car(this.ways, (x, z) => land.view.terrain.heightAt(x, z));

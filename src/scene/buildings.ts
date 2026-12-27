@@ -9,6 +9,7 @@ import type { Shell as Walls } from "./houseLayout.ts";
 import type { Dressed, Houses } from "./houses.ts";
 import type { Models } from "./models.ts";
 import type { Patch } from "../map/tiles.ts";
+import { Pauses } from "./share.ts";
 import type { Terrain } from "./terrain.ts";
 import { ponds } from "./water.ts";
 
@@ -17,6 +18,8 @@ type P = [number, number];
 const PAVED = /^(motorway|trunk|primary|secondary|tertiary)/;
 /** How far eaves reach past the walls, m: estimate. */
 const OVERHANG = 0.5;
+/** How long putting homes up may keep a picture waiting, ms: a quarter of its time at 60 a second. */
+const SPELL = 4;
 
 /** The long axis of an outline: centre, unit direction, half length and half width of its tightest box. */
 export function longAxis(ring: P[]): { cx: number; cy: number; ux: number; uy: number; half: number; wide: number } {
@@ -97,8 +100,8 @@ function addBuilding(o: Shell, k: number, b: Building, roof: Roof | undefined, h
   const put = (x: number, y: number, up: number, part: number, rgb: number[], w: number[]) => {
     o.pos.push(x - half, base + up, half - y);
     o.id.push(k, shed && part !== 1 ? 3 : part);
-    o.colour.push(...rgb);
-    o.wall.push(...w);
+    o.colour.push(rgb[0], rgb[1], rgb[2]);
+    o.wall.push(w[0], w[1], w[2], w[3]);
   };
   const quad = (a: P, c: P, lowA: number, lowC: number, topA: number, topC: number, part: number, rgb: number[]) => {
     const len = Math.hypot(c[0] - a[0], c[1] - a[1]), tall = Math.min(topA, topC);
@@ -179,8 +182,8 @@ type Loader = (square: string) => Promise<{ buildings: Building[]; roofs: Roof[]
 
 export class Buildings {
   readonly group = new THREE.Group();
-  /** More are standing: shadows need another look. */
-  onBuilt: () => void = () => {};
+  /** More are standing, in a square or everywhere: shadows need another look. */
+  onBuilt: (where?: Patch) => void = () => {};
   /** A square's roads are known. */
   onRoads: (where: Patch) => void = () => {};
   /** Other windows, doors and decks are standing: shadows need another look, but the roads are the same. */
@@ -222,13 +225,22 @@ export class Buildings {
       const o: Shell = { pos: [], id: [], colour: [], wall: [] }, by = (q.roofs = new Map(roofs.map((r) => [r.b, r])));
       q.list = buildings;
       q.roads = roads.map((r) => ({ line: r.line.map(([x, y]): [number, number] => [x - this.half, this.half - y]), width: r.width, paved: PAVED.test(r.kind) }));
-      q.shells = buildings.map((b, k) => addBuilding(o, k, b, by.get(k), this.half, this.terrain.zero));
+      // Some squares hold over a hundred, so pictures are drawn in between.
+      const pauses = new Pauses(SPELL), { tidy } = this, shells: Walls[] = [], tidied: Walls[] = [];
+      for (const [k, b] of buildings.entries()) {
+        shells.push(addBuilding(o, k, b, by.get(k), this.half, this.terrain.zero));
+        if (tidy) tidied.push(tidy(shells[k]));
+        if (pauses.due) await pauses.rest();
+      }
+      q.shells = shells;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(o.pos, 3));
       geo.setAttribute("aId", new THREE.Float32BufferAttribute(o.id, 2));
       geo.setAttribute("aColour", new THREE.BufferAttribute(new Uint8Array(o.colour), 3, true));
       geo.setAttribute("aWall", new THREE.Float32BufferAttribute(o.wall, 4));
+      await pauses.rest();
       geo.computeVertexNormals();
+      await pauses.rest();
       q.mesh = new THREE.Mesh(geo, this.material());
       q.mesh.castShadow = q.mesh.receiveShadow = true;
       if (buildings.length) this.group.add(q.mesh);
@@ -236,9 +248,10 @@ export class Buildings {
       if (q.water) this.group.add(q.water);
       q.shores = water.map((w) => w.ring);
       q.state = "ready";
-      this.dress(q);
-      this.onBuilt();
-      this.onRoads({ left: q.left, top: q.top, side: this.side });
+      this.dress(q, tidy === this.tidy ? tidied : undefined);
+      const where = { left: q.left, top: q.top, side: this.side };
+      this.onBuilt(where);
+      this.onRoads(where);
     } catch {
       q.state = "new";
       q.retry = performance.now() + 15000;
@@ -359,13 +372,13 @@ diffuseColor.rgb = paint;`)
   get drawn() {
     return this.houses?.drawn ?? null;
   }
-  private dress(q: Block) {
+  private dress(q: Block, tidied?: Walls[]) {
     if (!this.houses || !q.mesh || !q.list.length) return;
     const middle = q.list.map((b): [number, number] => {
       const a = longAxis(b.ring);
       return [a.cx - this.half, this.half - a.cy];
     });
-    q.dressed = this.houses.add({ list: q.list, shells: q.shells.map(this.tidy!), middle });
+    q.dressed = this.houses.add({ list: q.list, shells: tidied ?? q.shells.map(this.tidy!), middle });
     this.houses.surface(q.mesh.material as THREE.Material, q.dressed);
   }
   /** Every road in the squares that have loaded. */

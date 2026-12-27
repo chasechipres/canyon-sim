@@ -7,6 +7,7 @@ import type { Building } from "../map/decode.ts";
 import { joinWalls, layOut, type House, type Shell, type Wall } from "./houseLayout.ts";
 import type { Models } from "./models.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
+import { finerThan, sendFirst } from "./spare.ts";
 
 /** Stained and painted woods common on mountain homes, as light reflected. */
 const WALLS = [[0.31, 0.165, 0.08], [0.235, 0.125, 0.065], [0.165, 0.11, 0.075], [0.29, 0.255, 0.215], [0.37, 0.31, 0.235], [0.2, 0.215, 0.165], [0.25, 0.095, 0.06], [0.33, 0.33, 0.31]];
@@ -236,6 +237,7 @@ export class Houses {
     mesh.frustumCulled = false;
     mesh.castShadow = !name.startsWith("far-");
     mesh.receiveShadow = true;
+    finerThan(1, mesh);
     if (old) {
       this.group.remove(old.mesh);
       for (const a of SHARED) old.mesh.geometry.deleteAttribute(a); // the shape itself lives on
@@ -298,7 +300,7 @@ export class Houses {
         who.setX(i, q.homes.list[k].id % 4096); // only a seed for the shader's dice
       });
       s.mesh.count = of.length;
-      s.mesh.instanceMatrix.needsUpdate = trim.needsUpdate = door.needsUpdate = who.needsUpdate = true;
+      sendFirst(of.length, s.mesh.instanceMatrix, trim, door, who);
       c.parts += of.length;
       c.draws++;
       c.triangles += (of.length * (g.index ?? g.getAttribute("position")).count) / 3;

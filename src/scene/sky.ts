@@ -1,6 +1,9 @@
 // Sun, sky, clouds and haze for any time of day and any weather. The same colours light the ground and tint the distance.
 import * as THREE from "three";
+import type { Patch } from "../map/tiles.ts";
+import { reaches } from "../map/tiles.ts";
 import { MIST_TALL, air } from "./air.ts";
+import { Due } from "./due.ts";
 
 const mix = (stops: [number, number][], deg: number) => {
   // Colours by sun height, degrees.
@@ -92,16 +95,27 @@ export class Sky {
     c.left = c.bottom = -reach;
     c.right = c.top = reach;
     c.updateProjectionMatrix();
-    const px = (2 * reach) / s.mapSize.x;
+    const px = (c.userData.dot = (2 * reach) / s.mapSize.x);
     s.bias = -0.00001 - px * 0.00006;
     s.normalBias = Math.min(2.5, 0.05 + px * 0.9);
     this.sun.target.position.set(x, y, z);
     this.sun.position.copy(this.toSun).multiplyScalar(12000).add(this.sun.target.position);
     this.sun.target.updateMatrixWorld();
     s.needsUpdate = true;
+    this.due.done();
+  }
+  private readonly due = new Due();
+  /** Something new stands in its light, in a square or anywhere: draw the shadows again, not more often than every `least` seconds. */
+  grown(where?: Patch, least = 0) {
+    if (!where || reaches(where, this.lit.x, this.lit.z, 1.5 * this.lit.w)) this.due.ask(least);
   }
   /** Keep the shadows where the camera looks. Moves only when the view has changed enough to matter. */
-  follow(eye: THREE.Vector3, aim: THREE.Vector3) {
+  follow(eye: THREE.Vector3, aim: THREE.Vector3, dt: number) {
+    this.due.tick(dt);
+    if (this.due.ready) {
+      this.sun.shadow.needsUpdate = true;
+      this.due.done();
+    }
     const d = eye.distanceTo(aim), reach = THREE.MathUtils.clamp(d * 1.5, 160, 8500), mid = aim.clone().lerp(eye, 0.25);
     const off = Math.hypot(mid.x - this.lit.x, mid.z - this.lit.z);
     if (off < this.lit.w * 0.22 && reach > this.lit.w * 0.7 && reach < this.lit.w * 1.35) return;
