@@ -58,7 +58,7 @@ export class Exploring {
     this.out.disabled = false;
   }
   private animals(): Promise<Wild> {
-    return (this.coming.wild ??= Promise.all([import("./wild.ts"), this.pictures()]).then(([m, from]) => m.Wild.load(this.land, from)).then((w) => (this.wild = w)));
+    return (this.coming.wild ??= Promise.all([import("./wild.ts"), this.pictures()]).then(([m, from]) => (this.wild = new m.Wild(this.land, from))));
   }
   private failed = (e: Error) => {
     console.warn(`the animals didn't load: ${e.message}`);
