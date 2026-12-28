@@ -6,6 +6,7 @@ import * as THREE from "three";
 import type { RoadLine } from "./cover.ts";
 import { SEASON_GLSL, type Season } from "./groundGlsl.ts";
 import type { Patch } from "../map/tiles.ts";
+import { spell } from "./share.ts";
 import type { Terrain } from "./terrain.ts";
 
 /** A square of ground, m, and the spots along its side whose height and colour are kept. */
@@ -154,7 +155,7 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.0,
     }
     const from = performance.now();
     for (const { k, q } of todo.sort((a, b) => a.d - b.d)) {
-      if (performance.now() - from > SPELL) {
+      if (performance.now() - from > spell(SPELL)) {
         this.stale = true;
         break;
       }

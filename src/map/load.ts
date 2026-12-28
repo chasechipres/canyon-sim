@@ -1,6 +1,6 @@
 // Fetches the map in the browser, a tile at a time.
 import type { Meta, Roof } from "./decode.ts";
-import { PHOTO, mapFetch, photoFile } from "./files.ts";
+import { PHOTO, counted, mapFetch, photoFile } from "./files.ts";
 import type { Ground, LoadJob } from "./load.worker.ts";
 import { decodePlants, unzip, type PlantSquare, type TileTrees } from "./tiles.ts";
 import { joinGrids, squaresIn, type SquareFile, type Window } from "./window.ts";
@@ -22,16 +22,16 @@ function unpack<T>(job: LoadJob): Promise<T> {
     worker.onerror = () => waiting.forEach((w) => w.no(new Error("the map loader stopped")));
   }
   const id = ++jobs;
-  return new Promise<T>((ok, no) => {
+  return counted(new Promise<T>((ok, no) => {
     waiting.set(id, { ok: ok as (v: never) => void, no });
     worker!.postMessage({ ...job, id });
-  });
+  }));
 }
 
 async function json<T>(file: string): Promise<T> {
   const r = await mapFetch(dataUrl(file));
   if (!r.ok) throw new Error(`${file} didn't load (${r.status})`);
-  return r.json();
+  return counted(r.json() as Promise<T>);
 }
 
 /** Squares already fetched: the homes, the car and the animals share them. */

@@ -70,8 +70,11 @@ test("every tree shape has a full and a lighter model, and nothing is heavier th
 });
 
 test("the model files are small, and hold every part the houses use", () => {
-  const all = readdirSync(file(""), { recursive: true, encoding: "utf8" }).reduce((s, f) => s + statSync(file(f)).size / 1024, 0);
+  const phone = readdirSync(file("phone")), all = readdirSync(file(""), { recursive: true, encoding: "utf8" }).filter((f) => !f.startsWith("phone")).reduce((s, f) => s + statSync(file(f)).size / 1024, 0);
   assert.ok(all < 10500, `${all} KB`);
+  // Phones get the plants' pictures at half the size (models/lighter.py).
+  assert.deepEqual(phone.sort(), ["aspen", "brush", "conifer", "maple", "oak"].flatMap((k) => [`${k}-facing.webp`, `${k}.webp`]));
+  for (const f of phone) assert.ok(statSync(file(`phone/${f}`)).size < 0.7 * statSync(file(f)).size, f);
   const names = shapes("house.glb");
   for (const p of new Set(layOut(house(), 3, slope, [7, -30]).parts.map((q) => q.part))) assert.ok(names.has(p), p);
 });

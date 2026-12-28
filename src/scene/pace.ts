@@ -3,6 +3,9 @@
 /** A picture that takes longer than this, s, is late: under 25 a second. Where the screen has dots to spare, under 48 already is. */
 const LATE = 0.04, SPARE = 1 / 48;
 
+/** Names of drawing done by the processor, in place of a graphics card: Chrome's, Linux's and Windows'. */
+export const soft = (name: string) => /swiftshader|llvmpipe|softpipe|software|basic render|\bwarp\b/i.test(name);
+
 export class Pace {
   private slow = 0;
   private good = 0;

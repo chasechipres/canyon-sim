@@ -89,7 +89,7 @@ const note = async (when) => {
 };
 
 await page.goto(`${url}?quality=low`);
-await page.waitForSelector("body[data-sharp]", { state: "attached" });
+await page.waitForSelector("#loading.done", { state: "attached" });
 await page.evaluate(async () => {
   const { view } = window.canyon;
   delete document.body.dataset.sharp;

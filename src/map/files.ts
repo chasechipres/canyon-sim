@@ -19,6 +19,15 @@ export function packOf(file: string): string | null {
 
 /** A pack is JSON: the files in it by name, each in base64. Plain text goes everywhere, and hosts squeeze it on the way. */
 export type Pack = Record<string, string>;
+/** How many files have come, for telling a slow line from one that hangs, and what to do as each one does. */
+export const files = { here: 0, more: () => {} };
+/** Count a file once all of it is here. */
+export async function counted<T>(file: Promise<T>): Promise<T> {
+  const got = await file;
+  files.here++;
+  files.more();
+  return got;
+}
 export const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 const packs = new Map<string, Promise<Pack>>();
@@ -51,5 +60,5 @@ export async function mapFetch(url: string): Promise<Response> {
 export async function photoFile(url: string): Promise<Blob> {
   const r = await mapFetch(url);
   if (!r.ok) throw new Error(`${url.split("/").pop()} didn't load (${r.status})`);
-  return r.blob();
+  return counted(r.blob());
 }

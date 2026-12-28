@@ -461,6 +461,25 @@ async function pins(page) {
   return wrong;
 }
 
+/** Nothing moves the canyon or opens anything while it's still loading. */
+async function held(page) {
+  const [moved, open] = await page.evaluate(async () => {
+    const { view } = window.canyon, sign = document.getElementById("loading"), from = view.camera.position.clone(), at = { bubbles: true, cancelable: true, clientX: 200, clientY: 300, pointerId: 5 };
+    const under = () => document.elementFromPoint(200, 300);
+    for (const [k, el] of [under(), document.body].entries()) {
+      el.dispatchEvent(new PointerEvent("pointerdown", { ...at, isPrimary: true }));
+      el.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: 320, isPrimary: true }));
+      el.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: -400 }));
+      for (const code of ["ArrowLeft", "KeyW", "Equal"]) el.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true }));
+      if (k) el.dispatchEvent(new PointerEvent("pointerup", at));
+    }
+    for (let k = 0; k < 10; k++) view.steer(0.05);
+    document.getElementById("drive").focus();
+    return [view.camera.position.distanceTo(from), sign.className !== "over" || under() !== sign && !sign.contains(under()) || document.activeElement.id === "drive"];
+  });
+  return moved > 0.01 ? [`the canyon moved ${moved.toFixed(1)} m while it was loading`] : open ? ["buttons could be reached while it was loading"] : [];
+}
+
 /** Everything that went wrong, and the numbers. */
 async function visit(name, screen) {
   const page = await browser.newPage(screen), wrong = [];
@@ -479,11 +498,10 @@ async function visit(name, screen) {
   // Simple shading: there is no graphics card here. The phone picks it by itself.
   await page.goto(`${url}?quality=low`);
   // Everything on the first screen is there as soon as the canyon is, not once the hills, the trees and the look have come too.
-  await page.waitForSelector("#loading.done", { state: "attached" });
+  await page.waitForSelector("#loading.over", { state: "attached" });
   if ((await buttons(page)).join() !== FIRST(await sky(page))) wrong.push(`when the canyon came up there were only these buttons: ${(await buttons(page)).join(", ")}`);
-  if (!(await page.locator("#arriving .ring").count())) wrong.push("nothing said that it was still loading");
-  await page.waitForSelector("body[data-sharp]", { state: "attached" });
-  await page.waitForSelector("#arriving", { state: "detached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
+  wrong.push(...await held(page));
+  await page.waitForSelector("#loading.done", { state: "attached", timeout: 150_000 }).catch(() => wrong.push("the loading sign never went away"));
   const seen = (Date.now() - began) / 1000, [e, n, high] = FROM[name];
   wrong.push(...await arrive(page, () => [...sizes.keys()]));
   const up = await page.evaluate(([e, n]) => { const { view, first } = window.canyon, half = first.meta.size_m / 2; return view.camera.position.y - view.terrain.heightAt(e - half, half - n); }, [e, n]);
