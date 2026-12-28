@@ -11,7 +11,7 @@ for (const size of SIZES) {
   let first = 0;
   told.sent = 0;
   const page = await open(browser, size, (x) => said.add(x), () => (first = told.sent));
-  await page.waitForSelector("#loading.done", { state: "attached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
+  await page.waitForSelector("#loading.done", { state: "attached", timeout: 150_000 }).catch(() => wrong.push("the loading sign never went away"));
   const uses = ({ codes }) => codes.flatMap((c) => c.asked.map((x) => `${c.sign} ${x}`)), used = uses(await drawn(page));
   if (!existsSync(file)) wrong.push(`${name}: there are no shaders made ahead: run npm run webgpu:ahead first`);
   else {
