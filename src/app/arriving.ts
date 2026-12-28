@@ -18,22 +18,23 @@ export class Arrival {
   private still = 0;
   private had = -1;
   /** @param dt seconds since the last picture  @param here everything for this view has come  @param files how many files have, so far
+   *  @param patience how long to wait for quick pictures once everything has
    *  @returns "ready", or "late" when it's open before that, or null while it's still loading */
-  turn(dt: number, here: boolean, files: number): "ready" | "late" | null {
+  turn(dt: number, here: boolean, files: number, patience = PATIENCE): "ready" | "late" | null {
     this.t += dt;
     this.still = files === this.had ? this.still + dt : 0;
     this.had = files;
     if (here) {
       this.since += dt;
       this.even = dt < QUICK ? this.even + dt : 0;
-      if (this.even >= EVEN || this.since >= PATIENCE) return "ready";
+      if (this.even >= EVEN || this.since >= patience) return "ready";
     }
     return this.still >= STUCK || this.t >= MOST ? "late" : null;
   }
 }
 
-/** How many files the opening view takes, about, on a phone and on a computer. Counted in Chrome, December 27, 2026. */
-export const FILES = { light: 225, full: 300 };
+/** How many files the opening view takes, about, on a phone and on a computer, and how many of them are the detailed models. Counted in Chrome, December 27, 2026. */
+export const FILES = { light: 225, full: 300, models: 36 };
 /** The share of the lines that's lit: the app itself has come, which is the first of it, then file by file, and the last bit is for
  * everything to move smoothly. */
 export const lit = (here: number, all: number) => 0.06 + 0.88 * Math.min(1, here / all);
@@ -52,6 +53,8 @@ export class Gate {
   open = false;
   /** How many files it takes, about. */
   all = FILES.full;
+  /** Seconds to wait for quick pictures once everything is here. */
+  patience = PATIENCE;
   /** Waits until people can move. */
   readonly opened: Promise<void>;
   private free = () => {};
@@ -84,7 +87,7 @@ export class Gate {
     if (this.open || !this.rescue) return;
     const now = performance.now(), { here } = this.state();
     // A page that was put away for a while has no picture to be late with.
-    const how = this.it.turn(Math.min(1, (now - this.last) / 1000), here, files.here);
+    const how = this.it.turn(Math.min(1, (now - this.last) / 1000), here, files.here, this.patience);
     this.last = now;
     if (how) this.go(how === "late");
   }

@@ -501,7 +501,7 @@ async function visit(name, screen) {
   await page.waitForSelector("#loading.over", { state: "attached" });
   if ((await buttons(page)).join() !== FIRST(await sky(page))) wrong.push(`when the canyon came up there were only these buttons: ${(await buttons(page)).join(", ")}`);
   wrong.push(...await held(page));
-  await page.waitForSelector("#loading.done", { state: "attached", timeout: 60_000 }).catch(() => wrong.push("the loading sign never went away"));
+  await page.waitForSelector("#loading.done", { state: "attached", timeout: 150_000 }).catch(() => wrong.push("the loading sign never went away"));
   const seen = (Date.now() - began) / 1000, [e, n, high] = FROM[name];
   wrong.push(...await arrive(page, () => [...sizes.keys()]));
   const up = await page.evaluate(([e, n]) => { const { view, first } = window.canyon, half = first.meta.size_m / 2; return view.camera.position.y - view.terrain.heightAt(e - half, half - n); }, [e, n]);

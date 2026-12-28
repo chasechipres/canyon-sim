@@ -44,7 +44,9 @@ async function main() {
     return { here };
   }, (late) => {
     settle();
+    view.held = false;
     if (trouble) page.say(trouble, 8);
+    else if (view.soft) page.say("This browser isn't using a graphics card, so the canyon is simpler and moves slowly. Turning on hardware acceleration in its settings may help.", 20);
     else if (late) page.say("Some of the canyon is still loading, so it may not move smoothly yet.", 8);
     else if (!matchMedia("(pointer: coarse)").matches) page.say("Drag to move, scroll to zoom. Hold the right button and drag to look around.", 10);
     else if (!recall(HANDS)) page.say("Drag to move. Pinch to zoom, twist to turn, slide two fingers up or down to tilt.", 12);
@@ -59,17 +61,19 @@ async function main() {
   }
   const asked = new URLSearchParams(location.search).get("quality");
   const light = asked === "low" || (asked !== "high" && (Math.min(innerWidth, innerHeight) < 700 || (navigator.hardwareConcurrency ?? 8) <= 2));
-  if (light) gate.all = FILES.light;
   try {
-    view = new View(document.getElementById("view")!, first, light);
+    view = new View(document.getElementById("view")!, first, light, !asked);
   } catch {
     say.textContent = "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
     return;
   }
+  view.held = !gate.open;
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
   const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
   const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
-  const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || (light && (nav.deviceMemory ?? 8) <= 2));
+  const rich = wants ? wants !== "simple" : !(nav.connection?.saveData || view.soft || (light && (nav.deviceMemory ?? 8) <= 2));
+  gate.all = (view.light ? FILES.light : FILES.full) - (rich ? 0 : FILES.models);
+  if (view.soft) gate.patience = 0; // it never gets smooth
   if (rich) void view.fetchModels(); // everything has to come before anyone can move, so all of it at once
   try {
     await view.begin();

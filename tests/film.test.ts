@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { sunThrough } from "../src/scene/filmSky.ts";
 import { Due } from "../src/scene/due.ts";
-import { Pace } from "../src/scene/pace.ts";
+import { Pace, soft } from "../src/scene/pace.ts";
 import { Pauses, Turns } from "../src/scene/share.ts";
 import { finerThan } from "../src/scene/spare.ts";
 import { Sky } from "../src/scene/sky.ts";
@@ -51,6 +51,11 @@ test("a picture that got softer sharpens again once drawing keeps up, and a slow
   assert.equal(dense((sharp) => 0.026 + 0.006 * sharp).sharp, -1);
   assert.deepEqual(dense(() => 0.0333), { sharp: 0, steps: 2 }, "a screen that asks for 30");
   assert.equal(dense(() => 0.0167).steps, 0);
+});
+
+test("drawing without a graphics card is told by its name", () => {
+  for (const name of ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)", "llvmpipe (LLVM 17.0.6, 256 bits)", "ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11)", "Apple Software Renderer"]) assert.ok(soft(name), name);
+  for (const name of ["Apple GPU", "ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Pro, Unspecified Version)", "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)", "Mali-G78", "Adreno (TM) 740"]) assert.ok(!soft(name), name);
 });
 
 test("a night has light to see by under any sky, and a day none of it", () => {
