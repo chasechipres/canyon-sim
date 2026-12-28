@@ -44,6 +44,7 @@ async function main() {
     return { here };
   }, (late) => {
     settle();
+    view.held = false;
     if (trouble) page.say(trouble, 8);
     else if (view.soft) page.say("This browser isn't using a graphics card, so the canyon is simpler and moves slowly. Turning on hardware acceleration in its settings may help.", 20);
     else if (late) page.say("Some of the canyon is still loading, so it may not move smoothly yet.", 8);
@@ -66,6 +67,7 @@ async function main() {
     say.textContent = "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
     return;
   }
+  view.held = !gate.open;
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
   const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
   const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };

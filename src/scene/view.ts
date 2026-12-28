@@ -57,6 +57,8 @@ export class View {
   readonly light: boolean;
   /** There's no graphics card to draw with, or the browser doesn't use it. */
   readonly soft: boolean = false;
+  /** Nobody can move it yet: only its sharpness changes, because another look would take longer to make than it saves. */
+  held = false;
   /** Every frame, with seconds since the last. */
   onFrame: (dt: number) => void = () => {};
   /** Every frame, once the camera is where it's drawn from. */
@@ -556,7 +558,8 @@ export class View {
       this.resize();
     }
     if (turn >= 0) return;
-    if (this.wearing && this.sharp < 0.7) {
+    if (this.held && this.sharp <= 0.5) return;
+    if (this.wearing && this.sharp < 0.7 && !this.held) {
       // The plain look first, before the picture gets blurry.
       this.sharp = 1;
       void this.setFilm(null);
