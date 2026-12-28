@@ -57,7 +57,7 @@ export class View {
   readonly light: boolean;
   /** There's no graphics card to draw with, or the browser doesn't use it. */
   readonly soft: boolean = false;
-  /** Nobody can move it yet: only its sharpness changes, because another look would take longer to make than it saves. */
+  /** Nobody can move it yet. It stays as sharp as it is, because a change of size can hold a slow device up for longer than it saves. */
   held = false;
   /** Every frame, with seconds since the last. */
   onFrame: (dt: number) => void = () => {};
@@ -558,8 +558,7 @@ export class View {
       this.resize();
     }
     if (turn >= 0) return;
-    if (this.held && this.sharp <= 0.5) return;
-    if (this.wearing && this.sharp < 0.7 && !this.held) {
+    if (this.wearing && this.sharp < 0.7) {
       // The plain look first, before the picture gets blurry.
       this.sharp = 1;
       void this.setFilm(null);
@@ -618,8 +617,8 @@ export class View {
   }
   /** @param dt seconds to move on by  @param show whether to draw it too  @param took how long ago the last one was */
   private draw(dt: number, show = true, took = dt) {
-    // One long stop isn't slowness, but a few in a row are. While it's loading, what holds a picture up is the loading.
-    if (document.body.dataset.sharp && !document.hidden && !rush.on) this.pacing(Math.min(0.25, took));
+    // One long stop isn't slowness, but a few in a row are.
+    if (document.body.dataset.sharp && !document.hidden && !this.held) this.pacing(Math.min(0.25, took));
     this.onFrame(dt);
     this.time.value += dt;
     this.blow(dt);
