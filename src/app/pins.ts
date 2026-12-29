@@ -20,7 +20,7 @@ export const PLACES: readonly Place[] = [
   // It hangs over the radio towers, the tallest 61 m: on the ground, its name would hide them from far away.
   { name: "Lewis Peak", at: [3824, 10511.7], far: 1500, up: 65, drive: { at: [3809, 10475], to: [-0.28, -0.96] } }, // 40 m down the track: nearer, a tower's leg is at the door
   // On the road's own line (OpenStreetMap, "West Elk Road"), over 100 m from any building.
-  { name: "Elk Road", at: [3015.4, 6117.4], far: 700, up: 0, drive: { to: [-1, 0] } }, // the other way the road goes down too, to a dead end
+  { name: "Elk Road", at: [3015.4, 6117.4], far: 700, up: 0, drive: { at: [2238.4, 6155.0], to: [1, 0.02] } }, // further along Elk Road
   // On Tollgate Canyon Road's own line (OpenStreetMap), by the I-80 ramps. A drive starts just up the road, where it's flat, and goes up the canyon.
   { name: "Tollgate Entrance", at: [4689.3, 1630.9], far: 700, up: 0, drive: { at: [4672, 1621], to: [-1, 0] } },
 ];
