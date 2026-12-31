@@ -95,3 +95,20 @@ test("headlight beams show in snow, rain and fog, in heavy snow most, and not in
   assert.equal(shows(0, 0, 0), 0);
   assert.ok(shows(0, 2.4, 0) > shows(0, 0.3, 0) && shows(0, 2.4, 0) > shows(7, 0, 0) && shows(7, 0, 0) > 0.02 && shows(0, 0, 0.006) > 0.02 && shows(30, 9, 1) === 1);
 });
+
+test("many roads are worked out over several pictures, and the last whole picture stays until the next is", () => {
+  const lanes = new Lanes(512), real = performance.now, slow = () => (clock += 5);
+  let clock = 0;
+  lanes.update({ x: 0, z: 0 }, 3, [road(9)]);
+  performance.now = slow; // every look at the clock finds the time is up
+  try {
+    lanes.again();
+    const many = Array.from({ length: 100 }, (_, k) => road(5, 10 + k / 10));
+    lanes.update({ x: 0, z: 0 }, 3, many);
+    assert.ok(lanes.behind && read(lanes, 0.5, 0.5), "still the old one");
+    for (let k = 0; k < 10 && lanes.behind; k++) lanes.update({ x: 0, z: 0 }, 3, []);
+  } finally {
+    performance.now = real;
+  }
+  assert.ok(!lanes.behind && !read(lanes, 0.5, 0.5) && read(lanes, 10.5, 0.5));
+});

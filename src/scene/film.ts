@@ -10,6 +10,7 @@ import { reaches, type Patch } from "../map/tiles.ts";
 import { CLEARER, MIST_TALL, air } from "./air.ts";
 import { Due } from "./due.ts";
 import { SkyPicture } from "./filmSky.ts";
+import { shadowPicture } from "./spare.ts";
 import type { Sky } from "./sky.ts";
 
 /** What can be turned on by itself, to see what each part does. */
@@ -360,11 +361,11 @@ export class Film extends Pass {
     const { bloom } = this, own = [this.air, this.smooth, this.compose, this.measure, this.adapt, this.blur].map((q) => q.material as THREE.Material);
     return { steps: [...own, ...this.skyPicture.materials, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial], last: [this.grade.material as THREE.Material] };
   }
-  /** The scene's lights and air as they are with the film look on, for having code made while it's still off. */
-  get setting(): THREE.Scene {
-    const like = new THREE.Scene(), { sky, scene, parts, suns } = this;
-    like.fog = parts.haze ? null : sky.fog;
-    like.children = scene.children.filter((o) => (o as THREE.Light).isLight && (!parts.shadows || o !== sky.sun)).concat(parts.shadows ? suns : []); // not add(): they belong to the scene
+  /** The scene's lights and air as they are with the film look on, or off, for having code made before it is. */
+  setting(on = true): THREE.Scene {
+    const like = new THREE.Scene(), { sky, scene, parts, suns } = this, own = on && parts.shadows;
+    like.fog = on && parts.haze ? null : sky.fog;
+    like.children = scene.children.filter((o) => (o as THREE.Light).isLight && o !== sky.sun && !suns.includes(o as THREE.DirectionalLight)).concat(own ? suns : [sky.sun]); // not add(): they belong to the scene
     return like;
   }
   /** Put the film's lights and sky in the scene, or take them out again. */
@@ -448,6 +449,7 @@ export class Film extends Pass {
       s.position.copy(this.sky.toSun).multiplyScalar(12000).add(was);
       s.updateMatrixWorld();
       s.target.updateMatrixWorld();
+      s.shadow.map ??= shadowPicture(s.shadow);
       s.shadow.needsUpdate = true;
     });
   }

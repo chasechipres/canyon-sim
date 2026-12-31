@@ -5,7 +5,6 @@ import type { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { repaint } from "./picture.ts";
 import type { Patch } from "../map/tiles.ts";
 import { loadRoofs, loadSquare, loadTile, loadTrees, type FirstLook } from "../map/load.ts";
 import { withSheds } from "../map/masts.ts";
@@ -34,6 +33,10 @@ import { Terrain } from "./terrain.ts";
 import { Touch } from "./touch.ts";
 import { Forest } from "./trees.ts";
 import type { Turf } from "./turf.ts";
+
+/** From this high up nothing is near enough for what covers the ground to show, m: it has faded out by 140 m (groundDetail.ts), and this leaves
+ * room for a steep hillside that's nearer than the ground right below. Plants, which ask it for roads, start from 110 m. An estimate. */
+const COVERED = 250;
 
 type Drawn = Parameters<NonNullable<Parameters<THREE.WebGLRenderer["setOpaqueSort"]>[0]>>[0];
 /** Which of two things to draw first. */
@@ -111,7 +114,6 @@ export class View {
     // has its own. What always follows the camera, like the trees and homes close by, isn't culled, and comes before the rest.
     r.setOpaqueSort(nearFirst);
     this.canvas = r.domElement;
-    this.canvas.addEventListener("webglcontextrestored", () => void repaint());
     host.appendChild(this.canvas);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 3, 40000);
@@ -222,7 +224,7 @@ export class View {
   }
   /** Everything the view from here needs has come. */
   get settled(): boolean {
-    return this.terrain.settled && this.forest.settled && this.buildings.settled && !this.turns.behind && !this.brush.behind && !(this.detailed && this.turf?.behind);
+    return this.terrain.settled && this.forest.settled && this.buildings.settled && !this.turns.behind && !(this.airs.cover > 0 && this.terrain.lanes.behind) && !this.banks.behind && !(this.wearing && this.roadside?.behind) && !this.brush.behind && !(this.detailed && this.turf?.behind);
   }
   /** Fetch everything the view from here needs, without drawing. */
   async arrive(): Promise<void> {
@@ -325,7 +327,7 @@ export class View {
       this.renderer.initTexture(t);
     }
     await pauses.rest();
-    await this.warm(this.forest.prepare(models), this.wearing ? this.film!.setting : this.scene);
+    await this.warm(this.forest.prepare(models), this.wearing ? this.film!.setting() : this.scene);
   }
 
   /** Above 0 while the code for a new look is being made: the last picture stays up for that moment, and the page goes on. */
@@ -340,10 +342,10 @@ export class View {
     }
   }
   /** Have the code for drawing something made beside the page, so that its first picture doesn't hold up the rest. */
-  async warm(o: THREE.Object3D = this.scene, lit: THREE.Scene = this.scene): Promise<void> {
+  async warm(o: THREE.Object3D = this.scene, lit: THREE.Scene = this.scene, to: THREE.WebGLRenderTarget | null = this.composer?.readBuffer ?? null): Promise<void> {
     try {
       const { warm } = await import("./ready.ts");
-      await warm(this.renderer, o, lit, this.camera, this.composer?.readBuffer ?? null);
+      await warm(this.renderer, o, lit, this.camera, to);
     } catch (e) {
       console.warn(`couldn't get ready ahead: ${(e as Error).message}`); // then it's done on the way
     }
@@ -379,15 +381,30 @@ export class View {
     return this.filming && !!this.film;
   }
   get filmed(): boolean {
-    return this.filming;
+    return this.asked ?? this.filming;
   }
+  /** What the film look is about to be, while the code for that is made. */
+  private asked: boolean | null = null;
   /** Turn the film look on, whole or without some parts, or off with null. */
   async setFilm(parts: Partial<FilmParts> | null): Promise<void> {
-    this.filming = !!parts;
-    if (parts && !(await this.fetchFilm())) this.filming = false;
-    if (parts && !this.filming) return this.onFilm(false); // it didn't come, or was turned off again meanwhile
+    const on = (this.asked = !!parts);
+    this.onFilm(on);
+    if (on && !(await this.fetchFilm())) {
+      this.asked = null;
+      return this.onFilm(this.filming); // it didn't come
+    }
+    if (this.film && on !== this.filming) await this.foresee(on);
+    if (this.asked !== on) return; // changed again meanwhile
+    this.asked = null;
+    this.filming = on;
     if (this.film) await this.change(() => this.wearFilm(parts));
-    this.onFilm(this.filming);
+  }
+  /** Have the code made for the look that isn't worn, and go on drawing the one that is. */
+  private async foresee(on: boolean) {
+    if (on && !this.composer) return; // on a phone it comes at the press of a button only, which waits for it
+    const like = new THREE.Group();
+    like.children = this.scene.children.filter((o) => !(o as THREE.Light).isLight).concat(on ? this.roadside!.group : []); // not add(): they belong to the scene
+    await this.warm(like, this.film!.setting(on), on || !this.light ? undefined : null);
   }
   private async fetchFilm(): Promise<Film | null> {
     try {
@@ -413,6 +430,7 @@ export class View {
     if (this.filming) {
       this.composer ??= new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.passes = [film];
+      this.composer.writeBuffer.dispose(); // the plain look's second picture, as big as the screen: it's made again when it's needed
       this.scene.add(roadside.group);
     } else {
       if (this.composer) this.composer.passes = this.plainPasses;
@@ -551,6 +569,7 @@ export class View {
    * with dots to spare. In
    * the end the simple shapes take the place of the detailed ones. Sharpness comes back once it keeps up; the rest is a button away. */
   private pacing(dt: number) {
+    if (this.asked !== null) return; // it's about to be quicker
     // Down to 1.2 dots of the screen for each of the picture's own, softness hardly shows.
     const turn = this.pace.turn(dt, Math.min(devicePixelRatio, 2) * (this.sharp - 0.17) >= 1.2);
     if (turn > 0 && this.sharp < 1) {
@@ -587,7 +606,7 @@ export class View {
     this.turns.run([
       () => { if (this.airs.cover > 0) this.terrain.lanes.update(p, up, this.buildings.roads()); },
       () => { if (this.banks.update(p, this.airs.cover, () => this.buildings.roads())) this.reshade(); },
-      () => { if (this.detailed || up < 110) this.cover.update(p); }, // nothing grows on roads, and plants start from this high
+      () => { if (up < COVERED) this.cover.update(p); },
       () => this.brush.update(p),
       () => { if (this.detailed) this.turf?.update(this.camera, up); },
       () => { if (verge) roadside!.update(p, dt * (0.4 + 0.12 * Math.hypot(this.airs.east, this.airs.south))); },

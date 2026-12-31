@@ -7,6 +7,13 @@ const HURRIED = 60;
 /** How long a piece of work may keep a picture waiting: `ms`, or longer while nobody can move. */
 export const spell = (ms: number) => (rush.on ? HURRIED : ms);
 
+/** Goes on with a long job for about `ms`, up to where it next yields. @returns whether it's done */
+export function goOn(job: Generator<void>, ms: number): boolean {
+  const from = performance.now();
+  while (!job.next().done) if (performance.now() - from > spell(ms)) return false;
+  return true;
+}
+
 /** What there is to do for each picture, in order. When that takes long, the rest waits for the next picture and goes first there. */
 export class Turns {
   private next = 0;

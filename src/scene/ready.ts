@@ -54,10 +54,13 @@ export async function warm(renderer: THREE.WebGLRenderer, o: THREE.Object3D, sce
   scene.fog = fog;
   renderer.setRenderTarget(was);
   await Promise.all(all);
+  // While the canyon is drawn meanwhile, three.js takes its materials for ready: it looks at the code they're drawn with now.
+  const made = (renderer.info?.programs ?? []) as unknown as { isReady(): boolean }[];
+  while (!made.every((p) => p.isReady())) await new Promise((ok) => setTimeout(ok, 10));
 }
 /** The same for materials that fill the whole screen. */
 export async function warmQuads(renderer: THREE.WebGLRenderer, materials: THREE.Material[], toScreen: boolean): Promise<void> {
-  const root = new THREE.Scene(), was = renderer.getRenderTarget(), shape = new THREE.PlaneGeometry(2, 2);
+  const root = new THREE.Scene(), was = renderer.getRenderTarget(), shape = new THREE.PlaneGeometry(2, 2).deleteAttribute("normal"); // as three.js fills a screen: it makes other code for shapes that have them
   for (const m of materials) root.add(new THREE.Mesh(shape, m));
   renderer.setRenderTarget(toScreen ? null : blank);
   const made = renderer.compileAsync(root, new THREE.Camera());

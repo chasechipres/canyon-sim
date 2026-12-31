@@ -6,10 +6,13 @@ import { reaches, type Patch } from "../map/tiles.ts";
 import type { RoadLine } from "./cover.ts";
 import { NOISE_GLSL } from "./groundGlsl.ts";
 import { BANKS, CLEAR, SNOW_GLSL, TONED_GLSL } from "./snow.ts";
+import { goOn } from "./share.ts";
 import { emptyShape, finerThan } from "./spare.ts";
 import type { Terrain } from "./terrain.ts";
 
 const STEP = 0.6;
+/** Milliseconds a picture may wait for new banks, as for the picture of the roads (snow.ts). */
+const SPELL = 4;
 /** How far off the banks are drawn from every spot, m. */
 const FINE = 32;
 /** Roads narrower than this are driveways and tracks: no poles, and lower banks, m. */
@@ -80,6 +83,8 @@ export class Banks {
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private readonly eye = { value: new THREE.Vector3() };
   private stale = true;
+  /** New banks, while they're being laid. The last ones stand until these are done. */
+  private job: Generator<void> | null = null;
   private readonly terrain: Terrain;
   private readonly road: (x: number, z: number) => number | null;
 
@@ -181,14 +186,22 @@ if (thin > 0.01) {
     this.eye.value.copy(eye);
     this.group.visible = low && cover > 0.35;
     if (!this.group.visible) return was;
-    if (!this.stale && Math.hypot(eye.x - at.x, eye.z - at.z) < this.reach * 0.17) return !was;
-    this.stale = false;
-    at.copy(eye);
-    this.lay([...roads()].filter((r) => r.width >= 4 && !(r.paved && r.width >= CLEAR)));
+    if (!this.job) {
+      if (!this.stale && Math.hypot(eye.x - at.x, eye.z - at.z) < this.reach * 0.17) return !was;
+      this.stale = false;
+      at.copy(eye);
+      this.job = this.lay([...roads()].filter((r) => r.width >= 4 && !(r.paved && r.width >= CLEAR)));
+    }
+    if (!goOn(this.job, SPELL)) return !was;
+    this.job = null;
     return true;
   }
+  /** New banks are still being laid: it goes on with every update. */
+  get behind(): boolean {
+    return this.group.visible && !!this.job;
+  }
 
-  private lay(roads: RoadLine[]) {
+  private *lay(roads: RoadLine[]): Generator<void> {
     const { terrain: t, at, reach, poles } = this, pos: number[] = [], skin: number[] = [], up: number[] = [], tri: number[] = [], normal: number[] = [];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tip = new THREE.Vector3(), foot = new THREE.Vector3(), size = new THREE.Vector3(THICK, TALL, THICK), upward = new THREE.Vector3(0, 1, 0);
     const ground = (x: number, z: number) => Math.max(t.drawnAt(x, z), this.road(x, z) ?? -1e9);
@@ -255,8 +268,10 @@ if (thin > 0.01) {
             tri.push(foot + k);
           }
         }
+        yield;
       }
     }
+    yield;
     poles.count = n;
     poles.instanceMatrix.needsUpdate = true;
     const g = new THREE.BufferGeometry();

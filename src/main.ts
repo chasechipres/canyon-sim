@@ -3,6 +3,7 @@ import { FILES, Gate } from "./app/arriving.ts";
 import { h } from "./app/dom.ts";
 import { explore } from "./app/explore.ts";
 import { filmSwitch } from "./app/filmSwitch.ts";
+import { gone, lately } from "./app/lost.ts";
 import { Pins } from "./app/pins.ts";
 import { shell, type Shell } from "./app/shell.ts";
 import { Skies } from "./app/skies.ts";
@@ -64,9 +65,10 @@ async function main() {
   try {
     view = new View(document.getElementById("view")!, first, light, !asked);
   } catch {
-    say.textContent = "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
+    say.textContent = lately() ? "The graphics stopped. Wait a minute, then reload the page." : "This browser can't draw 3D graphics (WebGL). Try another browser, or turn on hardware acceleration.";
     return;
   }
+  view.canvas.addEventListener("webglcontextlost", () => gone());
   view.held = !gate.open;
   // Trees, homes and ground made in Blender. On unless asked for otherwise here, in the address, or by a small phone.
   const LOOK = "canyon.detail", wants = new URLSearchParams(location.search).get("detail") ?? recall(LOOK);
