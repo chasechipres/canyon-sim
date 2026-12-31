@@ -38,6 +38,8 @@ import type { Turf } from "./turf.ts";
  * room for a steep hillside that's nearer than the ground right below. Plants, which ask it for roads, start from 110 m. An estimate. */
 const COVERED = 250;
 
+/** What the scene is drawn into before the last steps to the screen. */
+const filmed = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 type Drawn = Parameters<NonNullable<Parameters<THREE.WebGLRenderer["setOpaqueSort"]>[0]>>[0];
 /** Which of two things to draw first. */
 export const nearFirst = (a: Drawn, b: Drawn) =>
@@ -182,7 +184,7 @@ export class View {
 
     if (light) this.composer = null;
     else {
-      this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+      this.composer = new EffectComposer(r, filmed());
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.55, 1.0));
       this.composer.addPass(new OutputPass());
@@ -298,6 +300,11 @@ export class View {
     if (on === this.detailed) return;
     this.detailed = on;
     const models = on ? await this.fetchModels(from) : null;
+    if (!on) {
+      const like = this.forest.prepare(null);
+      like.children.push(...this.brush.simplest, ...this.buildings.simplest); // not add(): the plants belong to the scene
+      await this.warm(like, this.wearing ? this.film!.setting() : this.scene);
+    }
     if (on && !models) this.detailed = false;
     else if (this.detailed === on) await this.change(() => this.wear(models)); // unless it was changed again meanwhile
     this.onDetail(this.detailed);
@@ -401,10 +408,10 @@ export class View {
   }
   /** Have the code made for the look that isn't worn, and go on drawing the one that is. */
   private async foresee(on: boolean) {
-    if (on && !this.composer) return; // on a phone it comes at the press of a button only, which waits for it
     const like = new THREE.Group();
     like.children = this.scene.children.filter((o) => !(o as THREE.Light).isLight).concat(on ? this.roadside!.group : []); // not add(): they belong to the scene
-    await this.warm(like, this.film!.setting(on), on || !this.light ? undefined : null);
+    const to = on ? this.composer?.readBuffer ?? filmed() : this.light ? null : undefined;
+    await this.warm(like, this.film!.setting(on), to);
   }
   private async fetchFilm(): Promise<Film | null> {
     try {
@@ -428,7 +435,7 @@ export class View {
     const film = this.film!, roadside = this.roadside!;
     if (parts) film.parts = { ...film.all, ...parts };
     if (this.filming) {
-      this.composer ??= new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+      this.composer ??= new EffectComposer(this.renderer, filmed());
       this.composer.passes = [film];
       this.composer.writeBuffer.dispose(); // the plain look's second picture, as big as the screen: it's made again when it's needed
       this.scene.add(roadside.group);

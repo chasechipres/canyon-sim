@@ -81,8 +81,8 @@ export class Forest {
   /** Swap the simple trees for the detailed ones. */
   /** Take the pictures of the detailed trees before they're wanted.
    * @returns something drawn like them, to have the code for it made */
-  prepare(models: Models): THREE.Object3D {
-    const look = (this.fine ??= fineLook(this.renderer, this.dress, this.light, models.trees)), like = new THREE.Group();
+  prepare(models: Models | null): THREE.Object3D {
+    const look = models ? (this.fine ??= fineLook(this.renderer, this.dress, this.light, models.trees)) : this.plain, like = new THREE.Group();
     look.turn(this.season.uBare.value > BARE);
     look.levels.forEach(({ shapes, mats, shades }) => shapes.forEach((shape, k) => like.add(Object.assign(new THREE.Mesh(shape, mats[k]), { customDepthMaterial: shades[k], castShadow: true, receiveShadow: true }))));
     like.add(Object.assign(new THREE.Mesh(this.card, look.far), { customDepthMaterial: look.farShade, castShadow: true, receiveShadow: true }));

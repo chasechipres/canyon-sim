@@ -20,9 +20,10 @@ export const mph = (ms: number) => `${Math.round(ms * 2.237)} mph`;
 export const degF = (c: number) => `${Math.round(c * 1.8 + 32)}°F`;
 const at = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", minute: "2-digit" });
 export const clock = (ms: number) => at.format(ms);
+const canyonHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" }); // making one takes far longer than using it
 /** The moment a clock hour on a given day (YYYY-MM-DD) happens in the canyon, whichever side of a clock change. */
 export function canyonTime(day: string, hour: number): number {
   const guess = Date.parse(`${day}T${String(hour).padStart(2, "0")}:00Z`);
-  const shown = Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" }).format(guess + 7 * 3600e3));
+  const shown = Number(canyonHour.format(guess + 7 * 3600e3));
   return guess + (shown === hour ? 7 : 6) * 3600e3;
 }
