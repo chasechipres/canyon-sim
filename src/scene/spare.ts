@@ -30,6 +30,15 @@ export function finerThan(dot: number, mesh: THREE.Mesh) {
   };
 }
 
+/** The picture a sun's shadows are drawn into, as three.js would make it (WebGLShadowMap.js), but for the colours: nobody looks at those, only
+ * at the distances, so they get one byte a dot and not four. At 4096 dots that's 50 MB less. */
+export function shadowPicture(s: THREE.DirectionalLightShadow): THREE.WebGLRenderTarget {
+  const { x, y } = s.mapSize, to = new THREE.WebGLRenderTarget(x, y, { format: THREE.RedFormat }), t = (to.depthTexture = new THREE.DepthTexture(x, y, THREE.UnsignedIntType));
+  t.compareFunction = THREE.LessEqualCompare;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  return to;
+}
+
 /** Nothing to draw yet, but with corners that have a direction, as they will: three.js makes different drawing code for those that don't. */
 export function emptyShape(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();

@@ -4,6 +4,7 @@ import type { Patch } from "../map/tiles.ts";
 import { reaches } from "../map/tiles.ts";
 import { MIST_TALL, air } from "./air.ts";
 import { Due } from "./due.ts";
+import { shadowPicture } from "./spare.ts";
 
 const mix = (stops: [number, number][], deg: number) => {
   // Colours by sun height, degrees.
@@ -112,6 +113,7 @@ export class Sky {
   /** Keep the shadows where the camera looks. Moves only when the view has changed enough to matter. */
   follow(eye: THREE.Vector3, aim: THREE.Vector3, dt: number) {
     this.due.tick(dt);
+    this.sun.shadow.map ??= shadowPicture(this.sun.shadow);
     if (this.due.ready) {
       this.sun.shadow.needsUpdate = true;
       this.due.done();

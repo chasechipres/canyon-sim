@@ -30,6 +30,8 @@ float surfaceAt(int layer, vec3 at, vec3 n, float bump) {
 /** Laying out a home takes about half a millisecond, and hundreds can come into view at once. This much of a picture's time
  * goes on it, ms, nearest first; the rest wait for the next picture. */
 const SPELL = 4;
+/** While there are more homes to lay out, the ones that are done go up this often, ms: by eye. */
+const AGAIN = 250;
 /** How far a home and its decks reach from its middle, m. */
 const REACH = 40;
 
@@ -88,6 +90,8 @@ export class Houses {
     this.some = light ? 700 : 1500;
     this.most = light ? 14 : 80;
     this.mat = this.material();
+    // One part that casts a shadow is there from the start, so the code for that is made along with the rest.
+    this.ask([...models.parts.keys()].find((n) => !n.startsWith("far-"))!, 0).mesh.count = 0;
   }
 
   /** Choose what each building in a square is made of. */
@@ -127,6 +131,8 @@ export class Houses {
     return this.late;
   }
   private late = false;
+  /** When the parts were last put up, ms. */
+  private put = -1e9;
 
   /** The new surfaces, over a square's own wall and roof shader. */
   surface(mat: THREE.Material, q: Dressed): THREE.Material {
@@ -266,24 +272,28 @@ export class Houses {
       if (d < this.some) near.push({ q, k, d });
     });
     near.sort((a, b) => a.d - b.d);
-    const lists = new Map<string, { p: House["parts"][number]; q: Dressed; k: number }[]>(), c = this.drawn;
-    Object.assign(c, { homes: 0, windowsOnly: 0, parts: 0, triangles: 0, draws: 0 });
-    near.forEach(({ q, k, d }, i) => {
-      const whole = d < this.full && i < this.most;
+    for (const { q, k } of near) {
       let plan = q.plans.get(k);
       if (!plan || plan.old) {
         if (performance.now() - from > spell(SPELL)) {
           this.late = true;
-          if (!plan) return;
+          break;
         }
-      }
-      if (!plan || (plan.old && !this.late)) {
         const [x, z] = q.homes.middle[k];
         plan = { old: false, house: layOut(q.homes.shells[k], q.homes.list[k].id, this.ground, this.road(x, z)) };
         q.plans.set(k, plan);
         (q.style.image.data as Float32Array)[4 * k + 1] = plan.house.stone;
         q.style.needsUpdate = true;
       }
+    }
+    // Putting them up takes as long as laying some out, so not after every few.
+    if (this.late && from - this.put < AGAIN) return;
+    this.put = from;
+    const lists = new Map<string, { p: House["parts"][number]; q: Dressed; k: number }[]>(), c = this.drawn;
+    Object.assign(c, { homes: 0, windowsOnly: 0, parts: 0, triangles: 0, draws: 0 });
+    near.forEach(({ q, k, d }, i) => {
+      const whole = d < this.full && i < this.most, plan = q.plans.get(k);
+      if (!plan) return;
       c[whole ? "homes" : "windowsOnly"]++;
       for (const p of plan.house.parts) {
         const name = whole ? p.part : `far-${p.part}`;

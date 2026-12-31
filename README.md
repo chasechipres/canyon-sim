@@ -292,6 +292,12 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - **What those two saved** (December 27, 2026, before and after on the same computer, which has no graphics card): the longest stop when getting in the car
   went from 0.27 s to 0.07, and flying to a herd from 0.55 s to 0.07. At a phone's size they went from 0.43 s to 0.07 and from 0.12 s to 0.05, and a flight
   draws a tenth of the shadows it did. None of it has been timed on a real phone or graphics card yet.
+- **What sharing out the rest saved** (December 31, 2026, one run each of the same flight and drive, before and after, on a computer with no graphics card and with the drawing itself left out, so this is
+  only the page's own work): the picture of the snowy roads, snow banks, road surfaces and the parts on homes are now worked out over several pictures too. Of about
+  1,650 pictures at a computer's size, 111 kept the page busy for over 16.7 ms, down from 196, and none for over 50, down from 17. The longest took 49 ms, down from 104.
+  At a phone's size, of about 1,750, it was 11, down from 53, and none, down from 12, and the longest took 32 ms, down from 101. How that feels on a real computer or phone hasn't been measured.
+- **If the browser takes the graphics card away**, which it may do after a driver crash or when memory runs out, the page opens again by itself, from the opening view (`src/app/lost.ts`).
+  If that happens twice within a minute it stops, and says to reload the page. It used to stay dark.
 - When a finer piece of ground arrives, only the homes, brush and roadsides on it are laid out again, a few milliseconds
   in each picture.
 - The brush and grass around you are worked out in squares of 12.5 m, once, and kept while they're near. So is the picture of roads and shade under
@@ -303,6 +309,8 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
 - Everything is drawn from near to far, the sky last, so what a hill or a tree hides costs next to nothing.
 - **Memory:** photos stay unpacked only on the graphics card, and the page unpacks the few it plants by, up to 20 at a time.
   A phone closes a page that holds too much.
+  A shadow picture keeps no colours, only distances: that saved 113 MB of about 870 on the card at a computer's size, counted from what the page asks for (December 31, 2026).
+  In five minutes of flying, driving and visiting animals there, what the page holds levels off.
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two.
@@ -338,7 +346,7 @@ the photo, the measured ground and where snow lies don't change. All of it is by
   line, width and colour are the map's; the rest is a guess.
 
 It's one pass in place of the plain look's, so turning it off gives back exactly the picture there was. If drawing falls
-behind, the app turns it off by itself before the picture gets blurry.
+behind, the app turns it off by itself before the picture gets blurry. The other look's drawing code is made ahead while the present one goes on being drawn.
 
 On a real computer (GeForce RTX 4060, Chrome, 1920 pixels wide, December 25, 2026) it added 2.0 to 3.7 ms to a picture, standing still. That was a few
 versions ago, and it hasn't been timed there since. On a real phone it hasn't been timed at all: phones start with it off.

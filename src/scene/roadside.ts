@@ -6,6 +6,7 @@ import type { RoadLine } from "./cover.ts";
 import { NOISE_GLSL } from "./groundGlsl.ts";
 import { SNOW_GLSL, TONED_GLSL } from "./snow.ts";
 import { reaches, type Patch } from "../map/tiles.ts";
+import { goOn } from "./share.ts";
 import { emptyShape, finerThan, sendFirst } from "./spare.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -15,6 +16,8 @@ const dice = (a: number, b: number, k: number) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 const STEP = 1.5, ACROSS = 8, FAR = 260, GRASS = 62, TUFTS = 18000;
+/** Milliseconds a picture may wait for it, as for the picture of the roads (snow.ts). */
+const SPELL = 4;
 
 /** A tuft of bent blades about 1 m tall. The numbers in uv: how far up a blade, and which one. */
 function tuft(blades: number): THREE.BufferGeometry {
@@ -51,6 +54,8 @@ export class Roadside {
   private readonly uniforms = { uWind: { value: 0 }, uGround: { value: null as THREE.DataArrayTexture | null }, uEye: { value: new THREE.Vector3(1e9, 0, 0) }, uSnow: { value: 0 }, uLaden: { value: 0 } };
   private readonly at = new THREE.Vector3(1e9, 0, 0);
   private stale = true;
+  /** The road and its grass from here, while they're being worked out. The last ones stand until then. */
+  private job: Generator<void> | null = null;
   private lines: { points: Point[]; half: number; paved: boolean; id: number }[] = [];
   private readonly laidAt = new THREE.Vector3(1e9, 0, 0);
   private readonly was = new THREE.Vector3(1e9, 0, 0);
@@ -170,21 +175,33 @@ if (uSnow > 0.0) {
     this.pace += ((dt > 0 ? Math.min(40, eye.distanceTo(this.was) / dt) : 0) - this.pace) * Math.min(1, 2 * dt);
     this.was.copy(eye);
     const fast = this.pace > 4, gone = eye.distanceTo(this.at);
-    if (gone < (fast ? 14 : 7) && (fast || !this.stale)) return;
-    this.at.copy(eye);
-    if (!fast || eye.distanceTo(this.laidAt) > 56) {
+    if (!this.job) {
+      if (gone < (fast ? 14 : 7) && (fast || !this.stale)) return;
+      this.at.copy(eye);
+      this.job = this.work(this.at.clone(), !fast || eye.distanceTo(this.laidAt) > 56);
+    }
+    if (goOn(this.job, SPELL)) this.job = null;
+  }
+  /** It goes on with every update. */
+  get behind(): boolean {
+    return this.group.visible && !!this.job;
+  }
+  private *work(eye: THREE.Vector3, again: boolean): Generator<void> {
+    if (again) {
       this.stale = false;
       this.laidAt.copy(eye);
-      this.lines = [];
+      const lines: Roadside["lines"] = [];
       let id = 0;
       for (const r of this.roads()) {
         id++;
         if (r.width < 5 || !r.line.some(([x, z], k) => { const [a, b] = r.line[k + 1] ?? [x, z]; return near(eye, x, z, a, b) < FAR; })) continue;
-        for (const points of this.grade(r, eye)) this.lines.push({ points, half: r.width / 2, paved: r.paved, id });
+        for (const points of this.grade(r, eye)) lines.push({ points, half: r.width / 2, paved: r.paved, id });
+        yield;
       }
-      this.lay(this.lines);
+      this.lay(this.lines = lines);
+      yield;
     }
-    this.plant(this.lines, eye);
+    yield* this.plant(this.lines, eye);
     this.onGrown();
   }
 
@@ -301,16 +318,16 @@ if (uSnow > 0.0) {
     next.setAttribute("aTint", new THREE.Float32BufferAttribute(tint, 3));
     next.setIndex(tri);
     this.road.visible = tri.length > 0;
-    (this.road.material as THREE.Material).side = THREE.DoubleSide;
   }
 
-  private plant(lines: { points: Point[]; half: number; id: number }[], eye: THREE.Vector3) {
+  private *plant(lines: { points: Point[]; half: number; id: number }[], eye: THREE.Vector3): Generator<void> {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), size = new THREE.Vector3(), soft = [0, 0, 0, 0], t = this.terrain;
     let n = 0;
     const close = lines.map((o) => ({ ...o, points: o.points.filter((c) => Math.hypot(c.x - eye.x, c.z - eye.z) < GRASS + 12) }));
     for (const { points, half, id } of close) for (const p of points) {
       const off = Math.hypot(p.x - eye.x, p.z - eye.z);
       if (off > GRASS) continue;
+      yield;
       // Thick at the edge where water runs off, thinner further out, in patches.
       // Other roads close enough for this one's grass to land on.
       const others = close.flatMap((o) => (o.id === id ? [] : o.points.filter((c) => Math.hypot(c.x - p.x, c.z - p.z) < half + 8 + o.half).map((c) => ({ x: c.x, z: c.z, half: o.half }))));

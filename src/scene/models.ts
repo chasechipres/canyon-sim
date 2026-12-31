@@ -49,12 +49,12 @@ export const fromSite: Pictures = {
 };
 
 export async function texture(from: Pictures, file: string): Promise<THREE.Texture> {
-  const get = () => from.picture(file) as Promise<ImageBitmap>, t = new THREE.Texture(await get());
+  const t = new THREE.Texture(await from.picture(file) as ImageBitmap);
   t.flipY = false;
   t.anisotropy = 8;
   t.premultiplyAlpha = false;
   t.needsUpdate = true;
-  onCardOnly(t, get);
+  onCardOnly(t);
   return t;
 }
 

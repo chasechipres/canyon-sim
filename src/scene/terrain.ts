@@ -227,7 +227,7 @@ export class Terrain {
       const got = await this.load(t.level, t.x, t.y);
       const photo = await unpack(got.photo);
       t.photo = got.photo;
-      this.build(t, got.ground, photoTexture(photo, got.photo));
+      this.build(t, got.ground, photoTexture(photo));
       t.state = "ready";
       this.alive.add(t);
       const n = 2 ** (this.levels - 1 - t.level);

@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { reaches, type Patch } from "../map/tiles.ts";
 import type { RoadLine } from "./cover.ts";
+import { goOn } from "./share.ts";
 
 /** Metres from the middle of a road that the picture of them tells apart, close by. */
 const RANGE = 9;
@@ -20,12 +21,18 @@ export const CLEAR = 16;
 /** How much snow lies on a road for wheels to throw, 0 to 1, when so much of the country is covered: as `snowed` below draws it. */
 export const onRoad = (cover: number, paved: boolean, width: number) => (paved && width >= CLEAR ? 0 : THREE.MathUtils.smoothstep(cover, 0.25, 0.6));
 
+/** Milliseconds an update may work on the picture of the roads for, a quarter of a picture's time at 60 a second, and after how many roads it looks at the clock. */
+const SPELL = 4, SOME = 32;
+
 /** How far it is to the middle of the nearest road, on which side, and how wide that is, as a picture around the camera.
  * Worked out while there's snow, and now and then: it reaches further than the car goes in some seconds. */
 export class Lanes {
   readonly uniforms: { uLanes: { value: THREE.DataTexture | null }; uLanesAt: { value: THREE.Vector4 } } = { uLanes: { value: null }, uLanesAt: { value: new THREE.Vector4(1e9, 0, 1, RANGE) } };
   private stale = true;
   private readonly px: number;
+  /** The next picture, while it's being worked out: seen from high up, there are thousands of roads in it. */
+  private job: Generator<void> | null = null;
+  private spare: Uint8Array | null = null;
   constructor(px: number) {
     this.px = px;
   }
@@ -36,29 +43,43 @@ export class Lanes {
   }
   /** @param up how high the eye is over the ground, m: from higher up it takes in more */
   update(eye: { x: number; z: number }, up: number, roads: Iterable<RoadLine>) {
-    const at = this.uniforms.uLanesAt.value, { px } = this, half = 256 * 2 ** Math.min(5, Math.max(0, Math.ceil(Math.log2(Math.max(up, 1) / 130))));
-    if (!this.stale && half === at.z && Math.hypot(eye.x - at.x, eye.z - at.y) < half * 0.2) return;
-    this.stale = false;
-    const t = (this.uniforms.uLanes.value ??= picture(px)), to = t.image.data as Uint8Array;
+    const at = this.uniforms.uLanesAt.value, half = 256 * 2 ** Math.min(5, Math.max(0, Math.ceil(Math.log2(Math.max(up, 1) / 130))));
+    if (!this.job) {
+      if (!this.stale && half === at.z && Math.hypot(eye.x - at.x, eye.z - at.y) < half * 0.2) return;
+      this.stale = false;
+      this.job = this.work({ x: eye.x, z: eye.z }, half, roads);
+    }
+    if (goOn(this.job, SPELL)) this.job = null;
+  }
+  /** The picture is still being worked out: it goes on with every update. */
+  get behind(): boolean {
+    return !!this.job;
+  }
+  private *work(eye: { x: number; z: number }, half: number, roads: Iterable<RoadLine>): Generator<void> {
+    const at = this.uniforms.uLanesAt.value, { px } = this, to = (this.spare ??= new Uint8Array(4 * px * px));
     const size = (2 * half) / px, x0 = Math.round(eye.x / size) * size - half, z0 = Math.round(eye.z / size) * size - half, range = Math.max(RANGE, 5 * size);
-    at.set(x0 + half, z0 + half, half, range);
     to.fill(0);
     // A road comes in pieces, drawn either way. Turned to follow on from each other, their left stays left.
     const ends = new Map<string, "from" | "to">(), key = ([x, z]: [number, number]) => `${x.toFixed(1)} ${z.toFixed(1)}`;
+    let n = 0;
     for (const { line, width, paved } of roads) {
       if (width < PATH) continue;
+      if (++n % SOME === 0) yield;
       const a0 = key(line[0]), b0 = key(line[line.length - 1]), turn = ends.get(a0) === "from" || ends.get(b0) === "to" ? -1 : 1;
       ends.set(turn > 0 ? a0 : b0, "from").set(turn > 0 ? b0 : a0, "to");
       const wide = Math.round((255 * Math.min(WIDEST, width / 2)) / WIDEST), clear = paved && width >= CLEAR ? 255 : 0;
       for (let k = 0; k + 1 < line.length; k++) {
         const ax = line[k][0] - x0, az = line[k][1] - z0, dx = line[k + 1][0] - x0 - ax, dz = line[k + 1][1] - z0 - az, long = dx * dx + dz * dz || 1;
+        if (Math.max(ax, ax + dx) < -range || Math.min(ax, ax + dx) > 2 * half + range) continue;
         const from = Math.max(0, Math.floor((Math.min(az, az + dz) - range) / size)), last = Math.min(px - 1, Math.ceil((Math.max(az, az + dz) + range) / size));
         for (let j = from; j <= last; j++) {
           // The bit of it that can be near this row, and so which spots to look at.
           const z = (j + 0.5) * size, a = dz ? (z - range - az) / dz : 0, b = dz ? (z + range - az) / dz : 1, t0 = Math.min(1, Math.max(0, Math.min(a, b))), t1 = Math.max(0, Math.min(1, Math.max(a, b)));
-          const west = ax + Math.min(t0 * dx, t1 * dx) - range, east = ax + Math.max(t0 * dx, t1 * dx) + range;
-          for (let i = Math.max(0, Math.floor(west / size)); i <= Math.min(px - 1, Math.ceil(east / size)); i++) {
-            const x = (i + 0.5) * size, on = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / long)), off = Math.hypot(ax + on * dx - x, az + on * dz - z) / range, o = 4 * (j * px + i);
+          const west = ax + Math.min(t0 * dx, t1 * dx) - range, east = ax + Math.max(t0 * dx, t1 * dx) + range, end = Math.min(px - 1, Math.ceil(east / size));
+          for (let i = Math.max(0, Math.floor(west / size)); i <= end; i++) {
+            const x = (i + 0.5) * size, on = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / long)), ex = ax + on * dx - x, ez = az + on * dz - z, square = ex * ex + ez * ez;
+            if (square >= range * range) continue;
+            const off = Math.sqrt(square) / range, o = 4 * (j * px + i); // Math.hypot would take several times as long
             if ((1 - off) * 255 <= to[o]) continue; // another road is nearer
             to[o] = Math.round((1 - off) * 255);
             to[o + 1] = Math.round(127.5 * (1 + ((x - ax) * dz - (z - az) * dx > 0 ? turn : -turn) * off));
@@ -68,7 +89,10 @@ export class Lanes {
         }
       }
     }
+    const t = (this.uniforms.uLanes.value ??= picture(px));
+    [t.image.data, this.spare] = [to, t.image.data as Uint8Array];
     t.needsUpdate = true;
+    at.set(x0 + half, z0 + half, half, range);
   }
   /** Whether a spot is on a road by at least so many metres, going by the picture. */
   on(x: number, z: number, by: number): boolean {
