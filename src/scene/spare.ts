@@ -1,5 +1,6 @@
 // Ways not to give the graphics card work that nobody sees.
 import * as THREE from "three";
+import type { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 /** Send only the first `n` of what each instance has: there's room for the most there can be, and rarely that many. */
 export function sendFirst(n: number, ...what: THREE.BufferAttribute[]) {
@@ -45,3 +46,6 @@ export function emptyShape(): THREE.BufferGeometry {
   for (const name of ["position", "normal"]) g.setAttribute(name, new THREE.Float32BufferAttribute([], 3));
   return g;
 }
+
+/** What a glow draws into, half as big as the screen and smaller. */
+export const glows = (b: UnrealBloomPass) => [b.renderTargetBright, ...b.renderTargetsHorizontal, ...b.renderTargetsVertical];

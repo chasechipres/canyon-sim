@@ -10,7 +10,7 @@ import { reaches, type Patch } from "../map/tiles.ts";
 import { CLEARER, MIST_TALL, air } from "./air.ts";
 import { Due } from "./due.ts";
 import { SkyPicture } from "./filmSky.ts";
-import { shadowPicture } from "./spare.ts";
+import { glows, shadowPicture } from "./spare.ts";
 import type { Sky } from "./sky.ts";
 
 /** What can be turned on by itself, to see what each part does. */
@@ -391,8 +391,7 @@ export class Film extends Pass {
   }
   /** Give back the memory of its pictures while it's off. They're made again when it's next drawn. */
   rest() {
-    const { bloom } = this;
-    for (const t of [...this.full, ...this.half, bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) t.dispose();
+    for (const t of [...this.full, ...this.half, ...glows(this.bloom)]) t.dispose();
   }
   /** Draw every shadow anew, all in the next picture. */
   again() {

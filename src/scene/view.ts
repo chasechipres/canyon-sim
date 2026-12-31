@@ -22,6 +22,7 @@ import type { Models, Pictures } from "./models.ts";
 import type { Roadside } from "./roadside.ts";
 import { Pauses, rush, Turns } from "./share.ts";
 import { Sky } from "./sky.ts";
+import { glows } from "./spare.ts";
 import { Drift } from "./drift.ts";
 import { Flight } from "./flight.ts";
 import { clear, natural, stand } from "./grip.ts";
@@ -40,6 +41,9 @@ const COVERED = 250;
 
 /** What the scene is drawn into before the last steps to the screen. */
 const filmed = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+/** Most dots in a picture, as many as a 4K screen has: an estimate. What the film look draws into takes about 85 bytes of the graphics card's
+ * memory a dot (counted December 31, 2026), so a 5K screen would take 1.3 GB for that alone. */
+const DOTS = 3840 * 2160;
 type Drawn = Parameters<NonNullable<Parameters<THREE.WebGLRenderer["setOpaqueSort"]>[0]>>[0];
 /** Which of two things to draw first. */
 export const nearFirst = (a: Drawn, b: Drawn) =>
@@ -437,7 +441,7 @@ export class View {
     if (this.filming) {
       this.composer ??= new EffectComposer(this.renderer, filmed());
       this.composer.passes = [film];
-      this.composer.writeBuffer.dispose(); // the plain look's second picture, as big as the screen: it's made again when it's needed
+      for (const t of [this.composer.writeBuffer, ...this.plainPasses.flatMap((p) => (p instanceof UnrealBloomPass ? glows(p) : []))]) t.dispose(); // the plain look's own, as big as the screen or half: made again when they're needed
       this.scene.add(roadside.group);
     } else {
       if (this.composer) this.composer.passes = this.plainPasses;
@@ -560,9 +564,13 @@ export class View {
   get lensAngle(): number {
     return lens(innerWidth / innerHeight);
   }
+  /** Dots of the picture along one of the page's, at full sharpness. */
+  private get dots(): number {
+    return Math.min(devicePixelRatio, 2, Math.sqrt(DOTS / (innerWidth * innerHeight)));
+  }
   private resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * this.sharp);
+    this.renderer.setPixelRatio(this.dots * this.sharp);
     this.renderer.setSize(w, h);
     this.composer?.setPixelRatio(this.renderer.getPixelRatio());
     this.composer?.setSize(w, h);
@@ -578,7 +586,7 @@ export class View {
   private pacing(dt: number) {
     if (this.asked !== null) return; // it's about to be quicker
     // Down to 1.2 dots of the screen for each of the picture's own, softness hardly shows.
-    const turn = this.pace.turn(dt, Math.min(devicePixelRatio, 2) * (this.sharp - 0.17) >= 1.2);
+    const turn = this.pace.turn(dt, this.dots * (this.sharp - 0.17) >= 1.2);
     if (turn > 0 && this.sharp < 1) {
       this.sharp = Math.min(1, this.sharp + 0.17);
       this.resize();

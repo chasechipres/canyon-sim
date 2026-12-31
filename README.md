@@ -311,6 +311,8 @@ npm run map && npm run demo     # the small demo, in dist-demo/; needs python3 w
   A phone closes a page that holds too much.
   A shadow picture keeps no colours, only distances: that saved 113 MB of about 870 on the card at a computer's size, counted from what the page asks for (December 31, 2026).
   In five minutes of flying, driving and visiting animals there, what the page holds levels off.
+- **On a screen sharper than 4K**, like a 5K one, the picture has as many dots as a 4K screen and is stretched a little (`DOTS` in `src/scene/view.ts`). With all of a 5K screen's dots the film look and the canyon
+  took 2.2 GB of the graphics card before anyone moved. Now it's 1.5, the same as on a 4K screen (December 31, 2026, counted from what the page asks for, not timed on a graphics card).
 - **Limits:** however thick the woods, trees close by stop at 2.1 million triangles, or 300,000 on phones, nearest first;
   the rest are flat pictures. Phones also get smaller leaf pictures, 14 homes with all their parts instead of 80, and
   one layer of ground instead of two.
