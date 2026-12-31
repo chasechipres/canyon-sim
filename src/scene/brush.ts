@@ -245,6 +245,10 @@ reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(0.4,
   }
 
   /** Swap the simple plants for the detailed ones, or back. */
+  /** The simple plants, to have their code made ahead. */
+  get simplest(): THREE.Mesh[] {
+    return this.plain.beds.map((b) => b.mesh);
+  }
   detail(plants: Plants | null) {
     if (plants) this.fine ??= this.detailed(plants);
     this.group.remove(...this.set.beds.map((b) => b.mesh));

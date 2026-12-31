@@ -347,6 +347,11 @@ diffuseColor.rgb = paint;`)
   }
 
   /** Swap drawn-on windows and doors for Blender's parts and surfaces, or back. `sky` is what the windows reflect. */
+  /** A stand-in for the homes as simple shapes, to have their code made ahead. */
+  get simplest(): THREE.Mesh[] {
+    const q = [...this.blocks].find((b) => b.mesh);
+    return q ? [Object.assign(new THREE.Mesh(q.mesh!.geometry, this.material()), { castShadow: true, receiveShadow: true })] : [];
+  }
   detail(models: Models | null, sky: Record<string, { value: unknown }>) {
     if (this.houses) {
       this.group.remove(this.houses.group);

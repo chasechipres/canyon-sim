@@ -346,7 +346,8 @@ the photo, the measured ground and where snow lies don't change. All of it is by
   line, width and colour are the map's; the rest is a guess.
 
 It's one pass in place of the plain look's, so turning it off gives back exactly the picture there was. If drawing falls
-behind, the app turns it off by itself before the picture gets blurry. The other look's drawing code is made ahead while the present one goes on being drawn.
+behind, the app turns it off by itself before the picture gets blurry. The other look's drawing code is made ahead while the present one goes on being drawn,
+on phones too. The same goes for the switch to simple trees and homes.
 
 On a real computer (GeForce RTX 4060, Chrome, 1920 pixels wide, December 25, 2026) it added 2.0 to 3.7 ms to a picture, standing still. That was a few
 versions ago, and it hasn't been timed there since. On a real phone it hasn't been timed at all: phones start with it off.
